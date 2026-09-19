@@ -1,2 +1,2 @@
-# arkadia-mudlet-secret_whisper
-Arkadia Secret Whisper communicator for Mudlet client
+# arkadia-mudlet-arkszept
+Arkadia ArkSzept communicator for Mudlet client
