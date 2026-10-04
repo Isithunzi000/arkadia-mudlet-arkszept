@@ -33,4 +33,4 @@ jobs:
         run: lua tests/lua/run.lua
 
       - name: Testy node + strażnicy M0
-        run: node --test tests/node/
+        run: node --test tests/node/*.test.mjs
