@@ -29,8 +29,8 @@ jobs:
           python3 scripts/build_xml.py
           python3 scripts/validate_xml.py
 
-      - name: Testy Lua (stdlib runner)
-        run: lua5.1 tests/lua/run.lua
+      - name: Testy Lua (stdlib runner; action gh-actions-lua dostarcza binarkę 'lua' = 5.1.5 z pinu)
+        run: lua tests/lua/run.lua
 
       - name: Testy node + strażnicy M0
         run: node --test tests/node/
