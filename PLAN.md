@@ -78,7 +78,7 @@ vos.js 208, ios.js 99, webm.js 315, emoji.js 118.
 | team/objects (API Dargoth) | `src/arkszept/gmcp_objects.lua` | adapter | stan z `gmcp.Objects.Nums/Data`: nums=replace, data=merge per id, team z flag; guard `[]` jak w rp |
 | `index.ts` (UI) | `src/arkszept/ui/` | adapter | panel Geyser (userwindow + minikonsole historia + klikane labele); zachowania normatywne z UI-v2/v3, wygląd wolny |
 | kodeki WASM | helper audio (sekcja 8) | adapter | poza paczką Lua; glue Emscripten nie działa w Lua |
-| WebCrypto | `src/arkszept/crypto_lua/` | wprost | spike f0 (sha256/hmac/hkdf/aes_gcm/x25519) — już zweryfikowane 24/24 wektorów w harnessie |
+| WebCrypto | `src/arkszept/crypto_lua/` | wprost | spike f0 (sha256/hmac/hkdf/aes_gcm/x25519) — już zweryfikowane 32/32 assercji na 24 wektorach w harnessie |
 | `TextEncoder/UTF-8` | `src/arkszept/utf8.lua` | wprost | jedna funkcja enkod/dekod + walidacja |
 
 Powierzchnia klienta Mudlet (audyt na kodzie 5.0.1): alias, triggery
@@ -402,7 +402,7 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   realizacja komponent-po-komponencie: **docs/UI-MUDLET.md**
   (mapa UI-v2/v3 → API 5.0.1, odchylenia UI-D1–D12, testy powierzchni).
   Zachowania UI-v3 1:1; wygląd wolny (QSS).
-- Testy: port `test_protocol.py` (36) część 1, `test_ui.py` (115) część
+- Testy: port `test_protocol.py` (36) część 1, `test_ui.py` (109) część
   panelu, `test_w3e.py` (16); storage: restart-proof (zapis snapshotów
   sesji, odtworzenie maszyn).
 - Scenariusze harnessu M4 (lista-layout, ui-polish, kompozer, w3b, w3e).

@@ -105,7 +105,7 @@ wszystkie „OK", shared secret identyczny po obu stronach;
 akceptowalne na interaktywną ścieżkę.
 
 Wniosek zamknięty: spike `crypto_lua/` przechodzi na **dokładnie
-Lua 5.0.1** i na wasmoon; M1 jest formalnością (import + wektory).
+Lua 5.1.5** i na wasmoon; M1 jest formalnością (import + wektory).
 
 ## 3. Dowód: deterministyczny zip (.mpackage)
 

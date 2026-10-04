@@ -21,7 +21,7 @@ drutu www ↔ Dargoth ↔ Mudlet jest wymaganiem nadrzędnym.
 
 | Repozytorium | Wersja/HEAD | Uwagi |
 |---|---|---|
-| `Isithunzi000/arkadia-dargoth-arkszept` | v4.0.2 @ `6f9d75e` | źródło portu; 219 testów python + 234 node = 453/453 |
+| `Isithunzi000/arkadia-dargoth-arkszept` | v4.0.2 @ `6f9d75e` | źródło portu; 213 testów python + 230 node = 443/443 |
 | `Isithunzi000/www-arkadia_arkszept` | @ `86e847a` | port www w toku (fala W4); wzór organizacji docs |
 | `Isithunzi000/arkadia-dargoth-testy` | @ `6d7d8fc` | harness; spike krypto-Lua (pkt 6) |
 | `Isithunzi000/arkadia-mudlet-arkszept` | repo portu (niniejsze) | scaffold |
@@ -54,7 +54,7 @@ co by zmieniało wnioski tego dokumentu. Jedyne istotne: mudlet-web #388
 - **IoS (obrazki):** wyłącznie 1-do-1, formaty na drucie: webp/jpeg/png/avif
   (pole `format`), enkoder AVIF (WASM @jsquash/avif), budżet liniowy,
   cooldown, caption ≤100 B.
-- **Warstwa platformowa:** alias `/arkszept`, 10 triggerów regex,
+- **Warstwa platformowa:** alias `/arkszept`, 9 triggerów regex,
   `command.send(…, false)`, popup persistent + wpis menu klienta,
   storage per postać (kontakty, maszyny stanów, entropia, TTL, opcje
   głosowe, emoji, cooldown), timery UI, WebCrypto (jedyny punkt krypto
@@ -181,7 +181,7 @@ zewnętrzne (pełna funkcjonalność, gorszy UX); AVIF wszędzie przez konwersj�
 
 Prymitywy w Lua (spike w `arkadia-dargoth-testy/docs/f0-spike/`):
 `sha256.lua`, `hmac.lua`, `hkdf.lua`, `aes_gcm.lua`, `x25519.lua` —
-24/24 wektorów wspólnych z wire.js w rt CI (`tests/f0-crypto-lua.test.mjs`).
+32/32 assercji na 24 wektorach wspólnych z wire.js w rt CI (`tests/f0-crypto-lua.test.mjs`).
 X25519 ręczny w wire.js (czysty JS) → analog ręczny w Lua. Wnioski:
 `wire.js`, `vos.js`, `ios.js`, `emoji.js`, `webm.js` (demux/mux) to
 logika czysta — port mechaniczny 1:1 z testami wspólnymi node↔Lua
@@ -233,11 +233,11 @@ kodu do utrzymania.
 
 ## 9. Sugerowana kolejność prac (każda fala = osobne zielone światło)
 
-1. Prymitywy krypto-Lua — GOTOWE (spike, 24/24 wektorów); doszlifowanie
+1. Prymitywy krypto-Lua — GOTOWE (spike, 32/32 assercji na 24 wektorach); doszlifowanie
    i strażnicy.
 2. `wire.js` + `vos.js` (logika planowania) + `ios.js` + `emoji.js` +
    `webm.js` → Lua 1:1, testy wspólne node↔Lua.
-3. Transport: alias + 10 triggerów + `send` + gag echa.
+3. Transport: alias + 9 triggerów + `send` + gag echa.
 4. Storage adapter (`table.save/load`).
 5. UI w Geyserze: panel, kontakty, SAS, banery, kompozer, kontrolki
    (zachowania z UI-v3; wygląd w standardzie Mudleta).
