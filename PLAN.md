@@ -182,7 +182,7 @@ scripts/
   sync_pin.py         (bump vendor/rp z rp @ tag; drukuje nowe sha)
   check_hygiene.py    (wulgaryzmy/sekrety/bloklista imion — lokalnie i CI)
 docs/
-  PORT.md  PLAN.md  KONWENCJE.md  WERYFIKACJE.md
+  PORT.md  PLAN.md  KONWENCJE.md  WERYFIKACJE.md  UI-MUDLET.md
 .github/workflows/
   tests.yml    (lua5.1 + node 24, zero sieci pozd. checkout)
   validate.yml (bramka XML — konwencja rodziny)
@@ -397,9 +397,11 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   własności klienta www (`currentCharacter` nie istnieje w Mudlecie —
   adapter, nie zmiana logiki).
 - `timers.lua`: tempTimer/killTimer za interfejsem.
-- `ui/`: panel userwindow + lista kontaktów + kompozer + historia
-  (minikonsole); port renderHistory/renderContactList (zachowania UI-v3:
-  layout auto-dobór, banery, stany puste; wygląd wolny).
+- `ui/`: panel (okno natywne — decyzja UI-D1) + lista kontaktów +
+  kompozer (createCommandLine — UI-D3) + historia (minikonsole);
+  realizacja komponent-po-komponencie: **docs/UI-MUDLET.md**
+  (mapa UI-v2/v3 → API 5.0.1, odchylenia UI-D1–D12, testy powierzchni).
+  Zachowania UI-v3 1:1; wygląd wolny (QSS).
 - Testy: port `test_protocol.py` (36) część 1, `test_ui.py` (115) część
   panelu, `test_w3e.py` (16); storage: restart-proof (zapis snapshotów
   sesji, odtworzenie maszyn).

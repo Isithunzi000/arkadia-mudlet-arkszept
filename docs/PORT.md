@@ -293,5 +293,10 @@ kodu do utrzymania.
   pluginów Mudlet rodziny (docs/KONWENCJE.md); decyzja UI stack:
   labels + Qt Style Sheets (`setLabelStyleSheet` 5.0.1) zamiast
   surowego Geysera — wygląd wolny, zachowania 1:1.
+- 2026-10-04 (sesja 6): spec UI komponent-po-komponencie
+  (docs/UI-MUDLET.md): panel = okno natywne + createCommandLine
+  kompozer (setCmdLineAction), odchylenia platformowe UI-D1–D12
+  (brak sysCommandLineEvent/right-click/mousemove — zweryfikowane
+  w źródłach), kontrasty tokenów policzone (≥4.5:1).
 - 2026-10-04 (sesja 4): scenariusz „zero zmian w klientach" domknięty:
   desktop 100% z helperem (opcje A/B), mudlet-web sufit ~85%.
