@@ -1,0 +1,235 @@
+# WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
+
+Data weryfikacji: 2026-10-04. Zakres: wszystko, co da się zamknąć
+**bez pisania kodu pluginu** — liczby, wektory, API, receptury.
+Wykonawca każdej fali czyta ten dokument zamiast zgadywać.
+Ground truth: rp v4.0.2 @ `6f9d75e` (commit
+`6f9d75e36ee1`, repo `Isithunzi000/arkadia-dargoth-arkszept`),
+Mudlet tag `Mudlet-5.0.1`, harness `Isithunzi000/arkadia-dargoth-testy`
+@ main (2026-10-04).
+
+## 1. Liczby testów (zliczone ze źródeł, nie z pamięci)
+
+### 1.1. Node rp @ 6f9d75e — **230 przypadków**
+
+Liczba = literalne wystąpienia `test(`/`it(` w `tests/*.test.mjs`
+(brak rejestracji przypadków w pętlach — zweryfikowane: wszystkie
+pętle `for`/`forEach` w plikach testowych są wewnątrz ciał testów).
+
+| Plik | Testów | Rodzina | Fala |
+|---|---|---|---|
+| `wire2.test.mjs` | 78 | wire | M2 |
+| `wire.test.mjs` | 28 | wire | M2 |
+| `vos.test.mjs` | 23 | vos | M2 (logika) |
+| `wire3.test.mjs` | 18 | wire | M2 |
+| `vos-tier.test.mjs` | 16 | vos | M2 |
+| `vos-diet.test.mjs` | 15 | vos | M2 |
+| `wire-ratchet.test.mjs` | 14 | wire | M2 |
+| `ios.test.mjs` | 12 | ios | M7 |
+| `vos-codec.test.mjs` | 6 | vos | M2 |
+| `wire4.test.mjs` | 5 | wire | M2 |
+| `webm-vint.test.mjs` | 4 | webm | M2 |
+| `wire-estimate.test.mjs` | 3 | wire | M2 |
+| `ios-codec.test.mjs` | 3 | ios | M7 |
+| `wire-crypt-adapter.test.mjs` | 2 | wire | M2 |
+| `vos-multipart.test.mjs` | 2 | vos | M2 |
+| `opus-golden.test.mjs` | 1 | opus (helper) | M9/HA1 |
+
+Razem: **230**. Suma rodzin: wire 148, vos 66, ios 15, opus 1.
+
+### 1.2. Python rp @ 6f9d75e — **213 przypadków**
+
+Liczba = `python3 -m pytest --collect-only -q` na katalogu `tests/`
+(wynik: „213 tests collected").
+
+| Plik | Testów | Grupa | Fala |
+|---|---|---|---|
+| `test_ui.py` | 109 | A → Lua | M4/M5 |
+| `test_protocol.py` | 36 | A → Lua | M4/M5 |
+| `test_w3e.py` | 16 | A → Lua | M4 |
+| `test_docs_audit.py` | 13 | B → adapt | M2 |
+| `test_pending_sends.py` | 10 | A → Lua | M5 |
+| `test_publication.py` | 8 | B → adapt | M8 |
+| `test_ctrl_send_error.py` | 5 | A → Lua | M5 |
+| `test_w8_fala_c.py` | 4 | A → Lua | M5 |
+| `test_metadata.py` | 4 | B → adapt | M0 |
+| `test_repo_hygiene.py` | 3 | B → adapt | M0 |
+| `test_vos_wasm.py` | 2 | C → wektory | M1 |
+| `test_mc_leg_meta.py` | 2 | A → Lua | M6 |
+| `test_name_blocklist.py` | 1 | B → adapt | M0 |
+
+Grupa A = **182** (109+36+16+10+5+4+4+2), grupa B = **29**, grupa C = 2.
+Razem **213**. (Korekta względem PLAN.md v1: było 219/188 — błędne
+liczby z wcześniejszego etapu; wartości powyżej policzone ze źródeł.)
+
+### 1.3. Harness `arkadia-dargoth-testy` @ main (2026-10-04)
+
+43 pliki `tests/arkszept-*.test.mjs`, **315 przypadków** (`vitest list`).
+Zgodność mirror ↔ remote API: 43 = 43. Test `tests/f0-crypto-lua.test.mjs`
+obecny w repo kanonicznym (potwierdzone API). Liczby rosną z falami
+harnessu — pin po nazwach plików, nie po liczbach.
+
+## 2. Dowód: krypto-Lua (spike f0) działa na obu silnikach docelowych
+
+### 2.1. wasmoon 1.16.0 (silnik trzeciej nogi harnessu = Lua mudlet-web)
+
+Uruchomiono `tests/f0-crypto-lua.test.mjs` z kanonicznego harnessu
+(`arkadia-dargoth-testy`) z silnikiem rp 4.0.2 @ 6f9d75e. Wynik:
+
+```
+SUMMARY	32 checks,	0 failed
+✓ tests/f0-crypto-lua.test.mjs (1 test) 1084ms
+```
+
+32/32 checks: SHA-256, HMAC, HKDF, AES-GCM, E2E ToS (X25519 →
+deriveSessionKeys2 → encryptMsg2), ratchet v2 (liczniki 0/1/2/7,
+seal+open). Wektory generowane na żywo z `wire.js` pinu — test wykryje
+każdy rozjazd Lua↔JS.
+
+### 2.2. Lua 5.1.5 (dokładny silnik Mudlet 5.0.1; pakiet `lua5.1 5.1.5-9`)
+
+Suita wektorowa normatywnych (RFC/NIST, wartości stałe — nie liczone):
+
+```
+OK	sha256-abc          (NIST: "abc")
+OK	hmac-rfc4231-1      (RFC 4231 case 1)
+OK	hkdf-rfc5869-1      (RFC 5869 case 1, OKM 42B)
+OK	gcm-nist-kat        (zero key/IV, pusty PT → tag 530f8afb…b738b)
+OK	x25519-rfc7748      (RFC 7748 §6.1, obie strony)
+SUMMARY 5 checks, 0 failed
+```
+
+Dodatkowo `test.lua` spike'a (RFC 7748 Alice/Bob, w tym benchmark):
+wszystkie „OK", shared secret identyczny po obu stronach;
+`50.2 ms/op` scalarmult na maszynie weryfikującej — parowanie SAS ≈ 100 ms,
+akceptowalne na interaktywną ścieżkę.
+
+Wniosek zamknięty: spike `crypto_lua/` przechodzi na **dokładnie
+Lua 5.0.1** i na wasmoon; M1 jest formalnością (import + wektory).
+
+## 3. Dowód: deterministyczny zip (.mpackage)
+
+Przepis: `ZIP_STORED`, `date_time=(1980,1,1,0,0,0)` (FIXED_DATE),
+wpisy sortowane po nazwie ścieżki (walk z sortowaniem + sort końcowy),
+`external_attr` stały. Wykonano dwa buildy z przerwą 2 s (różne
+timestampy fs — determinizm musi przebijać):
+
+```
+sha256 a: 3ee3f82c9ee509eac0965f57709a2ea042ee207b754331bbf4f5fd4dec3d79c2
+sha256 b: 3ee3f82c9ee509eac0965f57709a2ea042ee207b754331bbf4f5fd4dec3d79c2
+identyczne: True
+```
+
+Wniosek: receptura repo B (`make_release_zip.py`) przenosi się do
+`build_mpackage.py` bez zmian koncepcji; strażnik M0 porównuje
+SHA-256 podwójnego buildu.
+
+## 4. API Mudlet 5.0.1 — zweryfikowane w źródłach tagu Mudlet-5.0.1
+
+Pobrane i przeszukane: `src/TLuaInterpreter.cpp` (8714 ln),
+`TLuaInterpreterUI.cpp`, `TLuaInterpreterMedia.cpp`,
+`TLuaInterpreterMapper.cpp`, `TLuaInterpreterMudletObjects.cpp`,
+`TLuaInterpreterTextToSpeech.cpp`, `mudlet-lua/lua/Other.lua`,
+`mudlet-lua/lua/TableUtils.lua`.
+
+| Funkcja | Status | Dowód |
+|---|---|---|
+| `tempTimer` | ✅ | TLuaInterpreter.cpp:5366 |
+| `killTimer` | ✅ | TLuaInterpreter.cpp:5387 |
+| `send` (→ `sendRaw`, bez echo) | ✅ | TLuaInterpreter.cpp:5402 |
+| `deleteLine` | ✅ | TLuaInterpreter.cpp:5408 |
+| `setBackgroundImage` | ✅ | TLuaInterpreter.cpp:5465 (+ `resetBackgroundImage` :5466) |
+| `playSoundFile` | ✅ | TLuaInterpreter.cpp:5535 |
+| `getMudletHomeDir` | ✅ | TLuaInterpreter.cpp:5523 |
+| `permRegexTrigger` | ✅ | TLuaInterpreter.cpp:5575 |
+| `permAlias` | ✅ | TLuaInterpreter.cpp:5584 |
+| `registerAnonymousEventHandler` | ✅ | TLuaInterpreter.cpp:5710 |
+| `getOS` | ✅ | TLuaInterpreter.cpp:3297 (rejestracja :5835) — detekcja OS dla loadera helpera |
+| `table.save` / `table.load` | ✅ | `mudlet-lua/lua/Other.lua:341` / `:405` (dostarczane z Mudletem, Lua 5.1-safe) |
+| `replaceLine` | ❌ **brak** | brak rejestracji w żadnym TLuaInterpreter*.cpp tagu 5.0.1 → gag wyłącznie `deleteLine()` |
+| `getMudletOs` | ❌ | nie istnieje — używać `getOS()` |
+| `stt.*` | ❌ | `TLuaInterpreterSpeechToText.cpp` = 404 na tagu **i** na master (2026-10-04); code search trafia na plik poza tymi refami (poziom PR/branch) — **nie ma STT w buildach 5.0.1**; plan nie polega na stt |
+
+Uwaga kompatybilności: `getOS()` zwraca m.in. `"windows"`, `"mac"`,
+`"linux"` (dokumentacja wiki Mudlet; implementacja :3297) — loader
+helpera w HA2 rozróżnia binaria po tej wartości.
+
+## 5. Werbatim definicje transportu rp 4.0.2 (index.ts) — do przepisania 1:1
+
+Wiersze 110–126 (regexy) i 7862–7908 (rejestracje). W Mudlecie:
+`permRegexTrigger(nazwa, grupa, wzorzec_PCRE, kod_lua)` — wzorce
+poniżej są JS-regex; przy przepisaniu do PCRE jedyna różnica to
+eskapowanie klas (`[A-Za-z]+` działa identycznie).
+
+```
+const ALIAS_REGEX = /^\/arkszept$/i;
+const INCOMING_RE = /^(.+?) szepcze do ciebie: (.+)$/;
+const ECHO_RE = /^Szepczesz do (.+?): (.+)$/;
+const TELEPATHY_REMOTE_RE = /^W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$/;
+const TELEPATHY_LOCAL_RE =
+    /^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$/;
+const TELEPATHY_ECHO_RE = /^Myslisz do ([A-Za-z]+): (.+)$/;
+const ERR_TELEPATHY_RE = /^Slucham\?$/;
+const ERR_TELEPATHY_OFFLINE_RE = /^Wydaje sie, ze nikt cie nie uslyszal\.$/;
+const ERR_TELEPATHY_INACTIVE_RE = /^Pomysl sobie \[co\] \?$/;
+const ERR_WHISPER_RE = /^Szepnij komu co\?$/;
+```
+
+9 triggerów (kolejność rejestracji rp): INCOMING, ECHO, TELEPATHY_ECHO,
+TELEPATHY_REMOTE, TELEPATHY_LOCAL, ERR_WHISPER, ERR_TELEPATHY,
+ERR_TELEPATHY_OFFLINE, ERR_TELEPATHY_INACTIVE — wszystkie z tagiem
+`"arkszept"`, alias `/arkszept` otwiera panel. Uwaga: regexy gry są
+bez polskich znaków diakrytycznych (tak wysyła je gra — potwierdzone
+w rp komentarzem „wzorce zweryfikowane na żywej grze, fala F3b").
+
+Komenda wysyłki per nośnik (index.ts:1189–1195, werbatim z wire.js:422
+i :435 — do przepisania 1:1 do `wire.lua`):
+
+```lua
+-- wire.lua (z wire.js 1:1)
+function whisperCommand(dative, payload)    return "szepnij " .. dative .. " " .. payload end
+function telepathyCommand(genitive, payload) return "pomysl do " .. genitive .. " " .. payload end
+```
+
+Echo telepatii gry kapitalizuje formę i dokleja kropkę (potwierdzone
+na żywej grze) — `TELEPATHY_ECHO_RE` na to pasuje bez modyfikacji.
+
+## 6. Werbatim klucze storage rp 4.0.2 (LS) + reguła per-postać
+
+```
+LS_CONTACTS_KEY_BASE     = "arkszept.contacts"
+LS_ENTER_SENDS_KEY       = "arkszept.enter_sends"        (global, default true)
+LS_VOICE_AUTOPLAY_KEY    = "arkszept.voice_autoplay"     (global, default true)
+LS_VOICE_PTT_KEY         = "arkszept.voice_ptt"          (global, default false)
+LS_VOICE_BIND_KEY        = "arkszept.voice_bind"         (global)
+LS_IOS_GRAY_KEY          = "arkszept.v3.ios.gray"        (global, per pref.)
+LS_MACHINE_KEY_BASE      = "arkszept.v2.machine"         (+ "." + kontakt.lower())
+LS_ENTROPY_KEY_BASE      = "arkszept.v2.entropy"
+LS_EMOJI_RECENT_KEY      = "arkszept.emoji_recent"       (global)
+VOS_COOLDOWN_LS_KEY      = "arkszept.v3.vos.cooldown"
+VOS_COOLDOWN_SRC_LS_KEY  = "arkszept.v3.vos.cooldown.src"
+LS_CURRENT_CHAR_KEY      = "currentCharacter"            (klucz klienta Dargoth)
+```
+
+Reguła per-postać (index.ts:972–999, 1897–1899): `charPrefix()` =
+`localStorage["currentCharacter"] + ":"`, fallback brak prefixu.
+Klucze per-postać: `<char>:arkszept.v2.machine.<kontakt.lower()>`,
+wariant `…machine.<kontakt>.disappearing`, `<char>:arkszept.v2.entropy`,
+`<char>:arkszept.contacts`. Pozostałe globalne.
+
+Adapter Mudlet (M4): zamiast `currentCharacter` — identyfikator postaci
+z `gmcp.Char.Name` (w Mudlecie GMCP dostępne natywnie); fallback =
+wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
+(sformatowane JSON w rp) przechodzą 1:1 do `table.save`/`table.load`.
+
+## 7. Pułapka mirrorów (notatka wykonawcza)
+
+- Lokalne mirror rp mogą być stare: sprawdzony mirror oznaczony wersją
+  **3.8.0 — NIE używać do vendorowania**. Ground truth = wyłącznie
+  tarball/REST z repo rp pod sha pinu `6f9d75e36ee1` (2026-10-04:
+  pliki `tests/` tarballa identyczne z listingiem API pod tym sha).
+- Mirror harnessu zgodny z remote main (2026-10-04, 43 pliki
+  `arkszept-*` = 43 remote).
+- Reguła: `vendor/rp/` w repo porcie budować wyłącznie z tarballa/REST
+  pod sha pinu, nigdy z niezweryfikowanych lokalnych kopii; po
+  vendorowaniu strażnik sync_pin porównuje sha256 plików z PIN.

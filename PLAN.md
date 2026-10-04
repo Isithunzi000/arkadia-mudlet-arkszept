@@ -72,7 +72,7 @@ vos.js 208, ios.js 99, webm.js 315, emoji.js 118.
 | `ios.js` | `src/arkszept/ios.lua` | wprost | overhead, kapsułka, budżet obrazka |
 | `emoji.js` | `src/arkszept/emoji.lua` | wprost | słownik reakcji (kopiuj-wklej) |
 | `index.ts` (logika) | `src/arkszept/logic.lua` | wprost | kontakty, sesje, parowanie, historie, TTL, multicast, reakcje, delete, echo resolution (A1 pendingKey/ctlKey/resolvePendingKey), pending sends, cooldowny — bez DOM |
-| `index.ts` (transport) | `src/arkszept/transport.lua` | adapter | alias `/arkszept` (permAlias), 10 triggerów regex 1:1, `send(false)`, gag własnych linii (replace/deleteLine) |
+| `index.ts` (transport) | `src/arkszept/transport.lua` | adapter | alias `/arkszept` (permAlias), 9 triggerów regex 1:1, `send(false)`, gag własnych linii (deleteLine) |
 | `index.ts` (storage) | `src/arkszept/storage.lua` | adapter | `table.save/table.load` w profilu; klucze z rp zachowane (per postać: prefiks postaci z `gmcp.Char` — źródło własne, nie `currentCharacter`) |
 | `index.ts` (timery) | `src/arkszept/timers.lua` | adapter | `tempTimer`/`killTimer` za wstrzykiwanym interfejsem |
 | team/objects (API Dargoth) | `src/arkszept/gmcp_objects.lua` | adapter | stan z `gmcp.Objects.Nums/Data`: nums=replace, data=merge per id, team z flag; guard `[]` jak w rp |
@@ -82,7 +82,7 @@ vos.js 208, ios.js 99, webm.js 315, emoji.js 118.
 | `TextEncoder/UTF-8` | `src/arkszept/utf8.lua` | wprost | jedna funkcja enkod/dekod + walidacja |
 
 Powierzchnia klienta Mudlet (audyt na kodzie 5.0.1): alias, triggery
-(`permRegexTrigger`), `send`, minikonsole/label Geyser, `tempTimer`,
+(`permRegexTrigger`), `send` (raw, bez echo), minikonsole/label Geyser, `tempTimer`,
 `table.save/load`, `gmcp.*`, `playSoundFile`, keybindingi (PTT), clipboard,
 `os.execute` (loader helpera). Każdy symbol ma adapter — degradacja tylko
 zadeklarowana (caps), nigdy cicha.
@@ -115,10 +115,13 @@ zadeklarowana (caps), nigdy cicha.
    `www-arkadia_arkszept/scripts/make_release_zip.py`).
 9. **Jedno źródło prawdy o wersji:** `src/arkszept/version.lua`
    (`ARKSZEPT_VERSION = "X.Y.Z"`); strażnicy czytają wyłącznie ten plik.
-10. **Testy rp nie giną:** node rp (234) uruchamiane w tym repo na
-    **vendorowanym pinie** `vendor/rp/` (strażnik syncu, bump ręczny per
-    release rp — wzorzec mirror-sync harnessu); python rp (219) portowane
-    do Lua/`.test.mjs` plik po pliku (mapa w sekcji 6.2).
+10. **Testy rp nie giną:** node rp (230 — policzone pytest/vitest-style
+    zliczeniem `test(`/`it(` na pinie 6f9d75e, weryfikacja:
+    docs/WERYFIKACJE.md §1) uruchamiane w tym repo na **vendorowanym
+    pinie** `vendor/rp/` (strażnik syncu, bump ręczny per release rp —
+    wzorzec mirror-sync harnessu); python rp (213 — `pytest --collect-only`
+    na tym samym pinie) portowane do Lua/`.test.mjs` plik po pliku
+    (mapa w sekcji 6.2).
 11. **E2E wyłącznie syntetyczne** — fake-serwer harnessu; **bez
     prawdziwych kont i bez automatycznego logowania** (regulamin gry;
     decyzja wiążąca z 2026-10-03, owner). Ręczny test akceptacyjny
@@ -164,7 +167,7 @@ test+fix w jednym commicie, zielone CI przed falą zależną. Dotyczy
 strażników portowanych: RED = guard padający na brak modułu/nazwy przed
 falą, która go wprowadza.
 
-### 6.1. Testy node rp (234, ground truth @ 6f9d75e) — uruchamiane bez zmian
+### 6.1. Testy node rp (230, ground truth @ 6f9d75e) — uruchamiane bez zmian
 
 Na vendorowanym pinie `vendor/rp/` (sekcja 4 pkt 10): wire (test/2/3/4,
 crypt-adapter, estimate, ratchet), vos (codec, diet, multipart, tier,
@@ -172,14 +175,15 @@ vos), webm (vint), ios (codec), opus-golden. Wymagają
 `tests/vectors/` (8 testów czyta złote wektory — kopiowane z
 `docs/arkszept-wasm/wektory/` rp, zero ENOENT w CI).
 
-### 6.2. Testy python rp (219) — portowane do Lua (grupa A) i .test.mjs (grupa B/C)
+### 6.2. Testy python rp (213 = `pytest --collect-only` na pinie 6f9d75e)
+— portowane do Lua (grupa A) i .test.mjs (grupa B/C)
 
-**Grupa A — strażnicy logiki (188) → port 1:1 asercji do Lua:**
+**Grupa A — strażnicy logiki (182) → port 1:1 asercji do Lua:**
 
 | Plik rp | Testów | Co pinezkują | Fala |
 |---|---|---|---|
 | `test_protocol.py` | 36 | protokół: brak maszynerii ACK, zniknięcie szyfrogramu z ekranu, notki | M4/M5 |
-| `test_ui.py` | 115 | zachowania UI: scroll z retry, D9-1, fala 6/F8, strażnicy tekstów | M4/M5 |
+| `test_ui.py` | 109 | zachowania UI: scroll z retry, D9-1, fala 6/F8, strażnicy tekstów | M4/M5 |
 | `test_w3e.py` | 16 | decyzje W3e: ikony telepatii/autoplay | M4 |
 | `test_w8_fala_c.py` | 4 | guardy F-6/F-10 | M5 |
 | `test_pending_sends.py` | 10 | kluczowanie pendingSends per kontakt (A1/A2) | M5 |
@@ -205,8 +209,10 @@ Lua; świeżość base64 nie ma przedmiotu. Decyzja zamknięta.
 - **M0:** strażnicy scaffoldu: `metadata` (wersja 1:1), `hygiene`,
   `sync_pin` (vendor/rp == pin), determinizm zipa (podwójny build,
   identyczny SHA-256).
-- **M1:** wektory krypto: 24 wspólne z rp + TV-1..TV-7 z WIRE-v2
-  (RFC 7748, RFC 5869) — Lua i node czytają **te same pliki wektorów**.
+- **M1:** wektory krypto: 32 checks wspólnych z rp (suita
+  `test_crypto.lua` spike'a f0: SHA/HMAC/HKDF/GCM/E2E/ratchet — dowód
+  zielony pod wasmoon i Lua 5.1.5: docs/WERYFIKACJE.md §2) — Lua i node
+  czytają **te same pliki wektorów**.
 - **M2:** suita wire Lua (ramki, armor, ratchet, grace, maszyny,
   reassembly, EchoTracker, EntropyPool) — asercje 1:1 z node rp
   (para testów: `tests/lua/test_wire_*.lua` ↔ `tests/node/wire_*.test.mjs`
@@ -233,7 +239,9 @@ Lua; świeżość base64 nie ma przedmiotu. Decyzja zamknięta.
 Precedens: `truwer-parity` (rdzeń www i Dargoth w identycznym
 środowisku, wyniki bajtowo identyczne). **Noga „mudlet":** te same
 fixtures, fake-serwer Arkadii, wirtualny zegar i scenariusze
-(33 pliki `arkszept-*`, 249 przypadków: parowanie SAS, round-trip,
+(43 pliki `arkszept-*`, 315 przypadków — stan main 2026-10-04,
+weryfikacja: docs/WERYFIKACJE.md §1; liczby rosną z falami harnessu,
+pin po nazwach plików, nie po liczbach: parowanie SAS, round-trip,
 WIPE, UNPAIR, RESET_NOTIFY, desync fail-open, restart ze snapshotem,
 re-pair, skrzyżowane oferty, zagubione echo, multicast, vos, ios,
 telepatia, reakcje) — silnikiem jest Lua rp **uruchamiana w node przez
@@ -323,16 +331,19 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
 - **Done:** cała suita wire zielona w obu runnerach; scenariusze
   harnessu M2 zielone na nodze mudlet.
 
-### M3 — transport (alias + 10 triggerów + send + gag)
+### M3 — transport (alias + 9 triggerów + send + gag)
 
-- `transport.lua`: `permAlias` `/arkszept` (regex 1:1 z rp), 10
+- `transport.lua`: `permAlias` `/arkszept` (regex 1:1 z rp), 9
   triggerów `permRegexTrigger` z tagiem `arkszept` (definicje 1:1 —
-  INCOMING/ECHO/TELEPATHY_×3/ERR_×4 z rp index.ts:105–126), `send(cmd,
-  false)` + zdejmowanie aliasów/triggerów przy unload.
-- Gag własnych linii: `replaceLine("")`/`deleteLine()` na liniach
-  markerów własnych ramek (D1 — prostszy niż www, brak maskowania
-  cudzych ramek w Mudlecie: ramki odbierane są triggerem i gaggowane
-  lokalnie, wychodzące nie są echoowane przez `send(false)`).
+  INCOMING/ECHO/TELEPATHY_×3/ERR_×4 — werbatim: docs/WERYFIKACJE.md §5;
+  rejestracje w rp index.ts:7862–7908), `send(cmd, false)` +
+  zdejmowanie aliasów/triggerów przy unload.
+- Gag własnych linii: `deleteLine()` na liniach markerów (własne ramki
+  nie są echoowane przez `send(false)`; odbierane ramki gaggowane
+  lokalnie przez trigger). UWAGA zweryfikowana w źródłach 5.0.1:
+  `replaceLine` **nie istnieje** w Mudlet 5.0.1 (brak rejestracji w
+  TLuaInterpreter*.cpp tagu Mudlet-5.0.1) — wyłącznie `deleteLine()`
+  (docs/WERYFIKACJE.md §4).
 - Mock-linia: `tests/lua/test_transport.lua` — sekwencje linii gry
   (szept, echo, telepatia, błędy, mid-packet split symulowany przez
   sekwencję `feedLine`) → asercje regexów i decyzji; test braku
@@ -477,8 +488,8 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 7. Żadnego kodu pluginu przed zielonym światłem danej fali; pytanie
    ownera ≠ zielone światło (zielone = wprost „zielone światło"/„działaj").
 8. Tytuł release = tylko numer wersji; opis w body.
-9. „Plik projektu" = plik w `/mnt/agents/upload/` — sekrety tylko tam,
-   nigdy w repo.
+9. „Plik projektu" = plik przekazany przez ownera poza repo (upload
+   sesji) — sekrety tylko tam, nigdy w repo.
 10. Wersja rp (ground truth) = 4.0.2 @ `6f9d75e`; bump wyłącznie przez
     `scripts/sync_pin.py` + świeży pin w trackerze.
 

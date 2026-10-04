@@ -94,11 +94,15 @@ ekosystemie Qt AVIF istnieje wyłącznie jako zewnętrzny plugin KDE
 kimageformats). `TLabel::setBackgroundImage` zwraca `false` przy
 niewczytanym pliku (TLabel.cpp:418–421) — plugin ma wykrywalny fallback.
 
-Odkrycie dodatnie: Mudlet 5.x ma już capture mikrofonu pod STT
-(`src/SpeechAudioCapture`, `src/MacMicrophonePermission`, most Lua `stt.*`
+Odkrycie dodatnie: master Mudleta ma już capture mikrofonu pod STT
+(`src/SpeechAudioCapture`, `src/MacMicrophonePermission`, Lua `stt.*`
 w `docs/stt-api.md`) — ale do Lua dociera tylko tekst i `audioLevel`,
-**brak surowego PCM**, więc nadawania VoS to nie zamyka (otwiera natomiast
-drogę do przyszłego feature requestu upstream).
+**brak surowego PCM**, więc nadawania VoS to nie zamyka. UWAGA
+zweryfikowana 2026-10-04: `TLuaInterpreterSpeechToText.cpp` **nie
+występuje w tagu Mudlet-5.0.1 ani na master** (404 w API przy nazwie
+znalezionej przez code search) — `stt.*` to poziom PR/branch, **nie ma
+go w oficjalnych buildach 5.0.1**; plan nie polega na stt w żadnym
+punkcie (helper HA, sekcja 8 PLAN.md).
 
 macOS: release podpisywany `codesign -o runtime` + notaryzacja, **bez
 entitlementu `disable-library-validation`** (`CI/osx.after_success.sh:8,26`)
@@ -269,8 +273,13 @@ kodu do utrzymania.
   dokumentowane).
 - 2026-10-04 (sesja 3): macierz buildów 5.0.1 (Qt 6.11.1, brak
   qtimageformats poza Windows; qtimageformats bez AVIF); drabinka VoS
-  (Codec2 ~97% zakresu → „opus-only" nieuczciwe); discovery STT w
-  Mudlet 5.x (capture istnieje, PCM nie wychodzi do Lua); macOS
+  (Codec2 ~97% zakresu → „opus-only" nieuczciwe); discovery STT na branchu PR (capture nie
+  wchodzi do buildów 5.0.1; PCM nie wychodzi do Lua); macOS
   hardened runtime odcina moduły w-procesie (helper-proces działa).
+- 2026-10-04 (sesja 4): dowody prekodowe (docs/WERYFIKACJE.md):
+  krypto-Lua zielone pod wasmoon 1.16.0 (32/32 vs wire.js 4.0.2) i
+  Lua 5.1.5 (5/5 RFC/NIST); zip deterministyczny (podwójny build ==
+  SHA-256); korekta liczb testów (node 230, python 213); brak
+  `replaceLine` w 5.0.1 (wyłącznie `deleteLine()`).
 - 2026-10-04 (sesja 4): scenariusz „zero zmian w klientach" domknięty:
   desktop 100% z helperem (opcje A/B), mudlet-web sufit ~85%.
