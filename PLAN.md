@@ -127,8 +127,17 @@ zadeklarowana (caps), nigdy cicha.
     prawdziwych kont i bez automatycznego logowania** (regulamin gry;
     decyzja wiążąca z 2026-10-03, owner). Ręczny test akceptacyjny
     dwiema sesjami gry = owner, nie bramka CI.
-12. **UI: zachowania 1:1, wygląd wolny** — panel Geyser wg standardu
-    Mudleta; normatywne zachowania z UI-v2/v3 (stany, przepływy, kliki).
+12. **UI: zachowania 1:1, wygląd wolny** — normatywne zachowania z
+    UI-v2/v3 (stany, przepływy, kliki).
+12a. **UI stack: labels + Qt Style Sheets** (nie surowy Geyser):
+    `setLabelStyleSheet` (TLuaInterpreterUI.cpp:3266, rejestracja
+    TLuaInterpreter.cpp:5595) daje pełne QSS: border-radius,
+    gradienty, :hover/:pressed; hover zdarzeniowo przez
+    `setLabelOnEnter/OnLeave` (:5479), tooltip/cursor
+    (:5442/:5444), obrazki SVG/PNG z alfą przez
+    `setBackgroundImage` (:5465). Geyser/minikonsole wyłącznie do
+    historii rozmów (przewijany tekst). Brak webview na
+    desktopie — to sufit platformy; mudlet-web dostaje wersję HTML.
 13. **Budowa i publikacja = konwencja rodziny Mudlet** (docs/
     KONWENCJE.md, źródła: pasek/imperium/ishtar/truwer/treningi):
     XML **generowany** ze `src/` przez `scripts/build_xml.py`

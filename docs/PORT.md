@@ -289,5 +289,9 @@ kodu do utrzymania.
   Lua 5.1.5 (5/5 RFC/NIST); zip deterministyczny (podwójny build ==
   SHA-256); korekta liczb testów (node 230, python 213); brak
   `replaceLine` w 5.0.1 (wyłącznie `deleteLine()`).
+- 2026-10-04 (sesja 5): konwencje budowy/wydania/aktualizacji
+  pluginów Mudlet rodziny (docs/KONWENCJE.md); decyzja UI stack:
+  labels + Qt Style Sheets (`setLabelStyleSheet` 5.0.1) zamiast
+  surowego Geysera — wygląd wolny, zachowania 1:1.
 - 2026-10-04 (sesja 4): scenariusz „zero zmian w klientach" domknięty:
   desktop 100% z helperem (opcje A/B), mudlet-web sufit ~85%.
