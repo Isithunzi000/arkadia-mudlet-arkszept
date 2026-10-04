@@ -1,0 +1,557 @@
+# ArkSzept Mudlet — plan portu 1:1
+
+Wersja dokumentu: 1.0 (2026-10-04). Plan wdrożeniowy portu pluginu
+ArkSzept (źródło: `arkadia-dargoth-arkszept` v4.0.2, ground truth @
+`6f9d75e`) na klienta **Mudlet desktop** (Windows / macOS / Linux) oraz
+**mudlet-web**, jako paczka `.mpackage` (Lua 5.1 + Geyser).
+
+Dokument jest źródłem prawdy o falach, testach i zasadach tego repo.
+Analiza platform (udowodniona w źródłach klientów) żyje w
+`docs/PORT.md` — ten dokument jej nie powiela, tylko z niej wynika.
+Kompletność: każda funkcja pluginu v4.0.2 ma przypisaną falę, źródło
+testów i kryterium done; każde wymaganie protokołu ma punkt
+weryfikacji. Plan jest idempotentny (sekcja 10), deterministyczny
+(sekcja 11) i bezpieczny (sekcja 9, 12).
+
+## 1. Cel i zakres
+
+1. **Pełna interoperacyjność wire** — rozmowa Mudlet ↔ Dargoth ↔ www
+   bez wyjątków (ten sam format ramki, te same chunki, CHUNK_SIZE 3736
+   bez zmian).
+2. **Port 1:1 „na ile się da"** — nic nie projektujemy od nowa; logika
+   przechodzi albo wprost (funkcja po funkcji, nazwy zachowane tam gdzie
+   Lua na to pozwala), albo z nazwanym adapterem IO (storage, timery,
+   transport, UI, kodeki).
+3. **Zero zmian protokołu** — ArkSzept v1 (spec v1.8) + WIRE-v2 + v2
+   ratchet są zamrożone; port konsumuje, nie modyfikuje.
+4. **100% pokrycia testami — żaden test rp nie ginie.** Strażnicy rp
+   przechodzą na Lua albo node, scenariusze harnessu dostają trzecią nogę
+   (Mudlet), nowa powierzchnia dobija swoje red→green.
+5. Zero wulgaryzmów, danych wrażliwych i prawdziwych imion postaci w repo
+   (bloklista rp, strażnik higieny w CI).
+
+Platforma docelowa paczki: **jeden kod Lua** na desktop i mudlet-web.
+Różnice platformowe wyłącznie przez adaptery i loader binariów (helper
+audio, sekcja 8). Werdykt platformowy (co jest 1:1, a co degraduje przez
+caps) jest ustalony w `docs/PORT.md` §5 — ten plan go respektuje
+(faza 1 bez helpera: caps bez bitu głosu; faza helpera: pełne VoS).
+
+## 2. Stan wiedzy o platformie (zweryfikowane 2026-10-04, pełne dowody: docs/PORT.md)
+
+- Mudlet 5.0.1 (Qt 6.11.1, Lua 5.1 osadzone): aliasy/triggery PCRE,
+  `send(text, echo)`, Geyser (minikonsole + klikane labele +
+  `setBackgroundImage`), `tempTimer`, `table.save/load`, GMCP, clipboard,
+  `playSoundFile`. Braki natywne: mikrofon, kodeki Opus/Codec2, enkodery
+  obrazków, glue WASM.
+- mudlet-web (master): pełne API Mudleta po wasmoon (Lua 5.1 WASM), VFS
+  binarny (`writeBinaryFile`), label CSS URL przez service worker,
+  `playSoundFile` Web Audio, GMCP. Braki twarde: mikrofon (brak mostu),
+  procesy, moduły C, FFI — sufit platformy bez zmian w kliencie.
+- Kodowanie: strumień Arkadii to UTF-8 (potwierdzone w źródle Dargoth);
+  profil Mudlet ustawiony na UTF-8; armor czysto ASCII.
+- GMCP multicastu: `Objects.Nums`/`Objects.Data` serwerowe (spec forum
+  t=740, `Specyfikacja GMCP Arkadii.md`) — dostępne w `gmcp.*` w obu
+  klientach Mudleta.
+- Semantyka caps: gate **nadawczy** (V4: VOICE tylko do bit0=1; IoS
+  analogicznie bit1; format bit2 peera). Drabinka VoS: Codec2 ~97%
+  zakresu czasu → deklaracja bit0 tylko z pełnym kodekiem (spec 16.9).
+  Ramka IMAGE przewiduje PNG/JPEG (format 1/2) → nadawanie PNG/JPEG bez
+  enkodera.
+
+## 3. Mapowanie 1:1 modułów
+
+Zasada: te same funkcje, te same nazwy tam gdzie Lua pozwala; adaptery
+wyłącznie IO. Stan liczbowy rp @ `6f9d75e`: index.ts 8047, wire.js 1995,
+vos.js 208, ios.js 99, webm.js 315, emoji.js 118.
+
+| Plik rp | Cel w tym repo | Klasa | Uwagi |
+|---|---|---|---|
+| `wire.js` | `src/arkszept/wire.lua` | wprost | ramki, armor base32, X25519 (ręczny), HKDF/AES-GCM przez adapter `crypt`, ratchet v2, grace, Reassembler, EchoTracker, EntropyPool, Session2, ContactMachine2, budżety VoS; timery i persist wstrzykiwane |
+| `vos.js` | `src/arkszept/vos.lua` | wprost | drabinka, tłumienie ciszy (DSP w helperze fazy VoS), warianty multicastu, wybór kodeka/kontenera |
+| `webm.js` | `src/arkszept/webm.lua` | wprost | muxer/demuxer WebM (Ebml vint) — czysta logika |
+| `ios.js` | `src/arkszept/ios.lua` | wprost | overhead, kapsułka, budżet obrazka |
+| `emoji.js` | `src/arkszept/emoji.lua` | wprost | słownik reakcji (kopiuj-wklej) |
+| `index.ts` (logika) | `src/arkszept/logic.lua` | wprost | kontakty, sesje, parowanie, historie, TTL, multicast, reakcje, delete, echo resolution (A1 pendingKey/ctlKey/resolvePendingKey), pending sends, cooldowny — bez DOM |
+| `index.ts` (transport) | `src/arkszept/transport.lua` | adapter | alias `/arkszept` (permAlias), 10 triggerów regex 1:1, `send(false)`, gag własnych linii (replace/deleteLine) |
+| `index.ts` (storage) | `src/arkszept/storage.lua` | adapter | `table.save/table.load` w profilu; klucze z rp zachowane (per postać: prefiks postaci z `gmcp.Char` — źródło własne, nie `currentCharacter`) |
+| `index.ts` (timery) | `src/arkszept/timers.lua` | adapter | `tempTimer`/`killTimer` za wstrzykiwanym interfejsem |
+| team/objects (API Dargoth) | `src/arkszept/gmcp_objects.lua` | adapter | stan z `gmcp.Objects.Nums/Data`: nums=replace, data=merge per id, team z flag; guard `[]` jak w rp |
+| `index.ts` (UI) | `src/arkszept/ui/` | adapter | panel Geyser (userwindow + minikonsole historia + klikane labele); zachowania normatywne z UI-v2/v3, wygląd wolny |
+| kodeki WASM | helper audio (sekcja 8) | adapter | poza paczką Lua; glue Emscripten nie działa w Lua |
+| WebCrypto | `src/arkszept/crypto_lua/` | wprost | spike f0 (sha256/hmac/hkdf/aes_gcm/x25519) — już zweryfikowane 24/24 wektorów w harnessie |
+| `TextEncoder/UTF-8` | `src/arkszept/utf8.lua` | wprost | jedna funkcja enkod/dekod + walidacja |
+
+Powierzchnia klienta Mudlet (audyt na kodzie 5.0.1): alias, triggery
+(`permRegexTrigger`), `send`, minikonsole/label Geyser, `tempTimer`,
+`table.save/load`, `gmcp.*`, `playSoundFile`, keybindingi (PTT), clipboard,
+`os.execute` (loader helpera). Każdy symbol ma adapter — degradacja tylko
+zadeklarowana (caps), nigdy cicha.
+
+## 4. Decyzje (podjęte 2026-10-04, wiążące)
+
+1. **Osobne repo** — niniejsze `arkadia-mudlet-arkszept` (prywatne do
+   czasu upublicznienia pluginu). Wersjonowanie paczki niezależne od rp
+   (start 1.0.0); wersja protokołu v1/spec v1.8 bez zmian.
+2. **Jeden kod Lua na desktop i mudlet-web** — różnice wyłącznie w
+   loaderze helpera (desktop) i drobiazgach adapterów (brak `os.execute`
+   w mudlet-web → helper po prostu nie istnieje; caps się nie zmienia).
+3. **CHUNK_SIZE 3736 bez zmian** — rp definiuje drut; Mudlet respektuje.
+4. **Caps fazy 1 (bez helpera): `0x12`** (obrazki + reakcje, bez bitu 0,
+   bit2=0 → peery wyślą WebP). **Caps fazy helpera: `0x37`.** Zmiana caps
+   = stała w jednym miejscu (`src/arkszept/caps.lua`) + strażnik.
+5. **Licencja AGPL-3.0** jak w pozostałych repo autora; licencje
+   third-party tylko w fazie helpera (codec2 LGPL — oferta źródła w
+   THIRD-PARTY-NOTICES).
+6. **Dystrybucja: `.mpackage`** (zip) — instalacja przez dialog paczek
+   Mudleta; kanał aktualizacji: repozytorium paczek Mudleta (fork
+   `mudlet-package-repository`) po upublicznieniu; przedtem ręczny
+   import z release GitHub.
+7. **Język paczki: Lua 5.1** (bez LuaJIT-izmów — mudlet-web/wasmoon to
+   czysty 5.1; zakaz `bit` — używać `bit32`? NIE: `bit32` to Lua 5.2.
+   Decyzja: arytmetyka bajtowa na liczbach całkowitych i tablicach,
+   zgodnie ze spikiem f0 — spike już działa na 5.1, go kopiujemy).
+8. **Determinizm builda:** zip z FIXED_DATE 1980-01-01, wpisy sortowane,
+   STORED, podwójny build = identyczny SHA-256 (przenosimy recepturę z
+   `www-arkadia_arkszept/scripts/make_release_zip.py`).
+9. **Jedno źródło prawdy o wersji:** `src/arkszept/version.lua`
+   (`ARKSZEPT_VERSION = "X.Y.Z"`); strażnicy czytają wyłącznie ten plik.
+10. **Testy rp nie giną:** node rp (234) uruchamiane w tym repo na
+    **vendorowanym pinie** `vendor/rp/` (strażnik syncu, bump ręczny per
+    release rp — wzorzec mirror-sync harnessu); python rp (219) portowane
+    do Lua/`.test.mjs` plik po pliku (mapa w sekcji 6.2).
+11. **E2E wyłącznie syntetyczne** — fake-serwer harnessu; **bez
+    prawdziwych kont i bez automatycznego logowania** (regulamin gry;
+    decyzja wiążąca z 2026-10-03, owner). Ręczny test akceptacyjny
+    dwiema sesjami gry = owner, nie bramka CI.
+12. **UI: zachowania 1:1, wygląd wolny** — panel Geyser wg standardu
+    Mudleta; normatywne zachowania z UI-v2/v3 (stany, przepływy, kliki).
+
+## 5. Struktura repo (docelowa, zasiew M0)
+
+```
+src/arkszept/
+  version.lua  caps.lua  bootstrap.lua
+  crypto_lua/  (sha256 hmac hkdf aes_gcm x25519 — z spike f0)
+  wire.lua  vos.lua  ios.lua  webm.lua  emoji.lua  utf8.lua
+  logic.lua  transport.lua  storage.lua  timers.lua
+  gmcp_objects.lua  main.lua
+  ui/  (panel.lua, kontakty.lua, sas.lua, kompozer.lua, historia.lua)
+tests/
+  lua/           (suity czysto-Lua, runner tests/lua/run.lua, stdlib only)
+  node/          (.test.mjs — złote wektory wspólne z vendor/rp + strażnicy)
+  vectors/       (wektory vendoringowane z rp — kopia, zero sieci w CI)
+  guards/        (hygiene, syncu, metadanych)
+vendor/rp/       (pin modułów JS rp — wire.js vos.js ios.js webm.js emoji.js
+                  + docs/arkszept-wasm/wektory/; strażnik sha)
+scripts/
+  build_mpackage.py   (deterministyczny zip; --check tryb idempotentny)
+  sync_pin.py         (bump vendor/rp z rp @ tag; drukuje nowe sha)
+  check_hygiene.py    (wulgaryzmy/sekrety/bloklista imion — lokalnie i CI)
+docs/
+  PORT.md  PLAN.md  (niniejszy)  [opcjonalnie później: GMCP, UI-decyzje]
+.github/workflows/
+  tests.yml  (lua5.1 + node 24, zero sieci pozd. checkout)
+README.md  LICENSE  THIRD-PARTY-NOTICES.md
+releases/  (mpackage zasiewu)
+```
+
+## 6. Testy
+
+**Zasada nadrzędna (z PLAN.md www, bez zmian):** 100% pokrycia — żaden
+test rp nie ginie; jeśli trzeba dołożyć — dokładamy. Red→green każdą
+falę: test padający LOKALNIE (nigdy CI), RED w komunikacie commita,
+test+fix w jednym commicie, zielone CI przed falą zależną. Dotyczy
+strażników portowanych: RED = guard padający na brak modułu/nazwy przed
+falą, która go wprowadza.
+
+### 6.1. Testy node rp (234, ground truth @ 6f9d75e) — uruchamiane bez zmian
+
+Na vendorowanym pinie `vendor/rp/` (sekcja 4 pkt 10): wire (test/2/3/4,
+crypt-adapter, estimate, ratchet), vos (codec, diet, multipart, tier,
+vos), webm (vint), ios (codec), opus-golden. Wymagają
+`tests/vectors/` (8 testów czyta złote wektory — kopiowane z
+`docs/arkszept-wasm/wektory/` rp, zero ENOENT w CI).
+
+### 6.2. Testy python rp (219) — portowane do Lua (grupa A) i .test.mjs (grupa B/C)
+
+**Grupa A — strażnicy logiki (188) → port 1:1 asercji do Lua:**
+
+| Plik rp | Testów | Co pinezkują | Fala |
+|---|---|---|---|
+| `test_protocol.py` | 36 | protokół: brak maszynerii ACK, zniknięcie szyfrogramu z ekranu, notki | M4/M5 |
+| `test_ui.py` | 115 | zachowania UI: scroll z retry, D9-1, fala 6/F8, strażnicy tekstów | M4/M5 |
+| `test_w3e.py` | 16 | decyzje W3e: ikony telepatii/autoplay | M4 |
+| `test_w8_fala_c.py` | 4 | guardy F-6/F-10 | M5 |
+| `test_pending_sends.py` | 10 | kluczowanie pendingSends per kontakt (A1/A2) | M5 |
+| `test_ctrl_send_error.py` | 5 | atrybucja błędów per akcja kontrolna | M5 |
+| `test_mc_leg_meta.py` | 2 | counter + fp sesji per noga multicastu | M6 |
+
+**Grupa B — strażnicy infra (29) → adaptacja do realiów Mudleta:**
+
+| Plik rp | Testów | Cel | Fala |
+|---|---|---|---|
+| `test_metadata.py` | 4 | spójność wersji zip ↔ `version.lua` | M0 |
+| `test_publication.py` | 8 | mpackage release'owy + README | M8 |
+| `test_repo_hygiene.py` | 3 | higiena repo | M0 |
+| `test_docs_audit.py` | 13 | audyt dokumentów portu (spec + licencje) | M2 |
+| `test_name_blocklist.py` | 1 | bloklista imion — koncepcja bez zmian | M0 |
+
+**Grupa C — strażnik WASM (2)** → zastępowany strażnikiem wektorów
+`tests/vectors/` (pin sha kopii wektorów) — WASM nie wchodzi do paczki
+Lua; świeżość base64 nie ma przedmiotu. Decyzja zamknięta.
+
+### 6.3. Nowa powierzchnia Mudlet — nowe testy (każda fala dobija swoje red→green)
+
+- **M0:** strażnicy scaffoldu: `metadata` (wersja 1:1), `hygiene`,
+  `sync_pin` (vendor/rp == pin), determinizm zipa (podwójny build,
+  identyczny SHA-256).
+- **M1:** wektory krypto: 24 wspólne z rp + TV-1..TV-7 z WIRE-v2
+  (RFC 7748, RFC 5869) — Lua i node czytają **te same pliki wektorów**.
+- **M2:** suita wire Lua (ramki, armor, ratchet, grace, maszyny,
+  reassembly, EchoTracker, EntropyPool) — asercje 1:1 z node rp
+  (para testów: `tests/lua/test_wire_*.lua` ↔ `tests/node/wire_*.test.mjs`
+  na wspólnych fixture'ach).
+- **M3:** transport na mocku linii (sekwencje linii gry → regexy →
+  decyzje pluginu; gag; `send(false)`; brak odpowiedzi na odebranie —
+  asercja regulaminowa).
+- **M4–M7:** testy logiki (port grupy A) + storage per postać +
+  GMCP objects (fixtures ramek `Objects.Nums/Data`).
+- **E2E:** tylko syntetyczne (harness, sekcja 6.5). Headless smoke
+  ładowania paczki w Mudlecie bez sesji gry — ręcznie, nie CI.
+
+### 6.4. Runnery (deterministyczne, zero sieci)
+
+- **Lua:** `tests/lua/run.lua` — stdlib-only (Lua 5.1), discovery
+  `test_*.lua`, zliczanie, exit code; w CI przez `leafo/gh-actions-lua`
+  z `luaVersion: "5.1.5"` (pin w workflow). Lokalnie: `lua5.1`.
+- **Node:** `node --test tests/node/` (node 24, pin jak www).
+- **Wejście wektorowe:** wyłącznie `tests/vectors/` (vendoring) — CI nie
+  pobiera nic z sieci poza checkoutem i toolchainem.
+
+### 6.5. Harness scenariuszowy (`arkadia-dargoth-testy`) — trzecia noga
+
+Precedens: `truwer-parity` (rdzeń www i Dargoth w identycznym
+środowisku, wyniki bajtowo identyczne). **Noga „mudlet":** te same
+fixtures, fake-serwer Arkadii, wirtualny zegar i scenariusze
+(33 pliki `arkszept-*`, 249 przypadków: parowanie SAS, round-trip,
+WIPE, UNPAIR, RESET_NOTIFY, desync fail-open, restart ze snapshotem,
+re-pair, skrzyżowane oferty, zagubione echo, multicast, vos, ios,
+telepatia, reakcje) — silnikiem jest Lua rp **uruchamiana w node przez
+`wasmoon` (pin wersji w package.json harnessu)**, ładująca
+`src/arkszept/*.lua` bez zmian; sterowanie przez shimi transport/storage
+zamiast `api` Dargotha. Kontrole negatywne (mutanty) i asercja
+regulaminowa przenoszą się bez zmian.
+
+**Przypisanie scenariuszy do fal (red→green lokalnie w harnessie):**
+- **M2:** bind, engine-v3, escape, reinit-guard + główna suita arkszept
+- **M4:** lista-layout, ui-polish, kompozer, w3b, w3e
+- **M5:** formy-telepatia, nosniki, del-1of1, interlock, pending
+- **M6:** multicast, mc-delete, mc-reactions, telepatia-limity, emoji
+- **M7:** ios (4 suit)
+- **M9:** vos (6 suit), fake-mic-stub, mute — po zielonym helperze
+- Strażnik syncu (pin wersji rp + komplet plików w vendor/rp) — bump po
+  każdym release rp, analog `arkszept-mirror-sync`.
+
+**Minuty Actions (twardo, polityka 2026-09-24):** noga mudlet harnessu =
+`wasmoon` w vm node, **bez przeglądarki** — tani; odpala się na
+triggerach `dargoth-testy`, nie na pushach tego repo. To repo: Tests na
+push (lua + node, sekundy). Pełna macierz ręcznie (dispatch) + strażnik
+`workflow-macierz` jak w pozostałych repo.
+
+## 7. Fale (każda fala = osobne zielone światło ownera)
+
+Numeracja `M*` (Mudlet); podfale helpera `HA*`. „Done" = wszystkie
+kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
+
+### M0 — scaffold repo (zero logiki pluginu)
+
+- Struktura z sekcji 5 w całości; `version.lua` (1.0.0), `caps.lua`
+  (0x12), `LICENSE`, `README.md` (instalacja: import mpackage, alias
+  `/arkszept` jeszcze nieaktywny — README opisuje docelowo, strażnik
+  pinezkuje sekcje), `THIRD-PARTY-NOTICES.md` (na dziś tylko „brak
+  komponentów third-party" — wpisy helpera dojdą w HA).
+- `vendor/rp/` — pin @ 4.0.2 (`6f9d75e`): wire.js, vos.js, ios.js,
+  webm.js, emoji.js + `tests/vectors/` (kopia wektorów). Plik
+  `vendor/rp/PIN` (sha256 per plik) + strażnik.
+- `scripts/build_mpackage.py` (deterministyczny, FIXED_DATE 1980-01-01,
+  STORED, sortowane wpisy; `--check` = tryb idempotentny: weryfikuje
+  zgodność bez nadpisywania), `scripts/sync_pin.py`, 
+  `scripts/check_hygiene.py` (bloklista wulgaryzmów, wzorce sekretów —
+  `github_pat_`, `sk-`, klucze PEM; bloklista imion z rp).
+- `releases/arkadia_mudlet_arkszept_1_0_0.mpackage` zbudowany i
+  zacommitowany (zasiew — bez niego strażnicy metadanych nie mają czego
+  czytać; zawartość: wyłącznie version.lua + README paczki, zero logiki).
+- Workflow `Tests` (lua 5.1.5 + node 24, checkout + toolchain — zero
+  pobierania wektorów).
+- Strażnicy M0: metadata, hygiene, sync_pin, determinizm zipa.
+- **Done:** zielone CI; podwójny build = identyczny SHA-256; skrypty
+  `--check` przechodzą bez zmian przy powtórzeniu (idempotentność
+  udowodniona wykonaniem dwukrotnym).
+
+### M1 — krypto-Lua (import spike'a + wektory)
+
+- Spike f0 z `arkadia-dargoth-testy/docs/f0-spike/` (sha256, hmac, hkdf,
+  aes_gcm, x25519) przechodzi do `src/arkszept/crypto_lua/` **bez zmian
+  logiki** — porównanie bajtowe ze źródłem spike'a jest częścią testu
+  akceptacji (diff review, nie test automatyczny: spike żyje w innym
+  repo; strażnik syncu wymusza ręczny bump notatką w trackerze).
+- `src/arkszept/utf8.lua` (enkod/dekod/walidacja UTF-8 — bajtowe
+  łańcuchy Lua).
+- Wektory: 24 wspólne rp + TV-1..TV-7 (WIRE-v2 §15) wpisane do
+  `tests/vectors/`; suita Lua `tests/lua/test_crypto.lua` + node
+  `tests/node/crypto_golden.test.mjs` czytają te same pliki.
+- Red→green: suita Lua pada na pustym crypto_lua (RED udokumentowany),
+  zielona po imporcie.
+- **Done:** 31/31 wektorów zielonych w Lua i node; `x25519.lua`
+  zgodny ze spikiem bajtowo.
+
+### M2 — wire.lua 1:1
+
+- Transliteracja `wire.js` (1995 linii) funkcja po funkcji: armor
+  base32, ramki, X25519 (ręczny — istniejący z M1), HKDF/AES-GCM przez
+  `createCrypt` adapter (interfejs jak `createWebCryptoCrypt`),
+  `deriveSessionKeys2`, ratchet v2 (`ratchetForward`, MAX_SKIP 4096,
+  grace GRACE_MS, `demoteRecvToGrace`), Reassembler, EchoTracker,
+  EntropyPool, Session2, ContactMachine2, `checkCaps`, budżety VoS.
+- Wstrzykiwanie: `persist/snapshot`, `setTimeoutFn/clearTimeoutFn`,
+  `crypt` — interfejsy jak w rp (konstruktory przyjmują opts).
+- Testy: para Lua↔node na wspólnych fixture'ach dla każdej grupy
+  (wire/test2/3/4, ratchet, crypt-adapter, estimate); asercje 1:1
+  z rp (grupa A nie dotyka jeszcze wire — to M4+).
+- Strażnik `test_docs_audit` (port, 13) — zasada: docs PORT.md/PLAN.md
+  istnieją, licencje w NOTICES, sekcje wymagane.
+- **Done:** cała suita wire zielona w obu runnerach; scenariusze
+  harnessu M2 zielone na nodze mudlet.
+
+### M3 — transport (alias + 10 triggerów + send + gag)
+
+- `transport.lua`: `permAlias` `/arkszept` (regex 1:1 z rp), 10
+  triggerów `permRegexTrigger` z tagiem `arkszept` (definicje 1:1 —
+  INCOMING/ECHO/TELEPATHY_×3/ERR_×4 z rp index.ts:105–126), `send(cmd,
+  false)` + zdejmowanie aliasów/triggerów przy unload.
+- Gag własnych linii: `replaceLine("")`/`deleteLine()` na liniach
+  markerów własnych ramek (D1 — prostszy niż www, brak maskowania
+  cudzych ramek w Mudlecie: ramki odbierane są triggerem i gaggowane
+  lokalnie, wychodzące nie są echoowane przez `send(false)`).
+- Mock-linia: `tests/lua/test_transport.lua` — sekwencje linii gry
+  (szept, echo, telepatia, błędy, mid-packet split symulowany przez
+  sekwencję `feedLine`) → asercje regexów i decyzji; test braku
+  odpowiedzi na odebranie (regulamin).
+- Ręczny smoke: paczka ładuje się w Mudlecie (konsola błędów czysta),
+  potwierdza owner.
+- **Done:** mock-linia zielona; smoke włączenia zielony (raport ownera);
+  handoff do M4.
+
+### M4 — logika ToS + storage + panel podstawowy
+
+- `logic.lua`: kontakty (formy dopełniacz/celownik, edycja bez utraty
+  parowania), maszyny stanów parowania (O/N/P, skrzyżowane oferty,
+  PENDING_OFFERS_CAP=8), sesje, SAS, historie per kontakt.
+- `storage.lua`: klucze rp (kontakty, machine, entropy, TTL, opcje) pod
+  `getMudletHomeDir()`; per postać — identyfikator postaci z
+  `gmcp.Char.Name` (fallback: wspólny prefiks + komunikat), NIGDY z
+  własności klienta www (`currentCharacter` nie istnieje w Mudlecie —
+  adapter, nie zmiana logiki).
+- `timers.lua`: tempTimer/killTimer za interfejsem.
+- `ui/`: panel userwindow + lista kontaktów + kompozer + historia
+  (minikonsole); port renderHistory/renderContactList (zachowania UI-v3:
+  layout auto-dobór, banery, stany puste; wygląd wolny).
+- Testy: port `test_protocol.py` (36) część 1, `test_ui.py` (115) część
+  panelu, `test_w3e.py` (16); storage: restart-proof (zapis snapshotów
+  sesji, odtworzenie maszyn).
+- Scenariusze harnessu M4 (lista-layout, ui-polish, kompozer, w3b, w3e).
+- **Done:** parowanie SAS end-to-end syntetycznie (dwie instancje Lua w
+  harnessie na fake-serwerze); restart nie gubi sesji; suity zielone.
+
+### M5 — echo resolution + kontrolki
+
+- Port A1: pendingKey/ctlKey/resolvePendingKey, pendingSends per
+  kontakt, SEND_ECHO_TIMEOUT_MS=5000, ECHO_NOTICE_TTL_MS=30000.
+- Kontrolki per-contact: „Szyfruj szepty" (chwilowy jawny), TTL, menu
+  ⋮ (Sparuj / Zweryfikuj / Wyczyść rozmowę / Usuń parowanie / Edytuj /
+  Nośnik). Akcje kontrolne: WIPE, UNPAIR, DELETE, RESET_NOTIFY.
+- Testy: `test_pending_sends.py` (10), `test_ctrl_send_error.py` (5),
+  `test_w8_fala_c.py` (4), dokończenie `test_protocol.py` i `test_ui.py`.
+- Scenariusze M5 (formy-telepatia, nosniki, del-1of1, interlock).
+- **Done:** scenariusze kolizji echa (regresje A1/A2) zielone; akcje
+  kontrolne z atrybucją błędów.
+
+### M6 — telepatia + multicast + reakcje
+
+- Telepatia: nośnik `pomysl do`, limity (TELEPATHY_MAX_LINES=2, tylko
+  1:1, parowanie zawsze szeptem), echa i błędy (regexy z M3).
+- `gmcp_objects.lua`: stan `Objects.Nums/Data` (nums=replace,
+  data=merge per id, team/team_leader z spec GMCP), celowanie multicastu
+  = drużyna + obiekty w lokacji; guard `[]` (identyczny semantycznie z
+  rp); drabinka linii per N odbiorców (V1 floor 6/3/2/1).
+- Reakcje emoji: słownik + historia „ostatnio używane” (LS key rp).
+- Testy: `test_mc_leg_meta.py` (2), suity multicast/telepatia harnessu,
+  emoji; matryca stan×ramka (spec §13) — przypadki skrzyżowań.
+- **Done:** multicast per noga z agregatem; telepatia z limitami;
+  reakcje obustronne syntetycznie.
+
+### M7 — IoS
+
+- Odbiór: reassembly wielofragmentowy (jak ToS), zapis bajtów do
+  profilu, podgląd w labelu (`setBackgroundImage`), fallback przy
+  `false`: komunikat + ścieżka na dysku (AVIF i WebP tam gdzie Qt nie
+  dekoduje — macOS dmg/AppImage/deb bez qtimageformats; patrz
+  docs/PORT.md V3.1); teardown rewinding URL/label (ochrona pamięci,
+  wzorzec A5 rp).
+- Nadawanie: PNG/JPEG z dysku — bajty as-is (format 2/1); budżet i
+  liczenie linii (ios.js 1:1); cooldown IoS (LS key rp); brak
+  konwersji wejścia i AVIF (deklaracja caps bit2=0 od M0 — peery
+  wyślą WebP).
+- Testy: suity ios rp (codec, 4 suit w harnessie), strażnicy budżetu.
+- **Done:** obrazek Mudlet↔www syntetycznie (fake-serwer dwie instancje
+  + leg www harnessu); fallback zweryfikowany ręcznie na buildzie bez
+  qtimageformats.
+
+### M8 — TTL/wipe/timed text + release 1.0.0
+
+- TTL wiadomości znikających (clampy czasu „decyzja 28"), wipe
+  obustronny, timed text (odpytki sesji), delete.
+- Release 1.0.0: mpackage deterministyczny, GitHub Release (tytuł =
+  numer wersji), README z instrukcją (UTF-8 profilu, instalacja,
+  ograniczenia platformowe), `test_publication.py` (8) port.
+- Scenariusze: reakcje, lifecycle-w8.
+- **Done:** pełna parzystość funkcji z rp v4.0.2 poza VoS; release
+  opublikowany; podwójny build zipa identyczny.
+
+### M9 — VoS (tylko po zielonym HA, sekcja 8)
+
+- `vos.lua` + `webm.lua` już przeszły w M2; tu pełny pipeline:
+  PTT (keybinding), nagrywanie przez helper (record/stop plik-flagą,
+  polling tempTimer), trim ciszy (logika 1:1; DSP w helperze),
+  drabinka auto-doboru (spec 16.5), kontenery WebM/diet (webm.lua 1:1),
+  odbiór: reassembly → zapis → helper dekoduje → `playSoundFile`;
+  autoplay preference, cooldown 120 s, capy 30 s/10 s (V2/V5), caption.
+- Caps na `0x37` (jedna stała + strażnik).
+- Testy: vos rp (codec, diet, multipart, tier, vos) już zielone od M2
+  (logika); tu suity harnessu vos (6), fake-mic-stub, mute; testy
+  interfejsu helpera (mock plikowy: start/stop/polling/timeout).
+- **Done:** głosówka Mudlet↔www i Mudlet↔Dargoth — syntetycznie
+  wszystkie tiery; ręcznie: nagrywanie→odsłuch na trzech OS (owner).
+
+## 8. Helper audio (podfale HA — osobne zieleń światła)
+
+Decyzja z docs/PORT.md §7: **opcja B** — jeden CLI `arkszept-audio`
+(miniaudio public domain + codec2 LGPL + libopus BSD + libwebp/libdav1d;
+~3–6 MB per OS). Alternatywa A (gotowe c2enc/c2dec/opusenc/opusdec +
+ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
+
+- **HA0 — spike (Linux, ręczny):** record 5 s → encode codec2 1300 →
+  decode → WAV odtworzony przez `playSoundFile` w Mudlecie. Kryterium:
+  plik WAV brzmi (owner odsłuch) + round-trip deterministyczny bajtowo
+  na wektorach `wasm_*.c2` z rp.
+- **HA1 — spec + repo helpera:** interfejs CLI zamarznięty przed kodem:
+  `record start|stop` (plik-flagowy stop, output wav 8 kHz mono int16),
+  `encode c2|opus` (in wav → out bin), `decode c2|opus|webm|diet` (in bin
+  → out wav), `imgconv webp|avif → png`. Kody wyjścia, timeouty,
+  kontrakty plikowe. CI: macierz buildów (windows/linux/macos, macOS
+  fat lub ×2 arch). Strażnicy: wektory rp (codec2 wasm_*.c2, vos_v18_*
+  golden) dekodowane przez CLI == oczekiwane.
+- **HA2 — integracja paczki:** loader per OS w `src/arkszept/audio/`
+  (detekcja `mudlet.os`, ścieżka w profilu, brak helpera = degradacja
+  czysta z komunikatem), binaria w paczce, THIRD-PARTY-NOTICES uzupełnione
+  (LGPL codec2 — oferta źródła).
+- **HA3:** fala M9.
+- **Ograniczenia świadome (nie do ruszania bez decyzji ownera):**
+  start/stop z opóźnieniem pollingu ~50–200 ms; prompt mikrofonu pokazuje
+  nazwę helpera; macOS: pierwszy start = prompt TCC per ścieżka helpera.
+
+## 9. Zasady wiążące dla prac w tym repo (nienaruszalne)
+
+1. Cała komunikacja i komunikaty commitów po polsku; pytania tekstem
+   (nigdy menu).
+2. Red→green: test padający weryfikowany **lokalnie** (nigdy CI), RED
+   w komunikacie commita, test+fix w jednym commicie; na GitHub tylko
+   zielone commity.
+3. GitHub wyłącznie przez REST API + PAT z plików projektu; nigdy
+   force-push; po 504/timeout — GET-weryfikacja przed retry.
+4. Zero wulgaryzmów, danych wrażliwych, prawdziwych imion postaci,
+   wzmianek o AI/narzędziach w treści repo (strażnik `check_hygiene.py`
+   lokalnie i w CI przy każdym pushu).
+5. Edycje sekwencyjne per plik; grep-weryfikacja po każdej partii.
+6. Commit per krok; checkbox trackera w tym samym commicie.
+7. Żadnego kodu pluginu przed zielonym światłem danej fali; pytanie
+   ownera ≠ zielone światło (zielone = wprost „zielone światło"/„działaj").
+8. Tytuł release = tylko numer wersji; opis w body.
+9. „Plik projektu" = plik w `/mnt/agents/upload/` — sekrety tylko tam,
+   nigdy w repo.
+10. Wersja rp (ground truth) = 4.0.2 @ `6f9d75e`; bump wyłącznie przez
+    `scripts/sync_pin.py` + świeży pin w trackerze.
+
+## 10. Idempotentność (każdy krok da się powtórzyć bezpiecznie)
+
+- Wszystkie skrypty mają tryb `--check`: `build_mpackage.py --check`
+  weryfikuje zip bez nadpisywania; `sync_pin.py` bez argumentów drukuje
+  rozbieżności, nie zmienia plików; `check_hygiene.py` zawsze read-only.
+- Push przez Git Data API: GET ref → blob → tree(base_tree) → commit →
+  PATCH ref → GET-weryfikacja (sha + blob sha liczone lokalnie
+  `sha1("blob <len>\0"+content)`); ponowne wykonanie sekwencji po
+  weryfikacji nie tworzy duplikatów (504-rule: verify-before-retry).
+- Strażnicy nie mutują: padają albo przechodzą; naprawa wyłącznie
+  commitem red→green.
+- Wektory i pin vendoringowane — CI deterministyczne w czasie (zero
+  pobierania zależności poza toolchainiem z pinowanymi wersjami).
+- Tracker jest jedynym miejcem stanu fal — odtworzenie postępu =
+  odczyt PLAN.md §13 + `git log`.
+
+## 11. Determinizm (pinned, bez „latest")
+
+| Element | Pin | Miejsce pinu |
+|---|---|---|
+| rp ground truth | v4.0.2 @ `6f9d75e` | `vendor/rp/PIN` |
+| Lua (testy) | 5.1.5 | workflow gh-actions-lua |
+| Node | 24 | workflow |
+| wasmoon (harness) | wersja w package.json harnessu | `arkadia-dargoth-testy` |
+| Zip | FIXED_DATE 1980-01-01, STORED, sortowane | `build_mpackage.py` |
+| Wersja paczki | `version.lua` (jedyny) | strażnik metadata |
+| Caps fazy | `caps.lua` (0x12 → 0x37 w M9) | strażnik |
+
+## 12. Bezpieczeństwo
+
+- Sekrety: wyłącznie w plikach projektu; skan wzorców (`github_pat_`, PEM,
+  `sk-`) w `check_hygiene.py` na każdym pushu i lokalnie przed commitem.
+- Bloklista imion postaci (z rp) — ta sama lista, ten sam strażnik.
+- Testy e2e bez prawdziwych kont (regulamin gry) — asercja w harnessie.
+- Asercja regulaminowa pluginu: odebranie NIGDY nie odpowiada (test
+  w M3, mutanty w harnessie).
+- Helper audio: komunikacja wyłącznie plikowa w profilu; helper nie ma
+  dostępu do sieci (audyt binariów przed release; strażnik w HA1).
+
+## 13. Tracker
+
+- [ ] M0 scaffold repo (zielone światło: __)
+- [ ] M1 krypto-Lua + wektory (zielone światło: __)
+- [ ] M2 wire.lua 1:1 (zielone światło: __)
+- [ ] M3 transport (zielone światło: __)
+- [ ] M4 logika ToS + storage + panel (zielone światło: __)
+- [ ] M5 echo resolution + kontrolki (zielone światło: __)
+- [ ] M6 telepatia + multicast + reakcje (zielone światło: __)
+- [ ] M7 IoS (zielone światło: __)
+- [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
+- [ ] M9 VoS (zielone światło: __, wymaga HA)
+- [ ] HA0 spike audio (zielone światło: __)
+- [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)
+- [ ] HA2 integracja paczki (zielone światło: __)
+
+## 14. Ryzyka i świadome odstępstwa od 1:1
+
+1. **UI nie przechodzi 1:1 wizualnie** — popup Dargotha ≠ panel Geyser;
+   zachowania i przepływy 1:1 (normatywne z UI-v2/v3), wygląd wolny.
+2. **WebP/AVIF inline zależy od buildu Qt** (docs/PORT.md V3.1) — fallback
+   zapis+viewer zawsze działa; konwersja przyjdzie z helperem (HA1).
+3. **VoS fazy 1 nie istnieje** — twarda degradacja caps (bit0=0), zgodna
+   z protokołem; nie „niedokończenie".
+4. **mudlet-web bez helpera/procesów** — paczka działa, ale sufit
+   platformy (bez VoS) — dokumentowane, nie naprawiane w tym repo.
+5. **Prywatne dane GMCP** — `Objects.*` nieudokumentowane formalnie
+   poza specyfikacją forum; guard `[]` jak w rp; zmiana serwera =
+   degradacja czysta, nie crash.
+6. **Vendor pin rp** — ręczny bump (`sync_pin.py`); ryzyko dryfu
+   zamyka strażnik syncu (build czerwony przy rozbieżności).
+7. **Snapshoty sesji przy grace/clock-skew** — wymagają testu praktycznego
+   po M4 (reconnect w trakcie grace); scenariusz harnessu: restart ze
+   snapshotem + desync fail-open.
