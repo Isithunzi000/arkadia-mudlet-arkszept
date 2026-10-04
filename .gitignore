@@ -1,0 +1,4 @@
+dist/
+.name-blocklist
+__pycache__/
+*.pyc

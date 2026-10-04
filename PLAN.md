@@ -578,7 +578,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 
 ## 13. Tracker
 
-- [ ] M0 scaffold repo (zielone światło: __)
+- [x] M0 scaffold repo (zielone światło: 2026-10-05)
 - [ ] M1 krypto-Lua + wektory (zielone światło: __)
 - [ ] M2 wire.lua 1:1 (zielone światło: __)
 - [ ] M3 transport (zielone światło: __)

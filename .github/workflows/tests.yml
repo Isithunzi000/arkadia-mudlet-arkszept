@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # sha-pin zweryfikowany: git ls-remote actions/checkout v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Lua 5.1.5 (pin PLAN.md §11)
+        uses: leafo/gh-actions-lua@v8
+        with:
+          luaVersion: "5.1.5"
+
+      - name: Node 24 (pin PLAN.md §11)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Hygiene (wulgaryzmy/sekrety/ścieżki/imiona)
+        run: python3 scripts/check_hygiene.py
+
+      - name: XML generowany i zwalidowany
+        run: |
+          python3 scripts/build_xml.py
+          python3 scripts/validate_xml.py
+
+      - name: Testy Lua (stdlib runner)
+        run: lua5.1 tests/lua/run.lua
+
+      - name: Testy node + strażnicy M0
+        run: node --test tests/node/

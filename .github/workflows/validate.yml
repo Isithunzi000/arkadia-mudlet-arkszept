@@ -1,0 +1,18 @@
+name: Validate XML
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      # sha-pin zweryfikowany: git ls-remote actions/checkout v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Generuj XML ze src/
+        run: python3 scripts/build_xml.py
+
+      - name: Bramka well-formedness (KONWENCJE.md §4)
+        run: python3 scripts/validate_xml.py

@@ -1,0 +1,5 @@
+-- ArkSzept Mudlet — bootstrap paczki (M0: celowo pusty).
+-- M0 dostarcza wyłącznie scaffold: strukturę, build, strażników.
+-- Ładowanie modułów (crypto_lua, wire, logic, ui...) dołącza M1+.
+-- Alias /arkszept w wygenerowanym XML jest pasywny do fali M3
+-- (transport); klik w M0 nie wywołuje żadnej akcji.
