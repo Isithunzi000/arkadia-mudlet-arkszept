@@ -111,8 +111,9 @@ zadeklarowana (caps), nigdy cicha.
    Decyzja: arytmetyka bajtowa na liczbach całkowitych i tablicach,
    zgodnie ze spikiem f0 — spike już działa na 5.1, go kopiujemy).
 8. **Determinizm builda:** zip z FIXED_DATE 1980-01-01, wpisy sortowane,
-   STORED, podwójny build = identyczny SHA-256 (przenosimy recepturę z
-   `www-arkadia_arkszept/scripts/make_release_zip.py`).
+   DEFLATED (konwencja rodziny Mudlet — docs/KONWENCJE.md §2; STORED z
+   www też jest deterministyczne, ale rodzina ma DEFLATED), podwójny
+   build = identyczny SHA-256 (bramka w release.yml).
 9. **Jedno źródło prawdy o wersji:** `src/arkszept/version.lua`
    (`ARKSZEPT_VERSION = "X.Y.Z"`); strażnicy czytają wyłącznie ten plik.
 10. **Testy rp nie giną:** node rp (230 — policzone pytest/vitest-style
@@ -128,15 +129,33 @@ zadeklarowana (caps), nigdy cicha.
     dwiema sesjami gry = owner, nie bramka CI.
 12. **UI: zachowania 1:1, wygląd wolny** — panel Geyser wg standardu
     Mudleta; normatywne zachowania z UI-v2/v3 (stany, przepływy, kliki).
+13. **Budowa i publikacja = konwencja rodziny Mudlet** (docs/
+    KONWENCJE.md, źródła: pasek/imperium/ishtar/truwer/treningi):
+    XML **generowany** ze `src/` przez `scripts/build_xml.py`
+    (deterministycznie); `build_mpackage.py`/`stamp_build_date.py`/
+    `validate_xml.py`/`validate.yml`/`release.yml` wg kontraktu rodziny.
+    Wersja: `src/arkszept/version.lua` (jedyne źródło); stempel builda
+    w `src/arkszept/build.lua` (wzór `PLUGIN_BUILD` rodziny).
+14. **Nazwa pakietu `arkadia_mudlet_arkszept`** — stałe nazwy assetów
+    `.mpackage`/`.xml` == nazwa pakietu (F3: tożsamość na mudlet-web);
+    zip `ZIP_DEFLATED`, FIXED_DATE 1980-01-01, sortowane wpisy, bramka
+    podwójnego buildu (SHA-256) w release.yml.
+15. **Aktualizator w pluginie = kontrakt truwera 1.0.12**
+    (docs/KONWENCJE.md §7): throttle 8 h + powiadomienie przy starcie,
+    `/arkszept aktualizuj` → downloadFile → verifyPkg (magia PK + marker
+    własnego XML) → uninstallPackage(+legacy) → tempTimer(1) →
+    installPackage → restart prompt. Teardown przy unload: grupa
+    `arkszept` (perm*) + zdejmowanie timerów (ulepszenie względem
+    truwera — test w harnessie: przeładowanie bez duplikatów).
 
 ## 5. Struktura repo (docelowa, zasiew M0)
 
 ```
 src/arkszept/
-  version.lua  caps.lua  bootstrap.lua
+  version.lua  build.lua  caps.lua  bootstrap.lua
   crypto_lua/  (sha256 hmac hkdf aes_gcm x25519 — z spike f0)
   wire.lua  vos.lua  ios.lua  webm.lua  emoji.lua  utf8.lua
-  logic.lua  transport.lua  storage.lua  timers.lua
+  logic.lua  transport.lua  storage.lua  timers.lua  updater.lua
   gmcp_objects.lua  main.lua
   ui/  (panel.lua, kontakty.lua, sas.lua, kompozer.lua, historia.lua)
 tests/
@@ -147,15 +166,20 @@ tests/
 vendor/rp/       (pin modułów JS rp — wire.js vos.js ios.js webm.js emoji.js
                   + docs/arkszept-wasm/wektory/; strażnik sha)
 scripts/
-  build_mpackage.py   (deterministyczny zip; --check tryb idempotentny)
+  build_xml.py        (generator XML ze src/ — decyzja 13; wersja z version.lua)
+  build_mpackage.py   (kontrakt rodziny: DEFLATED, FIXED_DATE, sort, sha256)
+  stamp_build_date.py (stempel PLUGIN_BUILD -> src/arkszept/build.lua)
+  validate_xml.py     (bramka expat — validate.yml push/PR + przed zip)
   sync_pin.py         (bump vendor/rp z rp @ tag; drukuje nowe sha)
   check_hygiene.py    (wulgaryzmy/sekrety/bloklista imion — lokalnie i CI)
 docs/
-  PORT.md  PLAN.md  (niniejszy)  [opcjonalnie później: GMCP, UI-decyzje]
+  PORT.md  PLAN.md  KONWENCJE.md  WERYFIKACJE.md
 .github/workflows/
-  tests.yml  (lua5.1 + node 24, zero sieci pozd. checkout)
+  tests.yml    (lua5.1 + node 24, zero sieci pozd. checkout)
+  validate.yml (bramka XML — konwencja rodziny)
+  release.yml  (tag v* -> guard == version.lua, build 2x, gh release)
 README.md  LICENSE  THIRD-PARTY-NOTICES.md
-releases/  (mpackage zasiewu)
+dist/      (artefakty builda — nie commitowane)
 ```
 
 ## 6. Testy
@@ -273,22 +297,22 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
 
 ### M0 — scaffold repo (zero logiki pluginu)
 
-- Struktura z sekcji 5 w całości; `version.lua` (1.0.0), `caps.lua`
-  (0x12), `LICENSE`, `README.md` (instalacja: import mpackage, alias
-  `/arkszept` jeszcze nieaktywny — README opisuje docelowo, strażnik
-  pinezkuje sekcje), `THIRD-PARTY-NOTICES.md` (na dziś tylko „brak
-  komponentów third-party" — wpisy helpera dojdą w HA).
+- Struktura z sekcji 5 w całości; `version.lua` (1.0.0), `build.lua`
+  (stempel), `caps.lua` (0x12), `LICENSE`, `README.md` (instalacja:
+  import mpackage, alias `/arkszept` jeszcze nieaktywny — README opisuje
+  docelowo, strażnik pinezkuje sekcje), `THIRD-PARTY-NOTICES.md` (na dziś
+  tylko „brak komponentów third-party" — wpisy helpera dojdą w HA).
 - `vendor/rp/` — pin @ 4.0.2 (`6f9d75e`): wire.js, vos.js, ios.js,
   webm.js, emoji.js + `tests/vectors/` (kopia wektorów). Plik
   `vendor/rp/PIN` (sha256 per plik) + strażnik.
-- `scripts/build_mpackage.py` (deterministyczny, FIXED_DATE 1980-01-01,
-  STORED, sortowane wpisy; `--check` = tryb idempotentny: weryfikuje
-  zgodność bez nadpisywania), `scripts/sync_pin.py`, 
-  `scripts/check_hygiene.py` (bloklista wulgaryzmów, wzorce sekretów —
-  `github_pat_`, `sk-`, klucze PEM; bloklista imion z rp).
-- `releases/arkadia_mudlet_arkszept_1_0_0.mpackage` zbudowany i
-  zacommitowany (zasiew — bez niego strażnicy metadanych nie mają czego
-  czytać; zawartość: wyłącznie version.lua + README paczki, zero logiki).
+- Skrypty rodziny (kontrakt docs/KONWENCJE.md): `build_xml.py`
+  (generator XML ze `src/` — w M0 generuje minimalny pakiet: bootstrap
+  pusty + alias `/arkszept` placeholder), `build_mpackage.py`
+  (DEFLATED, FIXED_DATE 1980-01-01, sortowane wpisy, stałe nazwy
+  assetów `arkadia_mudlet_arkszept`), `stamp_build_date.py`,
+  `validate_xml.py`; plus `sync_pin.py` i `check_hygiene.py`
+  (bloklista wulgaryzmów, wzorce sekretów — `github_pat_`, `sk-`,
+  klucze PEM; bloklista imion z rp).
 - Workflow `Tests` (lua 5.1.5 + node 24, checkout + toolchain — zero
   pobierania wektorów).
 - Strażnicy M0: metadata, hygiene, sync_pin, determinizm zipa.
@@ -422,9 +446,16 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
 
 - TTL wiadomości znikających (clampy czasu „decyzja 28"), wipe
   obustronny, timed text (odpytki sesji), delete.
-- Release 1.0.0: mpackage deterministyczny, GitHub Release (tytuł =
-  numer wersji), README z instrukcją (UTF-8 profilu, instalacja,
-  ograniczenia platformowe), `test_publication.py` (8) port.
+- Release 1.0.0 wg konwencji rodziny (docs/KONWENCJE.md §5, §10):
+  tag `v1.0.0` == `version.lua`, `validate.yml` + build 2× zielony,
+  `gh release create` z assetami o stałych nazwach
+  (`arkadia_mudlet_arkszept.mpackage`/`.xml`), tytuł „ArkSzept v1.0.0",
+  `upload --clobber` przy re-runie. README z instrukcją (UTF-8 profilu,
+  instalacja, ograniczenia platformowe). Aktualizator (`updater.lua`)
+  zielony na scenariuszach harnessu (check throttled, verifyPkg
+  odrzuca zły zip, instalacja podmienia paczkę). Po release:
+  wpis w `arkadia-mpackage/sources.json` (decyzja ownera; trusted
+  publishing OIDC robi resztę). `test_publication.py` (8) port.
 - Scenariusze: reakcje, lifecycle-w8.
 - **Done:** pełna parzystość funkcji z rp v4.0.2 poza VoS; release
   opublikowany; podwójny build zipa identyczny.
@@ -487,7 +518,9 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 6. Commit per krok; checkbox trackera w tym samym commicie.
 7. Żadnego kodu pluginu przed zielonym światłem danej fali; pytanie
    ownera ≠ zielone światło (zielone = wprost „zielone światło"/„działaj").
-8. Tytuł release = tylko numer wersji; opis w body.
+8. Tytuł release = „ArkSzept $TAG" (konwencja rodziny Mudlet;
+   wyjątek od zasady www „tytuł = numer" — owner: „wszystko ma być
+   tak samo" dla repo Mudleta).
 9. „Plik projektu" = plik przekazany przez ownera poza repo (upload
    sesji) — sekrety tylko tam, nigdy w repo.
 10. Wersja rp (ground truth) = 4.0.2 @ `6f9d75e`; bump wyłącznie przez
@@ -517,7 +550,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 | Lua (testy) | 5.1.5 | workflow gh-actions-lua |
 | Node | 24 | workflow |
 | wasmoon (harness) | wersja w package.json harnessu | `arkadia-dargoth-testy` |
-| Zip | FIXED_DATE 1980-01-01, STORED, sortowane | `build_mpackage.py` |
+| Zip | FIXED_DATE 1980-01-01, DEFLATED (konwencja rodziny), sortowane | `build_mpackage.py` |
 | Wersja paczki | `version.lua` (jedyny) | strażnik metadata |
 | Caps fazy | `caps.lua` (0x12 → 0x37 w M9) | strażnik |
 

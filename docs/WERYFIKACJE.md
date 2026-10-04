@@ -120,9 +120,10 @@ sha256 b: 3ee3f82c9ee509eac0965f57709a2ea042ee207b754331bbf4f5fd4dec3d79c2
 identyczne: True
 ```
 
-Wniosek: receptura repo B (`make_release_zip.py`) przenosi się do
-`build_mpackage.py` bez zmian koncepcji; strażnik M0 porównuje
-SHA-256 podwójnego buildu.
+Wniosek: determinizm potwierdzony dla STORED; konwencja rodziny Mudlet
+ustala DEFLATED (docs/KONWENCJE.md §2) — oba tryby zipfile są
+deterministyczne na tym samym runnerze, a bramka = podwójny build
+w release.yml. Strażnik M0 porównuje SHA-256 podwójnego buildu.
 
 ## 4. API Mudlet 5.0.1 — zweryfikowane w źródłach tagu Mudlet-5.0.1
 

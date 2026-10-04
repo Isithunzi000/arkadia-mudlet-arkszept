@@ -262,6 +262,14 @@ kodu do utrzymania.
 - `www-arkadia_arkszept/docs/GMCP-ARKADIA.md` — specyfikacja GMCP serwera.
 - `arkadia-dargoth-testy/docs/f0-spike/` — krypto-Lua zweryfikowane
   wektorami.
+- `arkadia-mudlet-arkszept/PLAN.md` — plan wdrożeniowy (fale M0–M9,
+  HA0–HA3, zasady wiążące).
+- `arkadia-mudlet-arkszept/docs/WERYFIKACJE.md` — dowody prekodowe
+  (liczby testów, wektory krypto, determinizm zipa, API 5.0.1,
+  regexy/klucze rp verbatim).
+- `arkadia-mudlet-arkszept/docs/KONWENCJE.md` — konwencje budowy,
+  wydania i aktualizacji pluginów Mudlet rodziny (pasek, kalendarze,
+  truwer, treningi) — wiążące dla tego portu.
 
 ## 11. Historia weryfikacji tego dokumentu
 
