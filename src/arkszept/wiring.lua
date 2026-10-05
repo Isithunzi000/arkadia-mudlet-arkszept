@@ -1,0 +1,145 @@
+-- arkszept/wiring.lua — polaczenie transportu (triggery/akapia z M3)
+-- z logika (M4b) i storage (M4c). Laduje sie za transport.lua/wire.lua
+-- i ui.lua (kolejnosc alfabetyczna build_xml.py), wiec load-time handler
+-- wiring jest tu bezpieczny. Rozpina tez sysUninstallPackage (M4-D3)
+-- i sysExitEvent -> snapshot kontaktow (M4-D2).
+
+local okW, wire = pcall(require, "arkszept.wire")
+local okL, logic = pcall(require, "arkszept.logic")
+local okT, transport = pcall(require, "arkszept.transport")
+local okS, storage = pcall(require, "arkszept.storage")
+if not (okW and okL and okT and okS) then
+  return { _error = "arkszept.wiring: brak wymaganego modulu" }
+end
+
+local M = {}
+
+M.contacts = {}
+
+local function sendFrame(frame)
+  if frame and transport and transport.sendFrameLines then
+    transport.sendFrameLines(frame)
+  end
+end
+
+-- Kontakt po nazwie (lub nil).
+function M.find(name)
+  for i = 1, #M.contacts do
+    if M.contacts[i].name == name then return M.contacts[i] end
+  end
+  return nil
+end
+
+-- Dodaj kontakt; zwraca istniejacy gdy juz byl.
+function M.addContact(name)
+  local existing = M.find(name)
+  if existing then return existing end
+  local c = {
+    name = name,
+    genitive = "",
+    dative = "",
+    bearer = nil,
+    machine = wire.newContactMachine2(),
+    history = {},
+    unseenCount = 0,
+    scrollTop = -1,
+    encryptOut = true,
+    voiceMuted = false,
+    desync = false,
+  }
+  M.contacts[#M.contacts + 1] = c
+  storage.saveContacts(M.contacts)
+  return c
+end
+
+-- --- Handlery transportu -> logika ---
+
+-- Ramka v2 (MARKER2 123ABD): wiadomosc lub ramka kontrolna.
+local function onFrame(name, pub, frame)
+  local c = M.addContact(name)
+  if frame.kind == "text" or frame.kind == "tele" then
+    local payload = frame.payload
+    logic.appendHistory(c, {
+      kind = "msg", dir = "in", channel = frame.kind,
+      text = wire.noticeIncoming(name, payload),
+      payload = payload, msgId = frame.msgId, epoch = frame.epoch,
+      ts = os.time(),
+    })
+    c.unseenCount = c.unseenCount + 1
+  elseif frame.kind == "offer" or frame.kind == "accept" or frame.kind == "reset" then
+    logic.handleControlFrame2(c, pub, frame)
+  end
+end
+
+-- Wiadomosc przychodzaca (payload juz rozszyfrowany przez wire).
+local function onIncoming(name, payload)
+  local c = M.addContact(name)
+  logic.appendHistory(c, {
+    kind = "msg", dir = "in", channel = "szept",
+    text = wire.noticeIncoming(name, payload),
+    payload = payload, ts = os.time(),
+  })
+  c.unseenCount = c.unseenCount + 1
+end
+
+-- Nasz echo (wychodzace) do wlasnej historii.
+local function onEcho(name, payload)
+  local c = M.addContact(name)
+  logic.appendHistory(c, {
+    kind = "msg", dir = "out", channel = "szept",
+    text = wire.noticeEcho(name, payload),
+    payload = payload, ts = os.time(),
+  })
+end
+
+-- Desynchronizacja SAS: stawiamy flage ram-only w logice.
+local function onDesync(name)
+  local c = M.addContact(name)
+  logic.reportDesync(c)
+end
+
+-- Montaz handlerow na transport (bezpieczny load-time: transport
+-- juz zaladowany, bo wiring laduje sie po nim alfabetycznie).
+function M.attach()
+  if transport.handlers then
+    transport.handlers.onFrame = onFrame
+    transport.handlers.onIncoming = onIncoming
+    transport.handlers.onEcho = onEcho
+    transport.handlers.onDesync = onDesync
+  end
+end
+
+-- --- Bootstrap: wczytaj kontakty, rozpina zdarzenia systemowe ---
+
+local function revive(savedMachine)
+  return wire.newContactMachine2()
+end
+
+function M.bootstrap()
+  M.contacts = storage.loadContacts(revive)
+  M.attach()
+end
+
+-- sysExitEvent: snapshot kontaktow (M4-D2).
+local function onSysExitEvent()
+  storage.saveContacts(M.contacts)
+end
+
+-- sysUninstallPackage: posprzataj triggery/akapia paczki (M4-D3).
+local function onSysUninstallPackage(event, name)
+  if name == "arkszept" and transport.teardown then
+    transport.teardown()
+  end
+end
+
+function M.registerEvents()
+  if registerAnonymousEventHandler then
+    registerAnonymousEventHandler("sysExitEvent", onSysExitEvent)
+    registerAnonymousEventHandler("sysUninstallPackage", onSysUninstallPackage)
+  end
+end
+
+M.registerEvents()
+M.bootstrap()
+
+return M

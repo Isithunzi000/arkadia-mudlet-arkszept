@@ -1190,7 +1190,7 @@ local function newContactMachine2(opts)
     return { frame = frame }
   end
 
-  -- Klik "Powiadom o resecie" (sciezka desync): jawny RESET_NOTIFY +
+  -- Klik "Napraw szyfrowanie" (sciezka desync): jawny RESET_NOTIFY +
   -- lokalne skasowanie stanu kontaktu.
   function m.clickResetNotify()
     m.teardown()
@@ -1260,7 +1260,8 @@ local function newContactMachine2(opts)
     return { kind = "unknown" }
   end
 
-  -- Klik "Zweryfikowano" po porownaniu SAS poza gra.
+  -- Klik potwierdzenia SAS ("Potwierdzam zgodność") po porownaniu
+  -- odcisku poza gra.
   function m.markVerified()
     if m.state == "sparowany" then
       m.verified = true

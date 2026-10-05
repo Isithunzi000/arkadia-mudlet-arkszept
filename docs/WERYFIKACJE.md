@@ -244,3 +244,21 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
 - Reguła: `vendor/rp/` w repo porcie budować wyłącznie z tarballa/REST
   pod sha pinu, nigdy z niezweryfikowanych lokalnych kopii; po
   vendorowaniu strażnik sync_pin porównuje sha256 plików z PIN.
+
+## 8. Dowód red→green M4a (2026-10-05, fala M4 krok 1)
+
+- RED: `tests/lua/test_protocol.lua` (29 strażników, port podzbioru M4
+  wg M4-D4: brak ACK-machinery, werbatim notki/teksty UI-v2, tokeny
+  1:1, kontrast ≥4.5, rejestr 19 ikon, tarcza 4 stany, baner
+  desync>oferta>SAS, empty state gauntlet, cele dotyku) — na drzewie
+  sprzed M4 padał: `io.open` na brakujące `src/arkszept/logic.lua`
+  (29/29 nie do przejścia; pozostałe 4 suity zielone).
+- GREEN: implementacja `logic.lua` + `storage.lua` + `timers.lua` +
+  `ui.lua` + `wiring.lua`; suite `lua5.1 tests/lua/run.lua`:
+  **5 passed, 0 failed** (249 stanowisk fixture wliczonych).
+- Node 20/20, build XML OK, hygiene OK, metadata OK.
+- Korekta przy okazji: wire.lua (M2) — dwa komentarze nosiły etykiety
+  starego paska akcji v1 ("Powiadom o resecie", "Zweryfikowano"),
+  zakazane przez nowego strażnika T24; komentarze przemianowane na
+  aktualne akcje ("Napraw szyfrowanie", "Potwierdzam zgodność").
+  Zmiana wyłącznie komentarzy — zero logiki.
