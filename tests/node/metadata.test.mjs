@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -20,4 +21,18 @@ test("metadata: README ma wszystkie wymagane sekcje", () => {
     [join(ROOT, "tests", "guards", "check_metadata.py")],
     { cwd: ROOT, encoding: "utf-8" });
   assert.match(out, /README kompletne/);
+});
+
+test("build: XML zawiera moduły M1 (krypto-Lua, base32, utf8)", () => {
+  execFileSync("python3", [join(ROOT, "scripts", "build_xml.py")],
+    { cwd: ROOT, encoding: "utf-8" });
+  const xml = readFileSync(
+    join(ROOT, "dist", "arkadia_mudlet_arkszept.xml"), "utf-8");
+  for (const name of ["crypto_lua_sha256", "crypto_lua_hkdf", "crypto_lua_aes_gcm",
+    "crypto_lua_x25519", "base32", "utf8"]) {
+    assert.ok(xml.includes("<name>" + name + "</name>"),
+      "XML bez modułu " + name);
+  }
+  assert.ok(!xml.includes("<name>crypto_lua_test</name>"),
+    "XML zawiera testy spike'a");
 });

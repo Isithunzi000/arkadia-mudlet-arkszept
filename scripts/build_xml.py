@@ -56,11 +56,25 @@ def meta_script(version, build):
 
 
 def collect_scripts():
-    """src/arkszept/*.lua w kolejności sortowanej (determinizm)."""
+    """src/arkszept/*.lua oraz src/arkszept/crypto_lua/*.lua.
+
+    Kolejność sortowana (determinizm); podkatalogi jako itemy
+    `<name>` z prefiksem `crypto_lua_`. M1: krypto ze spike'a
+    trafia do paczki obok modułów głównych.
+    """
     names = sorted(f for f in os.listdir(SRC) if f.endswith(".lua"))
-    if not names:
+    sub = os.path.join(SRC, "crypto_lua")
+    prefixed = []
+    if os.path.isdir(sub):
+        # test*.lua ze spike'a to harness weryfikacyjny, nie kod paczki
+        prefixed = sorted(
+            ("crypto_lua_" + os.path.splitext(f)[0], os.path.join(sub, f))
+            for f in os.listdir(sub)
+            if f.endswith(".lua") and not f.startswith("test")
+        )
+    if not names and not prefixed:
         raise SystemExit("BŁĄD: brak źródeł Lua w " + SRC)
-    return names
+    return [(os.path.splitext(f)[0], os.path.join(SRC, f)) for f in names] + prefixed
 
 
 def render_xml(version, build):
@@ -76,10 +90,10 @@ def render_xml(version, build):
     lines.append("\t</AliasPackage>")
     lines.append("\t<ScriptPackage>")
     blocks = [("arkszept_meta", meta_script(version, build))]
-    for name in collect_scripts():
-        with open(os.path.join(SRC, name), encoding="utf-8", newline="") as f:
+    for name, path in collect_scripts():
+        with open(path, encoding="utf-8", newline="") as f:
             body = f.read()
-        blocks.append((os.path.splitext(name)[0], body))
+        blocks.append((name, body))
     for sname, body in blocks:
         lines.append('\t\t<Script isActive="yes" isFolder="no">')
         lines.append("\t\t\t<name>%s</name>" % sname)

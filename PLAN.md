@@ -579,7 +579,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 ## 13. Tracker
 
 - [x] M0 scaffold repo (zielone światło: 2026-10-05)
-- [ ] M1 krypto-Lua + wektory (zielone światło: __)
+- [x] M1 krypto-Lua + wektory (zielone światło: 2026-10-05; spike byte-copy 7/7 sha, 24 wektorów z pinu + TV-1..7, suity Lua+node, base32/utf8, build_xml z crypto_lua/)
 - [ ] M2 wire.lua 1:1 (zielone światło: __)
 - [ ] M3 transport (zielone światło: __)
 - [ ] M4 logika ToS + storage + panel (zielone światło: __)

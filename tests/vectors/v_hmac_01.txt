@@ -1,0 +1,4 @@
+# HMAC-SHA256, RFC4231-1 (wspolny z rp f0-crypto-lua)
+key: 0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+msg: 4869205468657265
+want: b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7

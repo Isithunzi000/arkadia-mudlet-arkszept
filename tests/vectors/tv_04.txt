@@ -1,0 +1,3 @@
+# TV-4: liczby weryfikacyjne SAS 4x4 (WIRE-v2.md s15)
+fp8: 85de34495df33b9e
+sas: 4270 3385 4051 5262
