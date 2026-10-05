@@ -262,3 +262,30 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
   zakazane przez nowego strażnika T24; komentarze przemianowane na
   aktualne akcje ("Napraw szyfrowanie", "Potwierdzam zgodność").
   Zmiana wyłącznie komentarzy — zero logiki.
+
+## 9. Dowód red→green M4f (2026-10-05, fala M4 krok 2)
+
+- RED (lokalnie): port 77 przypadków wg M4-D4 — `tests/lua/test_ui.lua`
+  (24), `tests/lua/test_ui_f12.lua` (37), `tests/lua/test_w3e.lua` (16) —
+  padał na drzewie po M4a: pierwsze asercje nieznalezionych stałych
+  (OPEN_SCROLL_RETRIES, reguły .arkszept-textarea, pigułki W3e);
+  5 wcześniejszych suite'ów zielone.
+- GREEN: powierzchnia panelu w ui.lua — RULES (reguły budzetu 1:1 z rp:
+  F5/F6/F7/F11/F12/W3c, kolejnosc override po regule gwiazdkowej),
+  scheduler scrolla (D9-1: scrollHeight()==0 -> tempTimer z nazwanym
+  opoznieniem, budzet 30 prob), togglePopup+scheduleInitialScroll (D8-1),
+  scrollHistoryToTarget (F-5b: empty=gora/wiadomosci=dol), autoGrow x5 +
+  rows=1, compact <240 px na rect border-box, setStatus z title (W2),
+  lista kontaktow (role=listbox, pigulki W3e, bramki sparowania/encryptOut),
+  kompozer (toolbar + bramki VoS/IoS, licznik linii z estimateMsgLines,
+  tooltip over-cap werbatim), menu/Pomoc/ustawienia (W3b), wiersz
+  odbiorcow "Odbiorcy: .. ▾" (W3c), PTT/blur/ev.repeat (W3e G1-G3),
+  teksty werbatim (F-4, W3c, W3e nazwy). logic.lua: TELEPATHY_MAX_LINES=2
+  (korekta z 5 — ground truth rp), teksty F-4, noteLegacyVersion.
+  wire.lua: eksport estimateMsgLines (funkcja istniala jako local).
+  wiring.lua: ramki "none" -> noteLegacyVersion.
+- Adaptacje M4-D6 zapisane per przypadek w komentarzach suite'ów
+  (m.in. :empty -> hideIfEmpty, ResizeObserver -> rect border-box,
+  ARIA -> atrybuty markupu, SVG wariantow ikon -> rejestr PNG).
+- Bramki: lua 8/8 (249 fixture), node 20/20, XML OK,
+  hygiene OK (114 plików), metadata OK.

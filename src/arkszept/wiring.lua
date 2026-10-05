@@ -57,6 +57,11 @@ end
 -- Ramka v2 (MARKER2 123ABD): wiadomosc lub ramka kontrolna.
 local function onFrame(name, pub, frame)
   local c = M.addContact(name)
+  if frame.kind == "none" then
+    -- marker v1 na drucie: nie laczymy protokolow, informujemy
+    logic.noteLegacyVersion(c)
+    return
+  end
   if frame.kind == "text" or frame.kind == "tele" then
     local payload = frame.payload
     logic.appendHistory(c, {

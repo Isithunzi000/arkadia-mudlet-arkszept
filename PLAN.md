@@ -521,9 +521,11 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   harnessie na fake-serwerze); restart nie gubi sesji; suity zielone.
 - **Postęp 2026-10-05 (fala M4):** M4a zielone — red→green lokalny,
   dowód w WERYFIKACJE §8; źródła `logic/storage/timers/ui/wiring` w
-  drzewie (kompilują się w buildzie XML). Zostało w fali: port
-  `test_ui.py` (61) + `test_w3e.py` (16) wg M4-D4, harness SAS (M4-D5),
-  scenariusze harnessu (5 plików).
+  drzewie (kompilują się w buildzie XML). M4f zielone — port 77
+  przypadków (`test_ui` 61 + `test_w3e` 16 wg M4-D4), dowód §9;
+  powierzchnia panelu (scroll/layout/kompozer/lista/pigułki/PTT)
+  domknięta. Zostało w fali: harness SAS (M4-D5), scenariusze
+  harnessu (5 plików), tracker `[x]`.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

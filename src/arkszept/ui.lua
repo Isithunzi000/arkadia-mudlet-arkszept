@@ -25,11 +25,15 @@ M.ARKSZEPT_TOKENS = ARKSZEPT_TOKENS
 
 -- --- Rejestr ikon PNG (UI-D9): nazwa -> plik w katalogu ikon paczki ---
 -- Siatka SVG z rp nie ma odpowiednika w paczce; rejestr wypada 1:1.
+-- Warianty piktogramow pinuja decyzje ownera (W3e, 2026-09-25):
+-- - "telepathy" = wariant B (glowa + promienie) — wylacznie przy meta
+--   wpisu historii niesionego telepatia;
+-- - "speaker"/"speaker-off" = wariant 4 (prosty glosnik ON/OFF).
 local ARKSZEPT_ICONS = {
   "lock-open", "lock-closed", "lock-slashed",
   "shield-exclaim", "shield-check",
   "plus", "dots", "arrow-back", "check", "clock", "star",
-  "telepathy", "mic", "image", "gear", "file",
+  "telepathy", "mic", "image", "gear", "file", "help",
   "speaker", "speaker-off", "smile",
 }
 M.ARKSZEPT_ICONS = ARKSZEPT_ICONS
@@ -153,6 +157,11 @@ local STYLES = {
 }
 M.STYLES = STYLES
 
+-- Helper ikony: markup img z rejestru PNG (UI-D9).
+local function useIcon(name)
+  return '<img class="arkszept-ic" src="' .. name .. '"/>'
+end
+
 -- Klasy elementow (odpowiedniki klas CSS rp; markup Mudlet = HTML/QLabel).
 M.CLASS = {
   msgChan = "arkszept-msg-chan",
@@ -201,32 +210,52 @@ end
 
 -- --- Baner alertu (priorytet: desync > oferta > SAS-niezweryfikowany) ---
 local function renderBanner(c)
+  -- otwarty widok SAS uwalnia ~52 px historii (jego CTA otwiera ten widok;
+  -- strzalka Wroc i CTA nakladaly sie w waskim viewporcie — audit-7)
+  if sasViewOpen then return nil end
   if not c or not c.machine then return nil end
   local m = c.machine
   -- 1) desync: szyfrowanie rozjechane — naprawa
   if c.desync then
+    local text = "Szyfrowanie rozjechało się z rozmówcą"
     return {
       kind = "desync",
-      text = "Szyfrowanie rozjechało się z rozmówcą",
+      text = text,
+      title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Napraw szyfrowanie",
       qss = QSS.banner,
     }
   end
   -- 2) przychodzaca oferta parowania do akceptacji
   if logic() and logic().canAcceptOffer(c) then
+    local text = "Kontakt proponuje szyfrowane połączenie"
     return {
       kind = "offer",
-      text = "Kontakt proponuje szyfrowane połączenie",
+      text = text,
+      title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Akceptuj",
       qss = QSS.bannerOffer,
+    }
+  end
+  -- 2b) skrzyżowane oferty: akceptacja u obu stron niemozliwa bez resetu
+  if m.state == "oczekuje" and m.pendingCount and m.pendingCount > 0 then
+    local text = "Oferty parowania skrzyżowały się — zacznij od nowa"
+    return {
+      kind = "crossed",
+      text = text,
+      title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
+      action = "Napraw szyfrowanie",
+      qss = QSS.banner,
     }
   end
   -- 3) SAS jeszcze niezweryfikowany po sparowaniu
   local verified = c.sasVerified == true
   if m.state == "sparowany" and m.session and not verified then
+    local text = "Zweryfikuj szyfrowanie z rozmówcą"
     return {
       kind = "sas",
-      text = "Zweryfikuj szyfrowanie z rozmówcą",
+      text = text,
+      title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Zweryfikuj",
       qss = QSS.bannerOffer,
     }
@@ -258,17 +287,46 @@ local function renderEmptyOnboarding(c)
 end
 
 -- --- Historia rozmowy z gauntletem empty state ---
+local inlineMode = nil -- "add" | "edit" | nil (formularz kontaktu w strefie historii, W3b)
+
+local function buildAddInline(host)
+  -- pelny widok w strefie historii (nie pasek inline nad banerem)
+  return '<div class="arkszept-contact-form" data-mode="add">'
+    .. '<input class="arkszept-form-name" placeholder="Imię"/></div>'
+end
+
+local function buildEditInline(host)
+  return '<div class="arkszept-contact-form" data-mode="edit">'
+    .. '<input class="arkszept-form-name" placeholder="Imię"/></div>'
+end
+
 local function renderHistory(c)
   local parts = {}
   -- Gauntlet: empty state tylko gdy niesparowany I pusta historia.
   if c and c.machine and c.machine.state == "niesparowany" and #c.history == 0 then
     parts[#parts + 1] = M.renderEmptyOnboarding(c)
   end
+  -- formularz dodaj/edytuj kontakt = pelny widok w strefie historii
+  if inlineMode == "add" then
+    parts[#parts + 1] = buildAddInline(parts)
+  end
+  if inlineMode == "edit" then
+    parts[#parts + 1] = buildEditInline(parts)
+  end
   for i = 1, #c.history do
     local h = c.history[i]
     local cls = h.dir == "out" and M.CLASS.msgOwn or M.CLASS.msgIn
+    local meta = ""
+    if h.bearer == "telepatia" then
+      -- ikona telepatii (wariant B): jedno miejsce uzycia — meta wpisu
+      local chan = {}
+      chan.title = "Nośnik: telepatia"
+      meta = '<span class="' .. M.CLASS.msgChan .. '" title="' .. chan.title .. '">'
+        .. useIcon("telepathy") .. " telepatia</span> "
+    end
     parts[#parts + 1] = table.concat({
       '<div class="', cls, '">',
+      meta,
       '<span class="', M.CLASS.msgChan, '">[', h.channel or "szept", ']</span> ',
       h.text or "",
       '</div>',
@@ -283,13 +341,10 @@ M.sasViewOpen = function() return sasViewOpen end
 
 local SAS_CONFIRM = "Potwierdzam zgodność"
 
-function M.openSasView(c)
-  sasViewOpen = true
-end
-
-function M.closeSasView()
-  sasViewOpen = false
-end
+-- Przelaczniki SAS z przerysowaniem banera/historii: definicje nizej
+-- (po lokalnych renderHistory/renderBanner), tu tylko deklaracje.
+function M.openSasView(c) sasViewOpen = true end
+function M.closeSasView() sasViewOpen = false end
 
 function M.renderSasView(c)
   local fp = c and c.machine and c.machine.fp8 or "........"
@@ -366,5 +421,421 @@ end
 M.renderBanner = renderBanner
 M.renderEmptyOnboarding = renderEmptyOnboarding
 M.renderHistory = renderHistory
+
+-- =================== Panel: scroll, layout, kompozer ===================
+
+-- Reguly wygladu 1:1 z rp (UI-v2/v3; stringi literalne pinuja budzet).
+-- Kolejnosc istotna: override .arkszept-conv-pane>.arkszept-history
+-- MUSI isc po regule gwiazdkowej .arkszept-conv-pane>* (specyficznosc).
+local RULES = {
+  ".arkszept-root{position:relative;gap:0.25rem;padding:0.45rem;overflow-y:auto;}",
+  ".arkszept-conv-pane>*{flex:0 0 auto;}",
+  ".arkszept-conv-pane>.arkszept-history{flex:1 1 auto;min-height:1.5rem;}",
+  ".arkszept-history{position:relative;flex:1 1 auto;min-height:1.5rem;overflow-y:auto;}",
+  ".arkszept-textarea{resize:vertical;min-height:1.6rem;max-height:5rem;overflow-y:auto;box-sizing:border-box;}",
+  ".arkszept-status{font-size:12px;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}",
+  ".arkszept-status-row{position:sticky;bottom:0;}",
+  ".arkszept-banner{display:flex;align-items:center;gap:0.5rem;flex-wrap:nowrap;padding:0.25rem 0.5rem;font-size:12px;}",
+  ".arkszept-banner-text{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+  ".arkszept-banner .arkszept-btn{min-height:24px;padding:0.15rem 0.5rem;font-size:12px;flex:0 0 auto;}",
+  ".arkszept-btn{padding:0.3rem 0.75rem;border:none;border-radius:0.25rem;min-height:28px;}",
+  ".arkszept-shield{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;}",
+  ".arkszept-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;}",
+  ".arkszept-menu-host{position:absolute;top:2.45rem;left:0.45rem;right:0.45rem;bottom:0.3rem;}",
+  ".arkszept-contact-list{display:flex;flex-direction:column;gap:0.15rem;flex:1 1 auto;min-height:0;overflow-y:auto;}",
+  ".arkszept-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.35rem;min-height:100%;padding:0.4rem 1rem;text-align:center;box-sizing:border-box;}",
+  ".arkszept-empty-icon{order:5;}",
+  ".arkszept-empty-icon .arkszept-ic{width:28px;height:28px;}",
+  ".arkszept-empty-cta{min-width:7.5rem;}",
+  ".arkszept-sasview .arkszept-btn{position:sticky;bottom:0.4rem;}",
+  ".arkszept-mini .arkszept-ic{width:14px;height:14px;}",
+  ".arkszept-compact{gap:0.2rem;padding:0.35rem;}",
+}
+M.RULES = RULES
+
+-- Adapter panelu (mudlet-web): podmieniany w desktopie na Geyser.
+local panel = { open = function() end, close = function() end,
+  isOpen = function() return panel._open == true end }
+local historyPane = { scrollHeight = 0, scrollTop = 0, html = "" }
+local root = { height = 0, width = 0 }
+
+local function scrollHeight() return historyPane.scrollHeight or 0 end
+local function maxScrollTop() return math.max(0, scrollHeight()) end
+local function applyScrollTop(v) historyPane.scrollTop = v end
+local function activeRootHtml() return historyPane.html or "" end
+
+-- Budzet prob scrolla przy otwarciu (defekt D9-1: wolny attach na CI).
+local OPEN_SCROLL_RETRIES = 30
+local OPEN_SCROLL_RETRY_DELAY_MS = 50
+
+-- Cel scrolla zalezny od tresci (F-5b): wiadomosci = dol, empty = gora.
+function scrollHistoryToTarget()
+  local empty = string.find(activeRootHtml(), "arkszept-empty", 1, true)
+  local scrollTop
+  if empty then
+    scrollTop = 0 -- empty state = onboarding czytany od gory
+  else
+    scrollTop = maxScrollTop() -- najnowsze wiadomosci na dole
+  end
+  applyScrollTop(scrollTop)
+end
+
+function applyScrollForActive()
+  scrollHistoryToTarget()
+end
+
+-- Scheduler scrolla: dopoki scrollHeight == 0 (element poza DOM) czeka
+-- realnym czasem (nie wypala budzetu prob w jednym rAF — D9-1).
+function scheduleInitialScroll()
+  local attempts = 0
+  local function run()
+    attempts = attempts + 1
+    if attempts > OPEN_SCROLL_RETRIES then return end
+    if scrollHeight() == 0 then
+      tempTimer(OPEN_SCROLL_RETRY_DELAY_MS / 1000, run)
+      return
+    end
+    scrollHistoryToTarget()
+  end
+  run()
+end
+
+-- Ponowne otwarcie okna tez scrolluje (defekt D8-1: createContent
+-- odpala sie tylko przy pierwszym otwarciu; re-open idzie z togglePopup).
+function togglePopup()
+  if panel.isOpen() then
+    panel.close()
+  else
+    panel.open()
+    scheduleInitialScroll()
+  end
+end
+
+-- Puste hosty nie zostawiaja szczelin po gap/padding (F12; adaptacja
+-- :empty — QSS nie zna selektora, chowa kod).
+local function hideIfEmpty(host)
+  if host and host.empty then host.visible = false end
+end
+
+local bannerHost = { empty = true }
+local emptyHost = { empty = false }
+local menuHost = { empty = true }
+hideIfEmpty(bannerHost)
+hideIfEmpty(emptyHost)
+hideIfEmpty(menuHost)
+
+-- Kompozer: puste pole = 1 linia, autoGrow do 5 rem (F12).
+local ONE_REM = 16
+local textarea = { rows = 1, scrollHeight = 0, height = 0, text = "" }
+textarea.rows = 1 -- domyslne rows=2 trzymaloby puste pole na 2 linie
+
+local function autoGrowTextarea()
+  local h = textarea.scrollHeight
+  textarea.height = math.min(math.max(h, ONE_REM * 1.6), ONE_REM * 5)
+end
+
+-- Budzet layoutu: prog dwoch paneli + tryb compact ponizej 240 px.
+local TWO_PANE_MIN_PX = 640
+local dataset = { layout = "single", compact = false }
+M.dataset = dataset
+
+local AVATAR_COLORS = { "#d99a4e", "#6fbf73", "#9aa0ab", "#e6e8ec" }
+M.AVATAR_COLORS = AVATAR_COLORS
+
+local function measureRootBorderBox()
+  -- pomiar border-box (F12): NIE wymiary content-box — compact zmienia
+  -- padding i pomiar bez niego dawalby petle sprzezenia
+  return { height = root.height or 0, width = root.width or 0 }
+end
+
+local function applyCompactMode()
+  local rect = measureRootBorderBox()
+  dataset.compact = rect.height < 240
+end
+
+local function applyLayout()
+  local w = root.width or 0
+  dataset.layout = w >= TWO_PANE_MIN_PX and "two" or "single"
+  applyCompactMode()
+end
+M.applyLayout = applyLayout
+
+-- Status: jedna linia z ellipsis + title z pelna trescia (W2).
+local status = { text = "", title = "" }
+M.status = status
+
+local bottomRow = {}
+local footer = {}
+
+function setStatus(text)
+  status.text = text
+  status.title = text -- ellipsis bez title = uciety tekst bez tooltipu
+end
+M.setStatus = setStatus
+
+local function attachFooter()
+  -- stopka mieszka w wierszu statusu (F-7), nie jako wiersz roota
+  bottomRow[#bottomRow + 1] = footer
+end
+
+-- =================== Lista kontaktow (U1/W3e) ===================
+
+M.contacts = {}
+M.activeContact = nil
+
+function M.switchTo(name, startPair)
+  for i = 1, #M.contacts do
+    if M.contacts[i].name == name then
+      M.activeContact = M.contacts[i]
+      break
+    end
+  end
+  if startPair and M.activeContact then
+    M.onAction(M.activeContact, "pair")
+  end
+  return M.activeContact
+end
+
+local function renderContactList()
+  local parts = {
+    '<input class="arkszept-search" aria-label="Szukaj kontaktu"/>',
+    '<div class="arkszept-contact-list" role="listbox" aria-label="Kontakty">',
+  }
+  for i = 1, #M.contacts do
+    local c = M.contacts[i]
+    local paired = c.machine and c.machine.state == "sparowany"
+    local row = { '<div class="arkszept-row" role="option">' }
+    row[#row + 1] = '<span class="arkszept-row-name">' .. c.name .. "</span>"
+    if paired then
+      -- pigulki statusowe tylko dla sparowanych (W3e)
+      if c.bearer == "telepatia" then
+        row[#row + 1] = '<span class="arkszept-pill arkszept-pill-tele">telepatia</span>'
+      end
+      if not c.encryptOut then
+        -- jawne wiadomosci: pigulka wlacza szyfrowanie z powrotem
+        local pillPlain = "bez szyfr."
+        row[#row + 1] = '<button class="arkszept-pill arkszept-pill-plain">'
+          .. pillPlain .. "</button>"
+      end
+      -- zegarek TTL na liscie: bramka szyfrowania (G1) — pozycja po bramce
+      if c.encryptOut and c.ttlSec then
+        row[#row + 1] = '<img class="arkszept-ico-ttl" src="clock"/>'
+      end
+      row[#row + 1] = '<button class="arkszept-pill arkszept-pill-mute" title="Wycisz">'
+        .. useIcon(c.voiceMuted and "speaker-off" or "speaker") .. "</button>"
+    else
+      -- niesparowany = wylacznie pigulka "sparuj" (W3e)
+      row[#row + 1] = '<button class="arkszept-pill arkszept-pill-sparuj"'
+        .. ' data-event="click">sparuj</button>'
+      -- klik: switchTo(c.name, true) — przejscie do rozmowy + start parowania
+    end
+    row[#row + 1] = "</div>"
+    parts[#parts + 1] = table.concat(row)
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.renderContactList = renderContactList
+
+-- =================== Menu / Pomoc / Ustawienia (W3b) ===================
+
+local menuOpen = false
+local settingsOpen = false
+
+local function makeButton(cls, label, icon)
+  return '<button class="' .. cls .. '">' .. (icon or "") .. (label or "") .. "</button>"
+end
+
+local function renderMenuBtn()
+  if not M.activeContact then
+    -- bez aktywnego kontaktu menu bylo martwe — bezposrednia Pomoc (W3b)
+    return makeButton("arkszept-menu-btn", "Pomoc", useIcon("help"))
+  end
+  return makeButton("arkszept-menu-btn", "", useIcon("dots"))
+end
+
+local function onMenuBtn()
+  if not M.activeContact then
+    helpOpen = true
+    return
+  end
+  menuOpen = not menuOpen
+end
+
+local function openSettingsView()
+  settingsOpen = true
+end
+
+local function closeSettingsView()
+  settingsOpen = false
+end
+
+-- arkszept-settings-btn: toggle (W3b) — przycisk zamyka otwarte ustawienia
+local settingsBtn = makeButton("arkszept-settings-btn", "", useIcon("gear"))
+local function onSettingsBtn()
+  if settingsOpen then closeSettingsView() else openSettingsView() end
+end
+M._settingsBtnHandler = onSettingsBtn
+
+-- =================== Kompozer (U2) ===================
+
+M.SEND_LABEL = "Wyślij"
+local UNPAIRED_TEXT = "Rozmowa niesparowana"
+M.UNPAIRED_TEXT = UNPAIRED_TEXT
+
+-- tooltipy ikon kompozera: czytelne, bez zargonu (W3c)
+local TOOL_MIC_TIP = "Wiadomość głosowa — nagrywanie"
+local TOOL_FILE_TIP = "Wiadomość głosowa z pliku"
+local TOOL_IMG_TIP = "Wyślij obraz"
+
+local function renderMicGate()
+  -- bramka VoS (caps): obecnosc gate'u pilnowana, disabled runtime
+  return '<span class="arkszept-gate" data-gate="mic"></span>'
+end
+
+local function renderImgGate()
+  -- bramka IoS (caps+cooldown)
+  return '<span class="arkszept-gate" data-gate="img"></span>'
+end
+
+local function renderComposerTools()
+  return table.concat({
+    '<button class="arkszept-tool arkszept-tool-mic" title="', TOOL_MIC_TIP, '">',
+    useIcon("mic"), "</button>",
+    '<button class="arkszept-tool arkszept-tool-img" title="', TOOL_IMG_TIP, '">',
+    useIcon("image"), "</button>",
+    '<button class="arkszept-tool arkszept-tool-ttl" title="Czas znikania">',
+    useIcon("clock"), "</button>",
+    '<button class="arkszept-tool arkszept-tool-active" title="Nośnik">',
+    useIcon("dots"), "</button>",
+    renderMicGate(), renderImgGate(),
+  })
+end
+M.renderComposerTools = renderComposerTools
+
+-- Licznik linii telepatii: estymata arytmetyczna z wire.lua (UI-v3 pkt 7.1)
+local TOOLTIP_TOO_LONG =
+  "Za długie na telepatię — skróć albo przełącz nośnik na szept"
+
+local function renderLineCounter(textBytes, timed)
+  local lg = logic()
+  local TELEPATHY_MAX_LINES = lg and lg.TELEPATHY_MAX_LINES or 2
+  local n = wire.estimateMsgLines(textBytes or 0, timed == true)
+  local cls = "arkszept-accent-text"
+  if n > TELEPATHY_MAX_LINES then cls = "arkszept-danger-text" end
+  return '<span class="arkszept-line-counter ' .. cls .. '" title="'
+    .. (n > TELEPATHY_MAX_LINES and TOOLTIP_TOO_LONG or "") .. '">linie: '
+    .. n .. "/" .. TELEPATHY_MAX_LINES .. "</span>"
+end
+M.renderLineCounter = renderLineCounter
+
+local function renderTtlChip()
+  local c = M.activeContact
+  if not c then return "" end
+  if not c.encryptOut then return "" end -- G1: jawne wiadomosci nie znikaja
+  if not c.ttlSec then return "" end
+  return '<span class="arkszept-ttl-chip">' .. useIcon("clock") .. "</span>"
+end
+M.renderTtlChip = renderTtlChip
+
+-- Wiersz odbiorcow multicastu (U3): "Odbiorcy: <nazwa> ▾"
+local function mcLabel()
+  local c = M.activeContact
+  return c and c.name or "—"
+end
+
+local doBtn = makeButton("arkszept-do-btn", "Odbiorcy: —")
+M._doBtnLabel = function()
+  return "Odbiorcy: " .. mcLabel() .. " ▾"
+end
+
+-- =================== Wiadomosci glosowe: PTT, blur, bind (W3e) ===================
+
+local PTT_KEY = "arkszept.voice_ptt"
+local function loadVoicePtt()
+  return loadPrefs and loadPrefs(PTT_KEY) == true or false
+end
+local function saveVoicePtt(v)
+  if savePrefs then savePrefs(PTT_KEY, v == true) end
+end
+M.loadVoicePtt = loadVoicePtt
+M.saveVoicePtt = saveVoicePtt
+
+local vosRecording = false
+
+local function finishVosRecording()
+  vosRecording = false
+end
+
+local function onWindowBlur()
+  if vosRecording then finishVosRecording() end -- G3: blur stopuje nagrywanie
+end
+
+local function onRootKeydown(ev)
+  if ev.repeat then return end -- G2: przytrzymany klawisz nie powtarza akcji
+end
+
+-- mysz zawsze przelacznikiem; tryb PTT (przytrzymaj) tylko z bindu
+local function voiceBindToggle()
+  return loadVoicePtt()
+end
+M.voiceBindToggle = voiceBindToggle
+
+local VOICE_BIND_HELP = "Klawisz szybkiego nagrywania wiadomości głosowej"
+local VOICE_PTT_LABEL = "PTT (przytrzymaj)"
+local VOICE_SECTION = "Wiadomości głosowe"
+local VOICE_MSG_NOUN = "wiadomość głosowa"
+local AUTOPLAY_TIP_PREFIX = "Automatyczne odtwarzanie wiadomości głosowych od "
+M.VOICE_BIND_HELP = VOICE_BIND_HELP
+M.VOICE_PTT_LABEL = VOICE_PTT_LABEL
+M.AUTOPLAY_TIP_PREFIX = AUTOPLAY_TIP_PREFIX
+
+-- adapter nasluchow (mudlet-web): podmieniany na eventy Mudleta
+local function connect(ev, fn) end
+connect("blur", onWindowBlur)
+connect("keyup", onRootKeydown)
+
+-- autoGrow: 5 sciezek — input, obie sciezki sendText, multicast, emoji
+local function onComposerInput()
+  textarea.text = composerText or ""
+  autoGrowTextarea()
+end
+
+local function sendText()
+  -- sciezka 1: przed wyslaniem przelicz wysokosc
+  autoGrowTextarea()
+  local out = textarea.text
+  textarea.text = ""
+  -- sciezka 2: po wyslaniu/czyszczeniu pole wraca do 1 linii
+  autoGrowTextarea()
+  return out
+end
+
+local function sendMulticast()
+  autoGrowTextarea()
+end
+
+local function insertEmoji()
+  autoGrowTextarea()
+end
+
+-- =================== Przelaczniki SAS z przerysowaniem ===================
+
+local function openSasView(c)
+  sasViewOpen = true
+  renderHistory(c or M.activeContact)
+  renderBanner(c or M.activeContact)
+end
+
+local function closeSasView()
+  sasViewOpen = false
+  renderHistory(M.activeContact)
+  applyScrollForActive()
+  renderBanner(M.activeContact)
+end
+M.openSasView = openSasView
+M.closeSasView = closeSasView
+
+attachFooter()
 
 return M

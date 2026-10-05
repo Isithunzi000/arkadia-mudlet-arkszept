@@ -11,7 +11,7 @@ local M = {}
 
 local NAME_RE = "^[A-Za-z]+$"
 local HISTORY_CAP = wire.HISTORY_CAP
-local TELEPATHY_MAX_LINES = 5
+local TELEPATHY_MAX_LINES = 2 -- cap ramki telepatii (rp index.ts 1:1)
 
 local MISSING_FORMS = "Brakuje form dla %s (menu ⋮ → Edytuj kontakt)"
 
@@ -31,6 +31,14 @@ M.TELEPATHY_MAX_LINES = TELEPATHY_MAX_LINES
 function M.doPairClick(c)
   if not c or not c.machine then return nil end
   local r = c.machine:clickPair()
+  if c.history then
+    -- teksty F-4 werbatim: z imieniem po dwukropku, bez odmiany przypadkow
+    wire.pushCapped(c.history, {
+      kind = "system", dir = "out",
+      text = "Wysłano ofertę parowania: " .. tostring(c.name),
+      ts = os.time(),
+    })
+  end
   return r and r.frame or nil
 end
 
@@ -39,6 +47,17 @@ function M.doAcceptClick(c)
   local r = c.machine:clickAccept()
   c.desync = false
   return r and r.frame or nil
+end
+
+-- Ramka v1 (123ABC) na drucie: protokoly rozdzielone, nie laczymy.
+-- Wiadomosc do gracza werbatim z rp (spojne slowo "plugin" w UI).
+function M.noteLegacyVersion(c)
+  if not c or not c.history then return end
+  wire.pushCapped(c.history, {
+    kind = "system", dir = "in",
+    text = "Rozmówca używa starszej wersji pluginu ArkSzept — zaktualizujcie go oboje",
+    ts = os.time(),
+  })
 end
 
 -- Kontrakt destrukturyzacji ramki: clickUnpair()/clickResetNotify()
@@ -85,7 +104,10 @@ function M.handleControlFrame2(c, pub, frame)
   end
   if frame.kind == "accept" then
     m:rxAccept(pub, frame.echo, frame.caps)
-    local txt = frame.echo == "repaired" and "Szyfrowanie naprawione." or "Sparowano pomyślnie."
+    -- F-4 werbatim: imie po dwukropku, bez odmiany
+    local txt = frame.echo == "repaired"
+      and "Szyfrowanie naprawione."
+      or ("Sparowano: " .. tostring(c.name))
     wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() })
     return
   end
