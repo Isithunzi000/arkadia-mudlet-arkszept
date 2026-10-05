@@ -140,7 +140,8 @@ TLuaInterpreterMedia.cpp + code search repo Mudlet).
 
 ## 5. Testy UI (spinacz z PLAN.md §6)
 
-- `test_ui.py` (109) — grupa A: asercje **zachowań** (teksty, stany,
+- `test_ui.py` (115 — `pytest --collect-only` 2026-10-05; podział per
+  fala: PLAN.md §M4, decyzja M4-D4) — grupa A: asercje **zachowań** (teksty, stany,
   przepływy) portowane 1:1 do Lua — technologia renderingu nie jest
   asercją (minikonsole zamiast DOM nie zmienia zdania testu). Gdzie
   asercja dotyka DOM/www wyłącznie → grupa B (adaptacja, 0 z góry

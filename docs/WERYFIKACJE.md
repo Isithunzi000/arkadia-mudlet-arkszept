@@ -37,14 +37,17 @@ pętle `for`/`forEach` w plikach testowych są wewnątrz ciał testów).
 
 Razem: **230**. Suma rodzin: wire 148, vos 66, ios 15, opus 1.
 
-### 1.2. Python rp @ 6f9d75e — **213 przypadków**
+### 1.2. Python rp @ 6f9d75e — **219 przypadków**
 
 Liczba = `python3 -m pytest --collect-only -q` na katalogu `tests/`
-(wynik: „213 tests collected").
+(wynik 2026-10-05 na drzewie identycznym z pinem, porównane sha1
+plików z API: „219 tests collected"). Korekta historii: PLAN v1 miał
+219/188 (prawidłowo), „korekta" do 213/182 w tej tabeli była błędna
+— 109 dla test_ui.py to liczba z pamięci; faktycznie zbiera się 115.
 
 | Plik | Testów | Grupa | Fala |
 |---|---|---|---|
-| `test_ui.py` | 109 | A → Lua | M4/M5 |
+| `test_ui.py` | 115 | A → Lua | M4/M5 |
 | `test_protocol.py` | 36 | A → Lua | M4/M5 |
 | `test_w3e.py` | 16 | A → Lua | M4 |
 | `test_docs_audit.py` | 13 | B → adapt | M2 |
@@ -58,16 +61,17 @@ Liczba = `python3 -m pytest --collect-only -q` na katalogu `tests/`
 | `test_mc_leg_meta.py` | 2 | A → Lua | M6 |
 | `test_name_blocklist.py` | 1 | B → adapt | M0 |
 
-Grupa A = **182** (109+36+16+10+5+4+4+2), grupa B = **29**, grupa C = 2.
-Razem **213**. (Korekta względem PLAN.md v1: było 219/188 — błędne
-liczby z wcześniejszego etapu; wartości powyżej policzone ze źródeł.)
+Grupa A = **188** (115+36+16+10+5+4+2), grupa B = **29**, grupa C = 2.
+Razem **219**.
 
 ### 1.3. Harness `arkadia-dargoth-testy` @ main (2026-10-04)
 
-43 pliki `tests/arkszept-*.test.mjs`, **315 przypadków** (`vitest list`).
-Zgodność mirror ↔ remote API: 43 = 43. Test `tests/f0-crypto-lua.test.mjs`
-obecny w repo kanonicznym (potwierdzone API). Liczby rosną z falami
-harnessu — pin po nazwach plików, nie po liczbach.
+49 plików `tests/arkszept-*.test.mjs` (2026-10-05; było 43 na
+2026-10-04, **315 przypadków** (`vitest list`)). Zgodność mirror ↔
+remote API: 43 = 43 (stan na 2026-10-04). Test
+`tests/f0-crypto-lua.test.mjs` obecny w repo kanonicznym (potwierdzone
+API). Liczby rosną z falami harnessu — pin po nazwach plików, nie po
+liczbach; scenariusze M4: lista-layout, ui-polish, kompozer, w3b, w3e.
 
 ## 2. Dowód: krypto-Lua (spike f0) działa na obu silnikach docelowych
 

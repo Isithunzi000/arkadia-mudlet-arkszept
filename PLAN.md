@@ -120,7 +120,7 @@ zadeklarowana (caps), nigdy cicha.
     zliczeniem `test(`/`it(` na pinie 6f9d75e, weryfikacja:
     docs/WERYFIKACJE.md §1) uruchamiane w tym repo na **vendorowanym
     pinie** `vendor/rp/` (strażnik syncu, bump ręczny per release rp —
-    wzorzec mirror-sync harnessu); python rp (213 — `pytest --collect-only`
+    wzorzec mirror-sync harnessu); python rp (219 — `pytest --collect-only`
     na tym samym pinie) portowane do Lua/`.test.mjs` plik po pliku
     (mapa w sekcji 6.2).
 11. **E2E wyłącznie syntetyczne** — fake-serwer harnessu; **bez
@@ -239,15 +239,15 @@ vos), webm (vint), ios (codec), opus-golden. Wymagają
 `tests/vectors/` (8 testów czyta złote wektory — kopiowane z
 `docs/arkszept-wasm/wektory/` rp, zero ENOENT w CI).
 
-### 6.2. Testy python rp (213 = `pytest --collect-only` na pinie 6f9d75e)
+### 6.2. Testy python rp (219 = `pytest --collect-only` na pinie 6f9d75e, zweryfikowane 2026-10-05)
 — portowane do Lua (grupa A) i .test.mjs (grupa B/C)
 
-**Grupa A — strażnicy logiki (182) → port 1:1 asercji do Lua:**
+**Grupa A — strażnicy logiki (188) → port 1:1 asercji do Lua:**
 
 | Plik rp | Testów | Co pinezkują | Fala |
 |---|---|---|---|
 | `test_protocol.py` | 36 | protokół: brak maszynerii ACK, zniknięcie szyfrogramu z ekranu, notki | M4/M5 |
-| `test_ui.py` | 109 | zachowania UI: scroll z retry, D9-1, fala 6/F8, strażnicy tekstów | M4/M5 |
+| `test_ui.py` | 115 | zachowania UI: scroll z retry, D9-1, fala 6/F8, strażnicy tekstów | M4/M5 (podział: §M4) |
 | `test_w3e.py` | 16 | decyzje W3e: ikony telepatii/autoplay | M4 |
 | `test_w8_fala_c.py` | 4 | guardy F-6/F-10 | M5 |
 | `test_pending_sends.py` | 10 | kluczowanie pendingSends per kontakt (A1/A2) | M5 |
@@ -510,12 +510,67 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   realizacja komponent-po-komponencie: **docs/UI-MUDLET.md**
   (mapa UI-v2/v3 → API 5.0.1, odchylenia UI-D1–D12, testy powierzchni).
   Zachowania UI-v3 1:1; wygląd wolny (QSS).
-- Testy: port `test_protocol.py` (36) część 1, `test_ui.py` (109) część
+- Testy: port `test_protocol.py` (36) część 1, `test_ui.py` (115) część
   panelu, `test_w3e.py` (16); storage: restart-proof (zapis snapshotów
-  sesji, odtworzenie maszyn).
-- Scenariusze harnessu M4 (lista-layout, ui-polish, kompozer, w3b, w3e).
+  sesji, odtworzenie maszyn). Dokładny podział przypadków: niżej
+  (M4-D4).
+- Scenariusze harnessu M4 (5 plików, pin po nazwach):
+  `arkszept-lista-layout`, `arkszept-ui-polish`, `arkszept-kompozer`,
+  `arkszept-w3b`, `arkszept-w3e`.
 - **Done:** parowanie SAS end-to-end syntetycznie (dwie instancje Lua w
   harnessie na fake-serwerze); restart nie gubi sesji; suity zielone.
+
+#### Decyzje M4 (zamknięte przed falą, 2026-10-05)
+
+- **M4-D1 (tożsamość postaci):** leniwy odczyt `gmcp.Char.Name`
+  (event `gmcp.Char.Name`) przy pierwszej operacji storage/wysyłki;
+  dane per postać pod `getMudletHomeDir()/arkszept/<Name>/`;
+  fallback: wspólny katalog `_wspolny` + komunikat w panelu;
+  nigdy inne źródła (adapter z rp, nie zmiana logiki).
+- **M4-D2 (storage):** `table.save`/`table.load` (Lua 5.1-safe,
+  WERYFIKACJE §4); snapshot maszyn/sesji/kontaktów przy każdej zmianie
+  stanu + `sysExitEvent`; klucze 1:1 z rp verbatim (WERYFIKACJE §6);
+  bez debounce — stanu jest mało, zapis natychmiastowy = prostszy
+  restart-proof, deterministyczny dla testów.
+- **M4-D3 (wiring):** `bootstrap.lua` podpina `transport.handlers.*`
+  pod logikę po `transport.init()`; `sysUninstallPackage` odwija
+  wszystko (rozszerzenie istniejącego hooka M3, semantyka D1).
+- **M4-D4 (podział testów per fala):** reguła — fala wg funkcji
+  docelowej, nie pliku źródłowego. `test_protocol.py` (36): **M4 = 29**
+  (strażnicy braku maszynerii ACK/v1, notki, foundation UI-v2: tokeny/
+  kontrasty/uikit, shield/banner/menu-poza-akcjami, empty state,
+  `whisper_command_helper`), **M5 = 7** (`flag_default_on`,
+  `flag_not_serialized`, `checkbox_ui`, `wipe_always_encrypted`,
+  `plaintext_mirror`, `l10_checkbox_drives_shield`, `menu_present`).
+  `test_ui.py` (115): **M4 = 61** (klasy: OpenScrollRetry 2,
+  ScrollBeforeAttach 4, ReopenScroll 2, F7UiFixes 2 [f3, f4],
+  F8UiFixes 5, HistoryFlexWins 9, F12LayoutBudget 13,
+  SasViewHidesBanner 2, ContactListAccessibleName 2, U1LayoutStatic 4,
+  U2ComposerStatic 7 [toolbar_buttons, new_icons_in_uikit,
+  line_counter, estimate_in_wire, unpaired_banner,
+  master_telepathy_gone, menu_moved_items_gone], W3bStatic 3,
+  W3cdStatic 3 [tooltippy_ikon, odbiorcy_zamiast_do,
+  autoplay_miniikona], AuditTeksty 3 [readme/komentarze euforia,
+  wtyczka_czy_plugin]); **M5 = 30** (F7UiFixes 2 [f1b, f2],
+  F9Disappearing 11 — disappearing/TTL, F10Delete 7 — akcja DELETE,
+  U2ComposerStatic 4 [bearer_chip, ttl_chip, settings_view,
+  bearer_sesyjny_szept], U3MulticastStatic 1 [telepathy_1to1],
+  U7InterlockStatic 2, U8dEscapeLayers 1 [menu_i_nosnik_escape],
+  W3cdStatic 1 [ttl_miedzy_textarea_a_wyslij], W7MenuLabelStatic 1);
+  **M6 = 13** (U3MulticastStatic 5, U6Static 2 [muted_section,
+  reactions], U7EmojiStatic 2, U8dEscapeLayers 2 [emoji_escape,
+  picker_escape], AuditTeksty 1 [telepatia_overcap], A5McStateReset 1);
+  **M7 = 2** (U4aEngineV3Static: our_caps, peer_caps_flow);
+  **M9 = 9** (U4aEngineV3Static 2 [mic_tooltips, caesura_notice],
+  U6Static 1 [voice_bind], U8dSettingsCosmetics 4, AuditTeksty 2
+  [powod_vos, tooltip_odslechu]). `test_w3e.py` (16) → M4 w całości.
+- **M4-D5 (harness SAS):** parowanie SAS end-to-end = dwie instancje
+  Lua (logic+wire) w jednym procie node z fake-serwerem przekazującym
+  ramki między instancjami; UI nie uczestniczy.
+- **M4-D6 (aria → adaptacja):** asercje ARIA/DOM przechodzą na
+  odpowiedniki Mudlet (tooltip, tytuł okna, kolejność nawigacji
+  myszą); lista adaptacji per przypadek w commicie portu (spinacz:
+  UI-MUDLET §5).
 
 ### M5 — echo resolution + kontrolki
 
@@ -525,7 +580,8 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   ⋮ (Sparuj / Zweryfikuj / Wyczyść rozmowę / Usuń parowanie / Edytuj /
   Nośnik). Akcje kontrolne: WIPE, UNPAIR, DELETE, RESET_NOTIFY.
 - Testy: `test_pending_sends.py` (10), `test_ctrl_send_error.py` (5),
-  `test_w8_fala_c.py` (4), dokończenie `test_protocol.py` i `test_ui.py`.
+  `test_w8_fala_c.py` (4), dokończenie `test_protocol.py` (7 przypadków
+  wg M4-D4) i `test_ui.py` (30 przypadków wg M4-D4).
 - Scenariusze M5 (formy-telepatia, nosniki, del-1of1, interlock).
 - **Done:** scenariusze kolizji echa (regresje A1/A2) zielone; akcje
   kontrolne z atrybucją błędów.
