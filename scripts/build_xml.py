@@ -6,7 +6,8 @@ escape XML. Wersja PLUGIN_VERSION czytana z src/arkszept/version.lua,
 stempel PLUGIN_BUILD z src/arkszept/build.lua — jedyne źródła prawdy.
 
 Wynik: dist/arkadia_mudlet_arkszept.xml (artefakt, nie commitowany).
-M0: bootstrap pusty + alias /arkszept (pasywny, aktywny od M3).
+M0: bootstrap pusty; alias /arkszept rejestruje dynamicznie transport.lua
+(M3, decyzja M3-D1 — jedno źródło prawdy, statyczny alias M0 zdjęty).
 
 Użycie: python3 scripts/build_xml.py
 """
@@ -19,14 +20,6 @@ SRC = os.path.join(ROOT, "src", "arkszept")
 OUT_DIR = os.path.join(ROOT, "dist")
 XML_NAME = "arkadia_mudlet_arkszept.xml"
 PACKAGE = "arkadia_mudlet_arkszept"
-
-ALIAS_NAME = "arkszept_alias"
-ALIAS_SCRIPT = ("if arkszept and arkszept.onAlias then\n"
-                "  arkszept.onAlias()\n"
-                "end")
-# Wzorzec rodziny: per-litera wielkość, cienki dispatch (KONWENCJE.md §7).
-ALIAS_REGEX = "^/" + "".join("[%s%s]" % (c.lower(), c.upper())
-                             for c in "arkszept") + "$"
 
 
 def read_version():
@@ -108,15 +101,6 @@ def collect_scripts():
 
 def render_xml(version, build):
     lines = ['<MudletPackage version="1.001">']
-    lines.append("\t<AliasPackage>")
-    lines.append('\t\t<Alias isActive="yes" isFolder="no">')
-    lines.append("\t\t\t<name>%s</name>" % ALIAS_NAME)
-    lines.append("\t\t\t<script>%s</script>" % esc(ALIAS_SCRIPT))
-    lines.append("\t\t\t<command />")
-    lines.append("\t\t\t<packageName />")
-    lines.append("\t\t\t<regex>%s</regex>" % esc(ALIAS_REGEX))
-    lines.append("\t\t</Alias>")
-    lines.append("\t</AliasPackage>")
     lines.append("\t<ScriptPackage>")
     blocks = [("arkszept_meta", meta_script(version, build))]
     for name, path in collect_scripts():

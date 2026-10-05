@@ -1,0 +1,125 @@
+-- ArkSzept Mudlet — transport (M3): alias /arkszept + 9 triggerow
+-- permRegexTrigger + send(false) + gag. Wzorce 1:1 z rp 4.0.2
+-- (docs/WERYFIKACJE.md §5, rejestracje index.ts:7862-7911).
+-- Decyzje: PLAN.md M3-D1 (teardown idempotentny), M3-D2 (handlers
+-- wstrzykiwane, transport nie importuje logiki), M3-D3 (polityka gag).
+--
+-- Odchylenie od M3-D1 wprost API-wymuszone: alias nie moze byc dzieckiem
+-- grupy triggerow (osobne drzewa itemow w Mudlet; grup aliasow nie jest
+-- tworzalna przez API) — alias rejestrowany na root drzewa aliasow
+-- (parent 0) i zarzadzany po nazwie/id; teardown = killTrigger(grupa)
+-- + killAlias(alias). Semantyka D1 zachowana: jedno miejsce teardown,
+-- brak iterowania po kolekcji, init idempotentny.
+
+local EXPORT = {}
+
+-- Kolejnosc rejestracji 1:1 z rp index.ts:7862-7911.
+local DEFS = {
+  {name = "INCOMING", pattern = "^(.+?) szepcze do ciebie: (.+)$",
+   handler = "incoming", gag = true},
+  {name = "ECHO", pattern = "^Szepczesz do (.+?): (.+)$",
+   handler = "echo", medium = "szept", gag = false},
+  {name = "TELEPATHY_ECHO", pattern = "^Myslisz do ([A-Za-z]+): (.+)$",
+   handler = "echo", medium = "telepatia", gag = false},
+  {name = "TELEPATHY_REMOTE",
+   pattern = "^W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
+   handler = "teleRemote", gag = true},
+  {name = "TELEPATHY_LOCAL",
+   pattern = "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
+   handler = "teleLocal", gag = true},
+  {name = "ERR_WHISPER", pattern = "^Szepnij komu co\\?$",
+   handler = "sendError", kind = "generic", gag = true},
+  {name = "ERR_TELEPATHY", pattern = "^Slucham\\?$",
+   handler = "sendError", kind = "generic", gag = true},
+  {name = "ERR_TELEPATHY_OFFLINE",
+   pattern = "^Wydaje sie, ze nikt cie nie uslyszal\\.$",
+   handler = "sendError", kind = "offline", gag = true},
+  {name = "ERR_TELEPATHY_INACTIVE",
+   pattern = "^Pomysl sobie \\[co\\] \\?$",
+   handler = "sendError", kind = "inactive", gag = true},
+}
+
+local GROUP_NAME = "arkszept"
+local ALIAS_NAME = "arkszept_alias"
+-- /^\/arkszept$/i z rp (ALIAS_REGEX) jako PCRE per-litera:
+local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]$"
+
+-- Kontrakt transport->logika (M3-D2): M3 testuje ze stubami, M4 podstawia
+-- implementacje bez zmiany sygnatur. Klucze: incoming(who, payload),
+-- echo(who, payload, medium), teleRemote(who, payload),
+-- teleLocal(who, payload), sendError(kind), panel().
+EXPORT.handlers = {}
+
+-- dispatch wywolywany z kodu triggera (globalne `matches` dostarcza
+-- silnik Mudleta; stub testowy robi tak samo).
+function EXPORT.dispatch(name)
+  local def
+  for _, d in ipairs(DEFS) do
+    if d.name == name then def = d break end
+  end
+  if not def then return end
+  if def.gag then deleteLine() end
+  local h = EXPORT.handlers[def.handler]
+  if not h then return end
+  local m = matches
+  if def.handler == "sendError" then
+    h(def.kind)
+  elseif def.handler == "echo" then
+    h(m[2], m[3], def.medium)
+  else
+    h(m[2], m[3])
+  end
+end
+
+-- Alias /arkszept: otwiera panel (handler wstrzykiwany; w M3 stub).
+function EXPORT.onAlias()
+  local h = EXPORT.handlers.panel
+  if h then h() end
+end
+
+-- Wysylka bez echa wlasnego: Mudlet send(cmd, false) nie rysuje
+-- wyslanej komendy (gag echa po stronie klienta, M3-D3).
+function EXPORT.send(cmd)
+  send(cmd, false)
+end
+
+local function removeOld()
+  if exists(GROUP_NAME, "trigger") then
+    pcall(killTrigger, GROUP_NAME)
+  end
+  if exists(ALIAS_NAME, "alias") then
+    pcall(killAlias, ALIAS_NAME)
+  end
+end
+
+function EXPORT.init()
+  removeOld()
+  local groupId = permGroup(GROUP_NAME)
+  for _, d in ipairs(DEFS) do
+    local code = string.format(
+      "arkszept.transport.dispatch(%q)", d.name)
+    permRegexTrigger(d.name, groupId, d.pattern, code)
+  end
+  permAlias(ALIAS_NAME, 0, ALIAS_PATTERN,
+    "if arkszept and arkszept.onAlias then arkszept.onAlias() end")
+end
+
+function EXPORT.teardown()
+  pcall(killTrigger, GROUP_NAME)
+  pcall(killAlias, ALIAS_NAME)
+end
+
+-- --- ladowanie paczki (wrap XML decyzja 16) ---
+if type(_G.permGroup) == "function" then
+  EXPORT.init()
+end
+if _G.arkszept then
+  _G.arkszept.onAlias = function() EXPORT.onAlias() end
+end
+if type(_G.registerAnonymousEventHandler) == "function" then
+  -- teardown przy uninstall paczki (wzorzec destroy() z rp)
+  pcall(registerAnonymousEventHandler, "sysUninstallPackage",
+    function() EXPORT.teardown() end)
+end
+
+return EXPORT

@@ -1,0 +1,233 @@
+-- Testy M3: transport na mocku linii (PLAN.md §3 M3, decyzje M3-D1..D4).
+-- Sekwencje linii gry -> regexy -> decyzje pluginu; gag; send(false);
+-- asercja regulaminowa (odebranie NIGDY nie odpowiada).
+-- Runner: tests/lua/run.lua (zwroci run()).
+
+local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
+stub.install()
+
+-- wrap XML tworzy globalna przestrzen arkszept.* (decyzja 16); w tescie
+-- emulujemy ja recznie, zanim zaladujemy moduly.
+_G.arkszept = {}
+
+-- transport.lua auto-inituje sie przy ladunku, gdy widzi API Mudleta
+local T = assert(loadfile("src/arkszept/transport.lua"))()
+_G.arkszept.transport = T -- wrap XML (decyzja 16) robi to samo
+local W = assert(loadfile("src/arkszept/wire.lua"))()
+
+local function S() return stub.state() end
+local function resetSends() S().sends = {} end
+
+-- --- T1: init zbudowal grupe, 9 triggerow (kolejnosc rp) i alias ---
+local function t_init()
+  assert(S().groups["arkszept"], "grupa arkszept istnieje")
+  assert(#S().triggers == 9, "dokladnie 9 triggerow, jest " .. #S().triggers)
+  local order = {}
+  for _, tr in ipairs(S().triggers) do order[#order + 1] = tr.name end
+  local want = {"INCOMING", "ECHO", "TELEPATHY_ECHO", "TELEPATHY_REMOTE",
+    "TELEPATHY_LOCAL", "ERR_WHISPER", "ERR_TELEPATHY",
+    "ERR_TELEPATHY_OFFLINE", "ERR_TELEPATHY_INACTIVE"}
+  for i = 1, 9 do
+    assert(order[i] == want[i], "kolejnosc rejestracji [" .. i .. "]: " ..
+      tostring(order[i]) .. " ~= " .. want[i])
+  end
+  assert(#S().aliases == 1, "dokladnie 1 alias")
+end
+
+-- --- T2: idempotentnosc init (restart bez unload nie duplikuje) ---
+local function t_init_idempotent()
+  T.init()
+  T.init()
+  assert(#S().triggers == 9, "po ponownym init nadal 9 triggerow")
+  assert(#S().aliases == 1, "po ponownym init nadal 1 alias")
+end
+
+-- --- helper: handler capture ---
+local function cap()
+  local c = {}
+  T.handlers.incoming = function(who, payload) c.ev = "incoming"; c.who = who; c.payload = payload end
+  -- jeden handler echa z medium, 1:1 z rp handleEcho(_, _, "szept"/"telepatia")
+  T.handlers.echo = function(who, payload, medium) c.ev = "echo"; c.who = who; c.payload = payload; c.medium = medium end
+  T.handlers.teleRemote = function(who, payload) c.ev = "teleRemote"; c.who = who; c.payload = payload end
+  T.handlers.teleLocal = function(who, payload) c.ev = "teleLocal"; c.who = who; c.payload = payload end
+  T.handlers.sendError = function(kind) c.ev = "sendError"; c.kind = kind end
+  T.handlers.panel = function() c.ev = "panel" end
+  return c
+end
+local function resetHandlers() T.handlers = {} end
+
+-- --- T3: odebrany szept -> handler, gag, REGULAMIN: zero send ---
+local function t_incoming()
+  local c = cap(); resetSends()
+  S().deleteLineCount = 0
+  local hit = stub.feedLine("Ktos szepcze do ciebie: 123ABCpayload")
+  assert(hit == "INCOMING", "trigger INCOMING, jest " .. tostring(hit))
+  assert(c.ev == "incoming" and c.who == "Ktos" and c.payload == "123ABCpayload",
+    "captures: " .. tostring(c.who) .. " / " .. tostring(c.payload))
+  assert(S().deleteLineCount == 1, "gag: deleteLine po odebraniu")
+  assert(#S().sends == 0, "REGULAMIN: odebranie nigdy nie odpowiada (send)")
+  resetHandlers()
+end
+
+-- --- T4: echo wlasne -> handler, BEZ gagu ---
+local function t_echo()
+  local c = cap(); resetSends()
+  S().deleteLineCount = 0
+  local hit = stub.feedLine("Szepczesz do Ktos: ramka123")
+  assert(hit == "ECHO", "trigger ECHO, jest " .. tostring(hit))
+  assert(c.ev == "echo" and c.who == "Ktos" and c.payload == "ramka123" and
+    c.medium == "szept", "echo szept z captures")
+  assert(S().deleteLineCount == 0, "echo wlasne NIE jest gaggowane (M3-D3)")
+  resetHandlers()
+end
+
+-- --- T5: echo telepatii wlasne — ten sam handler co szept, medium rozroznia ---
+local function t_tele_echo()
+  local c = cap()
+  local hit = stub.feedLine("Myslisz do Ktos: mysl123")
+  assert(hit == "TELEPATHY_ECHO", "trigger TELEPATHY_ECHO, jest " .. tostring(hit))
+  assert(c.ev == "echo" and c.who == "Ktos" and c.payload == "mysl123" and
+    c.medium == "telepatia", "echo telepatia z medium")
+  resetHandlers()
+end
+
+-- --- T6: telepatia zdalna ---
+local function t_tele_remote()
+  local c = cap(); S().deleteLineCount = 0
+  local hit = stub.feedLine("W twoim umysle rozbrzmiewa glos Ktos: tresc")
+  assert(hit == "TELEPATHY_REMOTE", "trigger TELEPATHY_REMOTE")
+  assert(c.ev == "teleRemote" and c.who == "Ktos" and c.payload == "tresc")
+  assert(S().deleteLineCount == 1, "gag: telepatia zdalna gaggowana")
+  resetHandlers()
+end
+
+-- --- T7: telepatia lokalna, obie formy zaimkow (?:jej|jego) ---
+local function t_tele_local()
+  local c = cap(); S().deleteLineCount = 0
+  local hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jej glos: abc")
+  assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jej)")
+  assert(c.ev == "teleLocal" and c.who == "Ktos" and c.payload == "abc")
+  c = cap()
+  hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jego glos: def")
+  assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jego)")
+  assert(c.ev == "teleLocal" and c.payload == "def", "forma jego")
+  assert(S().deleteLineCount == 2, "gag: obie formy gaggowane")
+  resetHandlers()
+end
+
+-- --- T8..T11: linie bledow -> sendError(kind) + gag ---
+local function t_errors()
+  local cases = {
+    {"Szepnij komu co?", "ERR_WHISPER", "generic"},
+    {"Slucham?", "ERR_TELEPATHY", "generic"},
+    {"Wydaje sie, ze nikt cie nie uslyszal.", "ERR_TELEPATHY_OFFLINE", "offline"},
+    {"Pomysl sobie [co] ?", "ERR_TELEPATHY_INACTIVE", "inactive"},
+  }
+  for _, case in ipairs(cases) do
+    local c = cap(); S().deleteLineCount = 0; resetSends()
+    local hit = stub.feedLine(case[1])
+    assert(hit == case[2], "trigger " .. case[2] .. ", jest " .. tostring(hit))
+    assert(c.ev == "sendError" and c.kind == case[3],
+      case[2] .. " kind=" .. tostring(c.kind))
+    assert(S().deleteLineCount == 1, case[2] .. " gaggowany")
+    assert(#S().sends == 0, case[2] .. ": blad NIE odpowiada (regulamin)")
+    resetHandlers()
+  end
+end
+
+-- --- T12: linia niedopasowana -> cisza ---
+local function t_nomatch()
+  local c = cap(); S().deleteLineCount = 0; resetSends()
+  local hit = stub.feedLine("Jestes w lesie. Widzisz drzewa.")
+  assert(hit == nil, "brak matchu")
+  assert(c.ev == nil, "zadnen handler nie wywolany")
+  assert(S().deleteLineCount == 0, "bez gagu")
+  assert(#S().sends == 0, "bez send")
+  resetHandlers()
+end
+
+-- --- T13: alias /arkszept (case-insensitive) -> panel ---
+local function t_alias()
+  local c = cap()
+  local hit = stub.feedAlias("/arkszept")
+  assert(hit ~= nil, "alias /arkszept dopasowany")
+  assert(c.ev == "panel", "alias otwiera panel (handler)")
+  c = cap()
+  hit = stub.feedAlias("/ARKSZEPT")
+  assert(hit ~= nil and c.ev == "panel", "alias case-insensitive")
+  resetHandlers()
+end
+
+-- --- T14: send z echo wylaczonym (send(false)) ---
+local function t_send()
+  resetSends()
+  T.send("szepnij Ktos ramka")
+  assert(#S().sends == 1, "send wywolany")
+  assert(S().sends[1].cmd == "szepnij Ktos ramka", "komenda")
+  assert(S().sends[1].show == false, "send(cmd, false): echo wlasne ukryte")
+end
+
+-- --- T15: teardown zdejmuje grupe, trigger i alias ---
+local function t_teardown()
+  T.teardown()
+  assert(S().groups["arkszept"] == nil, "grupa zdjeta")
+  assert(#S().triggers == 0, "0 triggerow po teardown")
+  assert(#S().aliases == 0, "0 aliasow po teardown")
+  local c = cap()
+  local hit = stub.feedLine("Ktos szepcze do ciebie: abc")
+  assert(hit == nil and c.ev == nil, "po teardown cisza")
+  resetHandlers()
+end
+
+-- --- T15b: sysUninstallPackage zdejmuje transport (wzorzec destroy() rp) ---
+local function t_uninstall_event()
+  T.init()
+  assert(#S().triggers == 9, "przed eventem: 9 triggerow")
+  stub.emitEvent("sysUninstallPackage")
+  assert(#S().triggers == 0, "sysUninstallPackage: 0 triggerow")
+  assert(#S().aliases == 0, "sysUninstallPackage: 0 aliasow")
+end
+
+-- --- T16: init po teardown odtwarza pelny stan (idempotentnosc cyklu) ---
+local function t_reinit()
+  T.init()
+  assert(#S().triggers == 9 and #S().aliases == 1, "reinit: 9 + 1")
+end
+
+-- --- T17: komendy wysylki 1:1 z rp (wire.js:422/:435) ---
+local function t_commands()
+  assert(W.whisperCommand("komus", "ramka") == "szepnij komus ramka",
+    "whisperCommand")
+  assert(W.telepathyCommand("kogos", "ramka") == "pomysl do kogos ramka",
+    "telepathyCommand")
+end
+
+-- --- T18: mid-packet split — sekwencja feedLine, trigger wielokrotnie ---
+local function t_split()
+  local c = cap()
+  stub.feedLine("Ktos szepcze do ciebie: czesc1")
+  stub.feedLine("ciag dalszy linii")
+  stub.feedLine("Ktos szepcze do ciebie: czesc2")
+  assert(c.ev == "incoming" and c.payload == "czesc2",
+    "kolejne dopasowanie nadpisuje (stan per linia, reassembly dopiero M4)")
+  resetHandlers()
+end
+
+return function()
+  t_init()
+  t_init_idempotent()
+  t_incoming()
+  t_echo()
+  t_tele_echo()
+  t_tele_remote()
+  t_tele_local()
+  t_errors()
+  t_nomatch()
+  t_alias()
+  t_send()
+  t_teardown()
+  t_uninstall_event()
+  t_reinit()
+  t_commands()
+  t_split()
+end
