@@ -1,0 +1,53 @@
+# Port 1:1 czystych testow rp tests/wire4.test.mjs (M2a).
+# Przypadek ContactMachine2.applyInner (reaction) = M2b.
+def pub9: hexrun:09,32
+
+# --- REACTION: typ 0x07, layout emoji_id(1) || counter(4B BE) ---
+fn: const.INNER2_REACTION
+want: 7
+
+fn: buildReactionInner
+arg.emojiId: 2
+arg.counter: 300
+want: hex:07020000012c
+
+# --- walidacja: emoji_id poza zakresem i counter poza uint32 odrzucane ---
+fn: buildReactionInner
+arg.emojiId: -1
+arg.counter: 1
+err: emoji
+
+fn: buildReactionInner
+arg.emojiId: 5
+arg.counter: 1
+err: emoji
+
+fn: buildReactionInner
+arg.emojiId: 0
+arg.counter: -1
+err: counter
+
+fn: buildReactionInner
+arg.emojiId: 0
+arg.counter: 4294967296
+err: counter
+
+# --- paleta protokolu: 5 emoji, kolejnosc stabilna (id = indeks) ---
+fn: const.REACTION_EMOJIS
+want: str:👍,👎,❤️,🙂,🙁
+
+# --- caps W6: 0x1F i 0x3F legalne, 0x40 odrzucane ---
+fn: buildPairOfferFrame
+arg.pub: @pub9
+arg.caps: 31
+want: hexcat:01,@pub9,1f
+
+fn: buildPairOfferFrame
+arg.pub: @pub9
+arg.caps: 63
+want: hexcat:01,@pub9,3f
+
+fn: buildPairOfferFrame
+arg.pub: @pub9
+arg.caps: 64
+err: caps

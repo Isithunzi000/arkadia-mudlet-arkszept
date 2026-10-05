@@ -1,0 +1,20 @@
+# Port 1:1 testow rp tests/wire-estimate.test.mjs (M2a).
+# Estymata musi zgadzac sie z drutem dla kazdego rozmiaru 0..5200 B,
+# obu wariantow ramki (TEXT / TEXT_TIMED) i granic kubelkow.
+
+# --- estymata == drut: pelne pokrycie 0..5200 B, TEXT i TEXT_TIMED ---
+fn: op.estimateSweep
+
+# --- granice kubelkow CHUNK_SIZE (k = 1 i 2, oba warianty) ---
+fn: op.estimateBucketEdges
+
+# --- estymata liczy bajty UTF-8, nie znaki: 1200 x "ą" = 2400 B -> 2 linie ---
+fn: estimateMsgLines
+arg.textBytes: 2400
+arg.timed: false
+want: 2
+
+fn: estimateMsgLines
+arg.textBytes: 2400
+arg.timed: true
+want: 2

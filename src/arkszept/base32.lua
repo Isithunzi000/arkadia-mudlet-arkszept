@@ -36,10 +36,11 @@ local function base32Encode(bytes)
 end
 
 -- base32Decode(s: string) -> {int} | nil
--- Znaki spoza alfabetu sa pomijane (zgodnie z wire.js). Zwraca nil tylko
--- dla argumentu nie-bedacego stringiem.
+-- 1:1 z wire.js: najpierw wielkie litery, potem znaki spoza alfabetu
+-- sa pomijane. Zwraca nil tylko dla argumentu nie-bedacego stringiem.
 local function base32Decode(s)
   if type(s) ~= "string" then return nil end
+  s = string.upper(s)
   local bits, value = 0, 0
   local out = {}
   for i = 1, #s do

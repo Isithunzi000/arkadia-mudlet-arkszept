@@ -1,0 +1,452 @@
+# Port 1:1 czystych testow rp tests/wire2.test.mjs (M2a).
+# Przypadki Session2/ContactMachine2/EntropyPool2/reassembly z tego pliku = M2b.
+# Kotwice TV-1 (RFC 7748 6.1), TV-2 (klucze efemeryczne rp).
+def pa: hex:37a77b756410336f01aa90752ae9d02a73c66c02eef67538ab62494c220aef24
+def pb: hex:a780273fb75779136f2274db232d6a7ab22fb4f2f609e23fcaa0127051edf965
+def sa: hex:3c9c5c8efa63311aa4feacac1be8896e5bc99869b41e01c113e4965717d93be9
+def sb: hex:bdb470fece107e89397617dbf82cdbffd924e00a798e5f19c663ac102700795d
+def ct5: hex:baad0b1f4c4c88b395eb626de1f778d8e1b1b9111245ec147abe007dd3ec9cfa9ec249eedcf2ffeca4bdc5
+def klo2hi: hex:d8fdf5171be489bbcbef750b15182990597c8467e09d471ac60c6d33664088a3
+def khi2lo: hex:8570661a7d8c9ead02bf449f59f43378d1c2e17d8e5805cee557592231f8bdd4
+def inner5: hex:007a61c5bcc3b3c582c4872067c499c59b6cc485206a61c5bac584
+# hexrep:start,count = bajty (start+i) mod 256 dla i = 0..count-1 (test 2400B)
+def big2400: hexrep:00,2400
+
+# --- TV-1: scalarmult z baza i shared obiema stronami (RFC 7748) ---
+fn: x25519Base
+arg.scalar: hex:77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a
+want: hex:8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+
+fn: x25519Base
+arg.scalar: hex:5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb
+want: hex:de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+
+fn: x25519
+arg.scalar: hex:77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a
+arg.point: hex:de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+want: hex:4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+
+fn: x25519
+arg.scalar: hex:5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb
+arg.point: hex:8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+want: hex:4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+
+# --- TV-2: puby i shared zgodne ze specyfikacja (pubA < pubB: LO=A) ---
+fn: x25519Base
+arg.scalar: @sa
+want: @pa
+
+fn: x25519Base
+arg.scalar: @sb
+want: @pb
+
+fn: x25519
+arg.scalar: @sa
+arg.point: @pb
+want: hex:efa2426a3c3b2042eb619e91d0f8028fa323a363f1acb95d70e1cb9ca15fd039
+
+fn: x25519
+arg.scalar: @sb
+arg.point: @pa
+want: hex:efa2426a3c3b2042eb619e91d0f8028fa323a363f1acb95d70e1cb9ca15fd039
+
+# --- x25519: dlugosci wejscia walidowane ---
+fn: x25519
+arg.scalar: hex:00000000000000000000000000000000000000000000000000000000000000
+arg.point: @pb
+err: 32
+
+fn: x25519
+arg.scalar: @sa
+arg.point: hex:000000000000000000000000000000000000000000000000000000000000000000
+err: 32
+
+# --- MARKER2 ---
+fn: const.MARKER2
+want: 123ABD
+
+# --- msgIdFromCounter: dolne 15 bitow licznika ---
+fn: msgIdFromCounter
+arg.counter: 0
+want: AAA
+
+fn: msgIdFromCounter
+arg.counter: 7
+want: AAH
+
+fn: msgIdFromCounter
+arg.counter: 32767
+want: 777
+
+fn: msgIdFromCounter
+arg.counter: 32768
+want: AAA
+
+fn: msgIdFromCounter
+arg.counter: 32775
+want: AAH
+
+# --- ramki zewnetrzne v3 (typ + pub 32B + caps 1B) ---
+fn: buildPairOfferFrame
+arg.pub: @pa
+arg.caps: 9
+want: hexcat:01,@pa,09
+
+fn: buildPairOfferFrame
+arg.pub: hex:00000000000000000000000000000000000000000000000000000000000000
+arg.caps: 9
+err: 32
+
+fn: buildPairAcceptFrame
+arg.pub: @pb
+arg.echo: hex:37a77b756410336f
+arg.caps: 9
+want: hexcat:02,@pb,37a77b756410336f,09
+
+fn: buildPairAcceptFrame
+arg.pub: @pb
+arg.echo: hex:37a77b75641033
+arg.caps: 9
+err: 8
+
+fn: buildMsgFrame
+arg.counter: 7
+arg.ctTag: @ct5
+want: hexcat:03,0000000000000007,@ct5
+
+fn: buildResetNotifyFrame
+want: hex:04
+
+# --- ramki wewnetrzne kontrolne: 1 bajt, bez reqId ---
+fn: buildWipeHistoryInner
+want: hex:01
+
+fn: buildUnpairInner
+want: hex:02
+
+# --- parseFrame2: roundtrip wszystkich typow ---
+fn: parseFrame2
+arg.bytes: hexcat:01,@pa,09
+want.type: offer
+want.pub: @pa
+want.caps: 9
+
+fn: parseFrame2
+arg.bytes: hexcat:02,@pb,37a77b756410336f,09
+want.type: accept
+want.pub: @pb
+want.echo: hex:37a77b756410336f
+want.caps: 9
+
+fn: parseFrame2
+arg.bytes: hexcat:03,0000000000000102,0000000000000000000000000000000000000000
+want.type: msg
+want.counter: 258
+want.ctTag: hex:0000000000000000000000000000000000000000
+
+fn: parseFrame2
+arg.bytes: hex:04
+want.type: reset
+
+# --- parseFrame2: odrzuca nieznane typy i uciete ramki ---
+fn: parseFrame2
+arg.bytes: hex:00
+want: null
+
+fn: parseFrame2
+arg.bytes: hex:7f010203
+want: null
+
+fn: parseFrame2
+arg.bytes: hex:
+want: null
+
+fn: parseFrame2
+arg.bytes: hexcat:01,00000000000000000000000000000000000000000000000000000000000000
+want: null
+
+fn: parseFrame2
+arg.bytes: hexcat:02,0000000000000000000000000000000000000000000000000000000000000000000000000000
+want: null
+
+fn: parseFrame2
+arg.bytes: hexcat:03,0000000000000000,000000000000000000000000000000
+want: null
+
+fn: parseFrame2
+arg.bytes: hex:0400
+want: null
+
+# --- opancerzenie: wektory zlote bit w bit ---
+fn: armorPayload
+arg.frame: hexcat:01,@pa,0f
+arg.msgId: AAA
+want.count: 1
+want.1: 123ABDAAAABABAE32O63VMQIDG3YBVKIHKKXJ2AVHHRTMALXPM5JYVNRESTBCBLXSIDY
+
+fn: armorPayload
+arg.frame: hexcat:02,@pb,37a77b756410336f,0f
+arg.msgId: AAA
+want.count: 1
+want.1: 123ABDAAAABABAKTYAJZ7W5LXSE3PEJ2NWIZNNJ5LEL5U6L3ATYR7ZKQBE4CR5X4WKN5HPN2WIEBTN4HQ
+
+fn: armorPayload
+arg.frame: hexcat:03,0000000000000007,@ct5
+arg.msgId: AAH
+want.count: 1
+want.1: 123ABDAAHABABAMAAAAAAAAAAAB52VUFR6TCMRCZZL23CNXQ7O6GY4GY3SEISIXWBI6V6AB65H3E47KPMESPO3TZP73FEXXCQ
+
+# --- armorPayload: fragmentacja >3736 znakow base32 (2400B, 2 fragmenty) ---
+fn: armorPayload
+arg.frame: @big2400
+arg.msgId: ABC
+want.count: 2
+want.1: 123ABDABCABACAAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSAIJCEMSCKJRHFAUSUKZMFUXC6MBRGIZTINJWG44DSOR3HQ6T4P2AIFBEGRCFIZDUQSKKJNGE2TSPKBIVEU2UKVLFOWCZLJNVYXK6L5QGCYTDMRSWMZ3INFVGW3DNNZXXA4LSON2HK5TXPB4XU634PV7H7AEBQKBYJBMGQ6EITCULRSGY5D4QSGJJHFEVS2LZRGM2TOOJ3HU7UCQ2FI5EUWTKPKFJVKV2ZLNOV6YLDMVTWS23NN5YXG5LXPF5X274BQOCYPCMLRWHZDE4VS6MZXHM7UGR2LJ5JVOW27MNTWW33TO55X7A4HROHZHF43T6R2PK5PWO33XP6DY7F47U6X3PP6HZ7L57Z7P674AACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB6IBBEIRSIJJGE4UCSKRLFQWS4LZQGEZDGNBVGY3TQOJ2HM6D2PR7IBAUEQ2EIVDEOSCJJJFUYTKOJ5IFCUSTKRKVMV2YLFNFWXC5LZPWAYLCMNSGKZTHNBUWU23MNVXG64DROJZXI5LWO54HS6T3PR6X474AQGBIHBEFQ2DYRCMKROGI3DUPSCIZFE4USWLJPGEZTKNZZHM6T6QKDIVDUSS2NJ5IVGVKXLFNV2X3BMNSWO2LLNVXXC43VO54XW7L7QGBYLB4JROGY7EMTSWLZTG45T6Q2HJNHVGV23L5RWO23PON3XW74DQ6FY7E4XTOP2HJ5LV6Z3PO57YPD4XT6T27N57Y7H5PX7H5737QAAICAMCAKBQHBAEQUCYMBUHA6EARCIJRIFIWC4MBSGQ3DQOR4HZAEERCGJBFEYTSQKJKFMWC2LRPGAYTEMZUGU3DOOBZHI5TYPJ6H5AECQSDIRCUMR2IJFFEWTCNJZHVAUKSKNKFKVSXLBMVUW24LVPF6YDBMJRWIZLGM5UGS2TLNRWW433QOFZHG5DVOZ3XQ6L2PN6H27T7QCAYFA4EQWDIPCEJRKFYZDMOR6IJDEUTSSKZNF4YTGNJXHE5T2P2BINCUOSKLJVHVCU2VK5MVWXK7MFRWKZ3JNNWW64LTOV3XS635P6AYHBMHRGFY3D4RSOKZPGM3TWP2DI5FU6U2XLNPWGZ3LN5ZXO637QODYXD4TS6NZ7I5HVOX3HN53X7B4PS6P2PL5XX7D47V6747X7P6AABAIBQIBIGA4EASCQLBQGQ4DYQCEJBGFAVCYLRQGI2DMOB2HQ7EAQSEIZEEUTCOKBJFIVSYLJOF4YDCMRTGQ2TMNZYHE5DWPB5HY7UAQKCINCEKRSHJBEUUS2MJVHE6UCRKJJVIVKWK5MFSWS3LROV4X3AMFRGGZDFMZTWQ2LKNNWG23TPOBYXE43UOV3HO6DZPJ5XY7L6P6AIDAUDQSCYNB4IRGFIXDENR2HZBEMSSOKJLFUXTCMZVG44TWPJ7IFBUKR2JJNGU6UKTKVLVSW25L5QWGZLHNFVW233RON2XO6L3PV7YDA4FQ6EYXDMPSGJZLF4ZTOOZ7INDUWT2TK5NV6Y3HNNXXG533P6BYPC4PSOLZXH5DU6V27M5XXO74HR6LZ7J5PW674PT6X37T6757YAAEBAGBAFAYDQQCIKBMGA2DQPCAIREEYUCULBOGAZDINRYHI6D4QCCIRDEQSSMJZIFEVCWLBNFYXTAMJSGM2DKNRXHA4TUOZ4HU7D6QCBIJBUIRKGI5EESSSLJRGU4T2QKFJFGVCVKZLVQWK2LNOF2XS7MBQWEY3EMVTGO2DJNJVWY3LON5YHC4TTOR2XM53YPF5HW7D5PZ7YBAMCQOCILBUHRCEYVC4MRWHI7EERSKJZJFMWS6MJTGU3TSOZ5H5AUGRKHJFFU2T2RKNKVOWK3LVPWCY3FM5UWW3LPOFZXK53ZPN6X7AMDQWDYTC4NR6IZHFMXTGNZ3H5BUOS2PKNLVWX3DM5VW643XPN7YHB4LR6JZPG47UOT2XL5TW6537Q6HZPH5HV6337R6P27P6P37X7AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPSAIJCEMSCKJRHFAUSUKZMFUXC6MBRGIZTINJWG44DSOR3HQ6T4P2AIFBEGRCFIZDUQSKKJNGE2TSPKBIVEU2UKVLFOWCZLJNVYXK6L5QGCYTDMRSWMZ3INFVGW3DNNZXXA4LSON2HK5TXPB4XU634PV7H7AEBQKBYJBMGQ6EITCULRSGY5D4QSGJJHFEVS2LZRGM2TOOJ3HU7UCQ2FI5EUWTKPKFJVKV2ZLNOV6YLDMVTWS23NN5YXG5LXPF5X274BQOCYPCMLRWHZDE4VS6MZXHM7UGR2LJ5JVOW27MNTWW33TO55X7A4HROHZHF43T6R2PK5PWO33XP6DY7F47U6X3PP6HZ7L57Z7P674AACAQDAQCQMBYIBEFAWDANBYHRAEISCMKBKFQXDAMRUGY4DUPB6IBBEIRSIJJGE4UCSKRLFQWS4LZQGEZDGNBVGY3TQOJ2HM6D2PR7IBAUEQ2EIVDEOSCJJJFUYTKOJ5IFCUSTKRKVMV2YLFNFWXC5LZPWAYLCMNSGKZTHNBUWU23MNVXG64DROJZXI5LWO54HS6T3PR6X474AQGBIHBEFQ2DYRCMKROGI3DUPSCIZFE4USWLJPGEZTKNZZHM6T6QKDIVDUSS2NJ5IVGVKXLFNV2X3BMNSWO2LLNVXXC43VO54XW7L7QGBYLB4JROGY7EMTSWLZTG45T6Q2HJNHVGV23L5RWO23PON3XW74DQ6FY7E4XTOP2HJ5LV6Z3PO57YPD4XT6T27N57Y7H5PX7H5737QAAICAMCAKBQHBAEQUCYMBUHA6EARCIJRIFIWC4MBSGQ3DQOR4HZAEERCGJBFEYTSQKJKFMWC2LRPGAYTEMZUGU3DOOBZHI5TYPJ6H5AECQSDIRCUMR2IJFFEWTCNJZHVAUKSKNKFKVSXLBMVUW24LVPF6YDBMJRWIZLGM5UGS2TLNRWW433QOFZHG5DVOZ3XQ6L2PN6H27T7QCAYFA4EQWDIPCEJRKFYZDMOR6IJDEUTSSKZNF4YTGNJXHE5T2P2BINCUOSKLJVHVCU2VK5MVWXK7MFRWKZ3JNNWW64LTOV3XS635P6AYHBMHRGFY3D4RSOKZPGM3TWP2DI5FU6U2XLNPWGZ3LN5ZXO637QODYXD4TS6NZ7I5HVOX3HN53X7B4PS6P2PL5XX7D47V6747X7P6AABAIBQIBIGA4EASCQLBQGQ4DYQCEJBGFAVCYLRQGI2DMOB2HQ7EAQSEIZEEUTCOKBJFIVSYLJOF4YDCMRTGQ2TMNZYHE5DWPB5HY7UAQKCINCEKRSHJBEUUS2MJVHE6UCRKJJVIVKWK5MFSWS3LROV4X3AMFRGGZDFMZTWQ2LKNNWG23TPOBYXE43UOV3HO6DZPJ5XY7L6P6AIDAUDQSCYNB4IRGFIXDENR2HZBEMSSOKJLFUXTCMZVG44TWPJ7IFBUKR2JJNGU6UKTKVLVSW25L5QWGZLHNFVW233RON2XO6L3PV7YDA4FQ6EYXDMPSGJZLF4ZTOOZ7INDUWT2TK5NV6Y3HNNXXG533P6BYPC4PSOLZXH5DU6V27M5XXO74HR6LZ7J5PW674PT6X37T6757YAAEBAGBAFAYDQQCIKBMGA2DQPCAIREEYUCULBOGAZDINRYHI6
+want.2: 123ABDABCACACD4QCCIRDEQSSMJZIFEVCWLBNFYXTAMJSGM2DKNRXHA4TUOZ4HU7D6QCBIJBUIRKGI5EESSSLJRGU4T2QKFJFGVCVKZLVQWK2LNOF2XS7
+
+# --- armorPayload: msgId walidowane ---
+fn: armorPayload
+arg.frame: hex:00
+arg.msgId: ABCD
+err: 3
+
+fn: armorPayload
+arg.frame: hex:00
+arg.msgId: ab1
+err: base32
+
+# --- matchHeader2 ---
+fn: matchHeader2
+arg.rawText: 123ABDAAHABACFRAGMENTX
+want.kind: ok
+want.msgId: AAH
+want.partIdx: 1
+want.partCount: 2
+want.fragment: FRAGMENTX
+
+fn: matchHeader2
+arg.rawText: 123ABCAAHABACFRAGMENTX
+want.kind: none
+
+fn: matchHeader2
+arg.rawText: str:zwykly szept
+want.kind: none
+
+fn: matchHeader2
+arg.rawText: str:
+want.kind: none
+
+fn: matchHeader2
+arg.rawText: 123ABDAB
+want.kind: invalid
+
+fn: matchHeader2
+arg.rawText: 123ABDABCACABXX
+want.kind: invalid
+
+fn: matchHeader2
+arg.rawText: 123ABDABCABAAXX
+want.kind: invalid
+
+# --- TV-7: HKDF-SHA256 RFC 5869 TC1 ---
+fn: hkdfExtract2
+arg.salt: hex:000102030405060708090a0b0c
+arg.ikm: hex:0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b
+want: hex:077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5
+
+fn: hkdfExpand2
+arg.prk: hex:077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5
+arg.info: hex:f0f1f2f3f4f5f6f7f8f9
+arg.length: 42
+want: hex:3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
+
+# --- hkdfExpand2: granice dlugosci ---
+fn: hkdfExpand2
+arg.prk: hex:0000000000000000000000000000000000000000000000000000000000000000
+arg.info: hex:
+arg.length: 32
+want.count: 32
+
+fn: hkdfExpand2
+arg.prk: hex:0000000000000000000000000000000000000000000000000000000000000000
+arg.info: hex:
+arg.length: 8161
+err: 255
+
+fn: hkdfExpand2
+arg.prk: hex:0000000000000000000000000000000000000000000000000000000000000000
+arg.info: hex:
+arg.length: 0
+err: 255
+
+# --- TV-3: wyprowadzenie kluczy sesji (pkt. 5.2) ---
+fn: deriveSessionKeys2
+arg.privOwn: @sa
+arg.pubOwn: @pa
+arg.pubPeer: @pb
+want.role: lo
+want.kSend: @klo2hi
+want.kRecv: @khi2lo
+want.fp8: hex:85de34495df33b9e
+
+fn: deriveSessionKeys2
+arg.privOwn: @sb
+arg.pubOwn: @pb
+arg.pubPeer: @pa
+want.role: hi
+want.kSend: @khi2lo
+want.kRecv: @klo2hi
+want.fp8: hex:85de34495df33b9e
+
+# re-pair nowa para efemeryczna (privA2 = SHA256("arkszept v2 test scalar A2"))
+fn: deriveSessionKeys2
+arg.privOwn: hex:68b58d4ea73f6f9803b745d8ed589b9811804616f3d1fa683630e079c4e0c997
+arg.pubOwn: hex:5ae11226f38c880ffa056ab897d2e96803bd720e73933786e558f78d7b4a805e
+arg.pubPeer: @pb
+want.role: lo
+want.kSend: hex:552d43d76cdfb22cb936f0f67c8c0a6d1fdb9cc8536cd6ffa747271ef63df50a
+want.fp8: hex:1e5146c3b69dd288
+
+# --- TV-4: SAS ---
+fn: sasFromFp8
+arg.fp8: hex:85de34495df33b9e
+want: str:4270 3385 4051 5262
+
+fn: sasFromFp8
+arg.fp8: hex:0000270f27100000
+want: str:0000 9999 0000 0000
+
+# --- nonce i AAD z licznika (pkt. 5.3) ---
+fn: nonceFromCounter2
+arg.counter: 0
+want: hex:000000000000000000000000
+
+fn: nonceFromCounter2
+arg.counter: 7
+want: hex:000000000000000000000007
+
+fn: nonceFromCounter2
+arg.counter: 258
+want: hex:000000000000000000000102
+
+fn: nonceFromCounter2
+arg.counter: -1
+err: licznik
+
+fn: nonceFromCounter2
+arg.counter: 9007199254740992
+err: licznik
+
+fn: aadFromCounter2
+arg.counter: 7
+want: hex:02030000000000000007
+
+fn: aadFromCounter2
+arg.counter: 0
+want: hex:02030000000000000000
+
+# --- TV-5: encryptMsg2(kLO2HI, 7, TEXT zazolc) bit w bit ---
+fn: encryptMsg2
+arg.key: @klo2hi
+arg.counter: 7
+arg.inner: @inner5
+want: @ct5
+
+fn: decryptMsg2
+arg.key: @klo2hi
+arg.counter: 7
+arg.ctTag: @ct5
+want: @inner5
+
+# TV-5 e2e: armor -> matchHeader -> base32 -> parseFrame2 -> decrypt
+fn: op.e2eArmorDecrypt
+arg.kSend: @klo2hi
+arg.kRecv: @klo2hi
+arg.counter: 7
+arg.text: str:zażółć gęślą jaźń
+want.text: str:zażółć gęślą jaźń
+
+# --- decryptMsg2: sciezki desync -> null ---
+fn: decryptMsg2
+arg.key: @klo2hi
+arg.counter: 8
+arg.ctTag: @ct5
+want: null
+
+fn: decryptMsg2
+arg.key: @khi2lo
+arg.counter: 7
+arg.ctTag: @ct5
+want: null
+
+fn: decryptMsg2
+arg.key: @klo2hi
+arg.counter: 7
+arg.ctTag: hex:baad0b1f4c4c88b395eb626de1f778d8e1b1b9111245ec147abe007dd3ec9cfa9ec249eedcf2ffeca4bdc4
+want: null
+
+fn: decryptMsg2
+arg.key: @klo2hi
+arg.counter: 7
+arg.ctTag: hex:baac0b1f4c4c88b395eb626de1f778d8e1b1b9111245ec147abe007dd3ec9cfa9ec249eedcf2ffeca4bdc5
+want: null
+
+# --- encryptMsg2/decryptMsg2: ramka kontrolna 1B (roundtrip) ---
+fn: op.encryptDecrypt
+arg.key: @khi2lo
+arg.counter: 0
+arg.inner: hex:01
+want: hex:01
+
+# --- compareBytes ---
+fn: compareBytes
+arg.a: hex:010203
+arg.b: hex:010204
+want: -1
+
+fn: compareBytes
+arg.a: hex:010204
+arg.b: hex:010203
+want: 1
+
+fn: compareBytes
+arg.a: hex:010203
+arg.b: hex:010203
+want: 0
+
+fn: compareBytes
+arg.a: hex:0102
+arg.b: hex:010200
+want: -1
+
+# --- F9/U4a: INNER2_TEXT_TIMED = 0x05 ---
+fn: const.INNER2_TEXT_TIMED
+want: 5
+
+# F9: buildTextTimedInner: [0x05, ttl 4B BE, utf8]
+fn: buildTextTimedInner
+arg.ttlSec: 120
+arg.text: str:hej tam
+want: hex:050000007868656a2074616d
+
+# --- F10/U4a: INNER2_DELETE = 0x06 ---
+fn: const.INNER2_DELETE
+want: 6
+
+# F10: buildDeleteInner: [0x06, count u8, liczniki 4B BE]
+fn: buildDeleteInner
+arg.counters: str:5,300
+want: hex:0602000000050000012c
+
+# F10: buildDeleteInner: walidacja
+fn: buildDeleteInner
+arg.counters: str:
+err: pusta
+
+fn: buildDeleteInner
+arg.counters: str:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64
+err: 64
+
+fn: buildDeleteInner
+arg.counters: str:4294967296
+err: 32

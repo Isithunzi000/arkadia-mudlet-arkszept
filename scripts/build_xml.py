@@ -49,10 +49,39 @@ def esc(s):
     return xml.sax.saxutils.escape(s)
 
 
+PROXY_SCRIPT = (
+    "-- Proxy LAZY dla spike'owych globali (M2a): hmac.lua czyta\n"
+    "-- SHA256_MODULE, hkdf.lua czyta HMAC_MODULE -- w czasie wywolania,\n"
+    "-- nie ladunku; metatablica przelicza odwolanie na arkszept.crypto.*,\n"
+    "-- wiec kolejnosc itemow XML (hkdf przed hmac) przestaje bolec.\n"
+    "SHA256_MODULE = setmetatable({}, { __index = function(_, k)\n"
+    "  return arkszept.crypto.sha256[k]\n"
+    "end })\n"
+    "HMAC_MODULE = setmetatable({}, { __index = function(_, k)\n"
+    "  return arkszept.crypto.hmac[k]\n"
+    "end })\n"
+)
+
+
 def meta_script(version, build):
     return ("-- Wygenerowano przez scripts/build_xml.py — nie edytować.\n"
             'local PLUGIN_VERSION = "%s"\n'
-            'local PLUGIN_BUILD   = "%s"\n' % (version, build))
+            'local PLUGIN_BUILD   = "%s"\n' % (version, build)
+            + PROXY_SCRIPT)
+
+
+def wrap_script(name, body, crypto=False):
+    """Wrap modulu wg decyzji 16 (PLAN.md §4): modul laduje sie przez
+    funkcje zewnetrzna i trafia do globalnej przestrzeni arkszept.*,
+    wiec kolejnosc itemow XML nie wplywa na widocznosc modulow.
+    Tabele arkszept / arkszept.crypto dolewane leniwie (idempotentnie).
+    """
+    head = "arkszept = arkszept or {}\n"
+    target = "arkszept.%s" % name
+    if crypto:
+        head += "arkszept.crypto = arkszept.crypto or {}\n"
+        target = "arkszept.crypto.%s" % name
+    return "%s%s = (function()\n%s\nend)()\n" % (head, target, body)
 
 
 def collect_scripts():
@@ -93,7 +122,9 @@ def render_xml(version, build):
     for name, path in collect_scripts():
         with open(path, encoding="utf-8", newline="") as f:
             body = f.read()
-        blocks.append((name, body))
+        is_crypto = name.startswith("crypto_lua_")
+        short = name[len("crypto_lua_"):] if is_crypto else name
+        blocks.append((name, wrap_script(short, body, crypto=is_crypto)))
     for sname, body in blocks:
         lines.append('\t\t<Script isActive="yes" isFolder="no">')
         lines.append("\t\t\t<name>%s</name>" % sname)

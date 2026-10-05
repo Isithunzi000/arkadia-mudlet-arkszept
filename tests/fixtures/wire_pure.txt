@@ -1,0 +1,86 @@
+# Port 1:1 czystych testow rp tests/wire.test.mjs (M2a).
+# Maszyny z tego pliku (Reassembler, EchoTracker, TtlSet, pushCapped,
+# bufferKey, EntropyPool2, A6, A7, notices) = M2b wg PLAN.md.
+# Skladnia: "fn:", "arg.<nazwa>:", "want[:.pole|.N]:", "err:", "def nazwa:".
+# Wartosci: liczba / true,false,null / hex:.. / str:.. / @def / napis.
+
+# --- base32 round-trip: len 0..64, bajty (i*37+len*11)&0xff (sweep) ---
+fn: op.base32RoundTrip
+
+# --- base32Decode toleruje male litery i smieci (bajty 01 02 03 04 05) ---
+fn: base32Decode
+arg.s: str:  aebagbaf!!
+want: hex:0102030405
+
+# --- enc2/dec2 granice zakresu ---
+fn: enc2
+arg.n: 0
+want: AA
+
+fn: dec2
+arg.s: AA
+want: 0
+
+fn: enc2dec2
+arg.n: 1
+want: 1
+
+fn: enc2dec2
+arg.n: 31
+want: 31
+
+fn: enc2dec2
+arg.n: 32
+want: 32
+
+fn: enc2dec2
+arg.n: 500
+want: 500
+
+fn: enc2dec2
+arg.n: 1023
+want: 1023
+
+fn: dec2
+arg.s: str:!!
+want: -1
+
+fn: dec2
+arg.s: 1A
+want: -1
+
+# --- stripNonAlpha: upper + tylko A-Z2-7 ---
+fn: stripNonAlpha
+arg.s: str:ab c!2-7xyz
+want: ABC27XYZ
+
+# --- whisperCommand / telepathyCommand ---
+fn: whisperCommand
+arg.dative: Adamowi
+arg.payload: czesc
+want: str:szepnij Adamowi czesc
+
+fn: whisperCommand
+arg.dative: Ewie
+arg.payload: 123ABCXYZ
+want: str:szepnij Ewie 123ABCXYZ
+
+fn: whisperCommand
+arg.dative: Adamowi
+arg.payload: str:dwa wyrazy
+want: str:szepnij Adamowi dwa wyrazy
+
+fn: telepathyCommand
+arg.genitive: adama
+arg.payload: czesc
+want: str:pomysl do adama czesc
+
+fn: telepathyCommand
+arg.genitive: ewy
+arg.payload: 123ABDXYZ
+want: str:pomysl do ewy 123ABDXYZ
+
+fn: telepathyCommand
+arg.genitive: adama
+arg.payload: str:dwa wyrazy
+want: str:pomysl do adama dwa wyrazy

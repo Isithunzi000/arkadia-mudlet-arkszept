@@ -1,0 +1,44 @@
+# Port 1:1 czystych testow rp tests/wire-ratchet.test.mjs (M2a).
+# Przypadki Session2 (seal/open/grace/restart/PFS) z tego pliku = M2b.
+def k0: hex:00112233445566778899aabbccddeeff0123456789abcdeffedcba9876543210
+
+# --- ratchetForward: 0 krokow = identycznosc, n krokow = SHA256^n ---
+fn: ratchetForward
+arg.key: @k0
+arg.steps: 0
+want: @k0
+
+fn: ratchetForward
+arg.key: @k0
+arg.steps: 1
+want: hex:fee4349a190ef12863fc999eeb82d4eb21e3d19109d10fb2e574af61362a1c7f
+
+fn: ratchetForward
+arg.key: @k0
+arg.steps: 2
+want: hex:f256d7a79e6ce9e20ec01f55f7272373e067ff3f72ca5f2cc797d6cf126eb8ea
+
+fn: ratchetForward
+arg.key: @k0
+arg.steps: 3
+want: hex:179ab9cc8395428c5f4f7807ba32638b231129f69e9b83b6b62d53cf901ac170
+
+fn: ratchetForward
+arg.key: @k0
+arg.steps: 4
+want: hex:78b8150c1bc57899cc6c81f96c239706b98132d6e6b014a280db232f461c9e8c
+
+# --- kwestia liczby krokow odrzucona ---
+fn: ratchetForward
+arg.key: @k0
+arg.steps: -1
+err: krok
+
+fn: ratchetForward
+arg.key: @k0
+arg.steps: 1.5
+err: krok
+
+# --- MAX_SKIP = 4096 (6.7.6) ---
+fn: const.MAX_SKIP
+want: 4096

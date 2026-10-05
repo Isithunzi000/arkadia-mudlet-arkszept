@@ -183,8 +183,10 @@ zadeklarowana (caps), nigdy cicha.
     `expect persist` (snapshot zapisany), `expect nil`, `#` komentarz.
     Node-noga odpala vendor wire.js (pin) na tych samych plikach
     (async/await); Lua-noga port (sync). Asercje 1:1 z rp: 148
-    testów (wire 28, wire2 78, wire3 18, wire4 5, ratchet 14,
-    crypt-adapter 2, estimate 3).
+    testów łącznie (wire 28, wire2 78, wire3 18, wire4 5, ratchet 14,
+    crypt-adapter 2, estimate 3), podział M2a/M2b według §3 M2a/M2b
+    (funkcje czyste 71 / maszyny stanów 77 — korekta zliczenia
+    2026-10-05, wcześniejsza wersja przypisywała wszystkie 148 do M2a).
 
 ## 5. Struktura repo (docelowa, zasiew M0)
 
@@ -395,12 +397,20 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
 - Assembly modułów wg decyzji 16: wrap w build_xml
   (`arkszept.crypto.<nazwa>` / `arkszept.<nazwa>`), strażnik wrapu
   w metadata.test.
-- Testy: fixture'y `tests/fixtures/` grup wire (28), wire2 (78),
-  wire3 (18), wire4 (5), ratchet (14), crypt-adapter (2), estimate
-  (3) = 148 asercji 1:1 z rp; para Lua↔node na tych samych plikach;
-  node-noga dodatkowo na vendor wire.js (pin).
-- **Done:** 148/148 zielone w obu runnerach; wrap w XML zweryfikowany
-  strażnikiem; suita M1 bez regresji.
+- Testy: fixture'y `tests/fixtures/` (6 plików, 164 stanowiska) —
+  port 71 grup testowych rp z plików wire, wire2, wire3, wire4,
+  ratchet, estimate. Pozostałe 77 przypadków z tych samych plików
+  rp dotyczy maszyn stanów i przechodzi do M2b (w tym oba testy
+  wire-crypt-adapter, które wymagają maszyny sesji). Korekta
+  zakresu wykryta w trakcie fali: planowane „148 asercji 1:1" było
+  błędnym zliczeniem — pełne 148 obejmuje też M2b; łączne pokrycie
+  bez zmian. Para Lua↔node na tych samych plikach; node-noga
+  dodatkowo na vendor wire.js (pin) jako noga złota.
+- **Done:** 164/164 stanowiska zielone w obu runnerach; wrap w XML
+  zweryfikowany strażnikiem (RED na starym build_xml udowodniony);
+  suita M1 bez regresji. Uwaga do decyzji 17: nazwy pól adaptera
+  przyjęte 1:1 z rp — `aesGcmEncrypt`/`aesGcmDecrypt` (nie
+  `aesGcmSeal`/`aesGcmOpen` z tekstu decyzji).
 
 ### M2b — wire.lua: maszyny stanów + strażnik docs
 
@@ -643,7 +653,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 
 - [x] M0 scaffold repo (zielone światło: 2026-10-05)
 - [x] M1 krypto-Lua + wektory (zielone światło: 2026-10-05; spike byte-copy 7/7 sha, 24 wektorów z pinu + TV-1..7, suity Lua+node, base32/utf8, build_xml z crypto_lua/)
-- [ ] M2a wire.lua funkcje czyste + assembly (zielone światło: __)
+- [x] M2a wire.lua funkcje czyste + assembly (zielone światło 2026-10-05)
 - [ ] M2b wire.lua maszyny stanów + docs_audit (zielone światło: __)
 - [ ] M3 transport (zielone światło: __)
 - [ ] M4 logika ToS + storage + panel (zielone światło: __)
