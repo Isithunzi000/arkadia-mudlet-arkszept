@@ -455,9 +455,40 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   sekwencję `feedLine`) → asercje regexów i decyzji; test braku
   odpowiedzi na odebranie (regulamin).
 - Ręczny smoke: paczka ładuje się w Mudlecie (konsola błędów czysta),
-  potwierdza owner.
+  potwierdza owner (ręcznie, po stronie ownera — nie da się zautomatyzować
+  w sandboxie).
 - **Done:** mock-linia zielona; smoke włączenia zielony (raport ownera);
   handoff do M4.
+
+#### Decyzje M3 (zamknięte 2026-10-05, zielone światło na aktualizację planu)
+
+- **M3-D1 (teardown):** jedna `permGroup("arkszept")` tworzona na init;
+  wszystkie `permRegexTrigger`/`permAlias` rejestrowane jako jej dzieci.
+  Unload = usunięcie tej jednej grupy (dzieci giną razem z nią) — brak
+  iterowania po id, brak `removeByTag` (nie istnieje w Mudlet 5.0.1;
+  wzorzec teardown rp `destroy()` przeniesiony semantycznie, nie 1:1).
+  Idempotentność: init najpierw sprawdza, czy grupa już istnieje
+  (`exists("arkszept","trigger")`) i usuwa starą — restart bez unload
+  nie dokleja duplikatów (ta sama klasa wycieku co F-4a w rp).
+- **M3-D2 (kontrakt transport→logika):** `transport.lua` eksportuje
+  `handlers = {}` (pusta tabela na starcie). Match triggera wywołuje
+  `handlers.incoming/handleEcho/incomingTeleRemote/incomingTeleLocal/
+  sendError` **tylko jeśli istnieją** — w M3 testy podkładają własne
+  stub-handlery; M4 podstawia prawdziwą logikę bez zmiany sygnatur.
+  Transport NIGDY nie importuje modułu logiki (żadnych require w głąb).
+- **M3-D3 (polityka gag):** `deleteLine()` wyłącznie na liniach
+  odebranych po pomyślnym matchu (INCOMING, TELEPATHY_REMOTE,
+  TELEPATHY_LOCAL) oraz na liniach błędów (ERR_WHISPER, ERR_TELEPATHY,
+  ERR_TELEPATHY_OFFLINE, ERR_TELEPATHY_INACTIVE). ECHO własne nie jest
+  gaggowane — `send(cmd, false)` ukrywa je przed wyświetleniem.
+  Regulamin: handler odebrania nigdy nie wywołuje `send` — asercja
+  w mocku (`feedLine` INCOMING → zero wywołań `send`).
+- **M3-D4 (stub współdzielony):** mock API Mudleta jako osobny moduł
+  `tests/lua/mudlet_stub.lua` (stubuje `permGroup`, `permRegexTrigger`,
+  `permAlias`, `send`, `deleteLine`, `exists`, capture echo; driver
+  `feedLine(seq)` odpala trigger PCRE w kolejności rejestracji).
+  `test_transport.lua` go require'uje — M4+ reużywa ten sam stub
+  (storage/timers/UI podpinają się pod niego).
 
 ### M4 — logika ToS + storage + panel podstawowy
 
