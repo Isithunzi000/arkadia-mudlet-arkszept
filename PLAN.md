@@ -263,7 +263,8 @@ Lua; świeżość base64 nie ma przedmiotu. Decyzja zamknięta.
 - **Lua:** `tests/lua/run.lua` — stdlib-only (Lua 5.1), discovery
   `test_*.lua`, zliczanie, exit code; w CI przez `leafo/gh-actions-lua`
   z `luaVersion: "5.1.5"` (pin w workflow). Lokalnie: `lua5.1`.
-- **Node:** `node --test tests/node/` (node 24, pin jak www).
+- **Node:** `node --test tests/node/*.test.mjs` (node 24, pin jak www;
+  node 24 nie przyjmuje katalogu jako argumentu — jawny glob).
 - **Wejście wektorowe:** wyłącznie `tests/vectors/` (vendoring) — CI nie
   pobiera nic z sieci poza checkoutem i toolchainem.
 

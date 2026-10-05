@@ -64,7 +64,8 @@ wymagają decyzji ownera i wpisu w tej tabeli.
    --clobber` (idempotentny re-run); nowy → `gh release create` z
    assetami `.mpackage` + `.xml`, **tytuł opisowy z tagiem**
    (wzór pasek: `--title "Pasek kalendarza $TAG"`).
-- `actions/checkout@11d5960a…` (sha-pinned v4) — pin sha we workflow.
+- `actions/checkout@11bd7190…` (sha-pinned v4.2.2, zweryfikowany
+  `git ls-remote`) — pin sha we workflow.
 
 ## 6. Publikacja na packages.mudlet.org (repo `arkadia-mpackage`)
 
