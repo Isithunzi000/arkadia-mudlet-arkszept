@@ -156,6 +156,35 @@ zadeklarowana (caps), nigdy cicha.
     installPackage → restart prompt. Teardown przy unload: grupa
     `arkszept` (perm*) + zdejmowanie timerów (ulepszenie względem
     truwera — test w harnessie: przeładowanie bez duplikatów).
+16. **Assembly modułów w runtime = wrap przy generacji XML**
+    (zamknięte 2026-10-05): build_xml owija każdy plik modułu:
+    `arkszept.crypto.<nazwa> = (function() <body> end)()` —
+    każdy item `<Script>` samorejestruje się w globalnej tabeli;
+    moduły główne jako `arkszept.<nazwa>`. `src/` bez zmian
+    (byte-copy spike'a z M1 nietknięty). Test lokalny: loadfile
+    z tym samym wrapperem; strażnik w metadata.test sprawdza
+    obecność wrapu w XML.
+17. **wire.lua w całości synchroniczny** (zamknięte 2026-10-05):
+    rp używa WebCrypto (Promise); krypto-Lua z M1 jest synchroniczne.
+    Adapter `createCrypt`: `{sha256, hmacSha256, hkdfExtract,
+    hkdfExpand, aesGcmSeal, aesGcmOpen, x25519, x25519Base}` —
+    synchronicznie, bajty jako tablice. Async wyłącznie w falach HA
+    (mudlet-web — osobny adapter pod ten sam interfejs).
+18. **Semantyka błędów portu** (zamknięte 2026-10-05): `error()`
+    tam, gdzie rp rzuca (`throw` — walidacja argumentów, stan
+    niedozwolony, za mało entropii); `nil` tam, gdzie rp zwraca
+    `null`/`undefined` (np. `decryptMsg2` przy złym tagu, parse
+    nieudany, Reassembler niekompletny).
+19. **Fixture'y wspólne Lua↔node** (zamknięte 2026-10-05):
+    `tests/fixtures/*.txt`; funkcje czyste — rozszerzony format
+    `key: value` (jak M1); maszyny stanów — mini-DSL kroków:
+    `> feed <hex|tekst>` (wejście), `> tick <ms>` (zegar),
+    `expect send <hex>` (ramki do wysłania), `expect state <k=v>`,
+    `expect persist` (snapshot zapisany), `expect nil`, `#` komentarz.
+    Node-noga odpala vendor wire.js (pin) na tych samych plikach
+    (async/await); Lua-noga port (sync). Asercje 1:1 z rp: 148
+    testów (wire 28, wire2 78, wire3 18, wire4 5, ratchet 14,
+    crypt-adapter 2, estimate 3).
 
 ## 5. Struktura repo (docelowa, zasiew M0)
 
@@ -347,23 +376,56 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
 - **Done:** 31/31 wektorów zielonych w Lua i node; `x25519.lua`
   zgodny ze spikiem bajtowo.
 
-### M2 — wire.lua 1:1
+### M2a — wire.lua: funkcje czyste + assembly modułów
 
-- Transliteracja `wire.js` (1995 linii) funkcja po funkcji: armor
-  base32, ramki, X25519 (ręczny — istniejący z M1), HKDF/AES-GCM przez
-  `createCrypt` adapter (interfejs jak `createWebCryptoCrypt`),
-  `deriveSessionKeys2`, ratchet v2 (`ratchetForward`, MAX_SKIP 4096,
-  grace GRACE_MS, `demoteRecvToGrace`), Reassembler, EchoTracker,
-  EntropyPool, Session2, ContactMachine2, `checkCaps`, budżety VoS.
-- Wstrzykiwanie: `persist/snapshot`, `setTimeoutFn/clearTimeoutFn`,
-  `crypt` — interfejsy jak w rp (konstruktory przyjmują opts).
-- Testy: para Lua↔node na wspólnych fixture'ach dla każdej grupy
-  (wire/test2/3/4, ratchet, crypt-adapter, estimate); asercje 1:1
-  z rp (grupa A nie dotyka jeszcze wire — to M4+).
-- Strażnik `test_docs_audit` (port, 13) — zasada: docs PORT.md/PLAN.md
-  istnieją, licencje w NOTICES, sekcje wymagane.
-- **Done:** cała suita wire zielona w obu runnerach; scenariusze
-  harnessu M2 zielone na nodze mudlet.
+- Transliteracja czystych funkcji `wire.js` 1:1 (decyzje 16–19 z §4):
+  armor/matchHeader2, MARKER2/CHUNK_SIZE 3736, stałe ramek
+  (PAIR_OFFER/ACCEPT/MSG/RESET_NOTIFY) i innerów (TEXT/WIPE_HISTORY/
+  UNPAIR/VOICE/IMAGE/TEXT_TIMED/DELETE/REACTION + REACTION_EMOJIS),
+  parseFrame2, buildPairOfferFrame/buildPairAcceptFrame/buildMsgFrame/
+  buildResetNotifyFrame, build/parse innerów (wipe, unpair, timed,
+  delete ≤64 liczników, voice z budżetami VOICE_*, image z
+  IMAGE_*, reaction), msgIdFromCounter, estimateMsgLines,
+  whisperCommand/telepathyCommand, stałe budżetów VoS
+  (voiceBudgetBytes itd.).
+- Krypto przez moduły M1: hkdfExtract2/hkdfExpand2/deriveSessionKeys2/
+  compareBytes/sasFromFp8/nonceFromCounter2/aadFromCounter2/
+  encryptMsg2/decryptMsg2/ratchetForward (MAX_SKIP 4096) —
+  synchronicznie, przez `createCrypt` (decyzja 17).
+- Assembly modułów wg decyzji 16: wrap w build_xml
+  (`arkszept.crypto.<nazwa>` / `arkszept.<nazwa>`), strażnik wrapu
+  w metadata.test.
+- Testy: fixture'y `tests/fixtures/` grup wire (28), wire2 (78),
+  wire3 (18), wire4 (5), ratchet (14), crypt-adapter (2), estimate
+  (3) = 148 asercji 1:1 z rp; para Lua↔node na tych samych plikach;
+  node-noga dodatkowo na vendor wire.js (pin).
+- **Done:** 148/148 zielone w obu runnerach; wrap w XML zweryfikowany
+  strażnikiem; suita M1 bez regresji.
+
+### M2b — wire.lua: maszyny stanów + strażnik docs
+
+- Reassembler (timeout per bufor), EchoTracker + noticeIncoming/
+  noticeEcho/noticeTelepathy/noticeTelepathyEcho/
+  noticeTelepathyInvalid, TtlSet, pushCapped/bufferKey
+  (HISTORY_CAP 500), Session2 (grace GRACE_MS 120 s,
+  demoteRecvToGrace, snapshot/persist), ContactMachine2 (O/N/P,
+  PENDING_OFFERS_CAP 8, snapshot/restart-proof), EntropyPool2
+  (ENTROPY_MIN_EVENTS 64), makeKeygen2 (randomBytes/pool; error
+  gdy za mało entropii — decyzja 18), checkCaps.
+- Wstrzykiwanie jak w rp: konstruktory przyjmują opts {persist,
+  snapshot, setTimeoutFn, clearTimeoutFn, crypt, graceMs, caps,
+  generateKeyPair}; funkcje wolne przyjmują crypt opcjonalnie;
+  brak mutatora globalnego (testy wstrzykują przez opts).
+- Strażnik `test_docs_audit` (port z rp): docs/PORT.md + PLAN.md
+  istnieją i niepuste; THIRD-PARTY-NOTICES.md z wpisem per zależność
+  vendora (pin rp + spike); README — sekcje wymagane (pilnuje już
+  check_metadata).
+- Testy: scenariusze maszyn w DSL z decyzji 19 — restart-proof
+  ContactMachine2/Session2/EntropyPool2, okno grace, MAX_SKIP,
+  cap 8 ofert; node-noga na vendor wire.js; scenariusze harnessu
+  M2 na nodze mudlet (grupa A nie dotyka jeszcze logiki ToS — to M4+).
+- **Done:** maszyny zielone w obu runnerach; strażnik docs_audit
+  zielony; scenariusze harnessu M2 zielone na nodze mudlet.
 
 ### M3 — transport (alias + 9 triggerów + send + gag)
 
@@ -581,7 +643,8 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 
 - [x] M0 scaffold repo (zielone światło: 2026-10-05)
 - [x] M1 krypto-Lua + wektory (zielone światło: 2026-10-05; spike byte-copy 7/7 sha, 24 wektorów z pinu + TV-1..7, suity Lua+node, base32/utf8, build_xml z crypto_lua/)
-- [ ] M2 wire.lua 1:1 (zielone światło: __)
+- [ ] M2a wire.lua funkcje czyste + assembly (zielone światło: __)
+- [ ] M2b wire.lua maszyny stanów + docs_audit (zielone światło: __)
 - [ ] M3 transport (zielone światło: __)
 - [ ] M4 logika ToS + storage + panel (zielone światło: __)
 - [ ] M5 echo resolution + kontrolki (zielone światło: __)
