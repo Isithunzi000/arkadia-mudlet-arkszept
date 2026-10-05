@@ -32,6 +32,17 @@ local function t_init()
       tostring(order[i]) .. " ~= " .. want[i])
   end
   assert(#S().aliases == 1, "dokladnie 1 alias")
+  -- ksztalt API desktop 5.0.1 (zweryfikowany AppImage): parent po
+  -- NAZWIE grupy, wzorzec jako TABELA (multiline trigger), alias na
+  -- root drzewa jako parent "" — nie id/parent 0.
+  for _, tr in ipairs(S().triggers) do
+    assert(tr.parentName == "arkszept",
+      "trigger parent po nazwie: " .. tostring(tr.parentName))
+    assert(type(tr.patterns) == "table" and #tr.patterns == 1,
+      "wzorzec jako tabela jednoelementowa: " .. tostring(tr.patterns))
+  end
+  assert(S().aliases[1].parentName == "",
+    "alias na root drzewa (parent \"\")")
 end
 
 -- --- T2: idempotentnosc init (restart bez unload nie duplikuje) ---

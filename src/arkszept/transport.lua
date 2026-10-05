@@ -7,9 +7,21 @@
 -- Odchylenie od M3-D1 wprost API-wymuszone: alias nie moze byc dzieckiem
 -- grupy triggerow (osobne drzewa itemow w Mudlet; grup aliasow nie jest
 -- tworzalna przez API) — alias rejestrowany na root drzewa aliasow
--- (parent 0) i zarzadzany po nazwie/id; teardown = killTrigger(grupa)
+-- i zarzadzany po nazwie/id; teardown = killTrigger(grupa)
 -- + killAlias(alias). Semantyka D1 zachowana: jedno miejsce teardown,
 -- brak iterowania po kolekcji, init idempotentny.
+--
+-- Kontrakt API Mudlet 5.0.1 (desktop, zweryfikowany AppImage 5.0.1
+-- smoke M3-SMOKE-DESKTOP 2026-10-05 — wczesniejszy ksztalt id-based
+-- z M3 byl bledny, init padal w load, cale drzewo bylo martwe):
+--   permGroup(nazwa, "trigger")  -> true (NIE id)
+--   permRegexTrigger(nazwa, parentNAZWA, {wzorzec}, kod) — parent
+--     po NAZWIE (string), wzorce jako TABELA stringow (multiline
+--     trigger); pojedynczy wzorzec = tabela jednoelementowa
+--   permAlias(nazwa, parentNAZWA, wzorzec, kod) — root drzewa =
+--     parent "" (pusty string); parent 0 jest odrzucany
+--     ("parent '0' not found")
+-- Ten sam ksztalt ma silnik mudlet-web (stare weryfikacje M3-web).
 
 local EXPORT = {}
 
@@ -94,13 +106,13 @@ end
 
 function EXPORT.init()
   removeOld()
-  local groupId = permGroup(GROUP_NAME)
+  permGroup(GROUP_NAME, "trigger")
   for _, d in ipairs(DEFS) do
     local code = string.format(
       "arkszept.transport.dispatch(%q)", d.name)
-    permRegexTrigger(d.name, groupId, d.pattern, code)
+    permRegexTrigger(d.name, GROUP_NAME, {d.pattern}, code)
   end
-  permAlias(ALIAS_NAME, 0, ALIAS_PATTERN,
+  permAlias(ALIAS_NAME, "", ALIAS_PATTERN,
     "if arkszept and arkszept.onAlias then arkszept.onAlias() end")
 end
 

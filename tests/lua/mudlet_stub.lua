@@ -198,23 +198,25 @@ end
 
 function M.install()
   state = freshState()
-  _G.permGroup = function(name)
-    if state.groups[name] then return state.groups[name].id end
-    state.nextId = state.nextId + 1
-    state.groups[name] = {id = state.nextId, type = "trigger"}
-    return state.nextId
+  -- Kontrakt API Mudlet 5.0.1 (desktop, zweryfikowany AppImage,
+  -- smoke M3-SMOKE-DESKTOP 2026-10-05): permGroup zwraca true (nie id),
+  -- permRegexTrigger bierze parent po NAZWIE i TABELE wzorcow,
+  -- permAlias parent po NAZWIE (root = "").
+  _G.permGroup = function(name, itype)
+    state.groups[name] = {type = itype or "trigger"}
+    return true
   end
-  _G.permRegexTrigger = function(name, parentId, pattern, code)
+  _G.permRegexTrigger = function(name, parentName, patterns, code)
     state.nextId = state.nextId + 1
     table.insert(state.triggers,
-      {id = state.nextId, name = name, parentId = parentId,
-       pattern = pattern, code = code})
+      {id = state.nextId, name = name, parentName = parentName,
+       patterns = patterns, code = code})
     return state.nextId
   end
-  _G.permAlias = function(name, parentId, regex, code)
+  _G.permAlias = function(name, parentName, regex, code)
     state.nextId = state.nextId + 1
     table.insert(state.aliases,
-      {id = state.nextId, name = name, parentId = parentId,
+      {id = state.nextId, name = name, parentName = parentName,
        regex = regex, code = code})
     return state.nextId
   end
@@ -225,14 +227,12 @@ function M.install()
     end
     return false
   end
-  _G.killTrigger = function(id)
+  _G.killTrigger = function(name)
     -- jak w Mudlet: zabicie grupy zabija jej dzieci
-    local gid = id
-    for name, g in pairs(state.groups) do
-      if g.id == id or name == id then gid = g.id; state.groups[name] = nil end
-    end
+    state.groups[name] = nil
     for i = #state.triggers, 1, -1 do
-      if state.triggers[i].id == id or state.triggers[i].parentId == gid then
+      if state.triggers[i].name == name
+         or state.triggers[i].parentName == name then
         table.remove(state.triggers, i)
       end
     end
@@ -265,12 +265,14 @@ function M.state() return state end
 function M.feedLine(line)
   _G.line = line
   for _, t in ipairs(state.triggers) do
-    local m = M.rexmatch(t.pattern, line)
-    if m then
-      _G.matches = m
-      local chunk = loadstring(t.code)
-      chunk()
-      return t.name
+    for _, p in ipairs(t.patterns or {}) do
+      local m = M.rexmatch(p, line)
+      if m then
+        _G.matches = m
+        local chunk = loadstring(t.code)
+        chunk()
+        return t.name
+      end
     end
   end
   return nil

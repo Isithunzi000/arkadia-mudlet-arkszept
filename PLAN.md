@@ -462,8 +462,12 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
 
 #### Decyzje M3 (zamknięte 2026-10-05, zielone światło na aktualizację planu)
 
-- **M3-D1 (teardown):** jedna `permGroup("arkszept")` tworzona na init;
-  wszystkie `permRegexTrigger`/`permAlias` rejestrowane jako jej dzieci.
+- **M3-D1 (teardown):** jedna grupa `permGroup("arkszept", "trigger")`
+  tworzona na init (dwa argumenty — kształt API 5.0.1, zweryfikowany
+  AppImage 2026-10-05); wszystkie `permRegexTrigger` rejestrowane
+  jako jej dzieci (parent po nazwie, wzorce jako tabela). Alias —
+  z powodu osobnych drzew itemów — na root drzewa aliasów
+  (`permAlias(..., "", ...)`).
   Unload = usunięcie tej jednej grupy (dzieci giną razem z nią) — brak
   iterowania po id, brak `removeByTag` (nie istnieje w Mudlet 5.0.1;
   wzorzec teardown rp `destroy()` przeniesiony semantycznie, nie 1:1).
@@ -686,7 +690,11 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 - [x] M1 krypto-Lua + wektory (zielone światło: 2026-10-05; spike byte-copy 7/7 sha, 24 wektorów z pinu + TV-1..7, suity Lua+node, base32/utf8, build_xml z crypto_lua/)
 - [x] M2a wire.lua funkcje czyste + assembly (zielone światło 2026-10-05)
 - [x] M2b wire.lua maszyny stanów + docs_audit (zielone światło: 2026-10-05; 249 stanowisk w 9 plikach; RED 81/81 maszyn na 5d6a8dca)
-- [ ] M3 transport (zielone światło: __)
+- [x] M3 transport (zielone światło: 2026-10-05; M3 63cc66cf + fix API
+  desktop 5.0.1 wykryty smoke AppImage — transport był martwy: permGroup
+  1-arg → błąd w load; RED: test_transport pada na starym init (parent
+  po nazwie), GREEN: lua 4/4, node 20/20, web-smoke 10/10, AppImage:
+  PROBE INCOMING/SENDERROR/TELEREMOTE/PANEL ×2 + gag wizualny 5/5)
 - [ ] M4 logika ToS + storage + panel (zielone światło: __)
 - [ ] M5 echo resolution + kontrolki (zielone światło: __)
 - [ ] M6 telepatia + multicast + reakcje (zielone światło: __)

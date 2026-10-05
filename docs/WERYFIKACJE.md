@@ -157,8 +157,14 @@ helpera w HA2 rozróżnia binaria po tej wartości.
 
 ## 5. Werbatim definicje transportu rp 4.0.2 (index.ts) — do przepisania 1:1
 
-Wiersze 110–126 (regexy) i 7862–7908 (rejestracje). W Mudlecie:
-`permRegexTrigger(nazwa, grupa, wzorzec_PCRE, kod_lua)` — wzorce
+Wiersze 110–126 (regexy) i 7862–7908 (rejestracje). W Mudlecie
+(kształt wywołań zweryfikowany żywym AppImage 5.0.1, smoke M3
+2026-10-05 — wcześniejszy zapis id-based w tym dokumencie był błędny):
+`permGroup(nazwa, "trigger")` zwraca `true` (nie id);
+`permRegexTrigger(nazwa, parentNAZWA, {wzorzec_PCRE}, kod_lua)` —
+parent po nazwie, wzorce jako tabela stringów;
+`permAlias(nazwa, parentNAZWA, wzorzec, kod_lua)` — root drzewa
+aliasów to parent `""` (pusty string; `0` jest odrzucany). Wzorce
 poniżej są JS-regex; przy przepisaniu do PCRE jedyna różnica to
 eskapowanie klas (`[A-Za-z]+` działa identycznie).
 
