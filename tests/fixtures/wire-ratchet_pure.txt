@@ -42,3 +42,35 @@ err: krok
 # --- MAX_SKIP = 4096 (6.7.6) ---
 fn: const.MAX_SKIP
 want: 4096
+
+# --- PFS: k_3 (kRecv po 4 otwarciach) nie deszyfruje wiadomosci 0-2 ---
+# Orki z symulacji rp #267 na vendorze; klucze TV-1 jak w pliku maszynowym.
+def rKRecvB: hex:e9ce82e5871fe5c8217d2d933a3d240588086f740289017941cce4e0030aef78
+def rKRecvB3: hex:ee2f58d900b60cfb740c7df6e72c5baf4c996f43d2df483a9b5270b391cdec59
+def ctP0: hex:a677be1d27132d67358e02ef16c7a5cbb3774b
+def ctP1: hex:cc3c20ec6fa917a9acf6ecd7e7e4890f0a3e97
+def ctP2: hex:bceca39b803abb03c8721f7e469700ea6a7928
+
+# kotwica: lancuch odbiorcy po zaakceptowaniu licznikow 0-3 = SHA256^3(k_0)
+fn: ratchetForward
+arg.key: @rKRecvB
+arg.steps: 3
+want: @rKRecvB3
+
+fn: decryptMsg2
+arg.key: @rKRecvB3
+arg.counter: 0
+arg.ctTag: @ctP0
+want: null
+
+fn: decryptMsg2
+arg.key: @rKRecvB3
+arg.counter: 1
+arg.ctTag: @ctP1
+want: null
+
+fn: decryptMsg2
+arg.key: @rKRecvB3
+arg.counter: 2
+arg.ctTag: @ctP2
+want: null

@@ -1,0 +1,1390 @@
+# Maszyny stanowe z tests/wire2.test.mjs rp (M2b): Session2 (F2c).
+# Orki wygenerowane deterministycznie z vendorowanego rp 4.0.2 (@6f9d75e36ee1)
+# — symulacja 1:1 cial testow rp na oryginale (klucze TV-2/TV-3, ramek).
+# Ramki porownywane calosciowo jako hex: AES-GCM z nonce z licznika jest
+# deterministyczny, wiec leg Lua i leg node musza dac identyczne bajty.
+# Klucze sesji: A = LO (kSend=klo2hi, kRecv=khi2lo), B = HI (lustro).
+# Rotacja ratchet v2: kSend(n+1) = SHA256(kSend(n)); persist PRZED wysylka.
+# --- klucze TV-2/TV-3 (kotwice z rp) ---
+def ksendA: hex:d8fdf5171be489bbcbef750b15182990597c8467e09d471ac60c6d33664088a3
+def krecvA: hex:8570661a7d8c9ead02bf449f59f43378d1c2e17d8e5805cee557592231f8bdd4
+def ksendB: hex:8570661a7d8c9ead02bf449f59f43378d1c2e17d8e5805cee557592231f8bdd4
+def krecvB: hex:d8fdf5171be489bbcbef750b15182990597c8467e09d471ac60c6d33664088a3
+# alt klucze (re-pair): A2 = HI, B2 = LO (pubA2 > pubB2)
+def k2sendA: hex:76709966adf9a0717fab655ab9aa5c1c700ec72f5fc4547c8aa5d08dda248791
+def k2recvA: hex:5c64b87c671ddc8a772fa8de502954932908e69a7f724f00bb7d1d1ba1b30346
+def k2sendB: hex:5c64b87c671ddc8a772fa8de502954932908e69a7f724f00bb7d1d1ba1b30346
+def k2recvB: hex:76709966adf9a0717fab655ab9aa5c1c700ec72f5fc4547c8aa5d08dda248791
+# trzecia para: B3 = HI
+def k3sendB: hex:9880e5bca67409244735cf784a6de9a57c595f803811b197d42588900cae3efe
+def k3recvB: hex:6607198bf96dd0993030e8b4f0a54d20f03b1e329c00015dfd64f362137fa43f
+# zrotowane kSend po seallowi (SHA256 lancucha ratchet)
+def rotA1: hex:56f14ae64b4c4d07c772c9dc1e8a31574040e99884daf42d5a3cf994ac11cf34
+def rotA2: hex:c0da23ef1b9628a87e642e2d223d1fd5f128a7394b29655649f723fced87978b
+# innery kontrolne
+def wipeInner: hex:01
+def unpairInner: hex:02
+def innerPoRestart: hex:00706f20726573746172636965
+def innerZaPozno: hex:007a6120706f7a6e6f
+def innerJeszcze: hex:006a65737a637a6520646f6a647a6965
+def innerZazolc: hex:007a61c5bcc3b3c582c4872067c499c59b6cc485206a61c5bac584
+# --- S36 seal: licznik od 0, zapis PRZED wyslaniem (persist widzi nextSend) ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> call seal text:zero
+expect last.ok: true
+expect last.frame: hex:03000000000000000078fd2cb1c68bb51afd06d779cdfd4d0f856a44dab5
+expect persist.count: 1
+expect persist.last.nextSend: 1
+expect persist.last.kSend: @rotA1
+> call seal text:jeden
+expect last.ok: true
+expect last.frame: hex:030000000000000001b31ed3e8528ab0b51a3bcc8e4d7fa82a093d47dcf49e
+expect persist.count: 2
+expect persist.last.nextSend: 2
+expect persist.last.kSend: @rotA2
+# --- S37 seal: awaria zapisu PRZERYWA wysylke, licznik nie zuzyty ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal text:zero
+expect last.ok: true
+> failpersist true
+> call seal text:jeden
+expect last.ok: false
+expect last.reason: str:*zapis*
+expect persist.count: 2
+expect persist.last.nextSend: 2
+> failpersist false
+> call seal text:jeden-retry
+expect last.ok: true
+expect last.frame: hex:030000000000000001b31ed3e8528a7452ae8a1c7fc14e2643036d172a9114e90b683abf78
+expect persist.count: 3
+expect persist.last.nextSend: 2
+> call b.open $main.frame
+expect b.last.kind: ok
+# --- S38 seal: odmowa przy przepelnieniu licznika (limit 2^53) ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+opt.nextSend: 9007199254740991
+> call seal text:x
+expect last.ok: false
+expect last.reason: str:*licznik*
+expect persist.count: 0
+# --- S39 open: tylko licznik > ostatni; dziura legalna; replay/dup odrzucony ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call b.seal text:m0
+> let f0 $b.frame
+> call b.seal text:m1
+> let f1 $b.frame
+> call b.seal text:m2
+> call b.seal text:m3
+> call b.seal text:m4
+> let f4 $b.frame
+> call open @f0
+expect last.kind: ok
+> call open @f1
+expect last.kind: ok
+> call open @f1
+expect last.kind: dup
+> call open @f4
+expect last.kind: ok
+> call open @f1
+expect last.kind: dup
+> call open @f1
+expect last.kind: dup
+expect state lastRecv: 4
+# --- S40 open: recv_counter persistowany po akceptacji ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call b.seal text:m
+> call open $b.frame
+expect last.kind: ok
+expect persist.count: 1
+expect persist.last.lastRecv: 0
+expect persist.last.nextSend: 0
+# --- S41 open: zla ramka -> badframe; uszkodzony tag -> badtag (desync) ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call open hex:010203
+expect last.kind: badframe
+> call b.seal text:m
+# ramka z ostatnim bajtem tagu przeklamanym (XOR 1) — oracle z symulacji rp
+> call open hex:0300000000000000002933ac4e891eb5969c4183c5d714361c6934
+expect last.kind: badtag
+# --- S42 roundtrip obu kierunkow: tekst i ramki kontrolne ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal @innerZazolc
+expect last.ok: true
+expect last.frame: hex:03000000000000000078fd280615f63ce9e27a30e384d93927b8f8a90c350b9b1445bb2af8054454048816cbef6df4bfbf507923
+> call b.open $main.frame
+expect b.last.kind: ok
+expect b.last.inner: @innerZazolc
+> call b.seal @wipeInner
+expect b.last.ok: true
+expect b.last.frame: hex:03000000000000000028310b945e3cb2949d1b990fa489cbe2b6
+> call open $b.frame
+expect last.kind: ok
+expect last.inner: @wipeInner
+# --- S43 restart: sesja ze snapshotu kontynuuje liczniki ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal text:zero
+expect last.ok: true
+> save s1
+> restore s1
+expect state nextSend: 1
+expect state kSend: @rotA1
+> call seal @innerPoRestart
+expect last.ok: true
+expect last.frame: hex:030000000000000001b304d9ac45812a54aa8c0d6f313aaaf424983d1847b3b197b677445323
+> call b.open $main.frame
+expect b.last.kind: ok
+# --- S44 grace: rekey — stary odbiorczy zyje do 120 s, potem badtag ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal text:stary-0
+> let i0 $main.frame
+> call seal text:stary-1
+> let i1 $main.frame
+> call b.rekey @k2sendB @k2recvB
+expect timers: 1
+> call b.open @i0
+expect b.last.kind: ok
+expect b.last.via: grace
+> call b.open @i1
+expect b.last.kind: ok
+> tick 120000
+expect timers: 0
+> call b.open @i1
+expect b.last.kind: badtag
+# --- S45 grace: glebokosc 1 — druga rotacja zabija pierwszy klucz grace ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal text:klucze-1
+> let old1 $main.frame
+> call b.rekey @k2sendB @k2recvB
+> call rekey @k2sendA @k2recvA
+> call seal text:klucze-2
+> let mid $main.frame
+> call b.rekey @k3sendB @k3recvB
+> call b.open @old1
+expect b.last.kind: badtag
+> call b.open @mid
+expect b.last.kind: ok
+expect b.last.via: grace
+# --- S46 grace: wlasny licznik monotoniczny (replay na grace odrzucony) ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal text:s0
+> let f0 $main.frame
+> call seal text:s1
+> let f1 $main.frame
+> call seal text:s2
+> let f2 $main.frame
+> call b.open @f0
+expect b.last.kind: ok
+> call b.open @f1
+expect b.last.kind: ok
+> call b.rekey @k2sendB @k2recvB
+> call b.open @f1
+expect b.last.kind: dup
+> call b.open @f2
+expect b.last.kind: ok
+expect b.last.via: grace
+> call b.open @f2
+expect b.last.kind: dup
+# --- S47 inwariant 5.5: retireKeys blokuje wysylke; UNPAIR musi powstac PRZED ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> call seal @unpairInner
+expect last.ok: true
+expect last.frame: hex:0300000000000000007aae20386ffd001dbcce78b6d9c358fb75
+> call retireKeys
+expect state active: false
+> call seal @innerZaPozno
+expect last.ok: false
+# --- S48 UNPAIR⊗UNPAIR: skrzyzowane UNPAIR-e w grace, obie strony czyste ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal @unpairInner
+> let ua $main.frame
+> call b.seal @unpairInner
+> let ub $b.frame
+> call retireKeys
+> call b.retireKeys
+> call open @ub
+expect last.kind: ok
+expect last.via: grace
+expect last.inner: @unpairInner
+> call b.open @ua
+expect b.last.kind: ok
+expect b.last.via: grace
+expect b.last.inner: @unpairInner
+expect state active: false
+expect b.state active: false
+# --- S49 MSG⊗UNPAIR: wiadomosc w locie dochodzi w oknie grace ---
+
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+> twin b session2 kSend=@ksendB kRecv=@krecvB
+> call seal @innerJeszcze
+> let inf $main.frame
+> call b.seal @unpairInner
+> call b.retireKeys
+> call b.open @inf
+expect b.last.kind: ok
+expect b.last.via: grace
+> tick 120000
+> call b.open @inf
+expect b.last.kind: badtag
+# ===========================================================================
+# ContactMachine2 (F2d) + caps w ramkach PAIR (wire3) — M2b.
+# Ceremonia N/O/P, LO-priority w silniku, echo 8B, cap 8 oczekujacych,
+# self-pair, re-pair w P, UNPAIR, applyInner, RESET_NOTIFY, restart w O.
+# ===========================================================================
+# --- klucze TV-2 + alt + oferty (orki z symulacji rp) ---
+def privA: hex:3c9c5c8efa63311aa4feacac1be8896e5bc99869b41e01c113e4965717d93be9
+def pubA: hex:37a77b756410336f01aa90752ae9d02a73c66c02eef67538ab62494c220aef24
+def privB: hex:bdb470fece107e89397617dbf82cdbffd924e00a798e5f19c663ac102700795d
+def pubB: hex:a780273fb75779136f2274db232d6a7ab22fb4f2f609e23fcaa0127051edf965
+def privA2: hex:68b58d4ea73f6f9803b745d8ed589b9811804616f3d1fa683630e079c4e0c997
+def pubA2: hex:5ae11226f38c880ffa056ab897d2e96803bd720e73933786e558f78d7b4a805e
+def privB2: hex:09b8ab102232165bf35edfa707a6352436fe3006d163198110c896b2bfd06eb1
+def pubB2: hex:4772675e6701b06ccc78aff63e32d687debd90bf8a42f03612f894a7737ae90a
+def echoA: hex:37a77b756410336f
+def echoA2: hex:5ae11226f38c880f
+def fp8: hex:85de34495df33b9e
+def echoBad: hex:eeeeeeeeeeeeeeee
+# innery z tekstem ze spacjami (parser krokow nie przenosi spacji)
+def innerCzescB: hex:00637a6573632042
+def innerCzescA: hex:00637a6573632041
+def innerPoSkrzyzowaniu: hex:00706f20736b727a797a6f77616e6975
+def innerStaraSesja: hex:007374617261207365736a61207a796a65
+def innerNowaSesja: hex:006e6f7761207365736a61
+def innerHej: hex:0068656a
+# klucze caps (wire3): priv = 32 bajty wartosci seed
+def privTA: hexrun:0b,32
+def pubTA: hex:73b2d8b76aa9b53660032bc8f5d8bee3a3ae4e3b3a7fd49ade81f7347a34aa68
+def privTB: hexrun:16,32
+def pubTB: hex:7f442fb4ecc9dd6cde4635881fbe2bb433b67b004935c4330d21e36f681a0e12
+def echoTA: hex:73b2d8b76aa9b536
+# echo ofert offer-0..9 (pierwsze 8 B pubow; prywaty z generatora kp1..kp10)
+def echoO0: hex:8df4fd36b2ace6b0
+def echoO1: hex:f8f77941bc457b0e
+def echoO2: hex:406351a39f61fc72
+def kpO1: hex:2ef84faff253de920c381a3cfb5c486cc83e493d3c8ac0e85c18652fade93786
+def kpO2: hex:eeab782d266be49d56d0803a8c6c732a780dcb48f957df5e8a07de66d8f3f604
+def kpO3: hex:39a8061f2bbf49209be91e29fc26c4e3a0d1b154a2b3cfad700c1c758478463e
+def kpO4: hex:1c7fc46fa0f35c5f02ea13d7e3ba31c738434a78b69be164ddac772a00f86e1d
+def kpO5: hex:d6e92896d2de9d2d6f8a144975783a562d51a0dbd4de50fd862dc8292d80ce5a
+def kpO6: hex:79eb0f5a5c6f65cbebce8bf40e170b49e9677274a8abf7c1d3db54b25ef25510
+def kpO7: hex:76368912a114cd41447bc75f20ce329c2664e3f9cc91b42d00cb08e2b8040cc2
+def kpO8: hex:4db1fd8d6fbf9636da9aa416f0f82021221cb88845c2cd98158f6a7d8f2cbd2c
+def kpO9: hex:2093028ce795960fc72ef4d8a3d6c76828ee4dc173e3d85704d99ef0857f4bce
+def kpO10: hex:a38e3bd29faf70d95b9587df451ed2fd10066a2f7454965c30255723956aee65
+# --- C50 szczescie: oferta -> akceptacja -> domkniecie; sesje gadaja; fp8 ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+expect state state: niesparowany
+> call clickPair
+expect last.frame: hex:0137a77b756410336f01aa90752ae9d02a73c66c02eef67538ab62494c220aef2400
+expect state state: oczekuje
+> call b.rxOffer @pubA 0
+expect b.last.kind: offer
+expect b.last.canAccept: true
+expect b.state state: niesparowany
+> call b.clickAccept
+expect b.last.ok: true
+expect b.last.frame: hex:02a780273fb75779136f2274db232d6a7ab22fb4f2f609e23fcaa0127051edf96537a77b756410336f00
+expect b.state state: sparowany
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+expect state state: sparowany
+expect state fp8: @fp8
+expect b.state fp8: @fp8
+> call session.seal @innerCzescB
+expect last.ok: true
+expect last.frame: hex:03000000000000000078e433a6da56af6e529c24b46bec627103b36bc6c48cd26b
+> call b.session.open $main.frame
+expect b.last.kind: ok
+> call b.session.seal @innerCzescA
+expect b.last.ok: true
+expect b.last.frame: hex:030000000000000000293d47d78f102f7391fb9e135301d72802bc0838a9e414e6
+> call session.open $b.frame
+expect last.kind: ok
+# --- C51 ponowny klik = nowa oferta; akceptacja STARSZEJ domka sie po echu ---
+
+machine contact2
+opt.kp1: @privA
+opt.kp2: @privA2
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call clickPair
+expect state pendingCount: 2
+> call b.clickAccept
+expect b.last.ok: true
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call session.seal hex:0078
+expect last.frame: hex:03000000000000000078ff4198d3608eb65c0a5b06a3188973488f
+> call b.session.open $main.frame
+expect b.last.kind: ok
+# --- C52 PA z nieznanym echem ignorowany; podwojny PA idempotentny ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call rxAccept @pubB @echoBad
+expect last.kind: ignored
+expect state state: oczekuje
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+expect state state: sparowany
+> call rxAccept @pubB @echoA
+expect last.kind: ignored
+> call session.seal hex:0078
+expect last.frame: hex:03000000000000000078ff4198d3608eb65c0a5b06a3188973488f
+# --- C53 skrzyzowane oferty: LO NIE akceptuje (silnik), HI tak ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.clickPair
+> call rxOffer @pubB 0
+expect last.crossed: true
+expect last.canAccept: false
+> call clickAccept
+expect last.ok: false
+> call b.rxOffer @pubA 0
+expect b.last.crossed: true
+expect b.last.canAccept: true
+> call b.clickAccept
+expect b.last.ok: true
+expect b.last.frame: hex:02a780273fb75779136f2274db232d6a7ab22fb4f2f609e23fcaa0127051edf96537a77b756410336f00
+expect b.state pendingCount: 0
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call session.seal @innerPoSkrzyzowaniu
+expect last.frame: hex:03000000000000000078f726e3da5efd5619c4d8b48273c997f42cc1d8a9b6944531b4295d0db1e97a
+> call b.session.open $main.frame
+expect b.last.kind: ok
+# --- C54 self-pair zakazany: silnik odmawia, zero ramki ---
+
+machine contact2
+opt.kp1: @privA
+> call rxOffer @pubA 0
+expect last.canAccept: true
+> call clickAccept
+expect last.ok: false
+expect last.reason: str:*self*
+expect last.frame: null
+> twin b contact2 kp1=@privA
+> call b.clickPair
+> call b.rxAccept @pubA @echoA
+expect b.last.kind: ignored
+# --- C55 bufor oczekujacych <= 8: najstarsze wypadaja, ich echo nie dziala ---
+
+machine contact2
+opt.kp1: @kpO1
+opt.kp2: @kpO2
+opt.kp3: @kpO3
+opt.kp4: @kpO4
+opt.kp5: @kpO5
+opt.kp6: @kpO6
+opt.kp7: @kpO7
+opt.kp8: @kpO8
+opt.kp9: @kpO9
+opt.kp10: @kpO10
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+> call clickPair
+expect state pendingCount: 8
+> call rxAccept @pubB @echoO0
+expect last.kind: ignored
+> call rxAccept @pubB @echoO1
+expect last.kind: ignored
+> call rxAccept @pubB @echoO2
+expect last.kind: paired
+# --- C56 re-pair w P: stara sesja do PA, potem rekey; flaga kasowana ---
+
+machine contact2
+opt.kp1: @privA
+opt.kp2: @privA2
+> twin b contact2 kp1=@privB kp2=@privB2
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call markVerified
+expect state verified: true
+> call clickPair
+expect state state: sparowany
+> call session.seal @innerStaraSesja
+expect last.frame: hex:03000000000000000078f43da2db54af5f05cddda2c367d988460d2f6fda3a47a6f1fd887c2e928056ec
+> call b.session.open $main.frame
+expect b.last.kind: ok
+> call b.rxOffer @pubA2 0
+> call b.clickAccept
+expect b.state verified: false
+> call rxAccept @pubB2 @echoA2
+expect last.kind: repaired
+expect state verified: false
+> call session.seal @innerNowaSesja
+expect last.frame: hex:030000000000000000dce33577f3458fb293a7a1f803e67572b99499f227c65ec15def98
+> call b.session.open $main.frame
+expect b.last.kind: ok
+# --- C57 UNPAIR: ramka PRZED kasowaniem; skrzyzowane UNPAIR-e zbiezne ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call clickUnpair
+> let ua $main.frame
+> call b.clickUnpair
+> let ub $b.frame
+expect state state: niesparowany
+expect b.state state: niesparowany
+> call session.open @ub
+expect last.kind: ok
+expect last.inner: @unpairInner
+> call applyInner $main.inner
+expect last.kind: unpair
+> call b.session.open @ua
+expect b.last.kind: ok
+> call b.applyInner $b.inner
+expect b.last.kind: unpair
+expect state session.active: false
+expect b.state session.active: false
+# --- C58 applyInner: TEXT/WIPE/UNPAIR rozrozniane; UNPAIR kasuje stan ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call applyInner @innerHej
+expect last.kind: text
+> call applyInner @wipeInner
+expect last.kind: wipe
+expect state state: sparowany
+> call applyInner @unpairInner
+expect last.kind: unpair
+expect state state: niesparowany
+expect state pendingCount: 0
+# --- C59 RESET_NOTIFY: w P kasuje sesje; w N no-op; click daje ramke ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call rxResetNotify
+expect last.kind: reset
+expect state state: niesparowany
+expect state session.active: false
+> call rxResetNotify
+expect last.kind: noop
+> call b.clickResetNotify
+expect b.last.frame: hex:04
+expect b.state state: niesparowany
+# --- C60 MSG w stanie N: brak sesji = desync; zero auto-send ---
+
+machine contact2
+opt.kp1: @privA
+expect state state: niesparowany
+expect state session.active: false
+> call rxOffer @pubB 0
+expect last.frame: null
+# --- C61 restart w O: oczekujaca oferta domyka sie po restarcie ---
+
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> save s1
+> restore s1
+expect state state: oczekuje
+expect state pendingCount: 1
+> call rxAccept @pubB @echoA
+expect last.kind: paired
+> call session.seal hex:0078
+expect last.frame: hex:03000000000000000078ff4198d3608eb65c0a5b06a3188973488f
+> call b.session.open $main.frame
+expect b.last.kind: ok
+# --- W1 clickPair osadza wlasne caps w ramce oferty (wire3) ---
+
+machine contact2
+opt.kp1: @privTA
+opt.caps: 9
+> call clickPair
+expect last.frame: hex:0173b2d8b76aa9b53660032bc8f5d8bee3a3ae4e3b3a7fd49ade81f7347a34aa6809
+# --- W2 rxOffer/rxAccept zapamietuja caps peera; persist w snapshocie ---
+
+machine contact2
+opt.kp1: @privTA
+opt.caps: 9
+> twin b contact2 kp1=@privTB caps=1
+> call clickPair
+> call b.rxOffer @pubTA 9
+expect b.state peerCaps: 9
+> call b.clickAccept
+expect b.last.frame: hex:027f442fb4ecc9dd6cde4635881fbe2bb433b67b004935c4330d21e36f681a0e1273b2d8b76aa9b53601
+> call rxAccept @pubTB @echoTA 1
+expect last.kind: paired
+expect state peerCaps: 1
+expect state state: sparowany
+> save s1
+> restore s1
+expect state peerCaps: 1
+expect state state: sparowany
+# --- W3 re-pair nadpisuje caps peera nowa wartoscia (wire3) ---
+
+machine contact2
+opt.kp1: @privTA
+opt.caps: 9
+> twin b contact2 kp1=@privTB caps=1
+> twin a2 contact2 kp1=@privTA caps=13
+> call clickPair
+> call b.rxOffer @pubTA 9
+expect b.state peerCaps: 9
+> call a2.clickPair
+> call b.rxOffer @pubTA 13
+expect b.state peerCaps: 13
+# ===========================================================================
+# EntropyPool2 (F2e1) + keygen waterfall + cap 32 buforow reassembly — M2b.
+# Known-answer: pula addytywna SHA-256, pobor = SHA-256(pula || nr 8B BE).
+# ===========================================================================
+def entD1: hex:e6d8239e6a7aad85c9ccdcc9c042b4f1dcf5527b1e22ca00f5e641636e8b25e7
+def entDraw1: hex:8bfec68e77570b2b617250a42333e60bb71e4b40e1c083a92516d3a6bb5389ab
+def entDraw2: hex:fa3ff3adb90d642e69f5d18668a10d0c8ca40b12e47329c3f95410c8a049d16c
+def pool1Draw2: hex:13967326413b9e73c1e467f0c3d87fe7cd1226ec6e8e8406aacb7d1cd4d14dcc
+def pool2Draw2: hex:de123d6f2aae3d1fe46c4c9a913c00472ea75f4f87a0e867ad7c16946c2e1772
+def pub7: hex:13be4feaeaf204c7fd3358fc9c00721881d174278128227ec674f37f7fe97b6d
+def poolPriv1: hex:8d0de8882415e0a5f8e9cb47ff1d21448eb39a56eebbda981fe113da27a39366
+def poolPriv2: hex:f81f615e9e2da998c9c050c7cf458bcc553c4501709aa8c43c41f3790681a5ca
+def poolPub1: hex:f23402cbf2cc88455c7e27ca59372603e27a4ad070369321f5bfbaed8bade937
+def poolPub2: hex:99be034c1ede710aae53000a2c659a3ea75017fd546dce786141c8a83b113975
+# --- E62 prog odmowy: przed 64 zdarzeniami brak poboru ---
+
+machine entropy
+> call addEvent hex:00
+> call addEvent hex:01
+> call addEvent hex:02
+> call addEvent hex:03
+> call addEvent hex:04
+> call addEvent hex:05
+> call addEvent hex:06
+> call addEvent hex:07
+> call addEvent hex:08
+> call addEvent hex:09
+> call addEvent hex:0a
+> call addEvent hex:0b
+> call addEvent hex:0c
+> call addEvent hex:0d
+> call addEvent hex:0e
+> call addEvent hex:0f
+> call addEvent hex:10
+> call addEvent hex:11
+> call addEvent hex:12
+> call addEvent hex:13
+> call addEvent hex:14
+> call addEvent hex:15
+> call addEvent hex:16
+> call addEvent hex:17
+> call addEvent hex:18
+> call addEvent hex:19
+> call addEvent hex:1a
+> call addEvent hex:1b
+> call addEvent hex:1c
+> call addEvent hex:1d
+> call addEvent hex:1e
+> call addEvent hex:1f
+> call addEvent hex:20
+> call addEvent hex:21
+> call addEvent hex:22
+> call addEvent hex:23
+> call addEvent hex:24
+> call addEvent hex:25
+> call addEvent hex:26
+> call addEvent hex:27
+> call addEvent hex:28
+> call addEvent hex:29
+> call addEvent hex:2a
+> call addEvent hex:2b
+> call addEvent hex:2c
+> call addEvent hex:2d
+> call addEvent hex:2e
+> call addEvent hex:2f
+> call addEvent hex:30
+> call addEvent hex:31
+> call addEvent hex:32
+> call addEvent hex:33
+> call addEvent hex:34
+> call addEvent hex:35
+> call addEvent hex:36
+> call addEvent hex:37
+> call addEvent hex:38
+> call addEvent hex:39
+> call addEvent hex:3a
+> call addEvent hex:3b
+> call addEvent hex:3c
+> call addEvent hex:3d
+> call addEvent hex:3e
+expect state canDraw: false
+> call draw
+expect nil
+> call addEvent hex:3f
+expect state canDraw: true
+> call draw
+expect last.count: 32
+expect last: @entD1
+# --- E63 known-answer: SHA-256(pula || skladnik), pobor numerowany ---
+
+machine entropy
+> call addEvent hex:0000
+> call addEvent hex:0107
+> call addEvent hex:020e
+> call addEvent hex:0315
+> call addEvent hex:041c
+> call addEvent hex:0523
+> call addEvent hex:062a
+> call addEvent hex:0731
+> call addEvent hex:0838
+> call addEvent hex:093f
+> call addEvent hex:0a46
+> call addEvent hex:0b4d
+> call addEvent hex:0c54
+> call addEvent hex:0d5b
+> call addEvent hex:0e62
+> call addEvent hex:0f69
+> call addEvent hex:1070
+> call addEvent hex:1177
+> call addEvent hex:127e
+> call addEvent hex:1385
+> call addEvent hex:148c
+> call addEvent hex:1593
+> call addEvent hex:169a
+> call addEvent hex:17a1
+> call addEvent hex:18a8
+> call addEvent hex:19af
+> call addEvent hex:1ab6
+> call addEvent hex:1bbd
+> call addEvent hex:1cc4
+> call addEvent hex:1dcb
+> call addEvent hex:1ed2
+> call addEvent hex:1fd9
+> call addEvent hex:20e0
+> call addEvent hex:21e7
+> call addEvent hex:22ee
+> call addEvent hex:23f5
+> call addEvent hex:24fc
+> call addEvent hex:2503
+> call addEvent hex:260a
+> call addEvent hex:2711
+> call addEvent hex:2818
+> call addEvent hex:291f
+> call addEvent hex:2a26
+> call addEvent hex:2b2d
+> call addEvent hex:2c34
+> call addEvent hex:2d3b
+> call addEvent hex:2e42
+> call addEvent hex:2f49
+> call addEvent hex:3050
+> call addEvent hex:3157
+> call addEvent hex:325e
+> call addEvent hex:3365
+> call addEvent hex:346c
+> call addEvent hex:3573
+> call addEvent hex:367a
+> call addEvent hex:3781
+> call addEvent hex:3888
+> call addEvent hex:398f
+> call addEvent hex:3a96
+> call addEvent hex:3b9d
+> call addEvent hex:3ca4
+> call addEvent hex:3dab
+> call addEvent hex:3eb2
+> call addEvent hex:3fb9
+> call draw
+expect last: @entDraw1
+# --- E64 pobory unikalne i niedestrukcyjne; zdarzenie zmienia przyszle ---
+
+machine entropy
+> call addEvent hex:00
+> call addEvent hex:01
+> call addEvent hex:02
+> call addEvent hex:03
+> call addEvent hex:04
+> call addEvent hex:05
+> call addEvent hex:06
+> call addEvent hex:07
+> call addEvent hex:08
+> call addEvent hex:09
+> call addEvent hex:0a
+> call addEvent hex:0b
+> call addEvent hex:0c
+> call addEvent hex:0d
+> call addEvent hex:0e
+> call addEvent hex:0f
+> call addEvent hex:10
+> call addEvent hex:11
+> call addEvent hex:12
+> call addEvent hex:13
+> call addEvent hex:14
+> call addEvent hex:15
+> call addEvent hex:16
+> call addEvent hex:17
+> call addEvent hex:18
+> call addEvent hex:19
+> call addEvent hex:1a
+> call addEvent hex:1b
+> call addEvent hex:1c
+> call addEvent hex:1d
+> call addEvent hex:1e
+> call addEvent hex:1f
+> call addEvent hex:20
+> call addEvent hex:21
+> call addEvent hex:22
+> call addEvent hex:23
+> call addEvent hex:24
+> call addEvent hex:25
+> call addEvent hex:26
+> call addEvent hex:27
+> call addEvent hex:28
+> call addEvent hex:29
+> call addEvent hex:2a
+> call addEvent hex:2b
+> call addEvent hex:2c
+> call addEvent hex:2d
+> call addEvent hex:2e
+> call addEvent hex:2f
+> call addEvent hex:30
+> call addEvent hex:31
+> call addEvent hex:32
+> call addEvent hex:33
+> call addEvent hex:34
+> call addEvent hex:35
+> call addEvent hex:36
+> call addEvent hex:37
+> call addEvent hex:38
+> call addEvent hex:39
+> call addEvent hex:3a
+> call addEvent hex:3b
+> call addEvent hex:3c
+> call addEvent hex:3d
+> call addEvent hex:3e
+> call addEvent hex:3f
+> call draw
+expect last: @entD1
+> twin p2 entropy
+> call p2.addEvent hex:00
+> call p2.addEvent hex:01
+> call p2.addEvent hex:02
+> call p2.addEvent hex:03
+> call p2.addEvent hex:04
+> call p2.addEvent hex:05
+> call p2.addEvent hex:06
+> call p2.addEvent hex:07
+> call p2.addEvent hex:08
+> call p2.addEvent hex:09
+> call p2.addEvent hex:0a
+> call p2.addEvent hex:0b
+> call p2.addEvent hex:0c
+> call p2.addEvent hex:0d
+> call p2.addEvent hex:0e
+> call p2.addEvent hex:0f
+> call p2.addEvent hex:10
+> call p2.addEvent hex:11
+> call p2.addEvent hex:12
+> call p2.addEvent hex:13
+> call p2.addEvent hex:14
+> call p2.addEvent hex:15
+> call p2.addEvent hex:16
+> call p2.addEvent hex:17
+> call p2.addEvent hex:18
+> call p2.addEvent hex:19
+> call p2.addEvent hex:1a
+> call p2.addEvent hex:1b
+> call p2.addEvent hex:1c
+> call p2.addEvent hex:1d
+> call p2.addEvent hex:1e
+> call p2.addEvent hex:1f
+> call p2.addEvent hex:20
+> call p2.addEvent hex:21
+> call p2.addEvent hex:22
+> call p2.addEvent hex:23
+> call p2.addEvent hex:24
+> call p2.addEvent hex:25
+> call p2.addEvent hex:26
+> call p2.addEvent hex:27
+> call p2.addEvent hex:28
+> call p2.addEvent hex:29
+> call p2.addEvent hex:2a
+> call p2.addEvent hex:2b
+> call p2.addEvent hex:2c
+> call p2.addEvent hex:2d
+> call p2.addEvent hex:2e
+> call p2.addEvent hex:2f
+> call p2.addEvent hex:30
+> call p2.addEvent hex:31
+> call p2.addEvent hex:32
+> call p2.addEvent hex:33
+> call p2.addEvent hex:34
+> call p2.addEvent hex:35
+> call p2.addEvent hex:36
+> call p2.addEvent hex:37
+> call p2.addEvent hex:38
+> call p2.addEvent hex:39
+> call p2.addEvent hex:3a
+> call p2.addEvent hex:3b
+> call p2.addEvent hex:3c
+> call p2.addEvent hex:3d
+> call p2.addEvent hex:3e
+> call p2.addEvent hex:3f
+> call p2.draw
+expect p2.last: @entD1
+> call p2.addEvent hex:ff
+> call draw
+expect last: @pool1Draw2
+> call p2.draw
+expect p2.last: @pool2Draw2
+# --- E65 snapshot/restore kontynuuje liczniki poborow ---
+
+machine entropy
+> call addEvent hex:00
+> call addEvent hex:01
+> call addEvent hex:02
+> call addEvent hex:03
+> call addEvent hex:04
+> call addEvent hex:05
+> call addEvent hex:06
+> call addEvent hex:07
+> call addEvent hex:08
+> call addEvent hex:09
+> call addEvent hex:0a
+> call addEvent hex:0b
+> call addEvent hex:0c
+> call addEvent hex:0d
+> call addEvent hex:0e
+> call addEvent hex:0f
+> call addEvent hex:10
+> call addEvent hex:11
+> call addEvent hex:12
+> call addEvent hex:13
+> call addEvent hex:14
+> call addEvent hex:15
+> call addEvent hex:16
+> call addEvent hex:17
+> call addEvent hex:18
+> call addEvent hex:19
+> call addEvent hex:1a
+> call addEvent hex:1b
+> call addEvent hex:1c
+> call addEvent hex:1d
+> call addEvent hex:1e
+> call addEvent hex:1f
+> call addEvent hex:20
+> call addEvent hex:21
+> call addEvent hex:22
+> call addEvent hex:23
+> call addEvent hex:24
+> call addEvent hex:25
+> call addEvent hex:26
+> call addEvent hex:27
+> call addEvent hex:28
+> call addEvent hex:29
+> call addEvent hex:2a
+> call addEvent hex:2b
+> call addEvent hex:2c
+> call addEvent hex:2d
+> call addEvent hex:2e
+> call addEvent hex:2f
+> call addEvent hex:30
+> call addEvent hex:31
+> call addEvent hex:32
+> call addEvent hex:33
+> call addEvent hex:34
+> call addEvent hex:35
+> call addEvent hex:36
+> call addEvent hex:37
+> call addEvent hex:38
+> call addEvent hex:39
+> call addEvent hex:3a
+> call addEvent hex:3b
+> call addEvent hex:3c
+> call addEvent hex:3d
+> call addEvent hex:3e
+> call addEvent hex:3f
+> call draw
+expect last: @entD1
+> save s1
+> restore s1
+expect state canDraw: true
+> call draw
+expect last: @pool1Draw2
+# --- E66 wodospad keygen: CSPRNG -> pula -> odmowa ---
+
+machine keygen
+opt.random: hexrun:07,32
+> call @
+expect last.priv: hexrun:07,32
+expect last.pub: @pub7
+# --- E66b odmowa ponizej progu, potem dwa rozne klucze z puli ---
+
+machine keygen
+opt.random: null
+opt.pool: true
+> call @
+expect last.error: str:*entropii*
+> callpool addEvent hex:00ff
+> callpool addEvent hex:01fe
+> callpool addEvent hex:02fd
+> callpool addEvent hex:03fc
+> callpool addEvent hex:04fb
+> callpool addEvent hex:05fa
+> callpool addEvent hex:06f9
+> callpool addEvent hex:07f8
+> callpool addEvent hex:08f7
+> callpool addEvent hex:09f6
+> callpool addEvent hex:0af5
+> callpool addEvent hex:0bf4
+> callpool addEvent hex:0cf3
+> callpool addEvent hex:0df2
+> callpool addEvent hex:0ef1
+> callpool addEvent hex:0ff0
+> callpool addEvent hex:10ef
+> callpool addEvent hex:11ee
+> callpool addEvent hex:12ed
+> callpool addEvent hex:13ec
+> callpool addEvent hex:14eb
+> callpool addEvent hex:15ea
+> callpool addEvent hex:16e9
+> callpool addEvent hex:17e8
+> callpool addEvent hex:18e7
+> callpool addEvent hex:19e6
+> callpool addEvent hex:1ae5
+> callpool addEvent hex:1be4
+> callpool addEvent hex:1ce3
+> callpool addEvent hex:1de2
+> callpool addEvent hex:1ee1
+> callpool addEvent hex:1fe0
+> callpool addEvent hex:20df
+> callpool addEvent hex:21de
+> callpool addEvent hex:22dd
+> callpool addEvent hex:23dc
+> callpool addEvent hex:24db
+> callpool addEvent hex:25da
+> callpool addEvent hex:26d9
+> callpool addEvent hex:27d8
+> callpool addEvent hex:28d7
+> callpool addEvent hex:29d6
+> callpool addEvent hex:2ad5
+> callpool addEvent hex:2bd4
+> callpool addEvent hex:2cd3
+> callpool addEvent hex:2dd2
+> callpool addEvent hex:2ed1
+> callpool addEvent hex:2fd0
+> callpool addEvent hex:30cf
+> callpool addEvent hex:31ce
+> callpool addEvent hex:32cd
+> callpool addEvent hex:33cc
+> callpool addEvent hex:34cb
+> callpool addEvent hex:35ca
+> callpool addEvent hex:36c9
+> callpool addEvent hex:37c8
+> callpool addEvent hex:38c7
+> callpool addEvent hex:39c6
+> callpool addEvent hex:3ac5
+> callpool addEvent hex:3bc4
+> callpool addEvent hex:3cc3
+> callpool addEvent hex:3dc2
+> callpool addEvent hex:3ec1
+> callpool addEvent hex:3fc0
+> call @
+expect last.priv: @poolPriv1
+expect last.pub: @poolPub1
+> call @
+expect last.priv: @poolPriv2
+expect last.pub: @poolPub2
+# --- R67 twardy cap 32 otwartych buforow na kontakt ---
+
+machine reassembler
+opt.timeoutMs: 1000
+opt.maxBuffersPerBucket: 32
+> call ingest str:Adam:MSG0 1 2 str:F0 null
+> call ingest str:Adam:MSG1 1 2 str:F1 null
+> call ingest str:Adam:MSG2 1 2 str:F2 null
+> call ingest str:Adam:MSG3 1 2 str:F3 null
+> call ingest str:Adam:MSG4 1 2 str:F4 null
+> call ingest str:Adam:MSG5 1 2 str:F5 null
+> call ingest str:Adam:MSG6 1 2 str:F6 null
+> call ingest str:Adam:MSG7 1 2 str:F7 null
+> call ingest str:Adam:MSG8 1 2 str:F8 null
+> call ingest str:Adam:MSG9 1 2 str:F9 null
+> call ingest str:Adam:MSG10 1 2 str:F10 null
+> call ingest str:Adam:MSG11 1 2 str:F11 null
+> call ingest str:Adam:MSG12 1 2 str:F12 null
+> call ingest str:Adam:MSG13 1 2 str:F13 null
+> call ingest str:Adam:MSG14 1 2 str:F14 null
+> call ingest str:Adam:MSG15 1 2 str:F15 null
+> call ingest str:Adam:MSG16 1 2 str:F16 null
+> call ingest str:Adam:MSG17 1 2 str:F17 null
+> call ingest str:Adam:MSG18 1 2 str:F18 null
+> call ingest str:Adam:MSG19 1 2 str:F19 null
+> call ingest str:Adam:MSG20 1 2 str:F20 null
+> call ingest str:Adam:MSG21 1 2 str:F21 null
+> call ingest str:Adam:MSG22 1 2 str:F22 null
+> call ingest str:Adam:MSG23 1 2 str:F23 null
+> call ingest str:Adam:MSG24 1 2 str:F24 null
+> call ingest str:Adam:MSG25 1 2 str:F25 null
+> call ingest str:Adam:MSG26 1 2 str:F26 null
+> call ingest str:Adam:MSG27 1 2 str:F27 null
+> call ingest str:Adam:MSG28 1 2 str:F28 null
+> call ingest str:Adam:MSG29 1 2 str:F29 null
+> call ingest str:Adam:MSG30 1 2 str:F30 null
+> call ingest str:Adam:MSG31 1 2 str:F31 null
+> call ingest str:Adam:FLOOD 1 2 str:X1 null
+> call ingest str:Adam:FLOOD 2 2 str:X2 null
+expect log.completed.count: 0
+> call ingest str:Ewa:A 1 1 str:OK null
+expect log.completed.count: 1
+expect log.completed.0.full: str:OK
+> call ingest str:Adam:MSG0 2 2 str:G0 null
+expect log.completed.count: 2
+expect log.completed.1.full: str:F0G0
+> call ingest str:Adam:FLOOD 1 1 str:TERAZ null
+expect log.completed.count: 3
+expect log.completed.2.full: str:TERAZ
+# --- R68 timeout zwalnia miejsce w capie ---
+
+machine reassembler
+opt.timeoutMs: 1000
+opt.maxBuffersPerBucket: 1
+> call ingest str:Adam:A 1 2 str:F null
+> call ingest str:Adam:B 1 1 str:X null
+expect log.completed.count: 0
+> tick 1000
+expect log.timedOut.count: 1
+> call ingest str:Adam:B 1 1 str:X null
+expect log.completed.count: 1
+# --- R69 bez capu zachowanie jak v1 (brak limitu) ---
+
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:Adam:M0 1 1 str:F0 null
+> call ingest str:Adam:M1 1 1 str:F1 null
+> call ingest str:Adam:M2 1 1 str:F2 null
+> call ingest str:Adam:M3 1 1 str:F3 null
+> call ingest str:Adam:M4 1 1 str:F4 null
+> call ingest str:Adam:M5 1 1 str:F5 null
+> call ingest str:Adam:M6 1 1 str:F6 null
+> call ingest str:Adam:M7 1 1 str:F7 null
+> call ingest str:Adam:M8 1 1 str:F8 null
+> call ingest str:Adam:M9 1 1 str:F9 null
+> call ingest str:Adam:M10 1 1 str:F10 null
+> call ingest str:Adam:M11 1 1 str:F11 null
+> call ingest str:Adam:M12 1 1 str:F12 null
+> call ingest str:Adam:M13 1 1 str:F13 null
+> call ingest str:Adam:M14 1 1 str:F14 null
+> call ingest str:Adam:M15 1 1 str:F15 null
+> call ingest str:Adam:M16 1 1 str:F16 null
+> call ingest str:Adam:M17 1 1 str:F17 null
+> call ingest str:Adam:M18 1 1 str:F18 null
+> call ingest str:Adam:M19 1 1 str:F19 null
+> call ingest str:Adam:M20 1 1 str:F20 null
+> call ingest str:Adam:M21 1 1 str:F21 null
+> call ingest str:Adam:M22 1 1 str:F22 null
+> call ingest str:Adam:M23 1 1 str:F23 null
+> call ingest str:Adam:M24 1 1 str:F24 null
+> call ingest str:Adam:M25 1 1 str:F25 null
+> call ingest str:Adam:M26 1 1 str:F26 null
+> call ingest str:Adam:M27 1 1 str:F27 null
+> call ingest str:Adam:M28 1 1 str:F28 null
+> call ingest str:Adam:M29 1 1 str:F29 null
+> call ingest str:Adam:M30 1 1 str:F30 null
+> call ingest str:Adam:M31 1 1 str:F31 null
+> call ingest str:Adam:M32 1 1 str:F32 null
+> call ingest str:Adam:M33 1 1 str:F33 null
+> call ingest str:Adam:M34 1 1 str:F34 null
+> call ingest str:Adam:M35 1 1 str:F35 null
+> call ingest str:Adam:M36 1 1 str:F36 null
+> call ingest str:Adam:M37 1 1 str:F37 null
+> call ingest str:Adam:M38 1 1 str:F38 null
+> call ingest str:Adam:M39 1 1 str:F39 null
+expect log.completed.count: 40
+# ===========================================================================
+# F9/F10 applyInner (TEXT_TIMED/DELETE), reaction (wire4) i crypt-adapter — M2b.
+# Orki z symulacji 1:1 cial testow rp na vendorze (pin @6f9d75e36ee1).
+# X82/X83: pelny fakeCrypt rp (deterministyczny ekspander, NIE-krypto)
+# wstrzykniety przez opt.crypt — dowod przejscia przez seam (liczniki calls).
+# ===========================================================================
+def innerTimedHej: hex:050000007868656a2074616d
+def fTimed: hex:0300000000000000007d8749c3d15dea4640cad6aee5eea2f907f1c8c559ebf33f16105d55
+def timedZeroX: hex:050000000078
+def timedTooBig: hex:0300008ca178
+def innerPlainHej: hex:0068656a
+def innerDel5300: hex:0602000000050000012c
+def delDeformedA: hex:040200000005
+def delDeformedB: hex:0400
+def delDeformedC: hex:04010000
+def innerReact47: hex:070400000007
+def innerZero2: hex:007a65726f
+def innerJeden2: hex:006a6564656e
+def fC0: hex:03000000000000000078fd2cb1c68bb51afd06d779cdfd4d0f856a44dab5
+def fC1: hex:030000000000000001b31ed3e8528ab0b51a3bcc8e4d7fa82a093d47dcf49e
+def offerTA37: hex:0173b2d8b76aa9b53660032bc8f5d8bee3a3ae4e3b3a7fd49ade81f7347a34aa6837
+def acceptTB37: hex:027f442fb4ecc9dd6cde4635881fbe2bb433b67b004935c4330d21e36f681a0e1273b2d8b76aa9b53637
+def xFrame: hex:0300000000000000000102032a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a
+def xd1: hex:b23754796eb310b53aff1c41367bd8fd82c72409fe43a0c50a4f2c91c6cba8cd
+def xd2: hex:bf6acdc07b2689fc87f21588436ed1440f7add50cb36d94cd742a598d37ee114
+
+# --- F77 buildTextTimedInner: roundtrip A->B z ttlSec przez applyInner ---
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+expect state state: sparowany
+> call session.seal @innerTimedHej
+expect last.ok: true
+expect last.frame: @fTimed
+> call b.session.open $main.frame
+expect b.last.kind: ok
+> call b.applyInner $b.inner
+expect b.last.kind: text
+expect b.last.text: str:*hej tam*
+expect b.last.ttlSec: 120
+
+# --- F78 applyInner TEXT_TIMED: granice ttl -> unknown; TEXT bez ttlSec ---
+machine contact2
+opt.kp1: @privA
+> call applyInner @timedZeroX
+expect last.kind: unknown
+> call applyInner @timedTooBig
+expect last.kind: unknown
+> call applyInner @innerPlainHej
+expect last.kind: text
+expect last.ttlSec: null
+
+# --- F79 applyInner DELETE: roundtrip licznikow; zdeformowane -> unknown ---
+# (surowe bajty 0x04 = legacy/stary typ: pod v3 unknown, jak w rp)
+machine contact2
+opt.kp1: @privA
+> call applyInner @innerDel5300
+expect last.kind: delete
+expect last.counters: 5,300
+> call applyInner @delDeformedA
+expect last.kind: unknown
+> call applyInner @delDeformedB
+expect last.kind: unknown
+> call applyInner @delDeformedC
+expect last.kind: unknown
+
+# --- F80 applyInner REACTION: rozpoznaje 0x07; zdeformowane cicho (wire4) ---
+machine contact2
+opt.kp1: @privA
+opt.caps: 31
+> call applyInner @innerReact47
+expect last.kind: reaction
+expect last.emoji: 4
+expect last.counter: 7
+> call applyInner hex:0700
+expect last.kind: unknown
+> call applyInner hex:0901
+expect last.kind: unknown
+
+# --- F81 Session2.open doklada licznik ramki do wyniku ok (kRecv i grace) ---
+# demoteRecvToGrace sam nie zeruje kRecv (robi to rotacja) — zerujemy recznie,
+# jak w rp #1188; nowy krok DSL: '> set b.session.kRecv null'
+machine contact2
+opt.kp1: @privA
+> twin b contact2 kp1=@privB
+> call clickPair
+> call b.rxOffer @pubA 0
+> call b.clickAccept
+> call rxAccept @pubB @echoA
+> call session.seal @innerZero2
+expect last.frame: @fC0
+> let f0 $main.frame
+> call session.seal @innerJeden2
+expect last.frame: @fC1
+> let f1 $main.frame
+> call b.session.open @f0
+expect b.last.kind: ok
+expect b.last.counter: 0
+> call b.session.demoteRecvToGrace
+> set b.session.kRecv null
+> call b.session.open @f1
+expect b.last.kind: ok
+expect b.last.counter: 1
+expect b.last.via: grace
+
+# --- X82 maszyna: parowanie i seal/open bez WebCrypto (wstrzykniety adapter) ---
+machine contact2
+opt.kp1: hexrun:0b,32
+opt.caps: 55
+opt.crypt: str:fake
+> twin b contact2 kp1=hexrun:16,32 caps=55 crypt=str:fake
+> call clickPair
+expect last.frame: @offerTA37
+> call b.rxOffer @pubTA 55
+> call b.clickAccept
+expect b.last.frame: @acceptTB37
+> call rxAccept @pubTB @echoTA 55
+expect last.kind: paired
+expect state state: sparowany
+expect b.state state: sparowany
+> call session.seal hex:010203
+expect last.ok: true
+expect last.frame: @xFrame
+expect crypt.hmacSha256: 4
+expect crypt.aesGcmEncrypt: 1
+expect crypt.sha256: 1
+> call b.session.open $main.frame
+expect b.last.kind: ok
+expect b.last.inner: hex:010203
+expect b.crypt.aesGcmDecrypt: 1
+expect b.crypt.hmacSha256: 4
+
+# --- X83 pula entropii: addEvent/draw bez WebCrypto (wstrzykniety adapter) ---
+machine entropy
+opt.crypt: str:fake
+> call addEvent hex:000102
+> call addEvent hex:010102
+> call addEvent hex:020102
+> call addEvent hex:030102
+> call addEvent hex:040102
+> call addEvent hex:050102
+> call addEvent hex:060102
+> call addEvent hex:070102
+> call addEvent hex:080102
+> call addEvent hex:090102
+> call addEvent hex:0a0102
+> call addEvent hex:0b0102
+> call addEvent hex:0c0102
+> call addEvent hex:0d0102
+> call addEvent hex:0e0102
+> call addEvent hex:0f0102
+> call addEvent hex:100102
+> call addEvent hex:110102
+> call addEvent hex:120102
+> call addEvent hex:130102
+> call addEvent hex:140102
+> call addEvent hex:150102
+> call addEvent hex:160102
+> call addEvent hex:170102
+> call addEvent hex:180102
+> call addEvent hex:190102
+> call addEvent hex:1a0102
+> call addEvent hex:1b0102
+> call addEvent hex:1c0102
+> call addEvent hex:1d0102
+> call addEvent hex:1e0102
+> call addEvent hex:1f0102
+> call addEvent hex:200102
+> call addEvent hex:210102
+> call addEvent hex:220102
+> call addEvent hex:230102
+> call addEvent hex:240102
+> call addEvent hex:250102
+> call addEvent hex:260102
+> call addEvent hex:270102
+> call addEvent hex:280102
+> call addEvent hex:290102
+> call addEvent hex:2a0102
+> call addEvent hex:2b0102
+> call addEvent hex:2c0102
+> call addEvent hex:2d0102
+> call addEvent hex:2e0102
+> call addEvent hex:2f0102
+> call addEvent hex:300102
+> call addEvent hex:310102
+> call addEvent hex:320102
+> call addEvent hex:330102
+> call addEvent hex:340102
+> call addEvent hex:350102
+> call addEvent hex:360102
+> call addEvent hex:370102
+> call addEvent hex:380102
+> call addEvent hex:390102
+> call addEvent hex:3a0102
+> call addEvent hex:3b0102
+> call addEvent hex:3c0102
+> call addEvent hex:3d0102
+> call addEvent hex:3e0102
+> call addEvent hex:3f0102
+expect state.canDraw: true
+> call draw
+expect last: @xd1
+> call draw
+expect last: @xd2
+expect crypt.sha256: 66

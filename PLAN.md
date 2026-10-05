@@ -654,7 +654,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 - [x] M0 scaffold repo (zielone światło: 2026-10-05)
 - [x] M1 krypto-Lua + wektory (zielone światło: 2026-10-05; spike byte-copy 7/7 sha, 24 wektorów z pinu + TV-1..7, suity Lua+node, base32/utf8, build_xml z crypto_lua/)
 - [x] M2a wire.lua funkcje czyste + assembly (zielone światło 2026-10-05)
-- [ ] M2b wire.lua maszyny stanów + docs_audit (zielone światło: __)
+- [x] M2b wire.lua maszyny stanów + docs_audit (zielone światło: 2026-10-05; 249 stanowisk w 9 plikach; RED 81/81 maszyn na 5d6a8dca)
 - [ ] M3 transport (zielone światło: __)
 - [ ] M4 logika ToS + storage + panel (zielone światło: __)
 - [ ] M5 echo resolution + kontrolki (zielone światło: __)

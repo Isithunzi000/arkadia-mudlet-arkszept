@@ -647,7 +647,690 @@ local function base32Decode(s)
   return arkszept.base32.base32Decode(s)
 end
 
-return {
+-- ---------------------------------------------------------------------------
+-- Maszyny stanow (M2b). Konwencja portu: fabryka newX(opts) zwraca obiekt
+-- z metodami-closure (bez self), timery wstrzykiwane przez adapter
+-- (setTimeoutFn/clearTimeoutFn) jak w rp — determinizm w testach przez
+-- zegar wirtualny.
+-- ---------------------------------------------------------------------------
+
+-- Maksymalna liczba wpisow historii per kontakt (RAM-only).
+local HISTORY_CAP = 500
+
+-- Klucz bufora reassembly: nadawca + msgId (izolacja buforow kontaktow
+-- przy tym samym losowym msgId).
+local function bufferKey(sender, msgId)
+  return tostring(sender) .. ":" .. tostring(msgId)
+end
+
+-- Push z capem: po przekroczeniu cap odrzuca najstarsze wpisy.
+-- Zwroci liczbe odrzuconych wpisow; onEvict wywolywany per ewict
+-- (wyjatek w callbacku NIE przerywa czyszczenia capa — F-4c).
+local function pushCapped(arr, entry, cap, onEvict)
+  arr[#arr + 1] = entry
+  local dropped = 0
+  while #arr > cap do
+    local evicted = table.remove(arr, 1)
+    dropped = dropped + 1
+    if onEvict then pcall(onEvict, evicted) end
+  end
+  return dropped
+end
+
+-- Skladacz fragmentow (rp Reassembler): bufory per klucz "nadawca:msgId",
+-- zlozenie w dowolnej kolejnosci, duplikat ignorowany (pierwszy wygrywa),
+-- niespojny partCount ignorowany, timeout zwraca zachowane fragmenty
+-- i czysci bufor. Cap buforow na kontakt (anty-flood RAM, WIRE-v2 3.1):
+-- klucz bufora to "nadawca:msgId", kubelek = czesc przed ":".
+-- A6: walidacja parametrow PRZED utworzeniem bufora.
+local function newReassembler(opts)
+  local timeoutMs = opts.timeoutMs
+  local setTimeoutFn = opts.setTimeoutFn
+  local clearTimeoutFn = opts.clearTimeoutFn
+  local onComplete = opts.onComplete
+  local onTimeout = opts.onTimeout
+  local maxBuffersPerBucket = opts.maxBuffersPerBucket or 0 -- 0 = brak limitu
+  local buffers = {} -- key -> {partCount, parts = {}, metas = {}, timer}
+
+  local function bucketOf(key)
+    key = tostring(key)
+    local i = key:find(":", 1, true)
+    if not i then return key end
+    return key:sub(1, i - 1)
+  end
+
+  local function bucketSize(bucket)
+    local n = 0
+    for k in pairs(buffers) do
+      if bucketOf(k) == bucket then n = n + 1 end
+    end
+    return n
+  end
+
+  local m = {}
+
+  function m.ingest(key, partIdx, partCount, fragment, meta)
+    if partCount < 1 then return end
+    if partIdx < 1 or partIdx > partCount then return end
+    key = tostring(key)
+    local buf = buffers[key]
+    if not buf then
+      if maxBuffersPerBucket > 0 and
+          bucketSize(bucketOf(key)) >= maxBuffersPerBucket then
+        return -- anty-flood: ponad cap buforow kontaktu
+      end
+      buf = { partCount = partCount, parts = {}, metas = {}, timer = nil }
+      buf.timer = setTimeoutFn(function()
+        buffers[key] = nil
+        onTimeout(key, buf.parts, buf.metas)
+      end, timeoutMs)
+      buffers[key] = buf
+    end
+    if partCount ~= buf.partCount then return end
+    if partIdx > buf.partCount then return end
+    if buf.parts[partIdx] ~= nil then return end
+
+    buf.parts[partIdx] = fragment
+    buf.metas[partIdx] = meta
+
+    local count = 0
+    for _ in pairs(buf.parts) do count = count + 1 end
+    if count == buf.partCount then
+      clearTimeoutFn(buf.timer)
+      buffers[key] = nil
+      local full = {}
+      local metas = {}
+      for i = 1, buf.partCount do
+        if buf.parts[i] == nil then return end
+        full[#full + 1] = buf.parts[i]
+        metas[#metas + 1] = buf.metas[i]
+      end
+      onComplete(key, table.concat(full), metas)
+    end
+  end
+
+  function m.clear()
+    for _, buf in pairs(buffers) do clearTimeoutFn(buf.timer) end
+    buffers = {}
+  end
+
+  function m.size()
+    local n = 0
+    for _ in pairs(buffers) do n = n + 1 end
+    return n
+  end
+
+  return m
+end
+
+-- Sledzenie ech wiadomosci kontrolnych (rp EchoTracker): echo serwera =
+-- delivered; brak echa w timeoutMs = brak potwierdzenia. Pierwsze
+-- dopasowanie konsumuje wpis; discard() = wyrejestrowanie bez onTimeout.
+local function newEchoTracker(opts)
+  local timeoutMs = opts.timeoutMs
+  local setTimeoutFn = opts.setTimeoutFn
+  local clearTimeoutFn = opts.clearTimeoutFn
+  local onDelivered = opts.onDelivered
+  local onTimeout = opts.onTimeout
+  local pending = {} -- id -> {meta, timer}
+
+  local m = {}
+
+  function m.register(id, meta)
+    id = tostring(id)
+    local existing = pending[id]
+    if existing then clearTimeoutFn(existing.timer) end
+    local timer = setTimeoutFn(function()
+      local p = pending[id]
+      if not p then return end
+      pending[id] = nil
+      onTimeout(p.meta)
+    end, timeoutMs)
+    pending[id] = { meta = meta, timer = timer }
+  end
+
+  function m.matchEcho(id)
+    id = tostring(id)
+    local p = pending[id]
+    if not p then return false end
+    clearTimeoutFn(p.timer)
+    pending[id] = nil
+    onDelivered(p.meta)
+    return true
+  end
+
+  function m.has(id) return pending[tostring(id)] ~= nil end
+
+  function m.discard(id)
+    id = tostring(id)
+    local p = pending[id]
+    if not p then return end
+    clearTimeoutFn(p.timer)
+    pending[id] = nil
+  end
+
+  function m.clear()
+    for _, p in pairs(pending) do clearTimeoutFn(p.timer) end
+    pending = {}
+  end
+
+  return m
+end
+
+-- Notki na ekran (czyste funkcje rp): bez slowa "zaszyfrowana" — output
+-- laduje w logach sesji; nie udaja linii gry.
+local function noticeIncoming(sender)
+  return tostring(sender) .. " szepcze do Ciebie tajemniczą wiadomość"
+end
+
+local function noticeEcho(genitive)
+  return "Szepczesz do " .. tostring(genitive) .. " tajemniczą wiadomość"
+end
+
+local function noticeTelepathy(sender)
+  return "Telepatia od " .. tostring(sender) .. ": tajemnicza wiadomość"
+end
+
+local function noticeTelepathyEcho(genitive)
+  return "Telepatia do " .. tostring(genitive) .. ": tajemnicza wiadomość"
+end
+
+local function noticeTelepathyInvalid(sender)
+  return "Telepatia od " .. tostring(sender) .. ": niezgodna wiadomość (zignorowano)"
+end
+
+-- Pula entropii (rp EntropyPool2): addytywna, niedestrukcyjna.
+-- Zdarzenie: pula = SHA-256(pula || skladnik); pobor: SHA-256(pula ||
+-- numer_poboru 8B BE) — unikalny, nie zmienia puli; potem rotacja:
+-- pula = wynik (A7 — kompromitacja nie wycieka z powrotem). Stan
+-- persistowany per instalacja. Odmowa (nil) przed progiem zdarzen.
+local ENTROPY_MIN_EVENTS = 64
+
+local function newEntropyPool(opts)
+  local snap = opts.snapshot
+  local pool = snap and snap.pool or {}
+  if #pool == 0 then for i = 1, 32 do pool[i] = 0 end end
+  local events = snap and snap.events or 0
+  local draws = snap and snap.draws or 0
+  local persistFn = opts.persist
+  local crypt = opts.crypt or getDefaultCrypt()
+  local m = {}
+
+  function m.canDraw() return events >= ENTROPY_MIN_EVENTS end
+  function m.snapshot() return { pool = pool, events = events, draws = draws } end
+  function m.persist() return persistFn(m.snapshot()) ~= false end
+
+  function m.addEvent(ingredient)
+    local both = {}
+    for i = 1, #pool do both[#both + 1] = pool[i] end
+    for i = 1, #ingredient do both[#both + 1] = ingredient[i] end
+    pool = crypt.sha256(both)
+    events = events + 1
+    m.persist()
+  end
+
+  function m.draw()
+    if not m.canDraw() then return nil end
+    draws = draws + 1
+    local num = {}
+    local v = draws
+    for i = 8, 1, -1 do
+      num[i] = v % 256
+      v = math.floor(v / 256)
+    end
+    local both = {}
+    for i = 1, #pool do both[#both + 1] = pool[i] end
+    for i = 1, 8 do both[#both + 1] = num[i] end
+    local out = crypt.sha256(both)
+    pool = out
+    m.persist()
+    return out
+  end
+
+  return m
+end
+
+-- Okno grace po rotacji kluczy (pkt. 5.6): stary odbiorczy zyje
+-- GRACE_MS, zeby skrzyzowane ramki kontrolne doszly.
+local GRACE_MS = 120 * 1000
+
+-- Sesja szyfrowana v2 (rp Session2): ratchet v2 (szyfrowanie kluczem
+-- kSend, potem advance SHA256 + licznik, ZAPIS PRZED wysylka; awaria
+-- zapisu cofa oba pola). Odbior: dup wylacznie po liczniku, luka do
+-- MAX_SKIP nadrobiona ratchetForward, commit po zweryfikowanym tagu;
+-- zly tag = grace z wlasna koncowka lancucha (RAM-only, bez zapisu).
+local MAX_SAFE_INTEGER = 9007199254740991 -- 2^53 - 1
+
+local function newSession2(opts)
+  local m = {}
+  m.kSend = opts.kSend or nil
+  m.kRecv = opts.kRecv or nil
+  m.nextSend = opts.nextSend or 0
+  m.lastRecv = opts.lastRecv
+  if m.lastRecv == nil then m.lastRecv = -1 end
+  local persistFn = opts.persist
+  local setTimeoutFn = opts.setTimeoutFn or function(cb, ms) error("brak setTimeoutFn") end
+  local clearTimeoutFn = opts.clearTimeoutFn or function(id) end
+  local crypt = opts.crypt or getDefaultCrypt()
+  local graceMs = opts.graceMs or GRACE_MS
+  local grace = nil -- {kRecv, lastRecv, timerId, token}
+
+  function m.active() return m.kSend ~= nil end
+
+  function m.snapshot()
+    return { kSend = m.kSend, kRecv = m.kRecv, nextSend = m.nextSend, lastRecv = m.lastRecv }
+  end
+
+  function m.persist() return persistFn(m.snapshot()) ~= false end
+
+  function m.seal(inner)
+    if not m.active() then return { ok = false, reason = "sesja zamknieta" } end
+    if m.nextSend >= MAX_SAFE_INTEGER then
+      return { ok = false, reason = "przepelnienie licznika wysylkowego" }
+    end
+    local counter = m.nextSend
+    local kSend = m.kSend
+    local ctTag = encryptMsg2(kSend, counter, inner, crypt)
+    m.kSend = crypt.sha256(kSend)
+    m.nextSend = counter + 1
+    if not m.persist() then
+      m.kSend = kSend -- nic nie wyslano — klucz i licznik wolne
+      m.nextSend = counter
+      return { ok = false, reason = "awaria zapisu stanu — wysylka przerwana" }
+    end
+    return { ok = true, frame = buildMsgFrame(counter, ctTag) }
+  end
+
+  function m.open(frameBytes)
+    local frame = parseFrame2(frameBytes)
+    if not frame then return { kind = "badframe" } end
+    if frame.type ~= "msg" then return { kind = "badframe" } end
+
+    if m.kRecv then
+      if frame.counter <= m.lastRecv then return { kind = "dup" } end
+      local steps = frame.counter - math.max(m.lastRecv, 0)
+      if steps > MAX_SKIP then return { kind = "badtag" } end
+      local candidate = ratchetForward(m.kRecv, steps, crypt)
+      local pt = decryptMsg2(candidate, frame.counter, frame.ctTag, crypt)
+      if pt then
+        m.kRecv = candidate
+        m.lastRecv = frame.counter
+        m.persist() -- stan po akceptacji
+        return { kind = "ok", inner = pt, counter = frame.counter }
+      end
+    end
+    if grace then
+      if frame.counter <= grace.lastRecv then return { kind = "dup" } end
+      local steps = frame.counter - math.max(grace.lastRecv, 0)
+      if steps > MAX_SKIP then return { kind = "badtag" } end
+      local candidate = ratchetForward(grace.kRecv, steps, crypt)
+      local pt = decryptMsg2(candidate, frame.counter, frame.ctTag, crypt)
+      if pt then
+        -- grace RAM-only: wind forward koncowki lancucha, bez zapisu
+        grace.kRecv = candidate
+        grace.lastRecv = frame.counter
+        return { kind = "ok", inner = pt, counter = frame.counter, via = "grace" }
+      end
+    end
+    return { kind = "badtag" }
+  end
+
+  -- Przenies biezacy klucz odbiorczy do grace (glebokosc 1, timer).
+  function m.demoteRecvToGrace()
+    if not m.kRecv then return end
+    if grace then clearTimeoutFn(grace.timerId) end -- glebokosc 1
+    local kRecv = m.kRecv
+    local lastRecv = m.lastRecv
+    local token = {} -- wind forward podmienia koncowke, okno grace zyje dalej
+    local timerId = setTimeoutFn(function()
+      if grace and grace.token == token then grace = nil end
+    end, graceMs)
+    grace = { kRecv = kRecv, lastRecv = lastRecv, timerId = timerId, token = token }
+  end
+
+  -- Rotacja kluczy (re-pair): stary wysylkowy umiera natychmiast,
+  -- stary odbiorczy trafia do grace; liczniki od zera (pkt. 5.4).
+  function m.rekey(kSend, kRecv)
+    m.demoteRecvToGrace()
+    m.kSend = kSend
+    m.kRecv = kRecv
+    m.nextSend = 0
+    m.lastRecv = -1
+    m.persist()
+  end
+
+  -- Kasowanie kluczy (UNPAIR / RESET_NOTIFY): stary odbiorczy w grace,
+  -- zeby skrzyzowane ramki kontrolne doszly (pkt. 5.6). Wysylka juz
+  -- niemozliwa — inwariant 5.5: ramke UNPAIR buduje sie PRZED retireKeys.
+  function m.retireKeys()
+    m.demoteRecvToGrace()
+    m.kSend = nil
+    m.kRecv = nil
+    m.nextSend = 0
+    m.lastRecv = -1
+    m.persist()
+  end
+
+  return m
+end
+
+-- Maszyna stanow kontaktu v2 (rp ContactMachine2): N/O/P, ceremonia
+-- parowania 2-ramkowego, LO-priority w silniku, echo 8B, bufor ofert
+-- <= 8. Zero auto-send: metody rx* nigdy nie zwracaja ramek; ramke daja
+-- wylacznie swiadome kliki. Generator par kluczy i timery wstrzykiwane.
+local PENDING_OFFERS_CAP = 8
+
+local function bytesEq(a, b)
+  if #a ~= #b then return false end
+  for i = 1, #a do if a[i] ~= b[i] then return false end end
+  return true
+end
+
+local function sliceBytes(t, first)
+  local out = {}
+  for i = first, #t do out[#out + 1] = t[i] end
+  return out
+end
+
+local function newContactMachine2(opts)
+  local generateKeyPair = opts.generateKeyPair
+  local persistFn = opts.persist
+  local setTimeoutFn = opts.setTimeoutFn or function(cb, ms) error("brak setTimeoutFn") end
+  local clearTimeoutFn = opts.clearTimeoutFn or function(id) end
+  local crypt = opts.crypt or getDefaultCrypt()
+  local snap = opts.snapshot
+  local m = {}
+  m.caps = opts.caps or 0
+  m.state = snap and snap.state or "niesparowany"
+  m.verified = snap and snap.verified or false
+  m.pending = {} -- {pub, priv}*, <= PENDING_OFFERS_CAP
+  if snap then
+    for _, o in ipairs(snap.pending) do
+      m.pending[#m.pending + 1] = { pub = o.pub, priv = o.priv }
+    end
+  end
+  m.incoming = snap and snap.incoming or nil
+  m.fp8 = snap and snap.fp8 or nil
+  m.peerCaps = snap and snap.peerCaps or 0
+  m.lastOfferFrame = nil
+  local ss = snap and snap.session or nil
+  m.session = newSession2{
+    kSend = ss and ss.kSend or nil,
+    kRecv = ss and ss.kRecv or nil,
+    nextSend = ss and ss.nextSend or 0,
+    lastRecv = ss and ss.lastRecv or nil,
+    persist = function() return m.persist() end,
+    setTimeoutFn = setTimeoutFn,
+    clearTimeoutFn = clearTimeoutFn,
+    crypt = crypt,
+  }
+
+  function m.pendingCount() return #m.pending end
+
+  function m.snapshot()
+    local pending = {}
+    for _, o in ipairs(m.pending) do
+      pending[#pending + 1] = { pub = o.pub, priv = o.priv }
+    end
+    return {
+      state = m.state, verified = m.verified, pending = pending,
+      incoming = m.incoming, fp8 = m.fp8, peerCaps = m.peerCaps,
+      session = m.session.snapshot(),
+    }
+  end
+
+  function m.persist() return persistFn(m.snapshot()) ~= false end
+
+  -- Klik "Sparuj" (tez re-pair w P): nowy efemeryczny keypair, oferta
+  -- do bufora (<=8), ramka PAIR_OFFER na drut. Stara sesja dziala dalej.
+  function m.clickPair()
+    local kp = generateKeyPair()
+    m.pending[#m.pending + 1] = { pub = kp.pub, priv = kp.priv }
+    while #m.pending > PENDING_OFFERS_CAP do table.remove(m.pending, 1) end
+    if m.state == "niesparowany" then m.state = "oczekuje" end
+    m.lastOfferFrame = buildPairOfferFrame(kp.pub, m.caps)
+    m.persist()
+    return { frame = m.lastOfferFrame }
+  end
+
+  -- Odebrana PAIR_OFFER: nigdy nie odpowiada na drut — notuje i mowi
+  -- UI, czy klik "Akceptuj" jest dozwolony. Skrzyzowane oferty:
+  -- akceptowac wolno wylacznie stronie HI.
+  function m.rxOffer(pub, caps)
+    caps = caps or 0
+    m.incoming = pub
+    m.peerCaps = caps
+    m.persist()
+    if m.state == "oczekuje" and #m.pending > 0 then
+      local ownPub = m.pending[#m.pending].pub
+      local hi = compareBytes(ownPub, pub) > 0
+      return { kind = "offer", crossed = true, canAccept = hi }
+    end
+    return { kind = "offer", crossed = false, canAccept = true }
+  end
+
+  -- Klik "Akceptuj". W N: swiezy keypair. W O (skrzyzowanie): wolno
+  -- tylko stronie HI, PA nosi pub z wlasnej wiszacej oferty. W P
+  -- (re-pair request): swiezy keypair + rekey po wyslaniu PA.
+  -- Self-pair: silnik odmawia, zero ramki.
+  function m.clickAccept()
+    if not m.incoming then
+      return { ok = false, reason = "brak oferty do akceptacji" }
+    end
+    if m.state == "oczekuje" and #m.pending > 0 then
+      local own = m.pending[#m.pending]
+      if compareBytes(own.pub, m.incoming) <= 0 then
+        if bytesEq(own.pub, m.incoming) then
+          return { ok = false, reason = "self-pair zakazany" }
+        end
+        return { ok = false,
+          reason = "pierwszenstwo strony LO — czekaj na akceptacje wlasnej oferty" }
+      end
+      -- HI akceptuje skrzyzowana oferte pubem z wlasnej oferty
+      m.pending[#m.pending] = nil
+      local keys = deriveSessionKeys2(own.priv, own.pub, m.incoming, crypt)
+      local frame = buildPairAcceptFrame(own.pub, { unpack(m.incoming, 1, 8) }, m.caps)
+      m.session.rekey(keys.kSend, keys.kRecv)
+      m.fp8 = keys.fp8
+      m.state = "sparowany"
+      m.verified = false
+      m.incoming = nil
+      m.persist()
+      return { ok = true, frame = frame }
+    end
+    local kp = generateKeyPair()
+    if bytesEq(kp.pub, m.incoming) then
+      return { ok = false, reason = "self-pair zakazany" } -- zero ramki
+    end
+    local keys = deriveSessionKeys2(kp.priv, kp.pub, m.incoming, crypt)
+    local frame = buildPairAcceptFrame(kp.pub, { unpack(m.incoming, 1, 8) }, m.caps)
+    m.session.rekey(keys.kSend, keys.kRecv)
+    m.fp8 = keys.fp8
+    m.state = "sparowany"
+    m.verified = false
+    m.incoming = nil
+    m.persist()
+    return { ok = true, frame = frame }
+  end
+
+  -- Odebrana PAIR_ACCEPT: echo dopasowuje oczekujaca oferte do jej
+  -- privu. Nieznane echo -> ignoruj. Self-pair -> ignoruj.
+  function m.rxAccept(pub, echo, caps)
+    caps = caps or 0
+    local idx = nil
+    for i, o in ipairs(m.pending) do
+      if bytesEq({ unpack(o.pub, 1, 8) }, echo) then idx = i; break end
+    end
+    if not idx then return { kind = "ignored" } end
+    local offer = m.pending[idx]
+    if bytesEq(offer.pub, pub) then return { kind = "ignored" } end -- self-pair
+    for i = idx, #m.pending - 1 do m.pending[i] = m.pending[i + 1] end
+    m.pending[#m.pending] = nil
+    m.peerCaps = caps
+    local keys = deriveSessionKeys2(offer.priv, offer.pub, pub, crypt)
+    local wasRepaired = m.state == "sparowany"
+    m.session.rekey(keys.kSend, keys.kRecv)
+    m.fp8 = keys.fp8
+    m.state = "sparowany"
+    m.verified = false -- re-pair kasuje flage po obu stronach
+    m.persist()
+    return { kind = wasRepaired and "repaired" or "paired" }
+  end
+
+  -- Klik "Usun parowanie": najpierw ramka UNPAIR (szyfrowana), dopiero
+  -- potem kasowanie kluczy — inwariant 5.5. W N/O bez kluczy: same
+  -- lokalne czyszczenie, bez ramki.
+  function m.clickUnpair()
+    local frame = nil
+    if m.session.active() then
+      local sealed = m.session.seal(buildUnpairInner())
+      if sealed.ok then frame = sealed.frame end
+    end
+    m.teardown()
+    return { frame = frame }
+  end
+
+  -- Klik "Powiadom o resecie" (sciezka desync): jawny RESET_NOTIFY +
+  -- lokalne skasowanie stanu kontaktu.
+  function m.clickResetNotify()
+    m.teardown()
+    return { frame = buildResetNotifyFrame() }
+  end
+
+  -- Odebrany RESET_NOTIFY: kasuje sesje (odbiorcza w grace) -> N.
+  function m.rxResetNotify()
+    if m.state == "niesparowany" and not m.session.active() then
+      return { kind = "noop" }
+    end
+    m.teardown()
+    return { kind = "reset" }
+  end
+
+  -- Efekt ramki wewnetrznej na stan kontaktu (po Session2.open).
+  -- WIPE_HISTORY nie rusza kluczy (semantyka v1).
+  function m.applyInner(inner)
+    if #inner == 0 then return { kind = "unknown" } end
+    if inner[1] == INNER2_VOICE then
+      local rec = parseVoiceInner(inner)
+      if not rec then return { kind = "unknown" } end
+      return { kind = "voice", voice = rec }
+    end
+    if inner[1] == INNER2_IMAGE then
+      local rec = parseImageInner(inner)
+      if not rec then return { kind = "unknown" } end
+      return { kind = "image", image = rec }
+    end
+    if inner[1] == INNER2_REACTION then
+      if #inner ~= 6 or inner[2] >= #REACTION_EMOJIS then
+        return { kind = "unknown" }
+      end
+      local counter = ((inner[2 + 1] * 16777216) + (inner[3 + 1] * 65536)
+        + (inner[4 + 1] * 256) + inner[5 + 1])
+      return { kind = "reaction", emoji = inner[2], counter = counter }
+    end
+    if inner[1] == INNER2_TEXT then
+      return { kind = "text", text = arkszept.utf8.decode(sliceBytes(inner, 2)) }
+    end
+    if inner[1] == INNER2_TEXT_TIMED then
+      if #inner < 5 then return { kind = "unknown" } end
+      local ttlSec = inner[2] * 16777216 + inner[3] * 65536 + inner[4] * 256 + inner[5]
+      if ttlSec < 1 or ttlSec > TIMED_TEXT_MAX_TTL_SEC then
+        return { kind = "unknown" }
+      end
+      return { kind = "text", text = arkszept.utf8.decode(sliceBytes(inner, 6)), ttlSec = ttlSec }
+    end
+    if inner[1] == INNER2_DELETE then
+      if #inner < 2 then return { kind = "unknown" } end
+      local count = inner[2]
+      if count < 1 or #inner ~= 2 + count * 4 then return { kind = "unknown" } end
+      local counters = {}
+      for i = 0, count - 1 do
+        local o = 3 + i * 4
+        counters[#counters + 1] = inner[o] * 16777216 + inner[o + 1] * 65536
+          + inner[o + 2] * 256 + inner[o + 3]
+      end
+      return { kind = "delete", counters = counters }
+    end
+    if #inner ~= 1 then return { kind = "unknown" } end
+    if inner[1] == INNER2_WIPE_HISTORY then return { kind = "wipe" } end
+    if inner[1] == INNER2_UNPAIR then
+      m.teardown()
+      return { kind = "unpair" }
+    end
+    return { kind = "unknown" }
+  end
+
+  -- Klik "Zweryfikowano" po porownaniu SAS poza gra.
+  function m.markVerified()
+    if m.state == "sparowany" then
+      m.verified = true
+      m.persist()
+    end
+  end
+
+  -- Wspolne czyszczenie: klucze w grace, oferty umieraja ze stanem.
+  function m.teardown()
+    m.session.retireKeys()
+    m.state = "niesparowany"
+    m.verified = false
+    m.pending = {}
+    m.incoming = nil
+    m.peerCaps = 0 -- caps zyja z parowaniem; re-pair renegocjuje
+    m.fp8 = nil
+    m.persist()
+  end
+
+  return m
+end
+
+-- Fabryka generateKeyPair dla maszyny kontaktu — wodospad zrodel:
+-- 1. randomBytes(32) (CSPRNG; nil = niedostepne), 2. pula entropii
+-- (po progu), 3. odmowa (blad "za malo entropii").
+local function makeKeygen2(opts)
+  local randomBytes = opts.randomBytes
+  local pool = opts.pool or nil
+  return function()
+    local rb = randomBytes and randomBytes(32) or nil
+    if rb then return { priv = rb, pub = x25519Base(rb) } end
+    if pool then
+      local priv = pool.draw()
+      if priv then return { priv = priv, pub = x25519Base(priv) } end
+    end
+    error("za malo entropii")
+  end
+end
+
+-- Zbior identyfikatorow z TTL (rp TtlSet): wpis wygasa po ttlMs;
+-- ponowne add odswieza TTL (stary timer gaszony). Do tlumienia powtornych
+-- ech fragmentow jednej wiadomosci.
+local function newTtlSet(opts)
+  local ttlMs = opts.ttlMs
+  local setTimeoutFn = opts.setTimeoutFn
+  local clearTimeoutFn = opts.clearTimeoutFn
+  local entries = {} -- id -> timerId
+  local m = {}
+  function m.add(id)
+    id = tostring(id)
+    local existing = entries[id]
+    if existing ~= nil then clearTimeoutFn(existing) end
+    local timer = setTimeoutFn(function() entries[id] = nil end, ttlMs)
+    entries[id] = timer
+  end
+  function m.has(id) return entries[tostring(id)] ~= nil end
+  function m.clear()
+    for _, t in pairs(entries) do clearTimeoutFn(t) end
+    entries = {}
+  end
+  function m.size()
+    local n = 0
+    for _ in pairs(entries) do n = n + 1 end
+    return n
+  end
+  return m
+end
+
+
+local EXPORT = {
   ALPHA = ALPHA,
   MARKER2 = MARKER2,
   CHUNK_SIZE = CHUNK_SIZE,
@@ -716,4 +1399,23 @@ return {
   encryptMsg2 = encryptMsg2,
   decryptMsg2 = decryptMsg2,
   ratchetForward = ratchetForward,
+  newTtlSet = newTtlSet,
+  HISTORY_CAP = HISTORY_CAP,
+  bufferKey = bufferKey,
+  pushCapped = pushCapped,
+  newReassembler = newReassembler,
+  newEchoTracker = newEchoTracker,
+  noticeIncoming = noticeIncoming,
+  noticeEcho = noticeEcho,
+  noticeTelepathy = noticeTelepathy,
+  noticeTelepathyEcho = noticeTelepathyEcho,
+  noticeTelepathyInvalid = noticeTelepathyInvalid,
+  ENTROPY_MIN_EVENTS = ENTROPY_MIN_EVENTS,
+  newEntropyPool = newEntropyPool,
+  makeKeygen2 = makeKeygen2,
+  GRACE_MS = GRACE_MS,
+  newSession2 = newSession2,
+  newContactMachine2 = newContactMachine2,
 }
+
+return EXPORT

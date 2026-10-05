@@ -1,0 +1,233 @@
+# Maszyny z tests/wire.test.mjs rp (M2b). Rozszerzenie gramatyki M2a (decyzja 19+):
+#   machine <typ>            nowy scenariusz; kazdy ma swiezy zegar wirtualny
+#   opt.<nazwa>: <wartosc>   opcje konstruktora maszyny
+#   > tick <ms>              przewija zegar wirtualny, odpala wygasle timery
+#   > call <metoda> <arg..>  wywolanie metody; wynik (lub nil) jako "last"
+#   > failpersist <true|false>  dla maszyn z persist (session2/contact2/entropy)
+#   > save <nazwa>           snapshot maszyny pod nazwa (restart w scenariuszu)
+#   expect state <m> [arg..]: <want>  odczyt stanu (metoda bez mutacji / pole)
+#   expect log.<kat>.<sciezka>: <want>  dzienniki callbackow maszyny
+#   expect persist.<sciezka>: <want>    dziennik persist (count/last/N.pole)
+#   expect last.<sciezka>: <want>       wynik ostatniego > call
+#   expect timers: <n>       liczba wiszacych timerow zegara wirtualnego
+#   expect nil               ostatni > call zwrocil nil
+# Arg: str:x / hex:.. / @def / liczba / true/false/null / k=v (tabela).
+# want str:*tekst* = dopasowanie podciagiem. Zegar: tick odpala wszystkie
+# timery z deadline <= now+ms (w kolejnosci deadline).
+
+# --- TtlSet: add/has - raz dodane tlumi do czasu TTL ---
+machine ttlset
+opt.ttlMs: 30000
+expect state has str:ABC: false
+> call add str:ABC
+expect state has str:ABC: true
+> call add str:DEF
+expect state has str:DEF: true
+> tick 30000
+expect state has str:ABC: false
+expect state has str:DEF: false
+expect state size: 0
+expect timers: 0
+
+# --- TtlSet: ponowne add odswieza TTL (stary timer nie wygasza) ---
+machine ttlset
+opt.ttlMs: 30000
+> call add str:ABC
+expect timers: 1
+> call add str:ABC
+expect timers: 1
+> tick 30000
+expect state has str:ABC: false
+expect timers: 0
+
+# --- TtlSet: clear() gasi wszystko ---
+machine ttlset
+opt.ttlMs: 30000
+> call add str:ABC
+> call add str:DEF
+> call clear
+expect state has str:ABC: false
+expect state has str:DEF: false
+> tick 30000
+expect state has str:ABC: false
+expect timers: 0
+
+# --- Reassembler: sklada fragmenty nie po kolei ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:AAA 2 3 str:DRUGA str:m2
+> call ingest str:AAA 1 3 str:PIERWSZA str:m1
+expect log.completed.count: 0
+> call ingest str:AAA 3 3 str:TRZECIA str:m3
+expect log.completed.count: 1
+expect log.completed.0.key: str:AAA
+expect log.completed.0.full: str:PIERWSZADRUGATRZECIA
+expect log.completed.0.metas: str:m1,m2,m3
+
+# --- Reassembler: duplikat fragmentu ignorowany (pierwszy wygrywa) ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:AAA 1 2 str:ORYGINAL str:m1
+> call ingest str:AAA 1 2 str:PODMIANKA str:mx
+> call ingest str:AAA 2 2 str:KONIEC str:m2
+expect log.completed.0.full: str:ORYGINALKONIEC
+
+# --- Reassembler: niespojny partCount ignorowany ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:AAA 1 2 str:JEDEN str:m1
+> call ingest str:AAA 2 5 str:ZLYCOUNT str:mx
+> call ingest str:AAA 2 2 str:DWA str:m2
+expect log.completed.0.full: str:JEDENDWA
+
+# --- Reassembler: fragment poza zakresem ignorowany ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:AAA 0 1 str:ZERO str:m0
+> call ingest str:AAA 2 1 str:POZA str:m2
+> call ingest str:AAA 1 1 str:OK str:m1
+expect log.completed.0.full: str:OK
+
+# --- Reassembler: timeout zwraca zachowane fragmenty i czysci bufor ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:AAA 1 3 str:CZESC str:m1
+> tick 1000
+expect log.timedOut.count: 1
+expect log.timedOut.0.key: str:AAA
+expect log.timedOut.0.parts.1: str:CZESC
+> call ingest str:AAA 1 1 str:NOWY str:m9
+expect log.completed.count: 1
+expect log.completed.0.full: str:NOWY
+
+# --- Reassembler: zlozenie czysci timer; clear() gasi wszystko ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:AAA 1 1 str:X str:m1
+expect log.cleared: 1
+> call ingest str:BBB 1 2 str:Y str:m2
+> call clear
+expect log.cleared: 2
+> tick 1000
+expect log.timedOut.count: 0
+expect log.completed.count: 1
+
+# --- bufferKey: nadawca izoluje bufory przy tym samym msgId ---
+fn: bufferKey
+arg.sender: str:Adam
+arg.msgId: str:ABC
+want: str:Adam:ABC
+
+fn: bufferKey
+arg.sender: str:Ewa
+arg.msgId: str:ABC
+want: str:Ewa:ABC
+
+machine reassembler
+opt.timeoutMs: 1000
+def k1: str:Adam:ABC
+def k2: str:Ewa:ABC
+> call ingest @k1 1 2 str:A1 null
+> call ingest @k2 1 2 str:E1 null
+> call ingest @k1 2 2 str:A2 null
+> call ingest @k2 2 2 str:E2 null
+expect log.completed.count: 2
+expect log.completed.0.full: str:A1A2
+expect log.completed.1.full: str:E1E2
+
+# --- A6: Reassembler odrzuca uszkodzony pierwszy fragment bez otwierania bufora ---
+machine reassembler
+opt.timeoutMs: 1000
+> call ingest str:k 0 3 str:x null
+> call ingest str:k2 4 3 str:x null
+> call ingest str:k3 1 0 str:x null
+expect state size: 0
+expect timers: 0
+> call ingest str:ok 1 2 str:a null
+expect state size: 1
+
+# --- pushCapped: cap historii odrzuca najstarsze + onEvict (F-4c) ---
+fn: const.HISTORY_CAP
+want: 500
+
+fn: op.pushCapped
+arg.cap: 500
+
+# --- EchoTracker: echo = delivered, powtorka nie strzela ---
+machine echotracker
+opt.timeoutMs: 5000
+> call register str:ABC kind=wipe contactName=Adam
+expect state has str:ABC: true
+> call matchEcho str:ABC
+expect last: true
+expect log.delivered.count: 1
+expect log.delivered.0.kind: wipe
+expect log.delivered.0.contactName: Adam
+> call matchEcho str:ABC
+expect last: false
+expect state has str:ABC: false
+
+# --- EchoTracker: obce echo niepasujace do rejestru ---
+machine echotracker
+opt.timeoutMs: 5000
+> call matchEcho str:ZZZ
+expect last: false
+expect log.delivered.count: 0
+
+# --- EchoTracker: timeout = brak potwierdzenia; clear() gasi timery ---
+machine echotracker
+opt.timeoutMs: 5000
+> call register str:ABC kind=wipe contactName=Adam
+> tick 5000
+expect log.timedOut.count: 1
+expect log.timedOut.0.contactName: Adam
+expect state has str:ABC: false
+> call register str:DEF kind=wipe contactName=Ewa
+> call clear
+> tick 5000
+expect log.timedOut.count: 1
+
+# --- noticeIncoming / noticeEcho / noticeTelepathy* ---
+fn: noticeIncoming
+arg.sender: str:Adam
+want: str:Adam szepcze do Ciebie tajemniczą wiadomość
+
+fn: noticeIncoming
+arg.sender: str:Ewa
+want: str:Ewa szepcze do Ciebie tajemniczą wiadomość
+
+fn: noticeEcho
+arg.genitive: str:Adamowi
+want: str:Szepczesz do Adamowi tajemniczą wiadomość
+
+fn: noticeEcho
+arg.genitive: str:Ewie
+want: str:Szepczesz do Ewie tajemniczą wiadomość
+
+fn: noticeTelepathy
+arg.sender: str:Adam
+want: str:Telepatia od Adam: tajemnicza wiadomość
+
+fn: noticeTelepathy
+arg.sender: str:Ewa
+want: str:Telepatia od Ewa: tajemnicza wiadomość
+
+fn: noticeTelepathyEcho
+arg.genitive: str:Vensona
+want: str:Telepatia do Vensona: tajemnicza wiadomość
+
+fn: noticeTelepathyEcho
+arg.genitive: str:adama
+want: str:Telepatia do adama: tajemnicza wiadomość
+
+fn: noticeTelepathyInvalid
+arg.sender: str:Ala
+want: str:Telepatia od Ala: niezgodna wiadomość (zignorowano)
+
+fn: noticeTelepathyInvalid
+arg.sender: str:bob
+want: str:Telepatia od bob: niezgodna wiadomość (zignorowano)
+
+# --- A7: EntropyPool2.draw rotuje pule ---
+fn: op.entropyRotation
+

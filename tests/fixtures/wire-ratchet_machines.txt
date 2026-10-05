@@ -1,0 +1,213 @@
+# Maszyny stanowe z tests/wire-ratchet.test.mjs rp (M2b): Session2.
+# UWAGA: ten plik rp uzywa INNYCH skalirow testowych niz wire2.test.mjs
+# (TV-1 RFC 7748: 77076d0a.../5dab087e...; komentarz 'te same co w wire2'
+# w rp jest nieaktualny). Orki wygenerowane 1:1 z cial testow rp na
+# vendorze (pin @6f9d75e36ee1); ramki porownywane calosciowo jako hex.
+# Czyste funkcje ratchetForward/MAX_SKIP: wire-ratchet_pure.txt (M2a).
+def rKSendA: hex:e9ce82e5871fe5c8217d2d933a3d240588086f740289017941cce4e0030aef78
+def rKRecvA: hex:1e7c6fc8fe97c5ca0449707fa4b8540506b3a5085048f6a50dce517a31edf7ee
+def rKSendB: hex:1e7c6fc8fe97c5ca0449707fa4b8540506b3a5085048f6a50dce517a31edf7ee
+def rKRecvB: hex:e9ce82e5871fe5c8217d2d933a3d240588086f740289017941cce4e0030aef78
+def rKRecvB3: hex:ee2f58d900b60cfb740c7df6e72c5baf4c996f43d2df483a9b5270b391cdec59
+# alt z rp #214 = SHA256('arkszept v2 test scalar A2/B2'); zgodne z defami
+# k2* z wire2_machines.txt (kotwiczone osobno symulacja R74)
+def k2sendB: hex:5c64b87c671ddc8a772fa8de502954932908e69a7f724f00bb7d1d1ba1b30346
+def k2recvB: hex:76709966adf9a0717fab655ab9aa5c1c700ec72f5fc4547c8aa5d08dda248791
+def rM0: hex:030000000000000000a66abe509393c91e12537826695cfd5fd93076
+def innerM0: hex:006d30
+def rM1: hex:030000000000000001cc21206e04af30cf973ef5f6977b6069dd6a9f
+def innerM1: hex:006d31
+def rM2: hex:030000000000000002bcf1a318a4d30ecb23c144a867e940d703dcb1
+def innerM2: hex:006d32
+def rM3: hex:0300000000000000032657854f3e1acb31d7de5ac77786c908346218
+def innerM3: hex:006d33
+def rM4: hex:030000000000000004741e4231bf3095704a7c832d350f5cd4888c36
+def innerM4: hex:006d34
+def rM5: hex:030000000000000005f9b1ccdc312c3433684f5a1c6d084f76b0632d
+def innerM5: hex:006d35
+def innerOryginal: hex:006f727967696e616c
+def rB0: hex:03000000000000000011c963f8df837b3b048acaaa8ab879a59a6514becbcfc425f9
+def rB0x: hex:03000000000000000011c963f8df837b3b048acaaa8ab879a59a6514be34cfc425f9
+def innerW0: hex:007730
+def rW0: hex:030000000000000000a670be3d7b3050db12e741c5ab5b1154ee21bb
+def innerW1: hex:007731
+def rW1: hex:030000000000000001cc3b20cfbfb2bdf7ca51153aa6633c4b61cf8f
+def innerW2: hex:007732
+def rW2: hex:030000000000000002bceba39b2a8fc929155d3c15ed580b728eac39
+def rF0z: hex:030000000000000000a67deb86629b805a36cd8c4fed9a87842d09c38856
+def rFOver: hex:030000000000001001f2450c845e0bced8d612a584d0c859b7688fa4922c9feaf65815
+def rFMax: hex:0300000000000010007ead4c01090bd11c9fbe665f29e66214ad4ea6736da67e7a
+def innerStary0: hex:0073746172792d30
+def innerStary1: hex:0073746172792d31
+def rS0: hex:030000000000000000a674fa957fb0e882dfd0bcfebe7d20d81479650e515796e4
+def rS1: hex:030000000000000001cc3f65f6de648ebb5f1165192692d92c151359da249065c5
+def innerV1Compat: hex:0076312d636f6d706174
+def rV1: hex:030000000000000000a671bfd96ea6a8c296caacc1516843e774e822f3256680acfaea
+def innerP0: hex:007030
+def rP0: hex:030000000000000000a677be1d27132d67358e02ef16c7a5cbb3774b
+def innerP1: hex:007031
+def rP1: hex:030000000000000001cc3c20ec6fa917a9acf6ecd7e7e4890f0a3e97
+def innerP2: hex:007032
+def rP2: hex:030000000000000002bceca39b803abb03c8721f7e469700ea6a7928
+def innerP3: hex:007033
+def rP3: hex:030000000000000003264a8576bc7666a573f7ddbf51d2a37073fad3
+
+# --- R70 roundtrip: 6 wiadomosci jednym kierunkiem, kazda odszyfrowana ---
+machine session2
+opt.kSend: @rKSendA
+opt.kRecv: @rKRecvA
+> twin b session2 kSend=@rKSendB kRecv=@rKRecvB
+> call seal @innerM0
+expect last.ok: true
+expect last.frame: @rM0
+> call seal @innerM1
+expect last.ok: true
+expect last.frame: @rM1
+> call seal @innerM2
+expect last.ok: true
+expect last.frame: @rM2
+> call seal @innerM3
+expect last.ok: true
+expect last.frame: @rM3
+> call seal @innerM4
+expect last.ok: true
+expect last.frame: @rM4
+> call seal @innerM5
+expect last.ok: true
+expect last.frame: @rM5
+> call b.open @rM0
+expect b.last.kind: ok
+expect b.last.counter: 0
+expect b.last.inner: @innerM0
+> call b.open @rM1
+expect b.last.kind: ok
+expect b.last.counter: 1
+expect b.last.inner: @innerM1
+> call b.open @rM2
+expect b.last.kind: ok
+expect b.last.counter: 2
+expect b.last.inner: @innerM2
+> call b.open @rM3
+expect b.last.kind: ok
+expect b.last.counter: 3
+expect b.last.inner: @innerM3
+> call b.open @rM4
+expect b.last.kind: ok
+expect b.last.counter: 4
+expect b.last.inner: @innerM4
+> call b.open @rM5
+expect b.last.kind: ok
+expect b.last.counter: 5
+expect b.last.inner: @innerM5
+> call b.open @rM5
+expect b.last.kind: dup
+
+# --- R71 dup wylacznie po liczniku: podmieniony ct dawnej ramki = dup ---
+machine session2
+opt.kSend: @rKSendA
+opt.kRecv: @rKRecvA
+> twin b session2 kSend=@rKSendB kRecv=@rKRecvB
+> call b.seal @innerOryginal
+expect b.last.ok: true
+expect b.last.frame: @rB0
+> call open $b.frame
+expect last.kind: ok
+> call open @rB0x
+expect last.kind: dup
+
+# --- R72 dziura na poczatku lancucha: first message z licznikiem > 0 ---
+machine session2
+opt.kSend: @rKSendA
+opt.kRecv: @rKRecvA
+> twin b session2 kSend=@rKSendB kRecv=@rKRecvB
+> call seal @innerW0
+expect last.frame: @rW0
+> call seal @innerW1
+expect last.frame: @rW1
+> call seal @innerW2
+expect last.frame: @rW2
+> call b.open @rW2
+expect b.last.kind: ok
+expect b.last.counter: 2
+> call b.open @rW0
+expect b.last.kind: dup
+> call b.open @rW1
+expect b.last.kind: dup
+
+# --- R73 granica MAX_SKIP: 4097 badtag bez zmiany stanu; 4096 ok + persist ---
+machine session2
+opt.kSend: @rKSendB
+opt.kRecv: @rKRecvB
+> call open @rF0z
+expect last.kind: ok
+expect state.kRecv: @rKRecvB
+expect state.lastRecv: 0
+expect persist.count: 1
+> call open @rFOver
+expect last.kind: badtag
+expect state.kRecv: @rKRecvB
+expect state.lastRecv: 0
+expect persist.count: 1
+> call open @rFMax
+expect last.kind: ok
+expect persist.count: 2
+> call open @rFMax
+expect last.kind: dup
+
+# --- R74 grace po rekey: lancuch grace winduje RAM-only, bez persistu ---
+machine session2
+opt.kSend: @rKSendA
+opt.kRecv: @rKRecvA
+> twin b session2 kSend=@rKSendB kRecv=@rKRecvB
+> call seal @innerStary0
+expect last.frame: @rS0
+> call seal @innerStary1
+expect last.frame: @rS1
+> call b.rekey @k2sendB @k2recvB
+expect b.persist.count: 1
+> call b.open @rS0
+expect b.last.kind: ok
+expect b.last.via: grace
+> call b.open @rS1
+expect b.last.kind: ok
+expect b.last.via: grace
+expect b.last.counter: 1
+expect b.persist.count: 1
+> tick 120000
+> call b.open @rS1
+expect b.last.kind: badtag
+
+# --- R75 pierwsza wiadomosc kierunku bit-identyczna z konstrukcja v1 ---
+# (orka = reczna konstrukcja buildMsgFrame(0, encryptMsg2(k_0, 0, inner)),
+#  rownosc obu ramki assertowana w symulacji rp 1:1)
+machine session2
+opt.kSend: @rKSendA
+opt.kRecv: @rKRecvA
+> call seal @innerV1Compat
+expect last.ok: true
+expect last.frame: @rV1
+
+# --- R76 PFS: biezacy kRecv nie odszyfruje starszych wiadomosci ---
+# (czyste odszyfrowania k_3 wiadomosci 0-2 = null: wire-ratchet_pure.txt)
+machine session2
+opt.kSend: @rKSendA
+opt.kRecv: @rKRecvA
+> twin b session2 kSend=@rKSendB kRecv=@rKRecvB
+> call seal @innerP0
+expect last.frame: @rP0
+> call seal @innerP1
+expect last.frame: @rP1
+> call seal @innerP2
+expect last.frame: @rP2
+> call seal @innerP3
+expect last.frame: @rP3
+> call b.open @rP0
+expect b.last.kind: ok
+> call b.open @rP1
+expect b.last.kind: ok
+> call b.open @rP2
+expect b.last.kind: ok
+> call b.open @rP3
+expect b.last.kind: ok
+expect b.state.kRecv: @rKRecvB3
+
