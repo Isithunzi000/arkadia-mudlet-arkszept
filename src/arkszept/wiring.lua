@@ -77,8 +77,11 @@ local function onFrame(name, pub, frame)
 end
 
 -- Wiadomosc przychodzaca (payload juz rozszyfrowany przez wire).
+-- Lookup case-insensitive (plaintext mirror, rp findContactCi): gra
+-- kapitalizuje forme celu — jawny szept od znanego kontaktu laduje na
+-- jego rozmowie, nie na duplikacie.
 local function onIncoming(name, payload)
-  local c = M.addContact(name)
+  local c = (logic.findContactCi and logic.findContactCi(name)) or M.addContact(name)
   logic.appendHistory(c, {
     kind = "msg", dir = "in", channel = "szept",
     text = wire.noticeIncoming(name, payload),

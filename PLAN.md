@@ -539,9 +539,15 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   handleEcho kontrolka-PRZED-pending, atrybucja błędów gry per akcja
   kontrolna, doDeleteRemote potwierdzany echem, M.sendText z pending
   timeout 5 s), port test_pending_sends.py (10) + test_ctrl_send_error.py
-  (5) = 15 przypadków; dowód §12. Zostało w fali: M5b kontrolki
-  (checkbox „Szyfruj szepty", plaintext mirror, menu ⋮, w8 4 + protocol
-  7), M5c statyki UI (30), M5d scenariusze harnessu + tracker.
+  (5) = 15 przypadków; dowód §12. M5b zielone — kontrolki: flaga
+  „Szyfruj szepty" RAM-only (serializacja wycięta — realny błąd portu),
+  checkbox + L10 (zmiana przerysowuje tarczę), findContactCi (plaintext
+  mirror), menu kontaktu UI-v2 par. 2 z potwierdzeniami „Na pewno?";
+  port protocol M5 (7) + w8 F-3/F-4 (2) = 9 przypadków; dowód §13.
+  Transfer do M9 (reguła M4-D4): w8 F-6/F-10 (guardy silnika głosowego —
+  port nie ma sendVosPreview/planMulticastVariants; wracają z M9 voice).
+  Zostało w fali: M5c statyki UI (30), M5d scenariusze harnessu +
+  tracker.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

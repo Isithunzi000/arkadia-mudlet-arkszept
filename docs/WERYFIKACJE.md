@@ -361,3 +361,38 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
   Timeout -> tempTimer/killTimer z guardem istnienia.
 - Bramki: lua 9/9 (249 fixture), node 21/21, XML OK,
   hygiene OK (117 plikow), metadata OK.
+
+## 13. Dowód red→green M5b (2026-10-06, fala M5 krok 2)
+
+- RED (lokalnie): `tests/lua/test_kontrolki.lua` (9 przypadków: rp
+  test_protocol.py M5 wg M4-D4 — flag_default_on, flag_not_serialized,
+  checkbox_ui, wipe_always_encrypted, plaintext_mirror,
+  l10_checkbox_drives_shield, menu_present + test_w8_fala_c.py F-3/F-4)
+  padał na drzewie po M5a: `storage.lua nadal zawiera: encryptOut`
+  (serializacja flagi wbrew rp); pozostałe 9 suite'ów zielonych.
+- GREEN: storage.lua — flaga „Szyfruj szepty" RAM-only (wycieta z
+  serializeContact; loader stawia ja z powrotem ON — restart = ON, 1:1
+  rp fala 5). wiring.lua: onIncoming przez logic.findContactCi
+  (plaintext mirror — gra kapitalizuje forme celu, jawny szept lustrzany
+  do istniejacej rozmowy, nie duplikatu). ui.lua: renderEncryptCheck
+  (checkbox „Szyfruj szepty" per kontakt), onEncryptCheckChange —
+  L10: zmiana checkboxa przerysowuje tarcze (M.renderShield); menu
+  kontaktu UI-v2 par. 2 (Sparuj/Zweryfikuj/Wyczyść rozmowę/Usuń
+  parowanie/Napraw szyfrowanie/Edytuj/Nośnik/Dodaj/Usuń kontakt/Pomoc)
+  z pozycjami niebezpiecznymi arkszept-menu-danger i potwierdzeniem
+  „Na pewno?" + „Tak"/„Nie". doWipeHistory (M5a) bez bramki encryptOut
+  = wipe zawsze szyfrowany (guard pasywny). vendor/rp/webm.js F-3
+  (writeVint + throw na zlym rozmiarze) — werbatim na pliku pod pinem;
+  tests.yml F-4: node --test tests/node/*.test.mjs (pasywnie).
+- TRANSFER DO M9 (regula M4-D4, zatwierdzone przy zielonym swietle M5b):
+  test_w8_fala_c.py F-6 (sendVosPreview — guard pustych odbiorcow) i
+  F-10 (planMulticastVariants — cap 2 wariantow kodeka) — guardy silnika
+  glosowego; port nie ma jeszcze tych funkcji (glos = PTT/stub UI z
+  M4f; vos.js/webm.js vendored, niewpiete). M9 portuje je z wlasciwym
+  silnikiem glosowym.
+- Adaptacje (M4-D6): guard not_serialized z zakazu "encryptOut: c." na
+  cale cialo serializeContact (port dzieli monolit; loader domyslnie ON
+  to nie serializacja); fnBody z granica ciala "\nend" (okna stalej
+  dlugosci zachodzily na kolejne funkcje w malych plikach).
+- Bramki: lua 10/10 (249 fixture), node 21/21, XML OK,
+  hygiene OK (118 plikow), metadata OK.

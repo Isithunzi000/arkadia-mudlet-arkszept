@@ -698,6 +698,72 @@ local function onSettingsBtn()
 end
 M._settingsBtnHandler = onSettingsBtn
 
+-- =================== Checkbox "Szyfruj szepty" (fala 5) ===================
+-- Per kontakt, RAM-only (storage nie nosi flagi — restart = z powrotem
+-- ON). Wylacza TYLKO wychodzace szyfrowanie (WIPE zawsze szyfrowany,
+-- rp runWipe bez bramki encryptOut).
+
+local function renderEncryptCheck(c)
+  local on = not c or c.encryptOut ~= false
+  return '<label class="arkszept-encrypt-check" data-event="encrypt-check">'
+    .. '<input type="checkbox" name="encryptCheck"'
+    .. (on and " checked" or "") .. ">Szyfruj szepty</label>"
+end
+M.renderEncryptCheck = renderEncryptCheck
+
+-- WIRE-v2 L10: zmiana checkboxa MUSI przerysowac tarcze w naglowku
+-- (renderShield wywolywany tu i w renderowaniu paska parowania).
+local function onEncryptCheckChange(c, state)
+  if not c then return end
+  c.encryptOut = state == true
+  M.renderShield(M.activeContact or c)
+end
+M.onEncryptCheckChange = onEncryptCheckChange
+
+-- =================== Menu kontaktu (UI-v2 par. 2) ===================
+-- Akcje kontrolne z atrybucja bledow (A1/fala D w logic.lua); pozycje
+-- niebezpieczne z potwierdzeniem "Na pewno?" + Tak/Nie.
+local MENU_CONFIRM_TEXT = "Na pewno?"
+local CONFIRM_YES = '"Tak"'
+local CONFIRM_NO = '"Nie"'
+
+local MENU_ITEMS = {
+  { action = "pair", label = "Sparuj" },
+  { action = "sas", label = "Zweryfikuj" },
+  { action = "wipe", label = "Wyczyść rozmowę", confirm = true },
+  { action = "unpair", label = "Usuń parowanie", confirm = true },
+  { action = "reset-notify", label = "Napraw szyfrowanie" },
+  { action = "edit", label = "Edytuj kontakt" },
+  { action = "bearer", label = "Nośnik" },
+  { action = "add", label = "Dodaj kontakt" },
+  { action = "delete-contact", label = "Usuń kontakt", confirm = true },
+  { action = "help", label = "Pomoc" },
+}
+
+local function renderContactMenu(c)
+  local parts = { '<div class="arkszept-menu" role="menu">' }
+  for _, item in ipairs(MENU_ITEMS) do
+    local cls = "arkszept-menu-item"
+    if item.confirm then cls = cls .. " arkszept-menu-danger" end
+    parts[#parts + 1] = '<button class="' .. cls .. '" data-menu-action="'
+      .. item.action .. '">' .. item.label .. "</button>"
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.renderContactMenu = renderContactMenu
+
+-- Dialog potwierdzenia pozycji niebezpiecznych: Na pewno? + Tak/Nie.
+local function renderConfirm(text)
+  return '<div class="arkszept-confirm" data-confirm="1"><span>'
+    .. tostring(text or MENU_CONFIRM_TEXT) .. "</span>"
+    .. '<button class="arkszept-confirm-yes" data-confirm="yes">'
+    .. CONFIRM_YES .. "</button>"
+    .. '<button class="arkszept-confirm-no" data-confirm="no">'
+    .. CONFIRM_NO .. "</button></div>"
+end
+M.renderConfirm = renderConfirm
+
 -- =================== Kompozer (U2) ===================
 
 M.SEND_LABEL = "Wyślij"

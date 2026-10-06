@@ -41,7 +41,8 @@ local function serializeContact(c)
     history = c.history or {},
     unseenCount = c.unseenCount or 0,
     scrollTop = c.scrollTop or -1,
-    encryptOut = c.encryptOut ~= false,
+    -- flaga jawnych szeptow NIE jest serializowana (rp fala 5: RAM-only —
+    -- restart klienta = checkbox "Szyfruj szepty" z powrotem ON)
     voiceMuted = c.voiceMuted == true,
   }
 end
@@ -87,7 +88,8 @@ function M.loadContacts(revive)
         history = type(raw.history) == "table" and raw.history or {},
         unseenCount = tonumber(raw.unseenCount) or 0,
         scrollTop = tonumber(raw.scrollTop) or -1,
-        encryptOut = raw.encryptOut ~= false,
+        -- RAM-only (rp fala 5): po restarcie checkbox zawsze ON
+        encryptOut = true,
         voiceMuted = raw.voiceMuted == true,
       }
       if revive then revive(c, raw.machine) end

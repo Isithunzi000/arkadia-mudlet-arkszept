@@ -289,6 +289,17 @@ local function findContactByName(name)
 end
 M.findContactByName = findContactByName
 
+-- Lookup case-insensitive po nazwie (rp findContactCi, index.ts:2271):
+-- jawne szepty od kontaktu (gra kapitalizuje forme) lustrowane do
+-- popupu musza trafic na istniejacy kontakt, nie na duplikat.
+function M.findContactCi(name)
+  local lc = string.lower(tostring(name or ""))
+  for _, c in ipairs(M.contacts or {}) do
+    if string.lower(c.name) == lc then return c end
+  end
+  return nil
+end
+
 -- indeks odwrotny dla echa zdalnego: dopełniacz z linii gry -> kontakty
 -- (kolizje form sa legalne; rozstrzyga je krypto w petli D4).
 local function findByGenitive(genitive)
