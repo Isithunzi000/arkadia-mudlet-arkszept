@@ -567,6 +567,16 @@ function M.bootstrap()
   logic.stirEntropy = stirEntropy
   M.attach()
   if timers and timers.every then timers.every("ttl-sweep", 1, sweepTick) end
+  -- M8a: cichy auto-check aktualizacji 10 s po starcie (kontrakt §7
+  -- pkt 1; throttle 8 h w updaterze — sam check przy zaladowanym
+  -- cache odpowiada powiadomieniem bez pobierania).
+  if tempTimer and not M._updateCheckScheduled then
+    M._updateCheckScheduled = true
+    tempTimer(10, function()
+      local okU, updater = pcall(require, "arkszept.updater")
+      if okU and updater and updater.check then updater.check(false) end
+    end)
+  end
 end
 
 -- sysExitEvent: snapshot kontaktow (M4-D2).

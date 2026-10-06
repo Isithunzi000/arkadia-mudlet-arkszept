@@ -57,8 +57,10 @@ local DEFS = {
 
 local GROUP_NAME = "arkszept"
 local ALIAS_NAME = "arkszept_alias"
--- /^\/arkszept$/i z rp (ALIAS_REGEX) jako PCRE per-litera:
-local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]$"
+-- /^\/arkszept$/i z rp (ALIAS_REGEX) jako PCRE per-litera; M8a: wariant
+-- "/arkszept aktualizuj" (kontrakt updatera, KONWENCJE §7 pkt 2).
+local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]"
+  .. "(?: [Aa][Kk][Tt][Uu][Aa][Ll][Ii][Zz][Uu][Jj])?$"
 
 -- Kontrakt transport->logika (M3-D2): M3 testuje ze stubami, M4 podstawia
 -- implementacje bez zmiany sygnatur. Klucze: incoming(who, payload),
@@ -87,8 +89,16 @@ function EXPORT.dispatch(name)
   end
 end
 
--- Alias /arkszept: otwiera panel (handler wstrzykiwany; w M3 stub).
+-- Alias /arkszept: otwiera panel (handler wstrzykiwany; w M3 stub);
+-- "/arkszept aktualizuj": reczny check updatera (M8a, kontrakt §7 pkt 2).
 function EXPORT.onAlias()
+  local m = rawget(_G, "matches")
+  local arg = m and m[2] or nil
+  if arg and string.lower(tostring(arg)) == "aktualizuj" then
+    local ok, updater = pcall(require, "arkszept.updater")
+    if ok and updater and updater.check then updater.check(true) end
+    return
+  end
   local h = EXPORT.handlers.panel
   if h then h() end
 end

@@ -939,3 +939,67 @@ akceptacji/UNPAIR/reset-notify (4 pre-existing bugi).
 - Fixture-fixy w teście (nie produkcja): rxOffer przyjmuje ramkę
   sparsowaną przez `wire.parseFrame2` (po drucie lecą bajty — odbiorca
   parsuje jak gra).
+
+## §24 — M8a: aktualizator paczki (updater.lua, 2026-10-07)
+
+### Cel i zakres
+
+Kontrakt 1:1 z `docs/KONWENCJE.md` §7 (wzorce: źródła truwera 1.0.12,
+`fala0/updater.lua`, truwer.xml): moduł `src/arkszept/updater.lua` —
+start: cichy check (throttle 8 h, cache w profilu) **wyłącznie z
+powiadomieniem** (nikt nic nie instaluje bez gracza — regulamin i zasady
+ownera); `/arkszept aktualizuj`: ręczny check → pobranie `.mpackage` →
+`verifyPkg` (magia ZIP + rekord centralny w ostatnich 64 KiB + marker
+własnego XML) → fail = usunięcie pliku + komunikat; instalacja:
+`uninstallPackage` + legacyPkgs → `tempTimer(1)` → `installPackage` →
+`os.remove` → komunikat z prośbą o restart; `mudletOlderThan(4, 6)` =
+niedostępny. Stałe module-scoped (`UPDATE_REPO`, `UPDATE_PKG_NAME`,
+`UPDATE_CMD`, `UPDATE_THROTTLE_SEC = 8*3600`, `UPDATE_API_URL` =
+releases/latest, `UPDATE_CACHE_PATH` w profilu). Plus: alias
+`/arkszept aktualizuj` w `transport.lua` (`ALIAS_PATTERN` rozszerzony,
+`onAlias` rozróżnia `matches[2]`) i cichy auto-check w
+`wiring.bootstrap()` (`tempTimer(10, …)` z flagą `_updateCheckScheduled`).
+
+### RED→GREEN (lokalnie)
+
+- RED: `tests/lua/test_updater.lua` (nowy, 9 grup: strażnicy kontraktu,
+  `versionNewer`, `verifyPkg`, throttle auto, manual pomija throttle,
+  auto tylko powiadamia, flow manualny pełny, verify-fail, gate Mudleta).
+  Na starym kodzie: **18/18 → 18 passed, 1 failed** (brak modułu —
+  `updater.lua` nie istniał; `require` zwracał nil, asercje na stałych
+  padały).
+- GREEN: implementacja `updater.lua` (wg kontraktu) + alias w
+  `transport.lua` + auto-check w `wiring.lua` + `return
+  ARKSZEPT_VERSION` w `version.lua` (updater czyta wersję leniwie;
+  strażnicy regexowi nie blokują return).
+
+### Trzy warstwy usterek wykrytych przy GREEN (wszytko lokalnie)
+
+1. **Lua 5.1 nie zna sekwencji `\xNN`** — `"\x03"` to literal „x03"
+   (3 znaki). `verifyPkg` porównywał 7-znakowy „PKx03x04" z prawdziwymi
+   bajtami zip i zawsze zwracał false → magia ZIP przez
+   `string.char(3, 4)` / `string.char(5, 6)` (stałe `ZIP_MAGIC_LFH` /
+   `ZIP_MAGIC_EOCD`), strażnicy w teście zaktualizowani na formę
+   `string.char` (literal `\xNN` w źródle byłby zawsze bugiem na
+   Mudlecie).
+2. **Harness: `emit` bez nazwy zdarzenia** — semantyka Mudleta:
+   handler dostaje nazwę zdarzenia jako pierwszy arg
+   (`onMetaDone(_, path)`); poprzednio `fn(...)` przekazywało tylko
+   path, więc `path ~= metaPath` zawsze odrzucało. Fix: `fn(ev, …)`.
+3. **Harness: brak plików po `downloadFile`** — prawdziwy Mudlet
+   zostawia plik na dysku; `onMetaDone` czyta plik metadanych
+   (`io.open`), więc bez `writeFile` padał na „brak pliku metadanych"
+   i cache (throttle) nigdy się nie zapisywał. Fix: helper `emitMeta(i)`
+   zapisujący stub `{}` przed emit; `loadUpdater` robi `mkdir -p`
+   profilu (cacheWrite pisze do profilu).
+
+### Bramki po M8a
+
+- `test_updater.lua` — 9 grup asercji (strażnicy kontraktu ×15,
+  versionNewer ×5, verifyPkg ×5, throttle, manual-throttle, notify-only,
+  flow pełny, verify-fail, gate).
+- Pełny zestaw: **lua 19/19** (18 wcześniejszych + test_updater),
+  **node 8/8** (crypto_golden 10, docs_audit 2, hygiene 1, metadata 4,
+  sas_e2e 1, sync_pin 1, wire_golden 1, zip_determinism 1),
+  hygiene OK (130 plików, 0 wulgaryzmów), metadata OK (wersja 1.0.0
+  spójna), pin OK, determinizm zip OK (dwa buildy identyczne).

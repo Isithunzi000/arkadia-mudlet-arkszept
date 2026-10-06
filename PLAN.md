@@ -864,6 +864,20 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   arkadia-dargoth-testy); zostala: reczna weryfikacja fallbacku
   na buildzie bez qtimageformats)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
+  - [x] M8a aktualizator paczki (updater.lua) — gotowe 2026-10-07:
+  kontrakt 1:1 KONWENCJE §7 (stałe module-scoped, auto-check throttle
+  8 h wyłącznie z powiadomieniem, manual: verifyPkg [magia ZIP przez
+  string.char — \xNN nie istnieje w Lua 5.1/Mudlet!] + marker własnego
+  XML, fail = usunięcie pliku, instalacja uninstall+legacy → tempTimer →
+  installPackage → os.remove, gate mudletOlderThan(4,6)); alias
+  /arkszept aktualizuj w transport.lua (ALIAS_PATTERN + onAlias),
+  cichy auto-check tempTimer(10) w wiring.bootstrap; test_updater.lua
+  RED→GREEN (lua 19/19, node 8/8 — WERYFIKACJE §24; trzy warstwy
+  usterek wykryte przy GREEN: string.char zamiast \xNN, harness emit
+  bez nazwy zdarzenia, harness bez plików po downloadFile)
+  - [ ] M8b release.yml + test_publication.py port + scenariusze
+  updatera w harnessie
+  - [ ] M8c wpis w arkadia-mpackage/sources.json (decyzja ownera)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)
