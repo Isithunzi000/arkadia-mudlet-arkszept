@@ -573,6 +573,27 @@ function setStatus(text)
 end
 M.setStatus = setStatus
 
+-- M5a: logika echa (A1/A2) i timeouty pending wyswietlaja status
+-- w wierszu stopki — hooki podpinane leniwie (logic laduje sie przed
+-- ui, ale bezpieczniej przez globalny dostep jak przy onAction).
+local function hookLogicStatus()
+  local lg = logic()
+  if not lg or lg._statusHooked then return end
+  lg._statusHooked = true
+  lg.setStatus = function(text, kind) setStatus(text) end
+  lg.onPendingTimeout = function(p)
+    -- widoczny kontakt odswieza historie; inny liczy niewidziane
+    if M.activeContact and p.contactName == M.activeContact.name then
+      renderHistory(M.activeContact)
+    else
+      local c = lg.findContactByName and lg.findContactByName(p.contactName)
+      if c then c.unseenCount = (c.unseenCount or 0) + 1 end
+    end
+    renderContactList()
+  end
+end
+hookLogicStatus()
+
 local function attachFooter()
   -- stopka mieszka w wierszu statusu (F-7), nie jako wiersz roota
   bottomRow[#bottomRow + 1] = footer
@@ -808,6 +829,12 @@ local function sendText()
   textarea.text = ""
   -- sciezka 2: po wyslaniu/czyszczeniu pole wraca do 1 linii
   autoGrowTextarea()
+  -- M5a: wysylka przez logike (A1 — pendingSends pod "nazwa:msgId",
+  -- echa kontrolne/wiadomosci rozstrzyga handleEcho)
+  local lg = logic()
+  if lg and lg.sendText and M.activeContact then
+    lg.sendText(M.activeContact, out)
+  end
   return out
 end
 

@@ -533,6 +533,15 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   testów (lista-layout 15, kompozer 18, ui-polish 5, w3b 5, w3e 6), dwa
   niezależne biegi; dowód §11. Tracker `[x]` w commicie zamykającym.
   Fala M4 domknięta.
+- **Postęp 2026-10-06 (fala M5):** M5a zielone — A1/A2 (pendingSends pod
+  "nazwa:msgId", ctlKey "ctl:", resolvePendingKey po dopełniaczu/
+  celowniku + jednoznaczny fallback, controlEcho/noticedEchoes,
+  handleEcho kontrolka-PRZED-pending, atrybucja błędów gry per akcja
+  kontrolna, doDeleteRemote potwierdzany echem, M.sendText z pending
+  timeout 5 s), port test_pending_sends.py (10) + test_ctrl_send_error.py
+  (5) = 15 przypadków; dowód §12. Zostało w fali: M5b kontrolki
+  (checkbox „Szyfruj szepty", plaintext mirror, menu ⋮, w8 4 + protocol
+  7), M5c statyki UI (30), M5d scenariusze harnessu + tracker.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

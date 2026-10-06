@@ -87,14 +87,29 @@ local function onIncoming(name, payload)
   c.unseenCount = c.unseenCount + 1
 end
 
--- Nasz echo (wychodzace) do wlasnej historii.
-local function onEcho(name, payload)
+-- Nasz echo (wychodzace) do wlasnej historii. A1/A2 (M5a): logika
+-- rozstrzyga po markerze — kontrolka/pending/powtorny fragment zjadaja
+-- linie (gag tutaj; trigger ECHO ma gag=false), pierwszy fragment
+-- dostaje notke jak dotychczas.
+local function onEcho(name, payload, medium)
   local c = M.addContact(name)
+  local verdict = logic.handleEcho and logic.handleEcho(name, payload, medium) or "keep"
+  if verdict == "hide" then
+    if type(deleteLine) == "function" then deleteLine() end
+    return
+  end
   logic.appendHistory(c, {
-    kind = "msg", dir = "out", channel = "szept",
+    kind = "msg", dir = "out", channel = medium or "szept",
     text = wire.noticeEcho(name, payload),
     payload = payload, ts = os.time(),
   })
+end
+
+-- Blad gry po wysylce ("Szepnij komu co?" i warianty): atrybucja
+-- per ostatnia wysylka (A1/fala D). Zwrac true = zjedzono linie
+-- (transport robi gag sam; tu tylko logika).
+local function onSendError(kind)
+  if logic.handleSendError then logic.handleSendError(kind) end
 end
 
 -- Desynchronizacja SAS: stawiamy flage ram-only w logice.
@@ -111,6 +126,10 @@ function M.attach()
     transport.handlers.onIncoming = onIncoming
     transport.handlers.onEcho = onEcho
     transport.handlers.onDesync = onDesync
+    transport.handlers.sendError = onSendError
+    -- kontakty dla A1 (resolvePendingKey/findByGenitive/Dative):
+    -- ta sama referencja co ponizej po loadContacts
+    logic.contacts = M.contacts
   end
 end
 
@@ -122,6 +141,7 @@ end
 
 function M.bootstrap()
   M.contacts = storage.loadContacts(revive)
+  logic.contacts = M.contacts
   M.attach()
 end
 

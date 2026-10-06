@@ -26,11 +26,33 @@ M.normalizeName = normalizeName
 M.MISSING_FORMS = MISSING_FORMS
 M.TELEPATHY_MAX_LINES = TELEPATHY_MAX_LINES
 
+-- ===== A1/A2: echa wysylek, kolizje msgId, namespace kontrolek =====
+-- Stale rp index.ts:81-82,108 (werbatim). Forward-deklaracje: definicje
+-- nizej (blok "A1/A2"), funkcje klikow rejestruja echa kontrolne.
+local SEND_ECHO_TIMEOUT_MS = 5000
+local ECHO_NOTICE_TTL_MS = 30000
+local SEND_ERROR_WINDOW_MS = 3000
+
+M.SEND_ECHO_TIMEOUT_MS = SEND_ECHO_TIMEOUT_MS
+M.ECHO_NOTICE_TTL_MS = ECHO_NOTICE_TTL_MS
+M.SEND_ERROR_WINDOW_MS = SEND_ERROR_WINDOW_MS
+
+-- Rodzaje akcji kontrolnych (rp SendCtrl, index.ts:853): komplet
+-- dozwolonych wartosci ctrl w lastSentRef.
+local SEND_CTRL_KINDS = { "del", "del-leg", "wipe", "unpair", "pair-offer", "pair-accept" }
+M.SEND_CTRL_KINDS = SEND_CTRL_KINDS
+
+local pendingSends, pendingKey, ctlKey, controlEcho, noticedEchoes
+local lastSentRef, lastSentAt, noteSent
+
 -- Akcje parowania / weryfikacji. Maszyny pochodza z wire.lua (M2).
 -- Zwracaja ramke do wyslania lub nil gdy brak.
 function M.doPairClick(c)
   if not c or not c.machine then return nil end
   local r = c.machine:clickPair()
+  controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = c.name, ctrl = "pair-offer" }
   if c.history then
     -- teksty F-4 werbatim: z imieniem po dwukropku, bez odmiany przypadkow
     wire.pushCapped(c.history, {
@@ -45,6 +67,9 @@ end
 function M.doAcceptClick(c)
   if not c or not c.machine then return nil end
   local r = c.machine:clickAccept()
+  controlEcho.register(ctlKey("AAA"), { kind = "pair-accept", contactName = c.name })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = c.name, ctrl = "pair-accept" }
   c.desync = false
   return r and r.frame or nil
 end
@@ -64,11 +89,24 @@ end
 -- zwracaja tabele {frame}; adapter bierze tylko ramke.
 function M.doUnpairClick(c)
   if not c or not c.machine then return nil end
-  return c.machine:clickUnpair().frame
+  -- destrukturyzacja 1:1 rp: ramka UNPAIR szyfrowana PRZED teardown
+  -- kluczy (inwariant 5.5 wymuszony przez silnik)
+  local frame = c.machine:clickUnpair().frame
+  if frame then
+    local msgId = M.msgIdOfFrame(frame)
+    controlEcho.register(ctlKey(msgId), { kind = "unpair", contactName = c.name })
+    lastSentAt = M.nowMs()
+    lastSentRef = { contactName = c.name, ctrl = "unpair" }
+  end
+  return frame
 end
 
 function M.doResetNotifyClick(c)
   if not c or not c.machine then return nil end
+  -- rp doResetNotifyClick: rejestr echa kontrolnego, bez lastSentRef
+  -- (reset nie ma wpisu w CTRL_ERROR_MSGS; blad gry nie jest do niego
+  -- przypisywany — rp index.ts:4267-4277)
+  controlEcho.register(ctlKey("AAA"), { kind = "reset", contactName = c.name })
   return c.machine:clickResetNotify().frame
 end
 
@@ -207,6 +245,443 @@ function M.playerName()
   print("arkszept: brak gmcp.Char.Name — używam nazwy tymczasowej (_wspolny)")
   playerNameCached = "_wspolny"
   return playerNameCached
+end
+
+-- ======================= A1/A2: echa i kontrolki =======================
+
+-- Zegar milisekundowy (okno SEND_ERROR_WINDOW_MS). Adaptacja (M4-D6):
+-- rp ma Date.now(); w Mudlecie najblizej getEpoch() z birnikiem.
+function M.nowMs()
+  if type(getEpoch) == "function" then return getEpoch() end
+  return os.time() * 1000
+end
+
+-- msgId ramki MSG = dolne 15 bitow licznika (rp msgIdOfMsgFrame); ramki
+-- poza sesja (PAIR_*, WIPE, UNPAIR, DELETE bez licznika) ida z "AAA".
+function M.msgIdOfFrame(frame)
+  local parsed = wire.parseFrame2(frame)
+  if parsed and parsed.type == "msg" and parsed.counter then
+    return wire.msgIdFromCounter(parsed.counter)
+  end
+  return "AAA"
+end
+
+-- Timery wysylek i kontrolek: rp window.setTimeout; Mudlet tempTimer.
+local function later(fn, ms)
+  if type(tempTimer) ~= "function" then return nil end
+  return tempTimer(ms / 1000.0, fn)
+end
+local function sooner(id)
+  if id ~= nil and type(killTimer) == "function" then
+    pcall(killTimer, id)
+  end
+end
+
+-- Tabela kontaktow wstrzykiwana przez wiring (logic nie moze require'owac
+-- wiring — cykl zaleznosci; wiring.bootstrap ustawia logic.contacts).
+M.contacts = nil
+
+local function findContactByName(name)
+  for _, c in ipairs(M.contacts or {}) do
+    if c.name == name then return c end
+  end
+  return nil
+end
+M.findContactByName = findContactByName
+
+-- indeks odwrotny dla echa zdalnego: dopełniacz z linii gry -> kontakty
+-- (kolizje form sa legalne; rozstrzyga je krypto w petli D4).
+local function findByGenitive(genitive)
+  local lc = string.lower(tostring(genitive or ""))
+  local out = {}
+  for _, c in ipairs(M.contacts or {}) do
+    if c.genitive and c.genitive ~= "" and c.genitive == lc then
+      out[#out + 1] = c
+    end
+  end
+  return out
+end
+
+-- miejscownik — druga legalna forma celu echa ("szepczesz do kogo/czego").
+local function findByDative(dative)
+  local lc = string.lower(tostring(dative or ""))
+  local out = {}
+  for _, c in ipairs(M.contacts or {}) do
+    if c.dative and c.dative ~= "" and c.dative == lc then
+      out[#out + 1] = c
+    end
+  end
+  return out
+end
+
+-- A1: klucz pending dla msgId z echa. Najpierw proba rozpoznania
+-- wlasciciela po dopełniaczu/miejscowniku celu z linii echa; gdy sie nie
+-- uda — skan kluczy po sufiksie ":msgId", ale wylacznie gdy trafienie
+-- jest jedno (wieloznacznosc = brak rozstrzygniecia, oczekiwanie wygasa
+-- timeoutem).
+local function resolvePendingKey(msgId, echoTarget)
+  local lc = string.lower(tostring(echoTarget or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+  local owner = nil
+  for _, c in ipairs(findByGenitive(lc)) do owner = c.name end
+  if not owner then
+    for _, c in ipairs(findByDative(lc)) do owner = c.name end
+  end
+  if owner then return pendingKey(owner, msgId) end
+  local hits = {}
+  for k in pairs(pendingSends) do
+    if string.sub(k, -4) == ":" .. msgId then hits[#hits + 1] = k end
+  end
+  if #hits == 1 then return hits[1] end
+  return nil
+end
+
+-- Klucz per kontakt — "nazwa:msgId" (nazwy bez ":", NAME_RE). msgId = 15
+-- bitow licznika, wspoldzielone miedzy rozmowami; bez nazwy echo jednej
+-- rozmowy kasowaloby oczekujaca wysylke drugiej w tym samym ticku.
+function pendingKey(name, msgId)
+  return name .. ":" .. msgId
+end
+M.pendingKey = pendingKey
+
+-- A2: namespace ramek kontrolnych — "ctl:" odcina zderzenie identyfikatora
+-- kontrolki z kluczem "nazwa:msgId" pendingSends (te same 3 znaki msgId).
+function ctlKey(id)
+  return "ctl:" .. tostring(id)
+end
+M.ctlKey = ctlKey
+
+-- Wpis oczekujacej wysylki tekstu: "nazwa:msgId" -> rekord echa.
+pendingSends = {}
+
+-- Status liniowy panelu: hook nadpisywany przez ui (M5b/M5c podpina
+-- renderery); domyslnie cichy — logika nie zna powierzchni.
+function M.setStatus(text, kind) end
+M.statusKind = nil
+
+-- echa ramek kontrolnych (PAIR_*, WIPE, UNPAIR, RESET_NOTIFY): echo
+-- serwera = "dostarczone do serwera". Plugin nigdy nie odpowiada na
+-- odebrane ramki (rp controlEcho, index.ts:764-850).
+controlEcho = wire.newEchoTracker{
+  timeoutMs = SEND_ECHO_TIMEOUT_MS,
+  setTimeoutFn = later,
+  clearTimeoutFn = sooner,
+  onDelivered = function(meta)
+    if meta and meta.kind == "mc-del-leg" then
+      -- C2: echo DELETE nogi = odbiorca dostal zadanie kasowania
+      if meta.resolve then meta.resolve(true) end
+    elseif meta and meta.kind == "del" then
+      -- fala D: echo DELETE 1:1 = dopiero teraz kasujemy lokalnie
+      local host = meta.contactName and findContactByName(meta.contactName) or nil
+      if host and meta.entry then removeEntry(host, meta.entry) end
+      M.setStatus("Usunięto u rozmówcy — dostarczono do serwera", "success")
+      if meta.resolve then meta.resolve(true) end
+    elseif meta and meta.kind == "wipe" then
+      M.setStatus("Wysłano żądanie wyczyszczenia — dostarczono do serwera", "success")
+    elseif meta and meta.kind == "pair-offer" then
+      -- echo przychodzi po zakonczeniu doPairClick — komunikat musi
+      -- niesc te sama informacje, bo nadpisuje status po kliku
+      M.setStatus("Wysłano ofertę parowania — dostarczono do serwera", "success")
+    elseif meta and meta.kind == "pair-accept" then
+      -- 1e: wersja z imieniem (jak wpis w historii)
+      M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
+        .. " — porównaj kod bezpieczeństwa", "success")
+    else
+      M.setStatus("Żądanie dostarczone do serwera", "success")
+    end
+  end,
+  onTimeout = function(meta)
+    if meta and meta.kind == "mc-del-leg" then
+      -- C2: brak echa DELETE nogi — noga nietknieta, status + retry
+      M.setStatus("Niedoręczono usunięcie: " .. tostring(meta.contactName or "?"), "error")
+      if meta.resolve then meta.resolve(false) end
+    elseif meta and meta.kind == "del" then
+      -- fala D: brak echa DELETE 1:1 — wpis zostaje, status + retry
+      M.setStatus("Niedoręczono usunięcie: " .. tostring(meta.contactName or "?")
+        .. " (brak potwierdzenia z serwera)", "error")
+      if meta.resolve then meta.resolve(false) end
+    elseif meta and meta.kind == "wipe" then
+      M.setStatus("Wysłano żądanie wyczyszczenia (brak potwierdzenia z serwera)", "info")
+    elseif meta and meta.kind == "pair-offer" then
+      M.setStatus("Wysłano ofertę parowania (brak potwierdzenia z serwera)", "info")
+    elseif meta and meta.kind == "pair-accept" then
+      M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
+        .. " — porównaj kod bezpieczeństwa (brak potwierdzenia z serwera)", "info")
+    else
+      M.setStatus("Żądanie wysłane (brak potwierdzenia z serwera)", "info")
+    end
+  end,
+}
+M.controlEcho = controlEcho
+
+-- echa fragmentow jednej wiadomosci: notka "Szepczesz do X..." tylko za
+-- pierwszym echem, pozostale echa tego msgId znikaja cicho (RAM-only, TTL).
+noticedEchoes = wire.newTtlSet{
+  ttlMs = ECHO_NOTICE_TTL_MS,
+  setTimeoutFn = later,
+  clearTimeoutFn = sooner,
+}
+M.noticedEchoes = noticedEchoes
+
+-- Ostatnia wysylka do gry — referencja dla heurystyki bledu "Szepnij komu
+-- co?" (rp noteSent + lastSentRef, index.ts:854-857,1825-1828).
+lastSentRef = nil
+lastSentAt = 0
+
+function noteSent(contactName, entry, mcLeg)
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = contactName, entry = entry, mcLeg = mcLeg }
+end
+
+-- fala D: statusy bledu gry per akcja kontrolna (ctrl w lastSentRef) —
+-- atrybucja nigdy nie spada na ostatnia wysylke tekstu.
+local CTRL_ERROR_MSGS = {
+  ["del"] = "Niedoręczono usunięcie: ",
+  ["wipe"] = "Niedoręczono wyczyszczenie: ",
+  ["unpair"] = "Niedoręczono usunięcie parowania: ",
+  ["pair-offer"] = "Niedoręczono ofertę parowania: ",
+  ["pair-accept"] = "Niedoręczono akceptację parowania: ",
+}
+M.CTRL_ERROR_MSGS = CTRL_ERROR_MSGS
+
+local SEND_ERROR_MSGS = {
+  generic = "Niedoręczono — sprawdź formy kontaktu (menu ⋮ → Edytuj kontakt) i czy rozmówca jest w grze",
+  offline = "Niedoręczono — rozmówca niedostępny (offline?)",
+  inactive = "Niedoręczono — telepatia nie działa (przełącz nośnik na szept)",
+}
+M.SEND_ERROR_MSGS = SEND_ERROR_MSGS
+
+-- Blad gry po wlasnej wysylce (okno SEND_ERROR_WINDOW_MS). Wpis od razu
+-- "niedostarczono" (bez czekania na timeout echa); poza oknem — zero
+-- reakcji. Zwraca true gdy blad przypisany (linia zjedzona przez gag).
+function M.handleSendError(errKind)
+  if not lastSentRef or M.nowMs() - lastSentAt > SEND_ERROR_WINDOW_MS then
+    return false
+  end
+  local contactName = lastSentRef.contactName
+  local entry = lastSentRef.entry
+  local mcLeg = lastSentRef.mcLeg
+  local ctrl = lastSentRef.ctrl
+  local resolve = lastSentRef.resolve
+  lastSentRef = nil -- jednorazowe: kolejny blad w oknie = kolejna wysylka
+  if ctrl == "del-leg" then
+    -- C2: blad gry przy DELETE per noga — NIE ruszamy statusu nogi
+    -- wysylki (noga zostaje delivered), tylko dedykowany status
+    M.setStatus("Niedoręczono usunięcie: " .. tostring(contactName), "error")
+    if resolve then resolve(false) end
+    return true
+  end
+  -- fala D: pozostale akcje kontrolne — dedykowany status per akcja,
+  -- zero dotkniecia wpisow historii (wipe juz wyczyscil lokalnie,
+  -- unpair zrobil teardown — skutki optymistyczne zostaja).
+  if ctrl and CTRL_ERROR_MSGS[ctrl] then
+    M.setStatus(CTRL_ERROR_MSGS[ctrl] .. tostring(contactName), "error")
+    if resolve then resolve(false) end
+    return true
+  end
+  if mcLeg then
+    -- U3: multicast (M6) — blad dotyczy biezacej nogi
+    mcLeg.status = "failed"
+  elseif entry then
+    entry.status = "failed"
+  end
+  -- zgas timeout echa, jesli wpis byl sledzony
+  for id, p in pairs(pendingSends) do
+    if p.entry == entry then
+      sooner(p.timer)
+      pendingSends[id] = nil
+      if p.viewName then contactName = p.viewName end
+      if p.onDone then p.onDone() end -- kolejka szeregowa U3 (M6)
+    end
+  end
+  local msg = SEND_ERROR_MSGS[errKind] or SEND_ERROR_MSGS.generic
+  local c = findContactByName(contactName)
+  if c and not mcLeg then
+    wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg })
+  end
+  M.setStatus(msg, "error")
+  return true
+end
+
+-- bearer: "szept" (echo "Szepczesz do X:") albo "telepatia" (echo
+-- "Myslisz do X:") — rozni sie tylko notka; dopasowanie po markerze
+-- ramki jest wspolne. Zwraca "hide" (linia zjedzona: kontrolka/pending/
+-- powtorny fragment) albo "keep" (notka do historii).
+function M.handleEcho(echoTarget, payload, medium)
+  local tRaw = tostring(payload or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  local tUpper = string.upper(tRaw)
+  if string.sub(tUpper, 1, 6) ~= wire.MARKER2 then return "keep" end
+  if #tUpper >= 9 then
+    local msgId = string.sub(tUpper, 7, 9)
+    -- echo ramki kontrolnej (PAIR_*, WIPE, UNPAIR, RESET_NOTIFY):
+    -- serwer przyjal — status delivered, linia znika
+    if controlEcho.matchEcho(ctlKey(msgId)) then
+      noticedEchoes.add(msgId)
+      return "hide"
+    end
+    -- A1: kontrolka PRZED pendingSends i klucz per kontakt — zderzenie
+    -- dwoch rozmow na tym samym msgId obsluguje resolvePendingKey
+    local pKey = resolvePendingKey(msgId, echoTarget)
+    local pending = pKey and pendingSends[pKey] or nil
+    if pending and pKey then
+      sooner(pending.timer)
+      pendingSends[pKey] = nil
+      if pending.mcLeg then
+        -- U3: noga multicastu rozstrzyga sie per odbiorca (M6)
+        pending.mcLeg.status = "delivered"
+      else
+        pending.entry.status = "delivered"
+      end
+      return "hide"
+    end
+    -- pierwszy fragment — notka; kolejne znikaja cicho do konca TTL
+    if noticedEchoes.has(msgId) then return "hide" end
+    noticedEchoes.add(msgId)
+  end
+  return "keep"
+end
+
+-- Usun wpis lokalnie (F10): ciche usuniecie z historii, clamp licznika.
+local function removeEntry(c, e)
+  for i = #c.history, 1, -1 do
+    if c.history[i] == e then
+      table.remove(c.history, i)
+      break
+    end
+  end
+  c.unseenCount = math.min(c.unseenCount or 0, #c.history)
+end
+
+local deletingEntries = {} -- guard: jeden delete 1:1 w locie na wpis
+
+-- "Usun u obu stron" (F10): zdalne kasowanie 1:1 potwierdzone echem
+-- (wariant B): wpis znika lokalnie DOPERO w onDelivered kind "del", nie
+-- optymistycznie na r.ok. Blad gry (ctrl "del"), timeout kontrolki albo
+-- porazka sendFrameLines = wpis zostaje, status "Niedoręczono usunięcie".
+function M.doDeleteRemote(c, e, done)
+  if not c or not e or not c.machine then
+    if done then done(false) end
+    return
+  end
+  if deletingEntries[e] then return end
+  deletingEntries[e] = true
+  local finish = function(ok)
+    deletingEntries[e] = nil
+    if done then done(ok) end
+  end
+  local inner = wire.buildDeleteInner({ e.counter })
+  local sealed = c.machine.session.seal(inner)
+  if not sealed.ok then
+    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    finish(false)
+    return
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  controlEcho.register(ctlKey(msgId), { kind = "del", contactName = c.name, entry = e, resolve = finish })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = c.name, entry = e, ctrl = "del", resolve = finish }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  if not sent.ok then
+    controlEcho.discard(ctlKey(msgId))
+    M.setStatus("Błąd wysyłki: " .. tostring(sent.reason), "error")
+    finish(false)
+  end
+end
+
+-- "Wyczyść rozmowę" (menu ⋮): lokalna historia czyszczona od razu,
+-- zadanie wyczyszczenia u rozmówcy leci szyfrowana ramka (inwariant 5.5
+-- — silnik sejluje PRZED teardown, tu sesja dziala). Echo serwera =
+-- status "dostarczone" (rp doWipeHistory, index.ts:5366-5410).
+function M.doWipeHistory(c)
+  if not c or not c.machine or not c.machine.session then return false end
+  c.history = {}
+  c.unseenCount = 0
+  M.setStatus("Wysyłanie żądania wyczyszczenia do rozmówcy…", "info")
+  local sealed = c.machine.session.seal(wire.buildWipeHistoryInner())
+  if not sealed.ok then
+    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    return false
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  controlEcho.register(ctlKey(msgId), { kind = "wipe", contactName = c.name })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = c.name, ctrl = "wipe" }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  if not sent.ok then
+    M.setStatus("Błąd wysyłki żądania: " .. tostring(sent.reason), "error")
+    return false
+  end
+  return true
+end
+
+-- Wysylka tekstu z kompozera (rp sendText, index.ts:5566): sciezka
+-- jawna (checkbox OFF — bez tunelu, bez sledzenia) albo szyfrowana
+-- (pendingSends pod kluczem "nazwa:msgId", timeout echa 5 s).
+function M.sendText(c, text)
+  if not c then return { ok = false, reason = "Błąd wysyłki" } end
+  local m = tostring(text or ""):gsub("%s+$", "")
+  if m == "" then return { ok = false, reason = "pusta wiadomość" } end
+  local bearer = c.bearer or "szept"
+  local ok, gateErr = M.gateForms(c, bearer, "wysyłka wiadomości")
+  if not ok then return { ok = false, reason = gateErr } end
+  if not c.encryptOut then
+    -- jawna wiadomosc przez gre: bez markera, bez sledzenia dostarczenia
+    local utf8 = require("arkszept.utf8")
+    local body = utf8.encode(m)
+    if not body then return { ok = false, reason = "Błąd kodowania UTF-8" } end
+    local wireMod = require("arkszept.wire")
+    -- komenda nosnika z form (fallback nazwa), ladunek = jawny tekst
+    local cmd
+    if bearer == "telepatia" then
+      cmd = wireMod.telepathyCommand(
+        (c.genitive and c.genitive ~= "") and c.genitive or c.name, m)
+    else
+      cmd = wireMod.whisperCommand(
+        (c.dative and c.dative ~= "") and c.dative or c.name, m)
+    end
+    transport.send(cmd)
+    local plainEntry = { ts = os.time(), dir = "out", text = m, plain = true }
+    wire.pushCapped(c.history, plainEntry, HISTORY_CAP)
+    noteSent(c.name, plainEntry)
+    c.unseenCount = 0
+    return { ok = true, plain = true }
+  end
+  if not c.machine or not c.machine.session or not c.machine.session.active then
+    return { ok = false, reason = "Brak parowania — kliknij Sparuj" }
+  end
+  local utf8 = require("arkszept.utf8")
+  local body = utf8.encode(m)
+  if not body then return { ok = false, reason = "Błąd kodowania UTF-8" } end
+  local inner = {}
+  inner[1] = 0x00 -- INNER2_TEXT (pkt. 4; wariant czasowy = M5c F9)
+  for i = 1, #body do inner[#inner + 1] = body[i] end
+  local sealed = c.machine.session.seal(inner)
+  if not sealed.ok then
+    return { ok = false, reason = "Błąd szyfrowania: " .. tostring(sealed.reason) }
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  if not sent.ok then
+    return { ok = false, reason = "Błąd wysyłki: " .. tostring(sent.reason) }
+  end
+  -- wpis pending do echa serwera; timeout 5 s albo kontekstowy blad
+  -- gry -> failed
+  local entry = { ts = os.time(), dir = "out", text = m, status = "pending", bearer = bearer }
+  local parsedFrame = wire.parseFrame2(sealed.frame)
+  if parsedFrame and parsedFrame.counter then entry.counter = parsedFrame.counter end
+  wire.pushCapped(c.history, entry, HISTORY_CAP)
+  noteSent(c.name, entry)
+  local contactName = c.name
+  local pKey = pendingKey(contactName, msgId)
+  local timer = later(function()
+    local p = pendingSends[pKey]
+    if not p then return end
+    pendingSends[pKey] = nil
+    if p.entry then p.entry.status = "failed" end
+    if M.onPendingTimeout then M.onPendingTimeout(p) end
+  end, SEND_ECHO_TIMEOUT_MS)
+  pendingSends[pKey] = { contactName = contactName, entry = entry, timer = timer }
+  c.unseenCount = 0
+  return { ok = true, entry = entry }
 end
 
 return M

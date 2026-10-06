@@ -1383,6 +1383,7 @@ local EXPORT = {
   parseImageInner = parseImageInner,
   armorPayload = armorPayload,
   estimateMsgLines = estimateMsgLines,
+  msgIdFromCounter = msgIdFromCounter,
   matchHeader2 = matchHeader2,
   whisperCommand = whisperCommand,
   telepathyCommand = telepathyCommand,

@@ -328,3 +328,36 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
   OpenScrollRetry/ScrollBeforeAttach/ReopenScroll; w3b -> test_ui_f12
   W3b + settings; w3e -> test_w3e (16) + pigulki test_ui_f12.
 - Fala M4 domknieta: tracker [x] w PLAN.md (w tym samym commicie).
+
+## 12. Dowód red→green M5a (2026-10-06, fala M5 krok 1)
+
+- RED (lokalnie): `tests/lua/test_pending_sends.lua` (15 przypadków:
+  port rp test_pending_sends.py 10 + test_ctrl_send_error.py 5) padał na
+  drzewie po M4h: `brak funkcji pendingKey` (A1/A2 nie istniały w
+  porcie); pozostałe 8 suite'ów zielonych.
+- GREEN: logic.lua — A1/A2 werbatim z rp index.ts: pendingKey
+  ("nazwa:msgId"), ctlKey ("ctl:"), findByGenitive/findByDative/
+  resolvePendingKey (fallback skanem wylacznie przy jednym trafieniu),
+  pendingSends + timeout 5 s (SEND_ECHO_TIMEOUT_MS=5000),
+  noticedEchoes (ECHO_NOTICE_TTL_MS=30000), controlEcho (rp EchoTracker
+  przez wire.newEchoTracker; onDelivered/onTimeout per kind: mc-del-leg,
+  del, wipe, pair-offer, pair-accept), noteSent/lastSentRef +
+  SEND_ERROR_WINDOW_MS=3000, handleSendError (galaz ctrl per akcja —
+  zero dotkniecia wpisow), handleEcho (kontrolka PRZED pendingSends),
+  doDeleteRemote (kasowanie lokalne dopiero w onDelivered kind "del",
+  guard deletingEntries), doWipeHistory, M.sendText (sciezka jawna bez
+  sledzenia + szyfrowana z pending). Rejestracje echa + ctrl w
+  doPairClick/doAcceptClick/doUnpairClick; doResetNotifyClick rejestruje
+  bez lastSentRef (1:1 rp). wiring.lua: onEcho przez handleEcho
+  ("hide" = deleteLine), sendError -> handleSendError, wstrzykniecie
+  logic.contacts. transport.lua: sendFrameLines (armor + cap telepatii
+  2 linie + komendy nosnika z form). ui.lua: sendText deleguje do
+  logiki; hooki setStatus/onPendingTimeout. wire.lua: eksport
+  msgIdFromCounter (byl local).
+- Adaptacje (M4-D6) zapisane w komentarzach suite'u i zrodel: Map.set ->
+  pendingSends[pKey] (pin na literal tabeli, czyszczenia "= nil" poza
+  licznikiem), Date.now -> getEpoch() z birnikiem os.time, licznik
+  setow rp == 2 (sendText + sendMulticastLeg) -> 1 do M6, window.set
+  Timeout -> tempTimer/killTimer z guardem istnienia.
+- Bramki: lua 9/9 (249 fixture), node 21/21, XML OK,
+  hygiene OK (117 plikow), metadata OK.

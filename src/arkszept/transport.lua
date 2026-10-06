@@ -95,6 +95,34 @@ function EXPORT.send(cmd)
   send(cmd, false)
 end
 
+-- Wysylka ramki po liniach zbroi (rp sendFrameLines, index.ts:1221):
+-- nosnik z kontaktu (forceBearer: parowanie zawsze szeptem, bo osoba
+-- na lokacji), cap telepatii TELEPATHY_MAX_LINES przed drutem.
+-- wire ladowany leniwie — transport laduje sie przed wire alfabetycznie,
+-- wywolanie jest z czasu wysylki (po petnym loadzie paczki).
+function EXPORT.sendFrameLines(c, frame, msgId, forceBearer)
+  local wire = require("arkszept.wire")
+  local bearer = forceBearer or (c and c.bearer) or "szept"
+  local armorOk, lines = pcall(wire.armorPayload, frame, msgId)
+  if not armorOk then return { ok = false, reason = "Wiadomość za długa" } end
+  if bearer == "telepatia" and #lines > 2 then
+    -- cap 1:1 rp TELEPATHY_MAX_LINES (logic.lua eksportuje te sama stala);
+    -- tu litera z uwagi na ladunek przed logic (brak cyklu require)
+    return { ok = false,
+      reason = "Za długie na telepatię — skróć albo przełącz nośnik na szept" }
+  end
+  for _, line in ipairs(lines) do
+    if bearer == "telepatia" then
+      EXPORT.send(wire.telepathyCommand(
+        (c and c.genitive and c.genitive ~= "") and c.genitive or (c and c.name), line))
+    else
+      EXPORT.send(wire.whisperCommand(
+        (c and c.dative and c.dative ~= "") and c.dative or (c and c.name), line))
+    end
+  end
+  return { ok = true }
+end
+
 local function removeOld()
   if exists(GROUP_NAME, "trigger") then
     pcall(killTrigger, GROUP_NAME)
