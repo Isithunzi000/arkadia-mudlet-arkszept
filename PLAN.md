@@ -852,7 +852,17 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   analizie M7b), transport gag=false + deleteLine z wiringu, smoke
   dwustronny 22/22, bramki 17/17 lua + 21/21 node — WERYFIKACJE §22;
   zostaly: M7b scenariusz harnessu Mudlet↔www + reczna weryfikacja
-  fallbacku na buildzie bez qtimageformats)
+  fallbacku na buildzie bez qtimageformats; M7b gotowe 2026-10-06:
+  klikniecia parowania w logice same wysylaja ramke — doPairClick/
+  doAcceptClick/doUnpairClick/doResetNotifyClick dopelnione o
+  transport.sendFrameLines 1:1 z rp (index.ts:4160/4211/4248/4282;
+  4 pre-existing bugi: ramka zwracana z logiki ginela w UI i oferta/
+  akceptacja nigdy nie wylatywaly z klienta — wykryte scenariuszem
+  E2E M7b w harnessie), test_clicksend RED→GREEN (18/18 lua,
+  21/21 node — WERYFIKACJE §23; scenariusz harnessu: vendor mirror +
+  guard pinu + leg wasmoon + arkszept-ios-mudlet-www.test.mjs w repo
+  arkadia-dargoth-testy); zostala: reczna weryfikacja fallbacku
+  na buildzie bez qtimageformats)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)

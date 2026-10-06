@@ -54,6 +54,13 @@ function M.doPairClick(c)
   controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
   lastSentAt = M.nowMs()
   lastSentRef = { contactName = c.name, ctrl = "pair-offer" }
+  if r and r.frame then
+    -- M7b-fix 1:1 rp (index.ts:4160): klik sam wysyla ramke (forceBearer
+    -- "szept" — parowanie z osoba na lokacji); UI nie dobiera sie do
+    -- ramki kontrolnej. Bez tego oferta ginela w warstwie UI.
+    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept")
+    if not sent.ok then return nil end
+  end
   if c.history then
     -- teksty F-4 werbatim: z imieniem po dwukropku, bez odmiany przypadkow
     wire.pushCapped(c.history, {
@@ -72,6 +79,11 @@ function M.doAcceptClick(c)
   lastSentAt = M.nowMs()
   lastSentRef = { contactName = c.name, ctrl = "pair-accept" }
   c.desync = false
+  if r and r.frame then
+    -- M7b-fix 1:1 rp (index.ts:4211): akceptacja tez szeptem
+    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept")
+    if not sent.ok then return nil end
+  end
   return r and r.frame or nil
 end
 
@@ -98,6 +110,9 @@ function M.doUnpairClick(c)
     controlEcho.register(ctlKey(msgId), { kind = "unpair", contactName = c.name })
     lastSentAt = M.nowMs()
     lastSentRef = { contactName = c.name, ctrl = "unpair" }
+    -- M7b-fix 1:1 rp (index.ts:4248): UNPAIR szyfrowany PRZED teardown
+    -- kluczy wylatuje na drut; ramka zwracana tylko dla kontraktu.
+    transport.sendFrameLines(c, frame, msgId)
   end
   return frame
 end
@@ -108,7 +123,10 @@ function M.doResetNotifyClick(c)
   -- (reset nie ma wpisu w CTRL_ERROR_MSGS; blad gry nie jest do niego
   -- przypisywany — rp index.ts:4267-4277)
   controlEcho.register(ctlKey("AAA"), { kind = "reset", contactName = c.name })
-  return c.machine:clickResetNotify().frame
+  -- M7b-fix 1:1 rp (index.ts:4282): reset-notify tez sam wylatuje
+  local frame = c.machine:clickResetNotify().frame
+  if frame then transport.sendFrameLines(c, frame, "AAA") end
+  return frame
 end
 
 function M.canAcceptOffer(c)

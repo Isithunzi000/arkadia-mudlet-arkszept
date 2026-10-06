@@ -897,3 +897,45 @@ zaseedowana 70× stirEntropy per strona — próg 64)
 - Fala M7: M7a2 gotowe; następny krok M7b (scenariusz harnessu
   Mudlet↔www) — ścieżka odbioru istnieje, luka zamknięta. Dalej
   ręczna weryfikacja fallbacku poza sandboxem przed zamknięciem M7.
+
+## §23 — M7b-fix: kliknięcia parowania same wysyłają ramkę (2026-10-06)
+
+Luka wykryta przez scenariusz E2E M7b (harness arkadia-dargoth-testy):
+`tests/arkszept-ios-mudlet-www.test.mjs` — oferta z nog Mudlet nie
+docierała do www (0 komend na drucie po kliku „Sparuj").
+
+### Analiza (1:1 z rp 4.0.2)
+
+rp: `doPairClick` (index.ts:4140), `doAcceptClick` (:4185),
+`doUnpairClick` (:4230), `doResetNotifyClick` (:4268) — każdy kończy się
+`sendFrameLines(c, frame, msgId [, "szept"])` **wewnątrz siebie**; UI
+nie dobiera się do ramki kontrolnej. Port: wszystkie cztery zwracały
+ramkę, a warstwa UI (`ui.switchTo` → `M.onAction`) odrzucała wynik —
+ramka ginęła. Parowanie z poziomu UI nigdy nie wysłałoby oferty/
+akceptacji/UNPAIR/reset-notify (4 pre-existing bugi).
+
+### RED→GREEN (lokalnie)
+
+- RED: `tests/lua/test_clicksend.lua` (nowy) — strażnik: `sendFrameLines`
+  w ciele każdej z 4 funkcji + forceBearer `"szept"` w ofercie/
+  akceptacji; funkcjonalnie: stub `send()` nagrywa komendy, maszyny
+  deterministyczne (skalar bez losowości, bajt rozróżniający NIE w
+  priv[1] — clamp X25519), oferta `szepnij bob …` po `doPairClick`,
+  akceptacja `szepnij ali …` po rxOffer + `doAcceptClick`.
+  Na starym kodzie: **17/17 → 17 passed, 1 failed** (funkcjonalny
+  pair też padał — 0 komend).
+- GREEN: `logic.lua` — `transport.sendFrameLines` dopisane we
+  wszystkich czterech klikach (komentarze M7b-fix z odnośnikami rp;
+  oferta/akceptacja forceBearer `"szept"` — parowanie z osobą na
+  lokacji; przy porażce wysyłki oferty/akceptacji wczesny powrót —
+  wpis „Wysłano ofertę" dopisywany dopiero po wysyłce, jak w rp).
+  **18/18 lua**, node 8/8, XML/hygiene/metadata OK.
+
+### Bramki po M7b-fix
+
+- `test_clicksend.lua` — 3 grupy asercji (strażniki ×6, pair, accept).
+- Pełny zestaw: **lua 18/18** (17 wcześniejszych + test_clicksend),
+  **node 21/21**, XML OK, hygiene OK (129 plików), metadata OK.
+- Fixture-fixy w teście (nie produkcja): rxOffer przyjmuje ramkę
+  sparsowaną przez `wire.parseFrame2` (po drucie lecą bajty — odbiorca
+  parsuje jak gra).
