@@ -187,10 +187,27 @@ local function onSysUninstallPackage(event, name)
   end
 end
 
+-- GMCP Objects -> stan celowania multicastu (M6a). Mudlet utrzymuje
+-- _G.gmcp.Objects aktualne; eventy dzwonia po aktualizacji paczki.
+local function onObjectsNums()
+  local okG, gmcp_objects = pcall(require, "arkszept.gmcp_objects")
+  if not okG then return end
+  local g = rawget(_G, "gmcp")
+  gmcp_objects.applyNums(g and g.Objects and g.Objects.Nums or nil)
+end
+local function onObjectsData()
+  local okG, gmcp_objects = pcall(require, "arkszept.gmcp_objects")
+  if not okG then return end
+  local g = rawget(_G, "gmcp")
+  gmcp_objects.applyData(g and g.Objects and g.Objects.Data or nil)
+end
+
 function M.registerEvents()
   if registerAnonymousEventHandler then
     registerAnonymousEventHandler("sysExitEvent", onSysExitEvent)
     registerAnonymousEventHandler("sysUninstallPackage", onSysUninstallPackage)
+    registerAnonymousEventHandler("gmcp.Objects.Nums", onObjectsNums)
+    registerAnonymousEventHandler("gmcp.Objects.Data", onObjectsData)
   end
 end
 

@@ -553,6 +553,7 @@ function M.handleEcho(echoTarget, payload, medium)
       else
         pending.entry.status = "delivered"
       end
+      if pending.onDone then pending.onDone() end -- kolejka szeregowa M6
       return "hide"
     end
     -- pierwszy fragment — notka; kolejne znikaja cicho do konca TTL
@@ -770,6 +771,274 @@ function M.sendText(c, text)
   pendingSends[pKey] = { contactName = contactName, entry = entry, timer = timer }
   c.unseenCount = 0
   return { ok = true, entry = entry }
+end
+
+-- --- Multicast (M6a: rdzen wysylki; UI pickera = M6b) ---
+
+local function mcReasonList(list)
+  local out = {}
+  for _, s in ipairs(list) do
+    out[#out + 1] = s.name .. " (" .. s.reason .. ")"
+  end
+  return table.concat(out, ", ")
+end
+
+-- 1d: normalizacja do auto-zaznaczania (rp mcNorm): bez diakrytykow +
+-- male. Adaptacja: rp robi NFD-strip (ogolny) — port mapuje zlozone
+-- znaki polskie NFC (wystarcza imiona z Arkadii; deterministyczne
+-- w C-locale, gdzie lower() nie rusza bajtow >= 0x80).
+local MC_DIACRITICS = {
+  ["ą"] = "a", ["ć"] = "c", ["ę"] = "e", ["ł"] = "l", ["ń"] = "n",
+  ["ó"] = "o", ["ś"] = "s", ["ź"] = "z", ["ż"] = "z",
+  ["Ą"] = "a", ["Ć"] = "c", ["Ę"] = "e", ["Ł"] = "l", ["Ń"] = "n",
+  ["Ó"] = "o", ["Ś"] = "s", ["Ź"] = "z", ["Ż"] = "z",
+}
+function M.mcNorm(s)
+  s = tostring(s or "")
+  for d, b in pairs(MC_DIACRITICS) do
+    s = string.gsub(s, d, b)
+  end
+  return string.lower(s)
+end
+
+-- 1d: imie jako SLOWO w opisie (rp regex (?:^|\W)name(?:$|\W)).
+-- %w w C-locale = [A-Za-z0-9] — po mcNorm stringi sa ASCII, wiec
+-- wystarczy sprawdzenie znaku przed/po trafieniu (plain find, bez regex).
+function M.mcWordMatch(name, desc)
+  if not name or name == "" then return false end
+  desc = tostring(desc or "")
+  local init = 1
+  while true do
+    local s, e = string.find(desc, name, init, true)
+    if not s then return false end
+    local before = s > 1 and string.sub(desc, s - 1, s - 1) or ""
+    local after = e < #desc and string.sub(desc, e + 1, e + 1) or ""
+    if (before == "" or not string.match(before, "%w"))
+        and (after == "" or not string.match(after, "%w")) then
+      return true
+    end
+    init = e + 1
+  end
+end
+
+-- 1d: auto-zaznaczanie NIGDY nie wysyla — zwraca imiona sparowanych
+-- kontaktow, ktorych imie wystepuje jako slowo w ktorymkolwiek opisie
+-- z GMCP (desc to pelny opis postaci, nigdy czyste imie — brak imienia
+-- w opisie = brak oficjalnego poznania, 0 dopasowan jest POPRAWNE).
+function M.mcMatchContacts(contacts, descs)
+  local wanted = {}
+  for _, d in ipairs(descs or {}) do
+    wanted[#wanted + 1] = M.mcNorm(d)
+  end
+  local out = {}
+  for _, c in ipairs(contacts or {}) do
+    if c.name and c.machine and c.machine.state == "sparowany"
+        and c.machine.session and c.machine.session.active then
+      local n = M.mcNorm(c.name)
+      for _, w in ipairs(wanted) do
+        if w ~= "" and M.mcWordMatch(n, w) then
+          out[#out + 1] = c.name
+          break
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- Agregat statusu wpisu grupowego z nog (rp mcAggregate, index.ts:5724):
+-- pending gdy jakakolwiek noga pending, delivered gdy wszystkie
+-- dostarczone, failed w pozostalych przypadkach.
+function M.mcAggregate(entry)
+  local legs = entry and entry.recipients
+  if not legs then return end
+  for _, l in ipairs(legs) do
+    if l.status == "pending" then
+      entry.status = "pending"
+      return
+    end
+  end
+  for _, l in ipairs(legs) do
+    if l.status ~= "delivered" then
+      entry.status = "failed"
+      return
+    end
+  end
+  entry.status = "delivered"
+end
+
+-- Wspolny ladunek tekstowy 1:1/multicast (rp mcTextInner): ramka
+-- czasowa 0x05 gdy wlaczono znikanie, zwykly TEXT 0x00 inaczej.
+local function mcTextInner(m, ttlSec)
+  if ttlSec then
+    return wire.buildTextTimedInner(ttlSec, m)
+  end
+  local body = require("arkszept.utf8").encode(m)
+  if not body then return nil end
+  local inner = {}
+  inner[1] = 0x00 -- INNER2_TEXT (pkt. 4)
+  for i = 1, #body do inner[#inner + 1] = body[i] end
+  return inner
+end
+
+-- Jedna szyfrowana noga multicastu (rp sendMulticastLeg, index.ts:5737):
+-- seal sesja odbiorcy + ramki szeptem (forceBearer — multicast zakazany
+-- na telepatii, guard juz w transport) + sledzenie echa. Rozstrzygniecie
+-- (echo / blad gry / timeout) odpala advance() — jedna noga w locie,
+-- atrybucja bledow tego wymaga (kolejka szeregowa U3).
+local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advance)
+  local sealed = rc.machine.session.seal(inner)
+  if not sealed.ok then
+    leg.status = "failed"
+    leg.reason = "błąd szyfrowania" .. (sealed.reason and (": " .. tostring(sealed.reason)) or "")
+    M.mcAggregate(entry)
+    if advance then advance() end
+    return
+  end
+  -- C1: meta per noga — counter ramki + epoka sesji (lookup reakcji
+  -- i zdalnego kasowania per odbiorca; adaptacja sessionFp -> epoch,
+  -- jak F10 w M5c). Wpis grupowy celowo BEZ countera (jedna tresc,
+  -- rozne liczniki per odbiorca — ratchet przesuwa sie per noga).
+  local fr = wire.parseFrame2(sealed.frame)
+  if fr and fr.type == "msg" then
+    leg.counter = fr.counter
+    leg.epoch = M.epochOf(rc)
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  local sent = transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer)
+  if not sent.ok then
+    leg.status = "failed"
+    leg.reason = "błąd wysyłki: " .. tostring(sent.reason)
+    M.mcAggregate(entry)
+    if advance then advance() end
+    return
+  end
+  noteSent(rc.name, entry, leg)
+  local legKey = pendingKey(rc.name, msgId)
+  local timer = later(function()
+    local p = pendingSends[legKey]
+    if not p then return end
+    pendingSends[legKey] = nil
+    p.mcLeg.status = "failed"
+    p.mcLeg.reason = "brak echa"
+    M.mcAggregate(entry)
+    if M.onPendingTimeout then M.onPendingTimeout(p) end
+    if p.onDone then p.onDone() end
+  end, SEND_ECHO_TIMEOUT_MS)
+  pendingSends[legKey] = {
+    contactName = rc.name,
+    entry = entry,
+    timer = timer,
+    mcLeg = leg,
+    viewName = host.name,
+    onDone = advance,
+  }
+end
+
+-- Wysylka multicastu (rp sendMulticast, index.ts:5823). Adaptacja D6:
+-- rp czyta zaznaczenie z modulowego stanu UI (mcPicked); port dostaje
+-- liste celow z zewnatrz (picker UI dobija w M6b — wstrzykiwanie
+-- zaleznosci jak M3-D2). Zwraca wpis grupowy + raport pominietych.
+function M.sendMulticast(host, text, targetNames)
+  if not host then return { ok = false, reason = "Błąd wysyłki" } end
+  local m = tostring(text or ""):gsub("%s+$", "")
+  if m == "" then return { ok = false, reason = "pusta wiadomość" } end
+  local targets, skipped = {}, {}
+  for _, name in ipairs(targetNames or {}) do
+    local k = findContactByName(name)
+    if k and k.machine and k.machine.state == "sparowany"
+        and k.machine.session and k.machine.session.active then
+      targets[#targets + 1] = k
+    else
+      skipped[#skipped + 1] = { name = tostring(name), reason = "niesparowany" }
+    end
+  end
+  if #targets == 0 then
+    local msg = #skipped == 0 and "Zaznacz co najmniej jednego odbiorcę"
+      or ("Pominięto: " .. mcReasonList(skipped))
+    M.setStatus(msg, "error")
+    return { ok = false, reason = msg, skipped = skipped }
+  end
+  -- jeden dymek w aktywnej rozmowie (host); TTL z aktywnej rozmowy
+  local ttlSec = M.loadTtlSec and M.loadTtlSec(host.name) or nil
+  -- Ksztalt McLeg (rp type McLeg): { name, status, reason?, plain?,
+  -- counter?, epoch?, deleted?, reactions? } — counter/epoch dopisuje
+  -- sendMulticastLeg po seale (C1), deleted/reactions przychodza w M6c
+  -- (reakcje + zdalne kasowanie per noga).
+  local legs = {}
+  for _, t in ipairs(targets) do
+    legs[#legs + 1] = { name = t.name, status = "pending" }
+  end
+  local entry = { ts = os.time(), dir = "out", text = m, status = "pending",
+                  recipients = legs }
+  if ttlSec then
+    entry.ttlSec = ttlSec
+    entry.revealed = true
+    entry.expiresAt = M.nowMs() + ttlSec * 1000
+  end
+  wire.pushCapped(host.history, entry, HISTORY_CAP)
+  host.unseenCount = 0
+  local failed = {}
+  -- kolejka szeregowa: noga i+1 startuje po rozstrzygnieciu nogi i
+  local i = 0
+  local function advance()
+    i = i + 1
+    local rc = targets[i]
+    if not rc then
+      M.mcAggregate(entry)
+      local parts = {}
+      if #skipped > 0 then
+        parts[#parts + 1] = "Pominięto: " .. mcReasonList(skipped)
+      end
+      if #failed > 0 then
+        parts[#parts + 1] = "Niedoręczono: " .. mcReasonList(failed)
+      end
+      M.setStatus(#parts > 0 and table.concat(parts, " · ") or "Wysłano do "
+        .. #targets .. " odbiorców", #parts > 0 and "error" or "info")
+      return
+    end
+    local leg = legs[i]
+    if not rc.encryptOut then
+      -- noga jawna: encryptOut odbiorcy OFF — jak 1:1, bez sledzenia
+      local ok, gateErr = M.gateForms(rc, "szept", "wysyłka multicast")
+      if not ok then
+        leg.status = "failed"
+        leg.reason = gateErr
+      else
+        transport.send(wire.whisperCommand(
+          (rc.dative and rc.dative ~= "") and rc.dative or rc.name, m))
+        leg.status = "delivered"
+        leg.plain = true
+      end
+      M.mcAggregate(entry)
+      if leg.status == "failed" then
+        failed[#failed + 1] = { name = leg.name, reason = leg.reason }
+      end
+      advance() -- jawna noga rozstrzyga sie natychmiast
+      return
+    end
+    local ok = M.gateForms(rc, "szept", "wysyłka multicast")
+    if not ok then
+      leg.status = "failed"
+      leg.reason = "zła forma" -- 1:1 z rp (szczegol gateForms w statusie setStatus)
+      M.mcAggregate(entry)
+      failed[#failed + 1] = { name = leg.name, reason = leg.reason }
+      advance()
+      return
+    end
+    local inner = mcTextInner(m, ttlSec)
+    if not inner then
+      leg.status = "failed"
+      leg.reason = "Błąd kodowania UTF-8"
+      M.mcAggregate(entry)
+      failed[#failed + 1] = { name = leg.name, reason = leg.reason }
+      advance()
+      return
+    end
+    sendMulticastLeg(host, rc, entry, leg, inner, "szept", advance)
+  end
+  advance()
+  return { ok = true, entry = entry, skipped = skipped }
 end
 
 return M

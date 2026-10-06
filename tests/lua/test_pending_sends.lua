@@ -67,15 +67,19 @@ local function t_set_only_keyed_args()
   -- (handleEcho, timeout) nie sa setami — jak w rp (licznik .set()
   -- nie lapie .delete())
   local n = 0
-  for _ in string.gmatch(SRC.logic, "pendingSends%[pKey%]%s*=%s*%{") do n = n + 1 end
-  assert(n == 1, "pendingSends[pKey] = { x" .. n .. ", oczekiwano 1 (sendText)")
+  -- klucz zmiennej (pKey/legKey) — jak w rp: licznik .set() nie zalezy
+  -- od nazwy zmiennej klucza
+  for _ in string.gmatch(SRC.logic, "pendingSends%[[%w_]+%]%s*=%s*%{") do n = n + 1 end
+  -- M6a: sendMulticastLeg dolozyl drugi set (rp liczy .set() == 2:
+  -- sendText + sendMulticastLeg, index.ts)
+  assert(n == 2, "pendingSends[klucz] = { x" .. n .. ", oczekiwano 2 (sendText + sendMulticastLeg)")
   local bare = string.find(SRC.logic, "pendingSends[msgId", 1, true)
   assert(not bare, "pendingSends[msgId ...] - klucz bez kontaktu")
   local uses = 0
   for _ in string.gmatch(SRC.logic, "pendingKey%(") do uses = uses + 1 end
-  -- rp: definicja + resolvePendingKey + 2 sety = 4; port M5a ma 1 set
-  -- (sendText), sendMulticastLeg dochodzi w M6 -> spodziewane 3
-  assert(uses >= 3, "pendingKey( x" .. uses .. ", oczekiwano >= 3")
+  -- rp: definicja + resolvePendingKey + 2 sety = 4; port M6a: 2 sety
+  -- (sendText + sendMulticastLeg) -> spodziewane 4
+  assert(uses >= 4, "pendingKey( x" .. uses .. ", oczekiwano >= 4")
 end
 
 local function t_get_delete_only_with_pendingkey()

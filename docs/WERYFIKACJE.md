@@ -526,3 +526,62 @@ w test_ui_m5; interlock → `t_gates`/`t_can_react_gated` w test_ui_m5.
 Bramki portu po M5d: lua 11/11 (249 fixture), node 21/21, XML OK,
 hygiene OK, metadata OK. Tracker M5 przelaczony w PLAN.md w tym samym
 commicie co ten dowod.
+
+
+## 17. M6a: gmcp_objects + rdzen multicastu (2026-10-06, fala M6)
+
+RED lokalny (reguła: nigdy przez CI): nowa suita `tests/lua/test_mc.lua`
+(13 przypadków: port test_mc_leg_meta 2 + kolejka szeregowa 1 + filtry/
+agregat 3 + mcNorm/mcWordMatch 2 + gmcp 5) + podniesiony pin guardu M5a
+(`pendingSends[klucz] = {` 1→2 sety — rp liczy `.set() == 2`: sendText +
+sendMulticastLeg). Na starym kodzie: test_mc.lua padała na braku
+rdzenia (`brak konstruktora nog multicastu`), guard M5a padał (`x1,
+oczekiwano 2`). Smoke funkcyjny nowych ścieżek padał na braku modułu.
+
+GREEN: 12/12 suit Lua (11 dotychczasowych + test_mc), fixture 249,
+node 21/21, XML OK (gmcp_objects.lua wchodzi przez glob builda),
+hygiene OK (121 plików), metadata OK.
+
+Zakres implementacji:
+
+- `src/arkszept/gmcp_objects.lua` (nowy) — stan celowania multicastu,
+  semantyka 1:1 ze shimem www (`engines/www-arkadia_arkszept/
+  arkszept.js`, port ~80 linii TeamManager/ObjectManager Dargotha):
+  `applyNums` (replace; id spadające z listy wypadają ze stanu),
+  `applyData` (merge per id), `getObjectsOnLocation` (kopie + id +
+  `__category`: avatar→player, team→team, avatar wygrywa z team),
+  `getTeamMembers` (unikalne desc przy team=true), `reset`. Guard `{}`:
+  funkcje nigdy nie zwracają nil na pustym stanie. Pole team_leader
+  trzymane w scalonych danych (konsument późniejszy). W wiring.lua
+  eventy `gmcp.Objects.Nums/Data` podpinają apply* pod `_G.gmcp`.
+- `logic.lua` — multicast core (port rp index.ts:5724-5912):
+  `mcAggregate` (pending gdy jakakolwiek noga pending; delivered gdy
+  wszystkie; failed inaczej), `sendMulticastLeg` (lokalna: seal sesją
+  odbiorcy, forceBearer „szept” — guard telepatii 1:1 już w transporcie
+  od M5c, meta nogi `leg.counter = fr.counter` + `leg.epoch = M.epochOf(rc)`
+  po seale — adaptacja sessionFp→epoch jak F10 w M5c, pendingSends pod
+  `pendingKey(rc.name, msgId)` z `mcLeg`/`viewName`/`onDone`), kolejka
+  szeregowa przez `advance()` (jedna noga w locie — atrybucja błędów),
+  `M.sendMulticast(host, text, targetNames)` — adaptacja D6: rp czyta
+  zaznaczenie ze stanu modułowego UI (mcPicked), port dostaje listę celów
+  z zewnątrz (picker UI dobija w M6b; wstrzykiwanie jak M3-D2). Noga
+  jawna (encryptOut odbiorcy OFF): komenda przez transport.send bez
+  śledzenia, 1:1 z rp (brak noteSent za plain legę). gateForms per noga
+  → `leg.reason = "zła forma"`. Pominięci niesparowani z powodem,
+  status zbiorczy „Pominięto: … · Niedoręczono: …”. TTL z hosta
+  (loadTtlSec), wpis grupowy bez countera (ratchet per noga).
+- `logic.lua` — łatka `handleEcho`: `pending.onDone()` także na ścieżce
+  delivered (M5a odpalało onDone tylko w handleSendError/timeout; kolejka
+  M6 wymaga rozstrzygnięcia na każdej ścieżce, jak `resolve` w rp).
+- `mcNorm`/`mcWordMatch`/`mcMatchContacts` — auto-zaznaczanie 1d rp:
+  normalizacja (mapa złożonych polskich znaków NFC + lower —
+  adaptacja: rp robi ogólny NFD-strip; C-locale nie rusza bajtów ≥0x80,
+  determinizm), imię jako SŁOWO w opisie (granica po `%w`, plain find
+  bez regexów). 0 dopasowań = poprawny wynik (brak poznania oficjalnego).
+
+Smoke funkcyjny (stuby wire/transport): ścieżki jawnym natychmiast,
+pominięcie niesparowanego, pusta lista celów, TTL z hosta, agregaty,
+granice słowa — zielone.
+
+Zostało w fali M6: M6b (UI pickera + A5 reset), M6c (reakcje + emoji +
+mute), M6d (scenariusze harnessu + overcap + tracker).

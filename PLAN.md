@@ -564,6 +564,27 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   wisiał do timeoutu 30 s. Fix: resolveLuaBin (LUA_BIN/lua5.1/lua +
   asercja wersji 5.1) + fail-fast; red→green lokalny na shim-PATH
   (dowód §15).
+- **Postęp 2026-10-06 (fala M6):** M6a zielone — `gmcp_objects.lua`
+  (semantyka 1:1 ze shimem www: Nums=replace, Data=merge per id,
+  `__category` avatar→player/team→team, drużyna po unikalnym desc,
+  guard `{}`; eventy `gmcp.Objects.Nums/Data` w wiring) + rdzeń
+  multicastu w logic.lua (port rp sendMulticast/sendMulticastLeg/
+  mcAggregate: meta nogi counter+epoch po seale — adaptacja sessionFp→
+  epoch jak F10, kolejka szeregowa jedna-noga-w-locie przez p.onDone
+  także na ścieżce delivered, noga jawna per odbiorca encryptOut OFF,
+  gateForms per noga „zła forma", pominięci niesparowani z powodem,
+  agregat pending/delivered/failed, TTL z hosta). mcNorm/mcWordMatch/
+  mcMatchContacts: normalizacja NFC polskich znaków + granica słowa
+  (adaptacja NFD-strip rp — wystarcza imiona z Arkadii). Adaptacja D6:
+  rp czyta mcPicked ze stanu UI — port dostaje listę celów z zewnątrz
+  (picker UI dobija w M6b, wstrzykiwanie jak M3-D2). Port
+  test_mc_leg_meta (2) + gmcp (5) + matryca (6) w tests/lua/test_mc.lua;
+  pin guardu M5a 1→2 sety pendingSends (rp liczy .set() == 2). Smoke
+  funkcyjny ścieżek jawnym/filtrów/TTL zielony. Dowód §17. Zostało w
+  fali: M6b UI multicastu (picker Do, auto-select, wiersz statusu, A5
+  reset), M6c reakcje + emoji + mute, M6d scenariusze harnessu
+  (multicast, mc-delete, mc-reactions, telepatia-limity, emoji) +
+  overcap + tracker.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 
