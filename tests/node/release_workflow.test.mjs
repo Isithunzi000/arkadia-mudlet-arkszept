@@ -65,3 +65,10 @@ test('spojnosc guarda z version.lua (guard bez sztywnej wersji)', () => {
     !yml.includes('"' + v + '"'),
     'guard z sztywno wpisana wersja (ma czytac version.lua)');
 });
+
+test('walidacja XML po generacji (dist/ nie jest w repo)', () => {
+  const iGen = yml.indexOf('build_xml.py');
+  const iVal = yml.indexOf('validate_xml.py');
+  assert.ok(iGen > -1, 'release.yml bez build_xml.py (dist/ w .gitignore)');
+  assert.ok(iVal > iGen, 'validate przed generacja XML');
+});

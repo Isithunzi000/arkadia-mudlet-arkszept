@@ -50,6 +50,9 @@ jobs:
             exit 1
           fi
 
+      - name: "Generacja XML ze zrodel (dist/ nie jest w repo)"
+        run: python3 scripts/build_xml.py
+
       - name: "Validate XML (expat, linia/kolumna)"
         run: python3 scripts/validate_xml.py
 
