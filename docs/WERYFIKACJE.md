@@ -311,3 +311,20 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
   sasFromFp8), roundtrip MSG -> MSGOK z tekstem "tajny komunikat SAS".
 - Bramki: lua 8/8 (249 fixture), node 21/21, XML OK,
   hygiene OK (116 plikow), metadata OK.
+
+## 11. Scenariusze harnessu M4 na live main (2026-10-06, fala M4 krok 4)
+
+- Zrodlo: tarball REST `arkadia-dargoth-testy@main` =
+  9e620b06c8d1950c5ff1b451a16a74052facd170 (2026-10-05). Lokalny mirror
+  z 2026-10-04 odrzucony (brak 5 plikow scenariuszy i silnika
+  engines/arkadia-dargoth-arkszept — regula §7).
+- Silnik: vendorowany w harnessie engines/arkadia-dargoth-arkszept
+  (bundling esbuild w vm-sandbox; UI nie dotyka repo portu).
+- Wynik: 5/5 plikow, 49/49 testow, dwa niezalezne biegi (brak flakow):
+  lista-layout 15, kompozer 18, ui-polish 5, w3b 5, w3e 6.
+- Mapping na port (M4-D4): lista-layout -> test_ui_f12 ContactList/U1/U2
+  + test_ui HistoryFlexWins; kompozer -> test_ui F7/F8 + test_ui_f12
+  U2/W3cd + licznik linii z estimateMsgLines; ui-polish -> test_ui
+  OpenScrollRetry/ScrollBeforeAttach/ReopenScroll; w3b -> test_ui_f12
+  W3b + settings; w3e -> test_w3e (16) + pigulki test_ui_f12.
+- Fala M4 domknieta: tracker [x] w PLAN.md (w tym samym commicie).

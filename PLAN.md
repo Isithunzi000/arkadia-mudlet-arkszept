@@ -529,7 +529,10 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   dowód §10. Przy okazji naprawiony realny błąd portu w logic.lua
   (`m:rxOffer`/`m:rxAccept` z dwukropkiem — self przesuwał argumenty,
   parowanie w grze by się wywalało identycznie jak w RED harnessu).
-  Zostało w fali: scenariusze harnessu (5 plików), tracker `[x]`.
+  M4h — scenariusze harnessu na live main 9e620b06: 5/5 plików, 49/49
+  testów (lista-layout 15, kompozer 18, ui-polish 5, w3b 5, w3e 6), dwa
+  niezależne biegi; dowód §11. Tracker `[x]` w commicie zamykającym.
+  Fala M4 domknięta.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 
@@ -762,7 +765,9 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   1-arg → błąd w load; RED: test_transport pada na starym init (parent
   po nazwie), GREEN: lua 4/4, node 20/20, web-smoke 10/10, AppImage:
   PROBE INCOMING/SENDERROR/TELEREMOTE/PANEL ×2 + gag wizualny 5/5)
-- [ ] M4 logika ToS + storage + panel (zielone światło: __)
+- [x] M4 logika ToS + storage + panel (zielone światło: 2026-10-05/06;
+  red→green lokalny: M4a §8, M4f §9, M4g §10; scenariusze harnessu M4
+  5/5 plików = 49/49 testów na live main 9e620b06 §11)
 - [ ] M5 echo resolution + kontrolki (zielone światło: __)
 - [ ] M6 telepatia + multicast + reakcje (zielone światło: __)
 - [ ] M7 IoS (zielone światło: __)
