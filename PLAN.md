@@ -875,8 +875,11 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   RED→GREEN (lua 19/19, node 8/8 — WERYFIKACJE §24; trzy warstwy
   usterek wykryte przy GREEN: string.char zamiast \xNN, harness emit
   bez nazwy zdarzenia, harness bez plików po downloadFile)
-  - [ ] M8b release.yml + test_publication.py port + scenariusze
-  updatera w harnessie
+  - [x] M8b release.yml + test_publication.py port + scenariusze
+  updatera w harnessie — gotowe 2026-10-07 (M8b-1: test_publication 9/9
+  + README sync; M8b-2: release.yml + strażnik kontraktu + fix YAML;
+  M8b-3: scenariusze updatera 4/4 w harnessie + vendor @ bda9df94;
+  WERYFIKACJE §25-§27)
     - [x] M8b-1 test_publication.py (9 testów) + sync opisu README —
     gotowe 2026-10-07: port koncepcji rp402 (opis config.lua ==
     README, README bez notatek prywatnych, wersja == release 1.0.0,
