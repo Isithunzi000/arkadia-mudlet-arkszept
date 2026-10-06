@@ -902,6 +902,15 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     sources.json repo arkadia-mpackage 443f49ed z fixture treningi +
     arkszept; sync-publish NIE uruchomiony — wyłącznie ręczny
     workflow_dispatch ownera)
+  - [x] M8d krytyczny fix ładowania modułów + v1.0.1 — gotowe
+    2026-10-07 (commit f3ce543c; RED tests/test_xml_modules.py 3/3 na
+    starym dist -> GREEN: build_xml rejestruje package.preload + item
+    zz_bootstrap z require w kolejności zależności; drugi fix E2E:
+    detekcja fallbacku AVIF/WebP przez getLabelSizeHint zamiast
+    res==false z setBackgroundImage; wersja 1.0.1; E2E AppImage 5.0.1
+    FAILS=0: 20/20 modułów ok, showImageEntry png=true/webp=false;
+    tag v1.0.1, Release run 37534497981 success; re-vendor testy-live
+    cc3e93ac; WERYFIKACJE §29)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

@@ -1157,3 +1157,61 @@ published_at release (spójność z testem wariantu).
 Świadome odstępstwo: sync-publish (OIDC → packages.mudlet.org)
 NIE uruchomiony — ręczny workflow_dispatch wyłącznie na rozkaz
 ownera (decyzja ownera z tej fali).
+
+### M8d (krytyczny fix ladowania modulow + v1.0.1; repo portu f3ce543c, testy-live cc3e93ac) [§29]
+
+Kontekst: pelny E2E na oficjalnym AppImage Mudlet 5.0.1 (§28) wykazal,
+ze paczka 1.0.0 laduje sie w prawdziwym kliencie NIEpelnosprawnie:
+`logic/ui/wiring` robia `pcall(require, "arkszept.wire")` na poziomie
+chunka; w Mudlecie moduly sa INLINE w XML (require nie znajduje plikow),
+a kolejnosc alfabetyczna itemow (ui PRZED wire) domyka porazke —
+moduly ladowaly sie jako `{_error = ...}` i cala logika szeptow nie
+zyla. Alias dzialal (transport bez load-time require), wiec harness
+(100% zielony) tego nie wykryl.
+
+Bug 2 wykryty tym samym E2E: `setBackgroundImage` NIE zwraca `false`
+przy niewczytanym pliku (rezultat zawsze `nil`) — PORT.md V3.1
+zakladal `false`, wiec detekcja fallbacku AVIF/WebP w
+`ui.showImageEntry` (`res == false`) nigdy nie wchodzila w prawdziwym
+Mudlecie.
+
+RED (lokalnie, nigdy przez CI):
+1. `tests/test_xml_modules.py` (NOWY, 3 testy) — na starym dist 3/3
+   fail: brak `package.preload` w itemach, brak itemu `zz_bootstrap`,
+   dowod behawioralny lua5.1: `MODULE_ERRORS=3` (logic/ui/wiring z
+   `_error`);
+2. `tests/test_ios.lua` — strażnik detekcji `getLabelSizeHint` w
+   `showImageEntry` — FAIL na starym ui.lua;
+3. `tests/test_publication.py` — wersja 1.0.1 na starym version.lua
+   (1.0.0) — FAIL.
+
+GREEN:
+- `scripts/build_xml.py`: `wrap_script` rejestruje
+  `package.preload["arkszept.<nazwa>"]` (krypto pod
+  `arkszept.crypto.<nazwa>`) zamiast wykonywac chunk przy ladunku;
+  ostatni item `zz_bootstrap` czysci `package.loaded` (reinstall tej
+  samej paczki w sesji przez updater nie moze zwrocic starego cache)
+  i require'uje moduly w jawnej kolejnosci zaleznosci (krypto ->
+  version/base32/... -> wiring), publikujac wyniki do `_G.arkszept.*`;
+- `src/arkszept/ui.lua`: detekcja przez `getLabelSizeHint` (4.15+)
+  porownane z wymiarami z ramki IoS — `false` gdy Qt nie dekoduje
+  formatu (WebP/AVIF bez qtimageformats), fallback w logice;
+- `src/arkszept/version.lua` = 1.0.1.
+Bramki: unittest 12/12, lua 19/19, node 0 fail (strażnik metadata
+zaktualizowany do kontraktu preload), determinizm 2x, hygiene OK.
+
+E2E AppImage 5.0.1 (final, FAILS=0): instalacja paczki 1.0.1, 20/20
+modulow `ok` (w tym logic/ui/wiring bez `_error`), wersja 1.0.1,
+alias `onAlias` = function, Qt dekoduje PNG (sizehint 120x80), AppImage
+BEZ qtimageformats nie dekoduje WebP (sizehint 7x17) — kontrakt
+`ui.showImageEntry`: png=true / webp=false. Fallback AVIF/WebP
+potwierdzony jako wymagany i wykrywalny na prawdziwym buildzie.
+
+Publikacja: tag annotated v1.0.1 (4f325bab) na f3ce543c; dispatch
+release.yml -> run 37534497981 success; release "ArkSzept v1.0.1"
+z assetami .xml + .mpackage. Re-vendor testy-live: pin f3ce543c,
+MANIFEST 24 wpisy (zmienione sha: version.lua, ui.lua, build.lua);
+vitest mirror-sync 3/3; pelny vitest: czerwien wyłacznie pre-existing
+(truwer/dargoth mirrors nieobecne lokalnie). Sync-publish
+(packages.mudlet.org) NIE uruchomiony — wyłacznie ręczny
+workflow_dispatch ownera.
