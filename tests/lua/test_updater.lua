@@ -26,7 +26,7 @@ end
 local function t_straznicy()
   -- stale 1:1 kontrakt (sekcja 7, module-scoped w module)
   assertIn('UPDATE_REPO = "arkadia-mudlet-arkszept"', SRC, "UPDATE_REPO")
-  assertIn('UPDATE_PKG_NAME = "arkszept"', SRC, "UPDATE_PKG_NAME")
+  assertIn('UPDATE_PKG_NAME = "arkadia_mudlet_arkszept"', SRC, "UPDATE_PKG_NAME")
   assertIn('UPDATE_CMD = "/arkszept aktualizuj"', SRC, "UPDATE_CMD")
   assertIn("UPDATE_THROTTLE_SEC = 8 * 3600", SRC, "throttle 8 h")
   assertIn("/releases/latest", SRC, "API releases/latest")
@@ -227,7 +227,8 @@ local function t_manual_flow_success()
   -- tempTimer opoznia instalacje
   assert(#INST == 0 and #TIMERS == 1, "instalacja: tempTimer przed install")
   TIMERS[1]()
-  assert(UNINST[1] == "arkszept", "instalacja: uninstallPackage('arkszept')")
+  assert(UNINST[1] == "arkadia_mudlet_arkszept",
+    "instalacja: uninstallPackage('arkadia_mudlet_arkszept')")
   local legacy = false
   for _, n in ipairs(UNINST) do
     if n:find("arkszept_update", 1, true) then legacy = true end

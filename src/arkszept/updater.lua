@@ -13,7 +13,7 @@ local M = {}
 
 -- Stałe module-scoped 1:1 kontrakt (sekcja 7).
 local UPDATE_REPO = "arkadia-mudlet-arkszept"
-local UPDATE_PKG_NAME = "arkszept"
+local UPDATE_PKG_NAME = "arkadia_mudlet_arkszept"
 local UPDATE_CMD = "/arkszept aktualizuj"
 local UPDATE_THROTTLE_SEC = 8 * 3600
 local UPDATE_API_URL = "https://api.github.com/repos/Isithunzi000/"
@@ -43,9 +43,12 @@ local function currentVersion()
 end
 
 -- Historyczne nazwy paczek na mudlet-web (tozsamosc = nazwa pliku):
--- dawniej <pkg>_update; self = kamizelka na lokalne buildy.
+-- dawniej <pkg>_update; self = kamizelka na lokalne buildy. "arkszept"
+-- = wczesne buildy deweloperskie recznie wrzucane pod krotka nazwa —
+-- bez sprzatniecia zostalaby stara paczka obok nowej (konflikt aliasow).
 local function legacyPkgs()
   return {
+    "arkszept",
     "arkszept_update",
     "arkszept_" .. tostring(currentVersion()):gsub("%.", "_"),
   }

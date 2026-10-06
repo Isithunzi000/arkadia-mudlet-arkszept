@@ -1003,3 +1003,20 @@ releases/latest, `UPDATE_CACHE_PATH` w profilu). Plus: alias
   sas_e2e 1, sync_pin 1, wire_golden 1, zip_determinism 1),
   hygiene OK (130 plików, 0 wulgaryzmów), metadata OK (wersja 1.0.0
   spójna), pin OK, determinizm zip OK (dwa buildy identyczne).
+
+### M8a-fix: UPDATE_PKG_NAME == tożsamość paczki (2026-10-07)
+
+Analiza gotowości M8b wykryła defekt kontraktowy M8a: implementacja
+miała `UPDATE_PKG_NAME = "arkszept"`, a KONWENCJE §9 pkt 3 + build
+(`build_mpackage.py`: `PACKAGE = "arkadia_mudlet_arkszept"`, config.lua
+`mpackage` stała nazwa) mówią wprost `UPDATE_PKG_NAME =
+"arkadia_mudlet_arkszept"`. Konsekwencja buga: `uninstallPackage` nie
+zdjęłoby starej paczki (instalacja pod nazwą z nazwy pliku .mpackage),
+aktualizacja zostawiłaby duplikat obok siebie — konflikt aliasów.
+
+- RED: strażnik w `test_updater.lua` na `"arkadia_mudlet_arkszept"` +
+  asercja `UNINST[1]` — 18 passed, 1 failed (na starym kodzie).
+- GREEN: `UPDATE_PKG_NAME = "arkadia_mudlet_arkszept"`; `legacyPkgs()`
+  rozszerzone o `"arkszept"` (wczesne buildy deweloperskie pod krótką
+  nazwą — bez sprzątnięcia zostają obok nowej paczki). 19/19 lua,
+  node 8/8, hygiene/metadata/pin/determinizm OK.
