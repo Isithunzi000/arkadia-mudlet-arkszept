@@ -6,8 +6,15 @@ escape XML. Wersja PLUGIN_VERSION czytana z src/arkszept/version.lua,
 stempel PLUGIN_BUILD z src/arkszept/build.lua — jedyne źródła prawdy.
 
 Wynik: dist/arkadia_mudlet_arkszept.xml (artefakt, nie commitowany).
-M0: bootstrap pusty; alias /arkszept rejestruje dynamicznie transport.lua
-(M3, decyzja M3-D1 — jedno źródło prawdy, statyczny alias M0 zdjęty).
+
+M8d (WERYFIKACJE §28–29): moduły NIE wykonują się przy rejestracji itemu —
+każdy item ustawia package.preload["arkszept.<nazwa>"]. Ostatni item
+`zz_bootstrap` czyści package.loaded (reinstall tej samej paczki w sesji
+przez updater nie może zwrócić starego cache require) i require'uje moduły
+w jawnej kolejności zależności, publikując wyniki z powrotem do
+_G.arkszept.* (w tym arkszept.crypto.<nazwa>). Dzięki temu load-time
+`pcall(require, "arkszept.wire")` w logic/ui/wiring działa w prawdziwym
+Mudlecie, gdzie moduły są inline w XML i pliki nie istnieją na dysku.
 
 Użycie: python3 scripts/build_xml.py
 """
@@ -20,6 +27,18 @@ SRC = os.path.join(ROOT, "src", "arkszept")
 OUT_DIR = os.path.join(ROOT, "dist")
 XML_NAME = "arkadia_mudlet_arkszept.xml"
 PACKAGE = "arkadia_mudlet_arkszept"
+
+# Kolejność ładowania modułów w bootstrapie (jawne zależności, M8d).
+# Krypto pierwsza (proxy LAZY rozwiązuje wzajemne odwołania sha256/hmac),
+# wiring na końcu — entry point, sam require'uje resztę przez swoje
+# load-time pcall-e, które teraz trafiają w package.preload.
+BOOTSTRAP_ORDER = [
+    "crypto.sha256", "crypto.hmac", "crypto.hkdf", "crypto.x25519",
+    "crypto.aes_gcm",
+    "version", "base32", "utf8", "caps", "emoji", "gmcp_objects",
+    "ios", "storage", "timers", "wire", "transport", "logic", "ui",
+    "updater", "wiring",
+]
 
 
 def read_version():
@@ -64,17 +83,45 @@ def meta_script(version, build):
 
 
 def wrap_script(name, body, crypto=False):
-    """Wrap modulu wg decyzji 16 (PLAN.md §4): modul laduje sie przez
-    funkcje zewnetrzna i trafia do globalnej przestrzeni arkszept.*,
-    wiec kolejnosc itemow XML nie wplywa na widocznosc modulow.
-    Tabele arkszept / arkszept.crypto dolewane leniwie (idempotentnie).
-    """
-    head = "arkszept = arkszept or {}\n"
-    target = "arkszept.%s" % name
-    if crypto:
-        head += "arkszept.crypto = arkszept.crypto or {}\n"
-        target = "arkszept.crypto.%s" % name
-    return "%s%s = (function()\n%s\nend)()\n" % (head, target, body)
+    """Rejestruje moduł jako package.preload (M8d) — chunk NIE wykonuje się
+    przy ładowaniu itemu, więc load-time pcall(require, ...) w zależnych
+    modułach trafia w preload, a kolejność alfabetyczna itemów XML przestaje
+    decydować. Wykonanie dopiero z bootstrapa (zz_bootstrap). Krypto trafia
+    pod "arkszept.crypto.<nazwa>" (jak dawna publikacja do _G)."""
+    full = "crypto.%s" % name if crypto else name
+    return ('package.preload["arkszept.%s"] = function()\n%s\nend\n'
+            % (full, body))
+
+
+def bootstrap_script():
+    """Ostatni item XML: czyści cache require i ładuje moduły w kolejności
+    zależności, publikując wyniki do _G.arkszept.* (w tym
+    arkszept.crypto.<nazwa>). Bez czyszczenia package.loaded reinstall tej
+    samej paczki w sesji zwróciłby stary cache."""
+    lines = [
+        "-- Wygenerowano przez scripts/build_xml.py — nie edytować.",
+        "-- M8d: bootstrap ładowania modułów (package.preload + require).",
+        "arkszept = arkszept or {}",
+        "arkszept.crypto = arkszept.crypto or {}",
+        "",
+    ]
+    for entry in BOOTSTRAP_ORDER:
+        short = entry.split(".", 1)[1] if "." in entry else entry
+        lines.append('package.loaded["arkszept.%s"] = nil' % entry)
+        lines.append(
+            'local ok_%s, m_%s = pcall(require, "arkszept.%s")' % (
+                short, short, entry))
+        lines.append(
+            'if ok_%s then' % short)
+        if "." in entry:
+            lines.append('  arkszept.crypto["%s"] = m_%s' % (short, short))
+        else:
+            lines.append('  arkszept["%s"] = m_%s' % (short, short))
+        lines.append(
+            'else cecho("<red>ArkSzept: blad ladowania %s: " '
+            '.. tostring(m_%s) .. "\\n") end' % (entry, short))
+        lines.append("")
+    return "\n".join(lines)
 
 
 def collect_scripts():
@@ -109,6 +156,7 @@ def render_xml(version, build):
         is_crypto = name.startswith("crypto_lua_")
         short = name[len("crypto_lua_"):] if is_crypto else name
         blocks.append((name, wrap_script(short, body, crypto=is_crypto)))
+    blocks.append(("zz_bootstrap", bootstrap_script()))
     for sname, body in blocks:
         lines.append('\t\t<Script isActive="yes" isFolder="no">')
         lines.append("\t\t\t<name>%s</name>" % sname)

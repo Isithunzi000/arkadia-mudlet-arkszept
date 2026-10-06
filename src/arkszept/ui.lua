@@ -871,11 +871,15 @@ function M.onMuteToggle(name)
   renderContactList()
 end
 
--- =================== IoS: podglad odebranego obrazu w labelu (M7a) ===================
+-- =================== IoS: podglad odebranego obrazu w labelu (M7a/M8d) ===================
 -- TLabel laduje QPixmap(path) — wbudowane PNG/JPEG dzialaja wszedzie;
 -- WebP/AVIF wymagaja qtimageformats (Windows MSYS2 je pakuje, dmg/
--- AppImage/deb/rpm nie — PORT.md V3.1). setBackgroundImage zwraca false
--- przy niewczytanym pliku: wykrywalny fallback, zero zgadywania.
+-- AppImage/deb/rpm nie — PORT.md V3.1). M8d (E2E AppImage 5.0.1):
+-- setBackgroundImage NIE zwraca false przy niewczytanym pliku (res
+-- zawsze nil) — detekcja przez getLabelSizeHint (4.15+): po zaladowaniu
+-- zwraca wymiary obrazka; po porazce dekodera rozmiar domyslny.
+-- Porownujemy z wymiarami z ramki IoS: wykrywalny fallback, zero
+-- zgadywania.
 
 function M.showImageEntry(entry, path)
   if not _G.Geyser then
@@ -894,6 +898,15 @@ function M.showImageEntry(entry, path)
   end
   local okS, res = pcall(lbl.setBackgroundImage, lbl, path)
   if not okS or res == false then return false end
+  if _G.getLabelSizeHint and entry.image and entry.image.width
+      and entry.image.height then
+    local w, h = _G.getLabelSizeHint(lbl.name)
+    if w ~= entry.image.width or h ~= entry.image.height then
+      -- Qt nie dekoduje formatu (WebP/AVIF bez qtimageformats):
+      -- podglad niedostepny, wpis zachowany — fallback w logice
+      return false
+    end
+  end
   if lbl.show then pcall(lbl.show, lbl) end
   M.currentImagePath = path
   return true

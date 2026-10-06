@@ -150,6 +150,12 @@ local function t_i3_straznicy_ui()
   assertIn('data-event="img-send"', SRC.ui, "ui (wysylka sciezki)")
   assertIn('data-event="img-path"', SRC.ui, "ui (pole sciezki)")
   assertIn("showImageEntry", SRC.ui, "ui (podglad w labelu)")
+  -- M8d (E2E AppImage 5.0.1): setBackgroundImage NIE zwraca false przy
+  -- niewczytanym pliku (res zawsze nil) — detekcja przez getLabelSizeHint
+  -- porownane z wymiarami z ramki IoS; bez tego fallback AVIF/WebP nigdy
+  -- nie wchodzi w prawdziwym Mudlecie
+  local bodyImg = fnBody(SRC.ui, "showImageEntry")
+  assertIn("getLabelSizeHint", bodyImg, "showImageEntry (detekcja WebP)")
   assertIn("rewindImageLabels", SRC.ui, "ui (teardown rewinding, wzorzec A5)")
   local body = fnBody(SRC.ui, "onComposerEvent")
   assertIn("img-pick", body, "onComposerEvent (img-pick)")

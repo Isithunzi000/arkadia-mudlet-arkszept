@@ -37,27 +37,35 @@ test("build: XML zawiera moduły M1 (krypto-Lua, base32, utf8)", () => {
     "XML zawiera testy spike'a");
 });
 
-test("build: M2a wrap assembly (decyzja 16) + proxy spike'owych globali", () => {
+test("build: M8d preload assembly (package.preload) + proxy spike'owych globali", () => {
   execFileSync("python3", [join(ROOT, "scripts", "build_xml.py")],
     { cwd: ROOT, encoding: "utf-8" });
   const xml = readFileSync(
     join(ROOT, "dist", "arkadia_mudlet_arkszept.xml"), "utf-8");
-  // moduly glowne pod arkszept.*, krypto pod arkszept.crypto.*
-  for (const target of ["arkszept.wire = (function(",
-    "arkszept.base32 = (function(",
-    "arkszept.crypto.sha256 = (function(",
-    "arkszept.crypto.hmac = (function(",
-    "arkszept.crypto.hkdf = (function(",
-    "arkszept.crypto.aes_gcm = (function(",
-    "arkszept.crypto.x25519 = (function("]) {
-    assert.ok(xml.includes(target), "XML bez wrapu " + target);
+  // M8d: kazdy modul rejestruje package.preload (chunk NIE wykonuje sie
+  // przy ladunku itemu — fix ladowania w prawdziwym Mudlecie, §28–29)
+  for (const target of ['package.preload["arkszept.wire"] = function(',
+    'package.preload["arkszept.base32"] = function(',
+    'package.preload["arkszept.crypto.sha256"] = function(',
+    'package.preload["arkszept.crypto.hmac"] = function(',
+    'package.preload["arkszept.crypto.hkdf"] = function(',
+    'package.preload["arkszept.crypto.aes_gcm"] = function(',
+    'package.preload["arkszept.crypto.x25519"] = function(']) {
+    assert.ok(xml.includes(target), "XML bez preload " + target);
   }
+  // bootstrap jako ostatni item: czysci package.loaded i require'uje
+  assert.ok(xml.includes("<name>zz_bootstrap</name>"),
+    "XML bez itemu zz_bootstrap");
+  assert.ok(xml.includes('package.loaded["arkszept.wiring"] = nil'),
+    "bootstrap bez czyszczenia package.loaded (reinstall)");
+  assert.ok(xml.includes('pcall(require, "arkszept.wiring")'),
+    "bootstrap bez require wiring");
   // proxy LAZY: hmac czyta SHA256_MODULE, hkdf czyta HMAC_MODULE
   assert.ok(xml.includes("SHA256_MODULE = setmetatable"),
     "XML bez proxy SHA256_MODULE");
   assert.ok(xml.includes("HMAC_MODULE = setmetatable"),
     "XML bez proxy HMAC_MODULE");
-  // zadnego modulelu poza wrapami: nazwa itemu crypto z prefiksem
+  // zadnego modulelu poza preloadami: nazwa itemu crypto z prefiksem
   assert.ok(!xml.includes("arkszept.crypto.crypto_lua_"),
-    "wrap crypto z podwojnym prefiksem");
+    "preload crypto z podwojnym prefiksem");
 });
