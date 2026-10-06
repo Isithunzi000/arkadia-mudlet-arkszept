@@ -67,6 +67,75 @@ function M.saveTtlSec(contactName, sec)
   pcall(table.save, ttlPath(), data)
 end
 
+-- --- IoS (M7a): bajty odebranego obrazu jako plik w profilu ---
+-- Historia kontaktu trzyma tylko sciezke (PLAN M7) — bez wielkich
+-- binariow w contacts.lua. Rozszerzenie nazwy = format z ramki
+-- (1:1 z whitelist wire — obrona przed dziwnymi formatami na dysku).
+local IMG_DIR = "img"
+local IMG_EXT = { [0] = "webp", [1] = "png", [2] = "jpg", [3] = "avif" }
+
+function M.saveImageBytes(contactName, image)
+  ensureDir()
+  local dir = dataDir() .. "/" .. IMG_DIR
+  if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
+  local fmt = tonumber(image and image.format) or 0
+  local slug = tostring(contactName):gsub("[^%w]", "_"):sub(1, 24)
+  local name = string.format("%s/%s_%d.%s", dir, slug, os.time(),
+    IMG_EXT[fmt] or "bin")
+  local f = io.open(name, "wb")
+  if not f then return nil end
+  local bytes = image.bytes or {}
+  local buf = {}
+  for i = 1, #bytes do buf[i] = string.char(bytes[i]) end
+  f:write(table.concat(buf))
+  f:close()
+  return name
+end
+
+-- --- Trwaly stan v2 (WIRE-v2 pkt. 11): snapshot silnika per kontakt
+-- + pula entropii per postac. Osobne pliki (jak LS w rp — poza rekordem
+-- kontaktu). Awaria zapisu = false — silnik wtedy przerywa wysylke
+-- i cofa licznik (pkt. 5.4).
+
+local MACHINES_FILE_NAME = "machines.lua"
+local ENTROPY_FILE_NAME = "entropy.lua"
+
+local function machinesPath() return dataDir() .. "/" .. MACHINES_FILE_NAME end
+local function entropyPath() return dataDir() .. "/" .. ENTROPY_FILE_NAME end
+
+local function loadKeyedTable(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  f:close()
+  local ok, data = pcall(table.load, path)
+  if not ok or type(data) ~= "table" then return nil end
+  return data
+end
+
+function M.loadMachineSnapshot(contactName)
+  local data = loadKeyedTable(machinesPath())
+  if not data then return nil end
+  return data[tostring(contactName):lower()]
+end
+
+function M.saveMachineSnapshot(contactName, snap)
+  local data = loadKeyedTable(machinesPath()) or {}
+  data[tostring(contactName):lower()] = snap
+  ensureDir()
+  return pcall(table.save, machinesPath(), data) ~= false
+end
+
+function M.loadEntropySnapshot()
+  local data = loadKeyedTable(entropyPath())
+  if type(data) ~= "table" then return nil end
+  return data
+end
+
+function M.saveEntropySnapshot(snap)
+  ensureDir()
+  return pcall(table.save, entropyPath(), snap) ~= false
+end
+
 -- Serializacja kontaktu DO ZAPISU: pola publiczne z wyjatkiem bearer
 -- i desync (stan chwilowy). Kolejnosc pól irrelevant — loader rp jest
 -- tolerancyjny. To jest jedyna funkcja zapisu kontaktów w module.

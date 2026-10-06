@@ -9,22 +9,23 @@ local M = {}
 -- Aktywne handlery wg klucza (klucz = nazwa logiczna timera).
 local active = {}
 
--- afterMs: opoznienie w ms; fn: funkcja. Zwraca klucz.
+-- afterMs: opoznienie w ms; fn: funkcja. Zwraca KLUCZ (klucz zwalnia
+-- cancel/clearTimeoutFn — zgodnie z kontraktem silnika wire, ktory
+-- przekazuje wartosc zwrocona przez setTimeoutFn do clearTimeoutFn).
 function M.after(key, afterMs, fn)
   M.cancel(key)
-  local id = tempTimer(afterMs / 1000.0, fn)
-  active[key] = id
-  return id
+  if type(tempTimer) ~= "function" then return nil end
+  active[key] = tempTimer(afterMs / 1000.0, fn) or true
+  return key
 end
 
 -- Timer cykliczny (rp setInterval): seconds w sekundach, fn co tick.
--- Guard na brak tempTimer (testy czysto-Lua) — zwraca nil.
+-- Guard na brak tempTimer (testy czysto-Lua) — zwraca nil; inaczej klucz.
 function M.every(key, seconds, fn)
   M.cancel(key)
   if type(tempTimer) ~= "function" then return nil end
-  local id = tempTimer(seconds, fn, true) -- repeating
-  active[key] = id
-  return id
+  active[key] = tempTimer(seconds, fn, true) or true -- repeating
+  return key
 end
 
 function M.cancel(key)

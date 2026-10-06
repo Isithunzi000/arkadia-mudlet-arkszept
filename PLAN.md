@@ -845,7 +845,11 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   M5b §13, M5c §14, fix CI §15, M5d scenariusze 4/4 = 35/35 ×2 §16)
 - [x] M6 telepatia + multicast + reakcje (zielone światło: 2026-10-06;
   M6a §17, M6b §18, M6c §19, M6d scenariusze 5/5 = 38/38 ×2 + overcap §20)
-- [ ] M7 IoS (zielone światło: __)
+- [ ] M7 IoS (zielone światło: __; M7a gotowe 2026-10-06: ios.lua 1:1,
+  sendImage/handleImage + fallback, smoke 15/15, bramki 16/16 lua +
+  21/21 node — WERYFIKACJE §21; zostaly: M7b scenariusz harnessu
+  Mudlet↔www + reczna weryfikacja fallbacku na buildzie bez
+  qtimageformats)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)

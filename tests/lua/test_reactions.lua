@@ -165,6 +165,12 @@ local sent = {}
 local logic
 
 local function loadLogic()
+  -- runner nie czysci package.loaded miedzy suitami: swieze stuby
+  -- (wczesniejsza test_ios zostawia swoje w package.loaded)
+  for _, m in ipairs({ "arkszept.utf8", "arkszept.ios", "arkszept.wire",
+                       "arkszept.transport", "arkszept.logic" }) do
+    package.loaded[m] = nil
+  end
   package.preload["arkszept.utf8"] = function()
     return assert(loadfile("src/arkszept/utf8.lua"))()
   end

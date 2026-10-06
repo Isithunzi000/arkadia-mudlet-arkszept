@@ -400,6 +400,10 @@ local function renderHistory(c)
   for i = 1, #c.history do
     local h = c.history[i]
     local cls = h.dir == "out" and M.CLASS.msgOwn or M.CLASS.msgIn
+    if h.image then
+      -- IoS: dymek z obrazem (miniatura w labelu robi adapter)
+      cls = cls .. " arkszept-msg-image"
+    end
     local meta = ""
     if h.bearer == "telepatia" then
       -- ikona telepatii (wariant B): jedno miejsce uzycia — meta wpisu
@@ -867,6 +871,42 @@ function M.onMuteToggle(name)
   renderContactList()
 end
 
+-- =================== IoS: podglad odebranego obrazu w labelu (M7a) ===================
+-- TLabel laduje QPixmap(path) — wbudowane PNG/JPEG dzialaja wszedzie;
+-- WebP/AVIF wymagaja qtimageformats (Windows MSYS2 je pakuje, dmg/
+-- AppImage/deb/rpm nie — PORT.md V3.1). setBackgroundImage zwraca false
+-- przy niewczytanym pliku: wykrywalny fallback, zero zgadywania.
+
+function M.showImageEntry(entry, path)
+  if not _G.Geyser then
+    -- brak powierzchni labeli (tryb konsolowy/testy): wpis zachowany,
+    -- podglad niedostepny — NIE blad dekodowania, bez fallbacku
+    return true
+  end
+  local lbl = M.imageLabel
+  if not lbl then
+    local okL, made = pcall(_G.Geyser.Label.new, _G.Geyser.Label, {
+      name = "arkszeptImage", x = 0, y = 0, width = 160, height = 120,
+    })
+    if not okL or not made then return true end
+    lbl = made
+    M.imageLabel = lbl
+  end
+  local okS, res = pcall(lbl.setBackgroundImage, lbl, path)
+  if not okS or res == false then return false end
+  if lbl.show then pcall(lbl.show, lbl) end
+  M.currentImagePath = path
+  return true
+end
+
+-- A5 (rp destroy/uninstall): teardown rewinding — zwolnij label ze
+-- zdjeciem; wiring wywoluje przy sysUninstallPackage.
+function M.rewindImageLabels()
+  local lbl = M.imageLabel
+  if lbl and lbl.hide then pcall(lbl.hide, lbl) end
+  M.currentImagePath = nil
+end
+
 -- =================== Menu / Pomoc / Ustawienia (W3b) ===================
 
 local menuOpen = false
@@ -1167,8 +1207,9 @@ local function renderComposerTools()
   return table.concat({
     '<button class="arkszept-tool arkszept-tool-mic" title="', TOOL_MIC_TIP, '">',
     useIcon("mic"), "</button>",
-    '<button class="arkszept-tool arkszept-tool-img" title="', imgTip, '">',
-    useIcon("image"), "</button>",
+    '<button class="arkszept-tool arkszept-tool-img" data-event="img-pick"'
+      .. ' title="', imgTip, '">',
+    useIcon("image"), '<span class="arkszept-img-cd"></span>', "</button>",
     '<button class="arkszept-tool arkszept-tool-active" title="Nośnik">',
     useIcon("dots"), "</button>",
     '<button class="arkszept-tool arkszept-tool-emoji" data-event="emoji-toggle"'
@@ -1497,9 +1538,27 @@ M.renderPicker = renderPicker
 
 -- Meta-wiersz kompozera (UI-v3 pkt 7.1/7.2): picker host nad wierszem,
 -- w wierszu licznik linii telepatii + przycisk Do:.
+-- IoS (M7a): wiersz sciezki obrazu — Mudlet nie ma natywnego picker
+-- plikow, wiec obraz wybiera sie sciezka (PNG/JPEG z dysku, bajty
+-- as-is). Wiersz otwiera klik w ikone obrazka w toolbarze.
+local imgPathOpen = false
+local imgPathText = ""
+
+local function renderImgPathRow()
+  if not imgPathOpen then return "" end
+  return '<div class="arkszept-img-path-row">'
+    .. '<input class="arkszept-img-path" data-event="img-path"'
+    .. ' placeholder="Ścieżka do pliku PNG/JPEG"'
+    .. ' value="' .. tostring(imgPathText) .. '"/>'
+    .. '<button class="arkszept-btn" data-event="img-send"'
+    .. ' title="Wyślij obraz — bajty as-is (PNG/JPEG)">Wyślij obraz</button>'
+    .. "</div>"
+end
+
 local function renderComposerMeta()
   return table.concat({
     '<div class="arkszept-picker-host">' .. renderPicker() .. "</div>",
+    renderImgPathRow(),
     '<div class="arkszept-composer-meta">'
       .. renderLineCounter(#(textarea.text or ""), false)
       .. renderDoBtn() .. "</div>",
@@ -1606,6 +1665,29 @@ function M.onComposerEvent(event, arg)
     if arg and arg.ch then insertEmoji(arg.ch) end
   elseif event == "emoji-search" then
     emojiQuery = (arg and arg.q) or ""
+  elseif event == "img-pick" then
+    -- IoS: wiersz sciezki wzajemnie rozlaczny z pickerem multicastu
+    -- i panelem emoji (warstwy wewnetrzne kompozera)
+    imgPathOpen = not imgPathOpen
+    if imgPathOpen then
+      pickerOpen = false
+      emojiOpen = false
+      emojiQuery = ""
+    end
+  elseif event == "img-path" then
+    if type(arg) == "table" then imgPathText = tostring(arg.text or "")
+    else imgPathText = tostring(arg or "") end
+  elseif event == "img-send" then
+    local lg = logic()
+    local c = M.activeContact
+    if lg and lg.sendImageFile and c then
+      local r = lg.sendImageFile(c, imgPathText)
+      if r.ok then
+        imgPathOpen = false
+        imgPathText = ""
+      end
+      if M.onImageSendStatus then M.onImageSendStatus(r) end
+    end
   end
 end
 

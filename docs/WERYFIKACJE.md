@@ -720,3 +720,62 @@ Brak zmian w kodzie — pin zielony z definicji.
 Bramki portu po M6d: lua 15/15 (249 fixture), node 21/21, XML OK, hygiene
 OK, metadata OK. Tracker M6 → [x] w PLAN.md w tym samym commicie co ten
 dowód. Fala M6 zamknięta.
+
+## 21. M7a: IoS — moduł ios.lua, wysyłka/odbiór obrazów, fallback (2026-10-06, fala M7 krok 1)
+
+- RED (lokalnie, na surowym HEAD `191bc2eab90a8a3d59d2959aeabdd5187a082309`,
+  pobranym przez REST API — weryfikacja blob-SHA 123/123): nowa suita
+  `tests/lua/test_ios.lua` (17 przypadków: stałe/arytmetyka/presety ios.js,
+  clampy cooldownu I2, strażnicy sendImage/handleImage/dispatch/UI,
+  regresje wiring, bramki funkcjonalne wysyłki — szyfrowanie U7a, caps
+  bit1, cooldown, budżet I1, echo→cooldown F-7, odbiór z hookiem
+  true/false, cap linii, sniff PNG/JPEG, sendImageFile z dysku) —
+  padała: `brak modulu src/arkszept/ios.lua` (pozostałe 15 suit zielonych).
+- GREEN: `src/arkszept/ios.lua` (port ios.js 1:1: IMAGE_MAX_DIM 1024,
+  caption 100 B, cap 6 linii, cooldown 120 s + klucz
+  `arkszept.v3.ios.cooldown`, formaty WebP=0/AVIF=3, imageLines
+  ceil(8n/5)/3736, imageBudgetBytes N·2335−33, IOS_PRESETS 10+6 rungów,
+  cooldownRemaining fail-open/clampy), `logic.lua` (imageLabelText,
+  iosCooldownLeft/Start przez prefs adapter, sendImage z bramkami
+  defense-in-depth + pending obrazu z onDone→cooldown, handleImage z I1
+  i hookami onImageReceived/onImageFallback, sniffImage PNG/JPEG,
+  sendImageFile przez readFileBytes), `wiring.lua` (gałąź
+  `frame.kind == "image"`, adapter zapisu bajtów do profilu + fallback
+  „zapisany na dysku”, readFileBytes, teardown rewinding), `storage.lua`
+  (saveImageBytes do `arkszept/img/`, snapshoty machines.lua/entropy.lua),
+  `ui.lua` (przycisk img aktywny z `arkszept-img-cd`, wiersz ścieżki
+  img-path/img-send, klasa `arkszept-msg-image`, showImageEntry przez
+  Geyser Label z wykrywalnym false, rewindImageLabels), `caps.lua`
+  (eksport ARKSZEPT_CAPS), `timers.lua` (after/every zwracają klucz —
+  kontrakt clearTimeoutFn).
+- Trzy regresje pre-existing wykryte przez smoke (dowód: crash → fix →
+  zielone), pinnnięte w suicie `t_i3_regresje_wiring`:
+  1. `wiring.addContact`/`revive` wołały `newContactMachine2()` bez opts
+     → crash przy pierwszym kontakcie w prawdziwym Mudlecie; fix: fabryka
+     `buildMachine` (keygen z puli entropii, persist snapshotu per kontakt,
+     timery, caps, snapshot z dysku) + pula entropii WIRE-v2 pkt 9 z
+     karmieniem stirEntropy (in/echo/control/pair, hook dla logiki).
+  2. `logic.appendHistory` + dwa `pushCapped` bez capu → crash
+     „attempt to compare nil with number” przy KAŻDYM receive; fix:
+     HISTORY_CAP wszędzie.
+  3. `timers.after` zwracał id zamiast klucza → clearTimeoutFn nie umiał
+     zwalniać timerów maszyny; fix: zwracać klucz.
+- Smoke funkcjonalny `smoke_m7a.lua` (lua5.1, wiring z prawdziwym wire/
+  storage/crypto): ramka IMAGE z drutu → wpis z etykietą 1:1, bajty
+  zapisane do profilu (`arkszept/img/Peer_*.webp`, zawartość = bajty
+  ramki, rozszerzenie = format), hook false → fallback z komunikatem +
+  ścieżką, readFileBytes round-trip, I1 (7 linii = notka o błędzie).
+  Wynik: **UI-M7A-SMOKE-OK (15 asercji)**.
+- Adaptacje D6 (PLAN M7): brak canvas/WASM — nadawanie PNG/JPEG z dysku
+  as-is (format 1/2), wymiary ze sniffu (PNG IHDR / JPEG SOF), brak
+  konwersji wejścia i AVIF (caps bit2=0 — peery wyślą WebP); odbiór:
+  bajty do pliku w profilu, podgląd w Geyser Label (setBackgroundImage),
+  false przy niewczytanym pixmap (AVIF/WebP bez qtimageformats) =
+  komunikat + ścieżka; Mudlet bez natywnego pickera plików = wiersz
+  ścieżki w kompozerze.
+- Bramki po M7a: lua 16/16 (249 fixture), node 21/21, XML OK
+  (ios.lua w globie buildera — auto), hygiene OK, metadata OK.
+  Aktualizacja pinu w `test_pending_sends.lua` (3 sety pendingSends:
+  sendText + sendMulticastLeg + sendImage). Fala M7 otwarta: M7b
+  (scenariusz harnessu Mudlet↔www) + ręczna weryfikacja fallbacku
+  poza sandboxem.

@@ -49,6 +49,7 @@ local lastSentRef, lastSentAt, noteSent
 -- Zwracaja ramke do wyslania lub nil gdy brak.
 function M.doPairClick(c)
   if not c or not c.machine then return nil end
+  if M.stirEntropy then M.stirEntropy("pair") end
   local r = c.machine:clickPair()
   controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
   lastSentAt = M.nowMs()
@@ -59,7 +60,7 @@ function M.doPairClick(c)
       kind = "system", dir = "out",
       text = "Wysłano ofertę parowania: " .. tostring(c.name),
       ts = os.time(),
-    })
+    }, HISTORY_CAP)
   end
   return r and r.frame or nil
 end
@@ -82,7 +83,7 @@ function M.noteLegacyVersion(c)
     kind = "system", dir = "in",
     text = "Rozmówca używa starszej wersji pluginu ArkSzept — zaktualizujcie go oboje",
     ts = os.time(),
-  })
+  }, HISTORY_CAP)
 end
 
 -- Kontrakt destrukturyzacji ramki: clickUnpair()/clickResetNotify()
@@ -189,7 +190,7 @@ function M.epochOf(c)
 end
 
 function M.appendHistory(c, msg)
-  wire.pushCapped(c.history, msg)
+  wire.pushCapped(c.history, msg, HISTORY_CAP)
 end
 
 -- Formy (dopełniacz/dopełniacz?) — rp gateForms/missingForms:
@@ -1224,6 +1225,244 @@ function M.mcDelLegDelivered(meta)
     if host then removeEntry(host, meta.entry) end
   end
   if M.onMulticastChanged then M.onMulticastChanged() end
+end
+
+-- --- IoS (M7a): obrazy 1:1 — wysylka PNG/JPEG as-is, odbior z fallbackiem
+-- Port rp index.ts iosSend/iosProcessBytes (sekcja U5) + ios.js 1:1.
+-- Adaptacje D6: brak canvas — bajty z dysku bez konwersji (PLAN M7),
+-- brak blob URL — odbior zapisuje bajty do profilu (storage) i trzyma
+-- sciezke; podglad w labelu robi adapter UI z wykrywalnym fallbackiem
+-- (setBackgroundImage zwraca false bez qtimageformats — PORT.md V3.1).
+
+-- Etykieta wpisu obrazu 1:1 z rp imageLabelText.
+function M.imageLabelText(width, height, caption)
+  return "obraz (" .. tostring(width) .. "×" .. tostring(height) .. ")"
+    .. ((caption and caption ~= "") and (" — " .. caption) or "")
+end
+
+-- Cooldown I2 przez ten sam prefs adapter co W3e (rp: localStorage).
+-- Odczyt z clampami (fail-open) — decyzja 28, ios.cooldownRemaining.
+function M.iosCooldownLeft()
+  local okI, ios = pcall(require, "arkszept.ios")
+  if not okI then return 0 end
+  local raw = type(loadPrefs) == "function"
+    and loadPrefs(ios.IOS_COOLDOWN_LS_KEY) or nil
+  return ios.cooldownRemaining(M.nowMs(), raw)
+end
+
+-- F-7: cooldown dopiero za pierwszym pomyslnym fragmentem (echo serwera
+-- = serwer przyjal). Wywolywany z pending.onDone wysylki obrazu.
+function M.iosCooldownStart()
+  local okI, ios = pcall(require, "arkszept.ios")
+  if okI and type(savePrefs) == "function" then
+    pcall(savePrefs, ios.IOS_COOLDOWN_LS_KEY, tostring(M.nowMs()))
+  end
+  if M.onIosCooldownChanged then pcall(M.onIosCooldownChanged) end
+end
+
+local function fmtCooldown(ms)
+  local s = math.ceil(ms / 1000)
+  return math.floor(s / 60) .. ":" .. string.format("%02d", s % 60)
+end
+
+-- Wysylka obrazu 1:1 (IoS zakazany multicast — decyzja ownera v1.4).
+-- img = {format, width, height, caption (string), bytes (tablica)}.
+-- Bramki w kolejnosci rp (defense in depth ponad disabled kontrolki):
+-- szyfrowanie (U7a) -> parowanie -> caps bit1 -> cooldown I2 -> budzet I1.
+-- Zwraca {ok=true, entry=...} albo {ok=false, reason=...}.
+function M.sendImage(c, img)
+  if not c or not img then return { ok = false, reason = "Błąd wysyłki" } end
+  if c.encryptOut == false then
+    return { ok = false,
+      reason = "Obrazy wymagają szyfrowania — włącz „Szyfruj szepty”" }
+  end
+  if not c.machine or not c.machine.session or not c.machine.session.active then
+    return { ok = false, reason = "Brak parowania — kliknij Sparuj" }
+  end
+  local peerCaps = tonumber(c.machine.peerCaps) or 0
+  if math.floor(peerCaps / 2) % 2 ~= 1 then
+    return { ok = false, reason =
+      "Rozmówca ma starszą wersję pluginu bez obrazów — sparujcie się ponownie po aktualizacji" }
+  end
+  local left = M.iosCooldownLeft()
+  if left > 0 then
+    return { ok = false, reason = "Kolejny obraz za " .. fmtCooldown(left) }
+  end
+  local utf8 = require("arkszept.utf8")
+  local ios = require("arkszept.ios")
+  local capBytes = utf8.encode(tostring(img.caption or "")) or {}
+  if #capBytes > ios.IMAGE_CAPTION_MAX_BYTES then
+    return { ok = false, reason = "Podpis za długi — maksymalnie 100 bajtów" }
+  end
+  local bytes = img.bytes or {}
+  if #bytes == 0 then
+    return { ok = false, reason = "Pusty plik obrazu" }
+  end
+  -- I1: budzet = ramka 25 B + naglowek IMAGE 8 B + caption + bajty;
+  -- 1f: telepatia dozwolona, ale drabinka capuje do TELEPATHY_MAX_LINES
+  local frameLen = 25 + 8 + #capBytes + #bytes
+  if not ios.imageFits(frameLen) then
+    return { ok = false,
+      reason = "Obraz jest za duży — nie mieści się w limicie 6 linii" }
+  end
+  local bearer = c.bearer or "szept"
+  if bearer == "telepatia"
+    and ios.imageLines(frameLen) > TELEPATHY_MAX_LINES then
+    return { ok = false,
+      reason = "Przez telepatię obraz mieści się maksymalnie w 2 liniach" }
+  end
+  local ttlSec = M.loadTtlSec and M.loadTtlSec(c.name) or nil
+  local innerOk, inner = pcall(wire.buildImageInner, {
+    format = img.format, width = img.width, height = img.height,
+    ttlSec = ttlSec, caption = capBytes, bytes = bytes,
+  })
+  if not innerOk then
+    return { ok = false, reason = "Błąd przygotowania obrazu" }
+  end
+  local sealed = c.machine.session.seal(inner)
+  if not sealed.ok then
+    return { ok = false,
+      reason = "Błąd szyfrowania: " .. tostring(sealed.reason) }
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  if not sent.ok then
+    return { ok = false, reason = "Błąd wysyłki: " .. tostring(sent.reason) }
+  end
+  local entry = {
+    ts = os.time(), dir = "out",
+    text = M.imageLabelText(img.width, img.height, img.caption),
+    status = "pending", bearer = bearer,
+    image = { format = img.format, width = img.width, height = img.height,
+              caption = tostring(img.caption or ""), bytes = bytes },
+  }
+  local parsedFrame = wire.parseFrame2(sealed.frame)
+  if parsedFrame and parsedFrame.counter then
+    entry.counter = parsedFrame.counter
+  end
+  if ttlSec then
+    entry.ttlSec = ttlSec
+    entry.expiresAt = M.nowMs() + ttlSec * 1000
+    entry.epoch = M.epochOf(c)
+  end
+  wire.pushCapped(c.history, entry, HISTORY_CAP)
+  noteSent(c.name, entry)
+  local contactName = c.name
+  local pKey = pendingKey(contactName, msgId)
+  local timer = later(function()
+    local p = pendingSends[pKey]
+    if not p then return end
+    pendingSends[pKey] = nil
+    if p.entry then p.entry.status = "failed" end
+  end, SEND_ECHO_TIMEOUT_MS)
+  -- F-7: dopiero echo serwera startuje cooldown (pierwszy pomyslny
+  -- fragment); porzucenie/pending = zero cooldownu
+  pendingSends[pKey] = { contactName = contactName, entry = entry,
+    timer = timer, onDone = function() M.iosCooldownStart() end }
+  c.unseenCount = 0
+  return { ok = true, entry = entry }
+end
+
+-- Odbior ramki IMAGE (wiring.onFrame): cap linii I1 (blad protokolu =
+-- notka, zero odpowiedzi na drut), kasowanie desync, wpis z meta obrazu,
+-- hook podgladu (adapter zapisuje bajty do profilu i probuje label;
+-- false = format niewspierany przez build Qt -> fallback ze sciezka).
+function M.handleImage(c, img, counter, lineCount)
+  local ios = require("arkszept.ios")
+  if lineCount and lineCount > ios.IMAGE_MAX_LINES then
+    M.appendHistory(c, {
+      kind = "error", dir = "info", ts = os.time(),
+      text = "Obraz nie dotarł — przekroczony limit wiadomości",
+    })
+    return
+  end
+  if c.desync then c.desync = false end
+  local utf8 = require("arkszept.utf8")
+  local caption = utf8.decode(img.caption or {}) or ""
+  local entry = {
+    kind = "msg", dir = "in", channel = "szept", ts = os.time(),
+    text = M.imageLabelText(img.width, img.height, caption),
+    counter = counter, epoch = M.epochOf(c),
+    ttlSec = img.ttlSec,
+    image = { format = img.format, width = img.width, height = img.height,
+              caption = caption, bytes = img.bytes },
+  }
+  M.appendHistory(c, entry)
+  if M.onImageReceived then
+    local ok = M.onImageReceived(c, entry)
+    if ok == false and M.onImageFallback then
+      M.onImageFallback(c, entry)
+    end
+  end
+  return entry
+end
+
+-- Sniff PNG/JPEG z surowych bajtow (nadawanie as-is z dysku; PLAN M7).
+-- PNG: sygnatura 8 B + IHDR (wymiary BE na bajtach 16-23, 0-based).
+-- JPEG: FFD8 + skan markerow do pierwszego SOF (C0-CF bez C4/C8/CC);
+-- wymiary za naglowkiem segmentu: height(2) width(2).
+-- Zwraca {format=1|2, width=..., height=...} albo nil (odmowa, nie zgadywanie).
+function M.sniffImage(b)
+  if type(b) ~= "table" or #b < 4 then return nil end
+  if b[1] == 137 and b[2] == 80 and b[3] == 78 and b[4] == 71 then
+    if #b < 24 then return nil end
+    local w = b[17] * 16777216 + b[18] * 65536 + b[19] * 256 + b[20]
+    local h = b[21] * 16777216 + b[22] * 65536 + b[23] * 256 + b[24]
+    if w < 1 or h < 1 then return nil end
+    return { format = 1, width = w, height = h }
+  end
+  if b[1] == 255 and b[2] == 216 then
+    local i, n = 3, #b
+    while i <= n - 8 do -- SOF potrzebuje 8 bajtow od markera (i+1..i+8)
+      if b[i] == 255 then
+        local mk = b[i + 1]
+        if mk == 192 or mk == 193 or mk == 194 or mk == 195
+          or mk == 197 or mk == 198 or mk == 199
+          or mk == 201 or mk == 202 or mk == 203
+          or mk == 205 or mk == 206 or mk == 207 then
+          local h = b[i + 5] * 256 + b[i + 6]
+          local w = b[i + 7] * 256 + b[i + 8]
+          if w < 1 or h < 1 then return nil end
+          return { format = 2, width = w, height = h }
+        elseif mk == 216 or mk == 1 or (mk >= 208 and mk <= 215) then
+          i = i + 2 -- marker samodzielny (SOI/RST/TEM), bez dlugosci
+        elseif mk == 0 then
+          i = i + 1 -- wypelnienie 0xFF — przesun o 1, marker dalej
+        else
+          local segLen = b[i + 2] * 256 + b[i + 3]
+          if segLen < 2 then return nil end
+          i = i + 2 + segLen
+        end
+      else
+        i = i + 1
+      end
+    end
+    return nil -- skan bez SOF = nie JPEG z wymiarami
+  end
+  return nil
+end
+
+-- Odczyt pliku wstrzykiwany przez wiring (w grze io.open rb z profilu;
+-- w testach stub). Sygnatura i wymiary ze sniffu — zero zgadywania.
+M.readFileBytes = nil
+
+function M.sendImageFile(c, path)
+  local read = M.readFileBytes
+  if not read then
+    return { ok = false, reason = "Odczyt plików niedostępny w tym środowisku" }
+  end
+  local bytes = read(tostring(path or ""))
+  if not bytes then
+    return { ok = false, reason = "Nie udało się odczytać pliku: "
+      .. tostring(path) }
+  end
+  local s = M.sniffImage(bytes)
+  if not s then
+    return { ok = false,
+      reason = "Format nieobsługiwany — wyślij PNG albo JPEG" }
+  end
+  return M.sendImage(c, { format = s.format, width = s.width,
+                          height = s.height, caption = "", bytes = bytes })
 end
 
 return M

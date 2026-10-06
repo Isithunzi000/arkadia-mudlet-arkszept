@@ -71,8 +71,9 @@ local function t_set_only_keyed_args()
   -- od nazwy zmiennej klucza
   for _ in string.gmatch(SRC.logic, "pendingSends%[[%w_]+%]%s*=%s*%{") do n = n + 1 end
   -- M6a: sendMulticastLeg dolozyl drugi set (rp liczy .set() == 2:
-  -- sendText + sendMulticastLeg, index.ts)
-  assert(n == 2, "pendingSends[klucz] = { x" .. n .. ", oczekiwano 2 (sendText + sendMulticastLeg)")
+  -- sendText + sendMulticastLeg, index.ts); M7a: trzeci set —
+  -- sendImage (pending obrazu, cooldown dopiero za echem F-7)
+  assert(n == 3, "pendingSends[klucz] = { x" .. n .. ", oczekiwano 3 (sendText + sendMulticastLeg + sendImage)")
   local bare = string.find(SRC.logic, "pendingSends[msgId", 1, true)
   assert(not bare, "pendingSends[msgId ...] - klucz bez kontaktu")
   local uses = 0

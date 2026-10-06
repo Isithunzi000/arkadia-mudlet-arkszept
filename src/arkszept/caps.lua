@@ -4,3 +4,7 @@
 -- Zmiana caps = jedna stała w tym pliku + strażnik (PLAN.md §4 pkt 4).
 -- W M9 (po zielonym helperze HA) wartość zmienia się na 0x37.
 local ARKSZEPT_CAPS = 0x12
+
+local M = {}
+M.ARKSZEPT_CAPS = ARKSZEPT_CAPS
+return M
