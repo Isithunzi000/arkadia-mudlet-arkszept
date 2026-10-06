@@ -1132,3 +1132,28 @@ przeczytał `name:` z workflow. Przyczyna: w nazwie kroku
 publikacyjnego sekwencja `: ` (plain scalar YAML traktuje jak
 mapping). Fix lokalnie zwalidowany (`yaml.safe_load`), CI po
 fixie: Validate XML + Tests success.
+
+### M8c (publikacja v1.0.0 + rejestr; repo portu 532e11ec, arkadia-mpackage 443f49ed)
+
+Stempel builda 527a17bf; tag `v1.0.0` (annotated) na guardzie
+tag==version.lua. Pierwszy run Release: failure na Validate XML —
+root cause: `dist/` w .gitignore (XML to artefakt buildu), a
+release.yml walidował plik, którego nie wygenerował. RED→GREEN:
+9. test strażnika release_workflow.test.mjs (walidacja po generacji)
+— padł na starym workflow; fix = krok `build_xml.py` przed validate
+(commit 532e11ec). Bramki: strażnik 9/9, unittest 9/9, lua 19/19,
+node 30/30, determinizm 2× SHA-256, hygiene czysto.
+
+Release dispatch (run 37519068539): success; release "ArkSzept
+v1.0.0" z assetami `arkadia_mudlet_arkszept.xml` + `.mpackage`.
+
+Repo arkadia-mpackage: RED T1 (lista 4 vs 5 wpisów — pre-existing
+po dodaniu treningi), GREEN po wpisie arkszept (36/36 unittest).
+T4/T5 zparametryzowane liczbą paczek; fixture uzupełnione
+(treningi: release_treningi.json + treningi.mpackage; arkszept:
+release_arkszept.json + mpackage z dist). `created` wpisu =
+published_at release (spójność z testem wariantu).
+
+Świadome odstępstwo: sync-publish (OIDC → packages.mudlet.org)
+NIE uruchomiony — ręczny workflow_dispatch wyłącznie na rozkaz
+ownera (decyzja ownera z tej fali).

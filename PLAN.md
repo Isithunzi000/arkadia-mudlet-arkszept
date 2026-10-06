@@ -895,7 +895,13 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     istniał) → GREEN 8/8; guard symulowany lokalnie (v1.0.0 OK,
     v9.9.9 exit 1); tests.yml z krokiem Testy publikacyjne (unittest
     w CI); WERYFIKACJE §26
-  - [ ] M8c wpis w arkadia-mpackage/sources.json (decyzja ownera)
+  - [x] M8c publikacja v1.0.0 + wpis w arkadia-mpackage/sources.json —
+    gotowe 2026-10-07 (stempel 527a17bf; tag v1.0.0; Release success po
+    fixie build_xml-przed-validate 532e11ec — strażnik release_workflow
+    9/9; release "ArkSzept v1.0.0" z assetami .xml+.mpackage; wpis w
+    sources.json repo arkadia-mpackage 443f49ed z fixture treningi +
+    arkszept; sync-publish NIE uruchomiony — wyłącznie ręczny
+    workflow_dispatch ownera)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)
