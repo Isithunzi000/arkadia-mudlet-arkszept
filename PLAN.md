@@ -524,8 +524,12 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   drzewie (kompilują się w buildzie XML). M4f zielone — port 77
   przypadków (`test_ui` 61 + `test_w3e` 16 wg M4-D4), dowód §9;
   powierzchnia panelu (scroll/layout/kompozer/lista/pigułki/PTT)
-  domknięta. Zostało w fali: harness SAS (M4-D5), scenariusze
-  harnessu (5 plików), tracker `[x]`.
+  domknięta. M4g zielone — harness SAS e2e (`sas_driver.lua` +
+  `sas_e2e.test.mjs`): dwa izolowane procesy lua5.1, relay hex w node;
+  dowód §10. Przy okazji naprawiony realny błąd portu w logic.lua
+  (`m:rxOffer`/`m:rxAccept` z dwukropkiem — self przesuwał argumenty,
+  parowanie w grze by się wywalało identycznie jak w RED harnessu).
+  Zostało w fali: scenariusze harnessu (5 plików), tracker `[x]`.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

@@ -91,7 +91,7 @@ function M.handleControlFrame2(c, pub, frame)
   if not c or not c.machine or not frame then return end
   local m = c.machine
   if m.state ~= "sparowany" then
-    local r = m:rxOffer(pub, frame.caps)
+    local r = m.rxOffer(pub, frame.caps)
     local txt = "Oferta parowania: "
     if r.crossed and not r.canAccept then
       txt = txt .. "ktoś inny już zaproponował Ci parowanie."
@@ -103,7 +103,7 @@ function M.handleControlFrame2(c, pub, frame)
     return
   end
   if frame.kind == "accept" then
-    m:rxAccept(pub, frame.echo, frame.caps)
+    m.rxAccept(pub, frame.echo, frame.caps)
     -- F-4 werbatim: imie po dwukropku, bez odmiany
     local txt = frame.echo == "repaired"
       and "Szyfrowanie naprawione."

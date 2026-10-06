@@ -289,3 +289,25 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
   ARIA -> atrybuty markupu, SVG wariantow ikon -> rejestr PNG).
 - Bramki: lua 8/8 (249 fixture), node 20/20, XML OK,
   hygiene OK (114 plików), metadata OK.
+
+## 10. Dowód red→green M4g (2026-10-06, fala M4 krok 3)
+
+- RED (lokalnie): `tests/node/sas_e2e.test.mjs` — dwa izolowane procesy
+  lua5.1 (`tests/lua/sas_driver.lua`, strony A/B, deterministyczne ziarna),
+  relay linii hex w node; protokol: OFFER/ACCEPT/DONE/MSG/MSGOK. Padal:
+  B nie dochodzil do stanu "sparowany" (x25519: skalar i punkt musza miec
+  po 32 bajty), bo driver wywolywal metody maszyny z dwukropkiem
+  (`machine:rxOffer(pub, caps)`) — self przesuwal argumenty, wiec
+  `m.incoming` dostawalo tablice maszyny zamiast klucza publicznego.
+- GREEN: konwencja wywolania w driverze na dot-syntax; przy okazji
+  naprawiony TEN SAM blad w produkcyjnym logic.lua
+  (`m:rxOffer(...)` -> `m.rxOffer(...)`, `m:rxAccept(...)` ->
+  `m.rxAccept(...)` — linie 94 i 106): parowanie w grze zatrzymywaloby
+  sie identycznie. Wywolania bezargumentowe z dwukropkiem (clickPair,
+  clickAccept, clickUnpair, clickResetNotify, rxResetNotify) sa
+  nieszkodliwe (self ignorowany) — zostaly bez zmian.
+- Dowod e2e: obie strony DONE = "sparowany", fp8 identyczne po obu
+  stronach (16 znakow hex), kod SAS zgodny (4 x 4 cyfry, format
+  sasFromFp8), roundtrip MSG -> MSGOK z tekstem "tajny komunikat SAS".
+- Bramki: lua 8/8 (249 fixture), node 21/21, XML OK,
+  hygiene OK (116 plikow), metadata OK.
