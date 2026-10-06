@@ -75,7 +75,10 @@ local function t_incoming()
   assert(hit == "INCOMING", "trigger INCOMING, jest " .. tostring(hit))
   assert(c.ev == "incoming" and c.who == "Ktos" and c.payload == "123ABCpayload",
     "captures: " .. tostring(c.who) .. " / " .. tostring(c.payload))
-  assert(S().deleteLineCount == 1, "gag: deleteLine po odebraniu")
+  -- M7a2: polityka gagu za wiringiem — transport NIE zjada linii
+  -- przychodzacych (fail-open: jawny szept zostaje w grze; zjedzenie
+  -- robi wiring.ingestIncomingLine przez deleteLine).
+  assert(S().deleteLineCount == 0, "M7a2: transport nie zjada INCOMING")
   assert(#S().sends == 0, "REGULAMIN: odebranie nigdy nie odpowiada (send)")
   resetHandlers()
 end
@@ -108,7 +111,7 @@ local function t_tele_remote()
   local hit = stub.feedLine("W twoim umysle rozbrzmiewa glos Ktos: tresc")
   assert(hit == "TELEPATHY_REMOTE", "trigger TELEPATHY_REMOTE")
   assert(c.ev == "teleRemote" and c.who == "Ktos" and c.payload == "tresc")
-  assert(S().deleteLineCount == 1, "gag: telepatia zdalna gaggowana")
+  assert(S().deleteLineCount == 0, "M7a2: transport nie zjada TELEPATHY_REMOTE")
   resetHandlers()
 end
 
@@ -122,7 +125,7 @@ local function t_tele_local()
   hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jego glos: def")
   assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jego)")
   assert(c.ev == "teleLocal" and c.payload == "def", "forma jego")
-  assert(S().deleteLineCount == 2, "gag: obie formy gaggowane")
+  assert(S().deleteLineCount == 0, "M7a2: transport nie zjada TELEPATHY_LOCAL")
   resetHandlers()
 end
 

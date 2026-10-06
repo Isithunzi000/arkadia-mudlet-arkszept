@@ -76,6 +76,266 @@ local function sendFrame(frame)
   end
 end
 
+-- --- Sciezka odbioru szyfrogramu (M7a2; rp ingestIncomingLine ~1650 +
+-- decodeAndDispatch 1561 + dispatchInner 1303). Luka wykryta w analizie
+-- gotowosci M7b: reassembler w wire.lua istnial, ale nigdy nie byl
+-- karmiony — transport kierowal wszystko jako plaintext. ---
+
+local REASSEMBLY_TIMEOUT_MS = 120000 -- rp index.ts:78
+local reassembly = nil
+local reasmSeq = 0
+
+-- Lookup case-insensitive (rp findContactCi, index.ts:2271) po kontaktach
+-- TEGO wiringu — sciezka odbioru nie zalezy od stanu globalnej logiki
+-- (dwa wiringi w jednym procesie, determinizm w fixture'ach A/B).
+local function findContactCi(name)
+  local lc = string.lower(tostring(name))
+  for _, c in ipairs(M.contacts) do
+    if string.lower(tostring(c.name)) == lc then return c end
+  end
+  return nil
+end
+
+-- Oryginalne linie (sparse metas z timeoutu: klucz = partIdx) w kolejnosci
+-- fragmentow, zeby oddac je na ekran dokladnie tak, jak przyszly.
+local function metasInOrder(metas)
+  local idxs = {}
+  for i in pairs(metas) do idxs[#idxs + 1] = i end
+  table.sort(idxs)
+  local out = {}
+  for _, i in ipairs(idxs) do out[#out + 1] = metas[i] end
+  return out
+end
+
+-- Fail-open: zlozenie/odszyfrowanie nie powiodlo sie — oddajemy oryginalne
+-- linie na ekran, zeby szept nie przepadl bez sladu (rp reprintLines).
+local function reprintLines(recs)
+  for _, rec in ipairs(recs) do
+    if rec and rec.originalText and type(echo) == "function" then
+      echo(rec.originalText)
+    end
+  end
+end
+
+local dispatchInner -- deklaracja w przod (decodeAndDispatch ja wywoluje)
+
+-- Zlozony szyfrogram: base32 -> ramka -> kontrolna albo sesyjna.
+local function decodeAndDispatch(b32, recs)
+  local okD, bytes = pcall(wire.base32Decode, b32)
+  if not okD or not bytes then
+    reprintLines(recs)
+    return
+  end
+  local frame = wire.parseFrame2(bytes)
+  if not frame then
+    -- twarda cesura (ArkSzept v1 pkt. 0): ramki PAIR v1 (33/41 B, bez
+    -- caps) nie otwieraja parowania — notka zamiast cichego reprintu.
+    -- Bez kontaktu notka nie ma powierzchni (port nie ma paska statusu
+    -- globalnego — adaptacja M4-D6).
+    if (#bytes == 33 and bytes[1] == 0x01) or (#bytes == 41 and bytes[1] == 0x02) then
+      local c = findContactCi(recs[1] and recs[1].sender or "")
+      logic.noteLegacyVersion(c)
+      return
+    end
+    reprintLines(recs)
+    return
+  end
+  local sender = (recs[1] and recs[1].sender) or ""
+  local bearer = (recs[1] and recs[1].bearer) or "szept"
+  if frame.type ~= "msg" then
+    -- ramki poza sesja (OFFER/ACCEPT/RESET): cicho od nieznajomych
+    local c = sender ~= "" and findContactCi(sender) or nil
+    if not c then return end
+    stirEntropy("control")
+    logic.handleControlFrame2(c, frame.pub, {
+      kind = frame.type, caps = frame.caps, echo = frame.echo,
+    })
+    return
+  end
+  stirEntropy("msg")
+  -- D4: sciezka szybka po nadawcy (CI) -> petla po kontaktach -> grace
+  -- obsluguje sama Session2.open (stary odbiorczy zyje 120 s w RAM)
+  local primary = sender ~= "" and findContactCi(sender) or nil
+  local desync, desyncContact = false, nil
+  if primary then
+    local r = primary.machine.session.open(bytes)
+    if r.kind == "ok" then
+      dispatchInner(primary, r.inner, sender, r.counter, bearer, #recs)
+      return
+    end
+    if r.kind == "dup" then return end -- powtorka / replay: cicho
+    if primary.machine.state == "sparowany" then
+      desync = true
+      desyncContact = primary
+    end
+  end
+  for _, c in ipairs(M.contacts) do
+    if c ~= primary and c.machine and c.machine.session
+        and c.machine.session.active() then
+      local r = c.machine.session.open(bytes)
+      if r.kind == "ok" then
+        dispatchInner(c, r.inner, sender ~= "" and sender or c.name,
+          r.counter, bearer, #recs)
+        return
+      end
+      if r.kind == "dup" then return end
+      if c.machine.state == "sparowany" then
+        desync = true
+        desyncContact = c
+      end
+    end
+  end
+  -- zaden klucz nie pasowal: fail-open; przy sparowanym kontakcie notka
+  reprintLines(recs)
+  if desync then logic.reportDesync(desyncContact) end
+end
+
+-- Efekt ramki wewnetrznej (po Session2.open): TYLKO popup — gra dostaje
+-- notke wylacznie za tekst jawny; ramki kontrolne dzialaja po cichu.
+function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
+  local r = contact.machine.applyInner(inner)
+  if r.kind == "voice" then
+    -- V1 (pkt. 16.3): VOICE 1..6 linii; ramka na 7+ = blad protokolu
+    -- (notka, zero odpowiedzi). Autoplay/wpis z bitstreamem wracaja w M9
+    -- (VoS za zielonym helperem — transfer M4-D4); do tego czasu poprawny
+    -- glosowy inner jest polkniety cicho, zeby nie crashowac sciezki.
+    if lineCount > wire.VOICE_TIER_MAX_LINES then
+      logic.appendHistory(contact, {
+        kind = "msg", dir = "info", ts = os.time(),
+        text = "Wiadomość głosowa nie dotarła poprawnie — poproś o ponowne wysłanie",
+      })
+    end
+    return
+  end
+  if r.kind == "image" then
+    if contact.desync then contact.desync = false end
+    -- I1 (guard 6 linii) siedzi w logice — handleImage dostaje lineCount
+    logic.handleImage(contact, r.image, counter, lineCount)
+    contact.unseenCount = contact.unseenCount + 1
+    return
+  end
+  if r.kind == "text" then
+    if contact.desync then contact.desync = false end
+    logic.appendHistory(contact, {
+      kind = "msg", dir = "in",
+      channel = bearer == "telepatia" and "tele" or "szept",
+      text = bearer == "telepatia" and wire.noticeTelepathy(sender)
+        or wire.noticeIncoming(sender),
+      payload = r.text, counter = counter,
+      epoch = logic.epochOf and logic.epochOf(contact),
+      ttlSec = r.ttlSec, -- F9 nieretroaktywnosc: tylko z ramki 0x05
+      ts = os.time(),
+    })
+    contact.unseenCount = contact.unseenCount + 1
+    return
+  end
+  if r.kind == "wipe" then
+    contact.history = {}
+    logic.appendHistory(contact, {
+      kind = "msg", dir = "info", ts = os.time(),
+      text = "Historia wyczyszczona na żądanie rozmówcy",
+    })
+    return
+  end
+  if r.kind == "unpair" then
+    logic.appendHistory(contact, {
+      kind = "msg", dir = "info", ts = os.time(),
+      text = "Rozmówca usunął parowanie — klucze sesji skasowane",
+    })
+    return
+  end
+  if r.kind == "delete" then
+    local fp = logic.epochOf and logic.epochOf(contact)
+    for _, ctr in ipairs(r.counters or {}) do
+      logic.deleteIncoming(contact, wire.msgIdFromCounter(ctr), fp)
+    end
+    return
+  end
+  if r.kind == "reaction" then
+    -- U6c: reakcja odbierana cicho (toggle na wpisie, zero odpowiedzi)
+    logic.reactionIncoming(contact, r.emoji, r.counter)
+    return
+  end
+  -- nieznany typ wewnetrzny (np. ramka z innej wersji): cicho polkniety
+end
+
+local function ensureReassembly()
+  if reassembly then return end
+  reassembly = wire.newReassembler{
+    timeoutMs = REASSEMBLY_TIMEOUT_MS,
+    maxBuffersPerBucket = 32, -- rp REASSEMBLY_MAX_BUFFERS_PER_CONTACT
+    setTimeoutFn = function(cb, ms)
+      reasmSeq = reasmSeq + 1
+      local key = "reasm" .. reasmSeq
+      if timers and timers.after then timers.after(key, ms, cb) end
+      return key
+    end,
+    clearTimeoutFn = function(key)
+      if timers and timers.cancel then timers.cancel(key) end
+    end,
+    onComplete = function(_, full, metas)
+      decodeAndDispatch(full, metasInOrder(metas))
+    end,
+    onTimeout = function(_, _, metas)
+      -- wiadomosc nigdy nie doszla w calosci — oddajemy zachowane
+      -- linie w kolejnosci fragmentow (rp reprintLines)
+      reprintLines(metasInOrder(metas))
+    end,
+  }
+end
+
+-- Wspolna sciezka odbioru linii ze szyfrogramem (szept + telepatia).
+-- Jawny szept: lustro do popupu tylko przy wylaczonym szyfrowaniu;
+-- zdeformowany marker: zjedzony na zawsze; pelny marker: fragment do
+-- reassembly i linia zjedzona (fail-open zwraca ja przy awarii).
+function M.ingestIncomingLine(sender, text, bearer)
+  local ok, err = pcall(function()
+    stirEntropy("in")
+    local hdr = wire.matchHeader2(text)
+    if hdr.kind == "none" then
+      local plain = findContactCi(sender)
+      if plain and plain.encryptOut == false then
+        logic.appendHistory(plain, {
+          kind = "msg", dir = "in",
+          channel = bearer == "telepatia" and "tele" or "szept",
+          text = tostring(text), payload = tostring(text),
+          plain = true, ts = os.time(),
+        })
+      end
+      return
+    end
+    -- marker, ale zdeformowany — szyfrogram nigdy na ekran ani do logow
+    if hdr.kind ~= "ok" then
+      if type(deleteLine) == "function" then deleteLine() end
+      return
+    end
+    -- obrona nosnika: telepatia niesie wylacznie 1-2 linie (cap nadawcy)
+    if bearer == "telepatia" and hdr.partCount > 2 then
+      if type(echo) == "function" then
+        echo(wire.noticeTelepathyInvalid(sender))
+      end
+      if type(deleteLine) == "function" then deleteLine() end
+      return
+    end
+    local rec = {
+      sender = tostring(sender),
+      originalText = tostring(text),
+      bearer = bearer or "szept",
+    }
+    ensureReassembly()
+    reassembly.ingest(wire.bufferKey(rec.sender, hdr.msgId),
+      hdr.partIdx, hdr.partCount, hdr.fragment, rec)
+    -- linia szyfrogramu znika z gry; po zlozeniu wpada notka do popupu,
+    -- przy awarii reprint oryginalow (fail-open)
+    if type(deleteLine) == "function" then deleteLine() end
+  end)
+  -- rp: wyjatek w handlerze = linia zostaje w grze (fail-open na awarii);
+  -- blad zapamietywany do diagnostyki (rp: console.error)
+  if not ok then M.lastIngestError = err end
+  return ok
+end
+
+
 -- Kontakt po nazwie (lub nil).
 function M.find(name)
   for i = 1, #M.contacts do
@@ -210,6 +470,18 @@ end
 function M.attach()
   if transport.handlers then
     transport.handlers.onFrame = onFrame
+    -- M7a2: przychodzace linie przez wspolna sciezke odbioru szyfrogramu
+    -- (rp ingestIncomingLine); transport ma gag=false — zjedzenie linii
+    -- robi wiring (deleteLine po rozpoznaniu markera).
+    transport.handlers.incoming = function(who, text)
+      M.ingestIncomingLine(who, text, "szept")
+    end
+    transport.handlers.teleRemote = function(who, text)
+      M.ingestIncomingLine(who, text, "telepatia")
+    end
+    transport.handlers.teleLocal = function(who, text)
+      M.ingestIncomingLine(who, text, "telepatia")
+    end
     transport.handlers.onIncoming = onIncoming
     transport.handlers.onEcho = onEcho
     transport.handlers.onDesync = onDesync

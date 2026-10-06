@@ -129,7 +129,12 @@ end
 function M.handleControlFrame2(c, pub, frame)
   if not c or not c.machine or not frame then return end
   local m = c.machine
-  if m.state ~= "sparowany" then
+  -- rozstrzyganie po RODZAJU ramki (rp handleControlFrame2 1:1), nie po
+  -- stanie maszyny — ACCEPT do stanu "oczekuje" byl obslugiwany jak oferta
+  -- i parowanie nigdy nie dochodzilo (blokada wykryta smoke M7a2 E2E).
+  if frame.kind == "offer" then
+    -- M7a2: oferta obslugiwana w kazdym stanie (rxOffer sam rozpoznaje
+    -- skrzyzowanie/re-pair); w P notka zamiast automatycznego re-pair
     local r = m.rxOffer(pub, frame.caps)
     local txt = "Oferta parowania: "
     if r.crossed and not r.canAccept then
@@ -137,22 +142,26 @@ function M.handleControlFrame2(c, pub, frame)
     else
       txt = txt .. "kliknij „Akceptuję” w panelu."
     end
-    wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() })
+    wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
     c.unseenCount = (c.unseenCount or 0) + 1
     return
   end
   if frame.kind == "accept" then
-    m.rxAccept(pub, frame.echo, frame.caps)
+    local r = m.rxAccept(pub, frame.echo, frame.caps)
+    if r.kind == "ignored" then return end
+    c.desync = false -- nowa sesja = synchronizacja odbudowana (rp)
     -- F-4 werbatim: imie po dwukropku, bez odmiany
-    local txt = frame.echo == "repaired"
+    local txt = r.kind == "repaired"
       and "Szyfrowanie naprawione."
       or ("Sparowano: " .. tostring(c.name))
-    wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() })
+    wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
     return
   end
   if frame.kind == "reset" then
-    m:rxResetNotify()
-    wire.pushCapped(c.history, { kind = "system", dir = "in", text = "Rozmówca zresetował szyfrowanie.", ts = os.time() })
+    local r = m.rxResetNotify()
+    if r.kind == "noop" then return end
+    c.desync = false -- rozmowca skasowal stan — desync przestaje obowiazywac
+    wire.pushCapped(c.history, { kind = "system", dir = "in", text = "Rozmówca zresetował szyfrowanie.", ts = os.time() }, HISTORY_CAP)
     return
   end
 end
@@ -522,7 +531,7 @@ function M.handleSendError(errKind)
   local msg = SEND_ERROR_MSGS[errKind] or SEND_ERROR_MSGS.generic
   local c = findContactByName(contactName)
   if c and not mcLeg then
-    wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg })
+    wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg }, HISTORY_CAP)
   end
   M.setStatus(msg, "error")
   return true

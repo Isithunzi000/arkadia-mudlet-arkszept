@@ -27,18 +27,22 @@ local EXPORT = {}
 
 -- Kolejnosc rejestracji 1:1 z rp index.ts:7862-7911.
 local DEFS = {
+  -- M7a2: przychodzace linie NIE sa zjadane przez trigger (gag=false) —
+  -- decyzje podejmuje wiring.ingestIncomingLine (rp: linia znika dopiero
+  -- po rozpoznaniu markera; jawny szept i awaria handlera = fail-open,
+  -- linia zostaje w grze). Zjedzenie = deleteLine() z wiringu.
   {name = "INCOMING", pattern = "^(.+?) szepcze do ciebie: (.+)$",
-   handler = "incoming", gag = true},
+   handler = "incoming", gag = false},
   {name = "ECHO", pattern = "^Szepczesz do (.+?): (.+)$",
    handler = "echo", medium = "szept", gag = false},
   {name = "TELEPATHY_ECHO", pattern = "^Myslisz do ([A-Za-z]+): (.+)$",
    handler = "echo", medium = "telepatia", gag = false},
   {name = "TELEPATHY_REMOTE",
    pattern = "^W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
-   handler = "teleRemote", gag = true},
+   handler = "teleRemote", gag = false},
   {name = "TELEPATHY_LOCAL",
    pattern = "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
-   handler = "teleLocal", gag = true},
+   handler = "teleLocal", gag = false},
   {name = "ERR_WHISPER", pattern = "^Szepnij komu co\\?$",
    handler = "sendError", kind = "generic", gag = true},
   {name = "ERR_TELEPATHY", pattern = "^Slucham\\?$",

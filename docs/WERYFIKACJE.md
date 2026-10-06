@@ -779,3 +779,121 @@ dowód. Fala M6 zamknięta.
   sendText + sendMulticastLeg + sendImage). Fala M7 otwarta: M7b
   (scenariusz harnessu Mudlet↔www) + ręczna weryfikacja fallbacku
   poza sandboxem.
+
+
+## 22. M7a2: ścieżka odbioru szyfrogramu — ingest → reassembly → decrypt → dispatch (2026-10-06, fala M7 krok 2)
+
+**Luka wykryta w analizie gotowości M7b (2026-10-06):** port nie miał
+ścieżki odbioru szyfrogramu. rp `ingestIncomingLine` (index.ts ~1650)
+nigdy nie został portowany — `wire.newReassembler` istniał, ale nie był
+karmiony; transport kierował WSZYSTKIE linie przychodzące jako plaintext
+do `onIncoming`. Bez tego M7b (E2E Mudlet↔www) nie wystartuje.
+Krok pośredni M7a2 domyka lukę; dopiero potem M7b.
+
+### RED (dowód lokalny, surowy HEAD 1357fc40 przez REST API)
+
+- Nowa suita `tests/lua/test_ingest.lua` (12 grup: 2 strażnicze +
+  10 funkcjonalnych) skopiowana do surowego drzewa HEAD
+  (`/tmp/red-m7a2`, 125/125 blob-SHA zgodnych z drzewem git):
+  **FAIL** na `transport INCOMING (gag=false)`, pozostałe 16 suit
+  zielone. W drzewie roboczym identycznie (16 passed, 1 failed).
+
+### GREEN (implementacja)
+
+- `transport.lua`: INCOMING / TELEPATHY_REMOTE / TELEPATHY_LOCAL
+  `gag = true → false` — trigger nie zjada linii; decyzję podejmuje
+  wiring (rp: linia znika dopiero po rozpoznaniu markera; jawny szept
+  i awaria handlera = fail-open, linia zostaje w grze). Zjedzenie =
+  `deleteLine()` z wiringu. ECHO / TELEPATHY_ECHO bez zmian.
+- `wiring.lua`: sekcja „Ścieżka odbioru szyfrogramu”:
+  - `M.ingestIncomingLine(sender, text, bearer)` — port rp 1:1:
+    `matchHeader2` → `none`: lustro do popupu tylko gdy kontakt istnieje
+    i `encryptOut == false`; `invalid`: zjedzona na zawsze (twarda
+    cesura — szyfrogram nigdy na ekran ani do logów); telepatia z
+    `partCount > 2`: notka `noticeTelepathyInvalid` + zjedzona, zero
+    reassembly; pełny marker: rekord linii (sender/originalText/bearer)
+    do reassembly + `deleteLine()`. Całość w `pcall` — wyjątek = linia
+    zostaje (rp: błąd handlera zwraca linię), błąd w `M.lastIngestError`.
+  - `ensureReassembly()` — `wire.newReassembler` karmiony:
+    `timeoutMs = REASSEMBLY_TIMEOUT_MS (120000, rp index.ts:78)`,
+    `maxBuffersPerBucket = 32` (rp :80), timery przez `timers.after/
+    cancel` (klucz „reasm<N>”), `onComplete → decodeAndDispatch`,
+    `onTimeout → reprintLines` (oddanie zachowanych linii w kolejności
+    fragmentów — `metasInOrder`, bo timeout dostaje sparse metas).
+  - `decodeAndDispatch(b32, recs)` — port rp 1561 1:1: base32Decode
+    (pcall → fail-open reprint) → `parseFrame2` → ramki v1 33/41 B
+    (pierwszy bajt 0x01/0x02) = notka `noteLegacyVersion` zamiast
+    cichego reprintu (twarda cesura ArkSzept v1 pkt. 0) → ramki
+    kontrolne: cicho od nieznajomych, `stirEntropy("control")`,
+    `logic.handleControlFrame2` → ramki msg: `stirEntropy("msg")`,
+    ścieżka szybka `findContactCi(sender)` → `session.open`:
+    ok → `dispatchInner`; dup → cicho; `badtag` przy stanie
+    „sparowany” → flaga desync; pętla po pozostałych kontaktach z
+    aktywną sesją (grace obsługuje sama Session2.open); nic nie pasuje
+    → `reprintLines` (fail-open) + `logic.reportDesync`.
+  - `dispatchInner(contact, inner, sender, counter, bearer, lineCount)`
+    — port rp 1303: `machine.applyInner` → voice (guard
+    VOICE_TIER_MAX_LINES 1:1; poprawny głosowy inner połknięty cicho do
+    M9 — VoS wraca za helperem, transfer M4-D4), image
+    (`logic.handleImage` z lineCount — guard I1 w logice; desync kasowany),
+    text (wpis z `counter`/`epoch`/`ttlSec` tylko z ramki 0x05 —
+    F9 nieretroaktywność; notka „tajemniczą wiadomość” 1:1), wipe /
+    unpair / delete (per counter → `msgIdFromCounter`, fp z `epochOf`) /
+    reaction (cicho, U6c) / unknown (cicho).
+  - `findContactCi` lokalne (po kontaktach TEGO wiringu, nie logiki) —
+    determinizm przy dwóch wiringach w jednym procesie (fixture A/B).
+  - `attach()`: `handlers.incoming/teleRemote/teleLocal →
+    M.ingestIncomingLine` (bearer „szept” / „telepatia”).
+- `logic.lua` (`handleControlFrame2`): rozstrzyganie po RODZAJU ramki
+  (rp 1:1) zamiast po stanie maszyny — **ACCEPT do stanu „oczekuje” był
+  obsługiwany jak oferta i parowanie nigdy nie dochodziło** (blokada
+  wykryta smoke E2E); accept: `ignored` → cicho, `desync = false` po
+  skutecznym accept/reset (rp), tekst wg `r.kind` (paired/repaired —
+  wcześniej porównywano tabelę `frame.echo` do stringa, zawsze fałsz).
+- Dwa pre-existing bugi wykryte smoke, fix + pin:
+  1. `logic.handleControlFrame2` — 3× `pushCapped` bez capu → crash
+     „attempt to compare nil with number” przy każdej ramce kontrolnej
+     (oferta/accept/reset odparowana w M7a tylko częściowo: appendHistory
+     + 2 wpisy, tu 4 kolejne call-sity); fix: HISTORY_CAP wszędzie
+     (plus `pushCapped` w `onSendError`, linia ~525).
+  2. `handleControlFrame2` rozgałęzianie po stanie (wyżej).
+
+### Smoke funkcjonalny `smoke_m7a2.lua` (lua5.1, DWA wiringi A/B w
+jednym procesie, prawdziwe wire/logic/storage/crypto, entropia
+zaseedowana 70× stirEntropy per strona — próg 64)
+
+- OFFER A→B po liniach zbroi → `rxOffer` w maszynie B; ACCEPT B→A →
+  obie maszyny „sparowane”, obie sesje aktywne. Obraz B→A (PNG, caption
+  „hi”, bajty {10,20,30}): wpis w historii A, bajty w pliku profilu
+  (`arkszept/img/Baba_*.png`, zawartość 1:1), fallback ze ścieżką
+  (stub UI = false jak build bez qtimageformats). Tekst A→B:
+  odszyfrowany payload 1:1. Wynik: **UI-M7A2-SMOKE-OK (22 asercji)**.
+- Sandbox: `table.save/table.load` zglobalizowane jako no-op (API
+  Mudleta — bez nich persist maszyny odmawia i seal się wycofuje;
+  w desktopowym Mudlecie istnieją natywnie).
+
+### Adaptacje D6
+
+- rp zjada linię w callbacku triggera (return null); Mudlet: gag=false
+  + `deleteLine()` z wiringu po rozpoznaniu — jawny szept zostaje w
+  grze, awaria handlera = fail-open (linia nietknięta).
+- `reprintLines` = `echo()` oryginalnych tekstów (printGame rp); notka
+  telepatii-invalid też na ekran (echo), bo linia zjedzona.
+- Bez kontaktu notka legacy v1 nie ma powierzchni (port nie ma paska
+  statusu globalnego — wchodzi do historii kontaktu gdy znany).
+- Voice: guard protokołu 1:1 (7+ linii = notka), autoplay/wpis z
+  bitstreamem do M9 (brak podsystemu VoS — helper).
+
+### Regresje i bramki po M7a2
+
+- `test_transport.lua`: piny gagu zaktualizowane do polityki M7a2
+  (INCOMING/TELEPATHY_REMOTE/TELEPATHY_LOCAL: transport nie zjada,
+  0 deleteLine; echa i błędy bez zmian).
+- Bramki: **lua 17/17** (16 wcześniejszych + test_ingest; 249 fixture
+  wire), **node 21/21**, XML OK, hygiene OK (127 plików), metadata OK.
+- Znane fixture-fixy w teście (nie produkcja): maszyny closure bez
+  self → kropki; bajt rozróżniający kluczy NIE w priv[1] (clamp X25519
+  zeruje dolne 3 bity — 11/13 dawało identyczny skalar i self-pair).
+- Fala M7: M7a2 gotowe; następny krok M7b (scenariusz harnessu
+  Mudlet↔www) — ścieżka odbioru istnieje, luka zamknięta. Dalej
+  ręczna weryfikacja fallbacku poza sandboxem przed zamknięciem M7.
