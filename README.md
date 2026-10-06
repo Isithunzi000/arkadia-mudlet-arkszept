@@ -7,6 +7,12 @@ MUD (arkadia.rpg.pl). Port 1:1 pluginu `arkadia-dargoth-arkszept` v4.0.2.
 Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD
 (arkadia.rpg.pl).
 
+Opis identyczny z polem `description` w `config.lua` paczki (to samo
+źródło: `DESCRIPTION` w `scripts/build_mpackage.py`; pilnuje tego
+`tests/test_publication.py`):
+
+> Szeptnik szyfrowany end-to-end (X25519 + ratchet v2): szepty, telepatia, reakcje, obrazki, wiadomości znikające. Pełna interoperacyjność z klientami Dargoth i WWW. Komenda: /arkszept. Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD (arkadia.rpg.pl).
+
 ## O wtyczce
 
 - Szepty szyfrowane 1:1: parowanie X25519, weryfikacja SAS 4×4,

@@ -877,6 +877,12 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   bez nazwy zdarzenia, harness bez plików po downloadFile)
   - [ ] M8b release.yml + test_publication.py port + scenariusze
   updatera w harnessie
+    - [x] M8b-1 test_publication.py (9 testów) + sync opisu README —
+    gotowe 2026-10-07: port koncepcji rp402 (opis config.lua ==
+    README, README bez notatek prywatnych, wersja == release 1.0.0,
+    notices spójne ze stanem paczki [brak komponentów do HA2], zip
+    sanity + determinizm w teście); RED 8/9 (README bez pełnego opisu)
+    → GREEN 9/9 (WERYFIKACJE §25)
   - [ ] M8c wpis w arkadia-mpackage/sources.json (decyzja ownera)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)

@@ -1,0 +1,178 @@
+"""Straznik gotosci publikacyjnej paczki Mudlet (unittest, stdlib).
+
+Port koncepcji rp402/tests/test_publication.py (wtyczka www: opis
+PluginInfo == plugin.json) na paczke Mudlet: opis config.lua
+(widzi installer/mudlet-web) musi byc identyczny z opisem w README
+(widza uzytkownicy GitHuba). Pilnuje tez, zeby README nie wracalo
+do notatek o prywatnosci repo, ze wersja jest wydaniem 1.0.0
+(KONWENCJE s5/s9), ze THIRD-PARTY-NOTICES jest spojny ze stanem
+paczki (obecnie: brak komponentow — helper audio dopiero faza HA)
+i ze artefakty release'owe maja stale nazwy (F3: tozsamosc paczki
+na mudlet-web z nazwy pliku; nazwy z wersja zabronione).
+
+Uruchomienie z repo root: python3 -m unittest discover -s tests -t . -v
+"""
+import hashlib
+import io
+import json
+import re
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read_build_mpackage():
+    return (ROOT / "scripts" / "build_mpackage.py").read_text(encoding="utf-8")
+
+
+def extract_const(src, name):
+    m = re.search(name + r'\s*=\s*\(\s*\n((?:.|\n)*?)\n\)', src)
+    if not m:
+        m = re.search(name + r'\s*=\s*"((?:[^"\\]|\\.)*)"', src)
+        if not m:
+            raise AssertionError("brak stalej " + name + " w build_mpackage.py")
+        return json.loads('"' + m.group(1) + '"')
+    # konkatencja stringow w nawiasach: zbierz wszystkie literaly
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))
+    return "".join(json.loads('"' + p + '"') for p in parts)
+
+
+def build_zip():
+    """Buduje paczke do katalogu tymczasowego (jak w rp: test buduje zip)."""
+    import sys
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import tempfile
+    import build_mpackage
+    tmp = Path(tempfile.mkdtemp(prefix="arkszept-pubtest-"))
+    return build_mpackage.build_zip(tmp)
+
+
+class TestPublicationReady(unittest.TestCase):
+    """Opis katalogowy: config.lua description (build_mpackage.py
+    DESCRIPTION) == opis w README — to widzi installer/mudlet-web
+    i uzytkownicy GitHuba; niespojnosc = dwa rozne opisy produktu."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.desc = extract_const(read_build_mpackage(), "DESCRIPTION")
+
+    def test_description_identical_in_both(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(self.desc, readme,
+                      "README nie zawiera dokladnie opisu z config.lua "
+                      "(DESCRIPTION w build_mpackage.py)")
+
+    def test_description_nonempty(self):
+        self.assertTrue(len(self.desc) > 20, "opis katalogowy za krotki")
+        for frag in ("Arkadia MUD", "arkadia.rpg.pl", "/arkszept"):
+            self.assertIn(frag, self.desc, f"opis: brak '{frag}'")
+
+    def test_readme_no_private_notes(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8").lower()
+        for bad in ("prywatne", "private", "collaborator", "zalogowania",
+                    "github_pat", "token"):
+            self.assertNotIn(bad, readme,
+                             f"README zawiera notatke wrazliwa: {bad}")
+
+
+class TestReleaseVersion(unittest.TestCase):
+    """Wersja wydania: version.lua to jedyne zrodlo prawdy; generowany
+    XML (PLUGIN_VERSION) i config.lua w paczce musza sie zgadzac; wersja
+    == 1.0.0 (PLAN.md M8: release 1.0.0)."""
+
+    @classmethod
+    def setUpClass(cls):
+        src = (ROOT / "src" / "arkszept" / "version.lua").read_text(
+            encoding="utf-8")
+        m = re.search(r'local ARKSZEPT_VERSION = "([^"]+)"', src)
+        assert m, "brak ARKSZEPT_VERSION w version.lua"
+        cls.version = m.group(1)
+        cls.mpackage_path, _, _ = build_zip()
+
+    def test_version_identical_in_code_and_pkg(self):
+        with zipfile.ZipFile(self.mpackage_path) as zf:
+            cfg = zf.read("config.lua").decode("utf-8")
+            names = set(zf.namelist())
+        m = re.search(r'version = "([^"]+)"', cfg)
+        self.assertIsNotNone(m, "config.lua bez wersji")
+        self.assertEqual(m.group(1), self.version,
+                         "config.lua w paczce != version.lua")
+        xml_name = "arkadia_mudlet_arkszept.xml"
+        self.assertIn(xml_name, names, "paczka bez wlasnego XML")
+        with zipfile.ZipFile(self.mpackage_path) as zf:
+            xml = zf.read(xml_name).decode("utf-8")
+        self.assertIn('local PLUGIN_VERSION = "%s"' % self.version, xml,
+                      "PLUGIN_VERSION w XML != version.lua")
+
+    def test_version_is_release(self):
+        self.assertEqual(self.version, "1.0.0")
+
+
+class TestThirdPartyNotices(unittest.TestCase):
+    """Spojnosc THIRD-PARTY-NOTICES ze stanem paczki. Obecnie helper
+    audio jest w fazie HA (M9) — notices deklaruje brak komponentow;
+    gdy HA2 dolozy codec2/libopus do paczki, ten test wymusi wpisy
+    i obecnosc notices w zipie (jak w rp402)."""
+
+    def setUp(self):
+        self.notices = (ROOT / "THIRD-PARTY-NOTICES.md").read_text(
+            encoding="utf-8")
+        self.mpackage_path, _, _ = build_zip()
+
+    def test_notices_state_consistent_with_zip(self):
+        with zipfile.ZipFile(self.mpackage_path) as zf:
+            names = zf.namelist()
+        audio_bins = [n for n in names
+                      if n.endswith((".wasm", ".c2", ".opus", ".webm"))
+                      or "/audio/" in n]
+        declares = re.findall(
+            r"^- `([^`]+)`", self.notices, flags=re.MULTILINE)
+        if audio_bins:
+            self.assertIn("THIRD-PARTY-NOTICES.md", names,
+                          "paczka z binariami audio bez notices w zipie")
+            for frag in ("Codec2", "libopus"):
+                self.assertIn(frag, self.notices,
+                              f"notices: brak '{frag}' mimo binariow")
+        else:
+            self.assertFalse(any("codec2" in d.lower() or "opus" in d.lower()
+                                 for d in declares),
+                             "notices deklaruje komponenty, ktorych nie ma "
+                             "w paczce (spojnosc: HA2 ma uzupelnic oba)")
+
+    def test_no_third_party_binaries_sneaked_in(self):
+        with zipfile.ZipFile(self.mpackage_path) as zf:
+            names = zf.namelist()
+        for n in names:
+            self.assertFalse(n.endswith(".wasm"),
+                             f"paczka zawiera binaria WASM: {n}")
+        self.assertNotIn("vendor/rp", "\n".join(names),
+                         "piny testowe ground truth w paczce")
+
+
+class TestReleaseAssetsContract(unittest.TestCase):
+    """F3: tozsamosc paczki na mudlet-web z nazwy pliku — stale nazwy
+    artefaktow, nazwy z wersja zabronione (KONWENCJE s2/s9)."""
+
+    def test_fixed_package_names(self):
+        src = read_build_mpackage()
+        pkg = re.search(r'PACKAGE = "([^"]+)"', src).group(1)
+        self.assertEqual(pkg, "arkadia_mudlet_arkszept")
+        bad = re.findall(r'"[^"]*\d+_\d+_\d+[^"]*"', src)
+        self.assertEqual(bad, [], f"nazwy z wersja w buildzie: {bad}")
+        ver = re.search(r'local ARKSZEPT_VERSION = "([^"]+)"',
+                        (ROOT / "src" / "arkszept" / "version.lua")
+                        .read_text(encoding="utf-8")).group(1)
+        self.assertNotIn(ver.replace(".", "_"), pkg,
+                         "wersja w nazwie pakietu (F3: stale nazwy)")
+
+    def test_double_build_deterministic(self):
+        p1, _, d1 = build_zip()
+        p2, _, d2 = build_zip()
+        self.assertEqual(d1, d2,
+                         "build niedeterministyczny (dwukrotny build w teście)")
+
+
+if __name__ == "__main__":
+    unittest.main()

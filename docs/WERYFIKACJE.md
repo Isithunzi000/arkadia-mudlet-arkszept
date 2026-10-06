@@ -1020,3 +1020,48 @@ aktualizacja zostawiłaby duplikat obok siebie — konflikt aliasów.
   rozszerzone o `"arkszept"` (wczesne buildy deweloperskie pod krótką
   nazwą — bez sprzątnięcia zostają obok nowej paczki). 19/19 lua,
   node 8/8, hygiene/metadata/pin/determinizm OK.
+
+## §25 — M8b-1: test_publication.py (port rp402) + sync opisu README (2026-10-07)
+
+### Cel
+
+Port koncepcji `rp402/tests/test_publication.py` (8 testów: opis
+PluginInfo == plugin.json, README bez notatek prywatnych, wersja ==
+release, notices + zip) na paczkę Mudlet — warianty w świecie paczki:
+opis `config.lua` (generowany z `DESCRIPTION` w `build_mpackage.py`;
+widzi installer/mudlet-web) musi być identyczny z opisem w README
+(widzą użytkownicy GitHuba).
+
+### RED→GREEN (lokalnie)
+
+- RED: `tests/test_publication.py` (nowy, 9 testów w 4 klasach) —
+  **8 passed, 1 failed**: README nie zawierał dokładnie opisu z
+  `config.lua` (brakowało zdania „Komenda: /arkszept." w opisie).
+  Luka realna: dwa różne opisy produktu (installer vs GitHub).
+- GREEN: README dopisany cytowany blok opisu ze źródłem prawdy
+  (`DESCRIPTION` w `build_mpackage.py`); strażnik `test_description
+  _identical_in_both` pinuje identyczność na przyszłość.
+- Pełne bramki: unittest **9/9**, lua 19/19, node 8/8, hygiene OK
+  (132 pliki), metadata OK, pin OK.
+
+### Zakres testu (9)
+
+1. `test_description_identical_in_both` — opis config.lua ⊆ README.
+2. `test_description_nonempty` — >20 znaków + wymagane fragmenty
+   (Arkadia MUD, arkadia.rpg.pl, /arkszept — wymóg KONWENCJE §2).
+3. `test_readme_no_private_notes` — frazy blokowane + github_pat/token.
+4. `test_version_identical_in_code_and_pkg` — build zip do temp:
+   config.lua `version` == `version.lua`; własny XML w paczce z
+   `PLUGIN_VERSION` == `version.lua`.
+5. `test_version_is_release` — wersja == 1.0.0 (PLAN.md M8).
+6. `test_notices_state_consistent_with_zip` — jeśli zip ma binaria
+   audio → notices musi wymieniać Codec2/libopus i być w zipie;
+   obecnie (brak komponentów do HA2) notices nie może deklarować
+   komponentów, których nie ma w paczce.
+7. `test_no_third_party_binaries_sneaked_in` — brak .wasm w paczce;
+   `vendor/rp` (piny ground truth) NIE trafia do paczki.
+8. `test_fixed_package_names` — F3: PACKAGE == arkadia_mudlet_arkszept,
+   brak nazw z wersją w buildzie.
+9. `test_double_build_deterministic` — dwukrotny build w teście =
+   identyczny SHA-256 (dublet bramki publikacyjnej w kontekście
+   release readiness).
