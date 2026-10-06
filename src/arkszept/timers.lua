@@ -17,6 +17,16 @@ function M.after(key, afterMs, fn)
   return id
 end
 
+-- Timer cykliczny (rp setInterval): seconds w sekundach, fn co tick.
+-- Guard na brak tempTimer (testy czysto-Lua) — zwraca nil.
+function M.every(key, seconds, fn)
+  M.cancel(key)
+  if type(tempTimer) ~= "function" then return nil end
+  local id = tempTimer(seconds, fn, true) -- repeating
+  active[key] = id
+  return id
+end
+
 function M.cancel(key)
   local id = active[key]
   if id ~= nil then

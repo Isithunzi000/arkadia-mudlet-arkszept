@@ -6,6 +6,7 @@
 
 local DIR_NAME = "arkszept"
 local FILE_NAME = "contacts.lua"
+local TTL_FILE_NAME = "ttl.lua"
 
 local M = {}
 
@@ -18,12 +19,52 @@ local function dataPath()
   return dataDir() .. "/" .. FILE_NAME
 end
 
+local function ttlPath()
+  return dataDir() .. "/" .. TTL_FILE_NAME
+end
+
 local function ensureDir()
   local dir = dataDir()
   -- lfs opcjonalny; bez niego zakladamy, ze katalog istnieje
   if lfs and lfs.mkdir then
     pcall(lfs.mkdir, dir)
   end
+end
+
+-- --- Znikajace wiadomosci (F9): preset TTL per kontakt ---
+-- Osobny plik (jak LS w rp — poza rekordem kontaktu). Klucz wg wzorca
+-- rp: "<nazwa>.disappearing" (lowercase). Brak wpisu = wylaczone
+-- (swiadomy opt-in); wartosc spoza sztywnej listy presetow = wylaczone.
+
+local TTL_PRESET_VALUES = { [30] = true, [120] = true, [600] = true, [3600] = true }
+
+local function loadTtlTable()
+  local f = io.open(ttlPath(), "rb")
+  if not f then return nil end
+  f:close()
+  local ok, data = pcall(table.load, ttlPath())
+  if not ok or type(data) ~= "table" then return nil end
+  return data
+end
+
+function M.loadTtlSec(contactName)
+  local data = loadTtlTable()
+  if not data then return nil end -- domyslnie wylaczone (brak wpisu)
+  local v = data[tostring(contactName):lower() .. ".disappearing"]
+  if type(v) ~= "number" or not TTL_PRESET_VALUES[v] then return nil end
+  return v
+end
+
+function M.saveTtlSec(contactName, sec)
+  local data = loadTtlTable() or {}
+  local key = tostring(contactName):lower() .. ".disappearing"
+  if sec == nil then
+    data[key] = nil
+  else
+    data[key] = sec
+  end
+  ensureDir()
+  pcall(table.save, ttlPath(), data)
 end
 
 -- Serializacja kontaktu DO ZAPISU: pola publiczne z wyjatkiem bearer

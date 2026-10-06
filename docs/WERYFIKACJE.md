@@ -396,3 +396,71 @@ wspólny plik bez prefixu + komunikat w panelu. Struktury wartości
   dlugosci zachodzily na kolejne funkcje w malych plikach).
 - Bramki: lua 10/10 (249 fixture), node 21/21, XML OK,
   hygiene OK (118 plikow), metadata OK.
+
+## 14. Dowód red→green M5c (2026-10-06, fala M5 krok 3)
+
+Zakres: port `test_ui.py` M5 wg M4-D4 — 30 przypadków w nowej suicie
+`tests/lua/test_ui_m5.lua` (F7UiFixes 2 [f1b, f2], F9Disappearing 11,
+F10Delete 7, U2ComposerStatic 4, U3MulticastStatic 1 [telepathy_1to1],
+U7InterlockStatic 2, U8dEscapeLayers 1, W3cdStatic 1, W7MenuLabelStatic 1).
+
+RED (przed implementacją, stary kod z main):
+- `FAIL test_ui_m5.lua: f2 nie zawiera: renderBanner(` — pierwsza
+  padnięta asercja; suita jako całość czerwona (10/11 zielonych,
+  test_ui_m5 0/30).
+
+GREEN (po implementacji): lua 11/11 (249 fixture), node 21/21,
+XML OK, hygiene OK (119 plików), metadata OK.
+
+Co zbudowano:
+- F7: `onEncryptCheckChange` przerysowuje tarczę + baner + historię
+  (rp renderPairZone); menu jako overlay — reguły `.arkszept-menu{`
+  (max-height:100%, overflow-y:auto) i `.arkszept-menu-item{`
+  (min-height:32px), host `class="arkszept-menu-host"`.
+- F9 (znikające wiadomości end-to-end): presety `{0, 30, 120, 600, 3600}`
+  + etykiety; persystencja per kontakt w storage (osobny plik ttl.lua,
+  klucz `"<nazwa>.disappearing`, brak wpisu = wyłączone, wartość spoza
+  presetów = wyłączone); pozycja menu z tooltipem; podwidok presetów
+  czytany od góry (`applyScrollTop(0)` — adaptacja scrollTop=0);
+  placeholder z ikoną zegara (`useIcon("clock")`), odliczanie od
+  kliknięcia (`logic.revealTimed`, AFK-safe), meta `zniknie za ` z
+  formatem M:SS (`formatCountdown`, adaptacja padStart → "%02d");
+  sweep co 1 s przez `timers.every` + wiring (ciche usunięcie, clamp
+  unseenCount, zwolnienie payloadu — adaptacja revokeImageUrl, port nie
+  ma blob URL); nieretroaktywność — `ttlSec` wyłącznie z ramki
+  (wiring.onFrame), wariant 0x05 w `logic.sendText` przez
+  `buildTextTimedInner`, własna kopia liczy od wysłania
+  (`entry.expiresAt`); teksty statusu „Znikające wiadomości: …" /
+  „… wyłączone"; zero zargonu w tekstach UI.
+- F10 (usuwanie wiadomości): przycisk `arkszept-msg-del` na własnym
+  szyfrowanym dymku (licznik ramki), inline potwierdzenie
+  `arkszept-msg-confirm` (Usuń u siebie / Usuń u obu stron / Anuluj);
+  bramka zdalnego kasowania `canDeleteRemote` (epoka sesji =
+  adaptacja sessionFp — `logic.epochOf` z fp8 hex, aktywna sesja,
+  encryptOut); gałąź `frame.kind == "delete"` w wiring (idempotentna,
+  cicho przy innej epoce); clamp unseenCount w `deleteIncoming`; echo
+  generyczne kind "del" (regresja z M5a).
+- U2: chip nośnika (`renderBearerChip`/`renderBearerMenu`, etykiety
+  Telepatia/Szept, ` ▾`, aria-expanded, chowanie przy braku kontaktu —
+  W3a), widok ustawień (`arkszept-settings`, `arkszept-settings-back`,
+  autoplay pod kluczem `arkszept.voice_autoplay`); nośnik sesyjny —
+  guard tylko (storage już nie persistuje bearer).
+- U3: „Telepatia jest 1:1" jako guard w `transport.sendFrameLines`
+  (forward-compatible z recipient list z M6).
+- U7: bramki szyfrowania z powodami (TTL i WIPE żywe; obrazy = M9,
+  reakcje = M6 — odnotowane w komentarzach); `logic.canReact` bramkowany
+  encryptOut (rendering reakcji przyjdzie z M6).
+- U8d: Escape zamyka menu kontaktu i dropdown nośnika, stopPropagation
+  przez adapter (D6: brak DOM).
+- W3cd: TTL zinlinowany w wierszu kompozera między polem a Wyślij
+  (`renderComposerRow`, kolejność przez konkatenacje), poza toolbarem ikon.
+- W7: `PANEL_LABEL = "ArkSzept"` (adaptacja addPopupMenuEntry, D6).
+
+Realny błąd naprawiony przy okazji: `ev.repeat` w `onRootKeydown` to
+słowo kluczowe Lua — ui.lua na HEAD nie przechodził parsowania
+(`loadstring` błąd „'<name>' expected near 'repeat'"). Guard M4 pisał
+ten tekst literalnie, więc kod trzymał się guarda kosztem składni.
+Fix: `ev["repeat"]` + komentarz; guard M4 zielony, parsowanie zielone.
+
+Adaptacje D6 (aria/DOM/appendChild/scrollTop/addPopupMenuEntry/
+revokeImageUrl) odnotowane per przypadek w komentarzach kotwic.

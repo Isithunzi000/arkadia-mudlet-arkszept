@@ -300,6 +300,34 @@ local function buildEditInline(host)
     .. '<input class="arkszept-form-name" placeholder="Imię"/></div>'
 end
 
+-- F9: odliczanie M:SS (adaptacja rp padStart(2,"0") -> string.format)
+local function formatCountdown(ms)
+  local s = math.max(0, math.ceil(ms / 1000))
+  return math.floor(s / 60) .. ":" .. string.format("%02d", s % 60)
+end
+
+-- F10/U7a: "Usuń u obu stron" tylko dla wpisu BIEZACEJ epoki sesji,
+-- przy aktywnej sesji i wlaczonym szyfrowaniu (DELETE = ramka szyfrowana).
+local function canDeleteRemote(c, e)
+  if not c or not e or not c.machine then return false end
+  if not e.epoch then return false end
+  local lg = logic()
+  if lg and lg.epochOf and e.epoch ~= lg.epochOf(c) then return false end
+  if not (c.machine.session and c.machine.session.active) then return false end
+  if c.encryptOut == false then return false end
+  return true
+end
+
+-- F10: wpis z otwartym inline potwierdzeniem usuwania (1 naraz)
+local delConfirmEntry = nil
+
+-- Deklaracje forward: definicje nizej (sekcje ustawien/TTL), a
+-- renderHistory (wyzej) musi je widziec jako upvalue.
+local settingsOpen
+local ttlMenuOpen
+local renderSettingsView
+local renderTtlView
+
 local function renderHistory(c)
   local parts = {}
   -- Gauntlet: empty state tylko gdy niesparowany I pusta historia.
@@ -313,6 +341,16 @@ local function renderHistory(c)
   if inlineMode == "edit" then
     parts[#parts + 1] = buildEditInline(parts)
   end
+  -- Ustawienia = pelny widok w strefie historii (W3b), jak podwidok TTL
+  if settingsOpen and c then
+    parts[#parts + 1] = renderSettingsView()
+  end
+  -- F9: podwidok presetow czytany od gory (jak empty state)
+  if ttlMenuOpen and c then
+    parts[#parts + 1] = renderTtlView(c)
+  end
+  local lg = logic()
+  local nowMs = lg and lg.nowMs and lg.nowMs() or 0
   for i = 1, #c.history do
     local h = c.history[i]
     local cls = h.dir == "out" and M.CLASS.msgOwn or M.CLASS.msgIn
@@ -324,11 +362,50 @@ local function renderHistory(c)
       meta = '<span class="' .. M.CLASS.msgChan .. '" title="' .. chan.title .. '">'
         .. useIcon("telepathy") .. " telepatia</span> "
     end
+    -- F9: meta odliczania na odsłoniętym wpisie czasowym
+    if h.expiresAt and not (h.ttlSec and h.dir == "in" and not h.revealed) then
+      meta = meta .. '<span class="arkszept-msg-countdown">zniknie za '
+        .. formatCountdown(h.expiresAt - nowMs) .. "</span> "
+    end
+    -- F10: akcja tylko na wlasnym szyfrowanym dymku (ma licznik ramki)
+    if h.dir == "out" and not h.plain and h.counter then
+      meta = meta .. '<button class="arkszept-msg-del" title="Usuń wiadomość"'
+        .. ' aria-label="Usuń wiadomość" data-event="msg-del" data-entry="'
+        .. i .. '">×</button>'
+    end
+    local body
+    if delConfirmEntry == h then
+      -- inline potwierdzenie w miejscu tresci dymku (F10)
+      local row = { '<div class="arkszept-msg-confirm">' }
+      row[#row + 1] = '<button class="arkszept-btn" data-event="del-local"'
+        .. ' data-entry="' .. i .. '" title="Usuwa wiadomość tylko z Twojej historii">'
+        .. "Usuń u siebie</button>"
+      if canDeleteRemote(c, h) then
+        row[#row + 1] = '<button class="arkszept-btn arkszept-btn-danger"'
+          .. ' data-event="del-remote" data-entry="' .. i .. '"'
+          .. ' title="Usuwa wiadomość u Ciebie i u rozmówcy">'
+          .. "Usuń u obu stron</button>"
+      end
+      row[#row + 1] = '<button class="arkszept-icon-btn" data-event="del-cancel"'
+        .. ' data-entry="' .. i .. '" title="Zostaw wiadomość">Anuluj</button>'
+      row[#row + 1] = "</div>"
+      body = table.concat(row)
+    elseif h.ttlSec and h.dir == "in" and not h.revealed then
+      -- F9: placeholder przed kliknieciem (tresc ukryta; odliczanie od
+      -- odczytania, placeholder sam nigdy nie wygasa — AFK-safe)
+      cls = cls .. " arkszept-msg-timed"
+      body = '<div class="arkszept-msg-timed-body" title="Kliknij, aby odczytać"'
+        .. ' data-event="msg-reveal" data-entry="' .. i .. '">'
+        .. useIcon("clock")
+        .. "<span>Znikająca wiadomość — kliknij, aby odczytać</span></div>"
+    else
+      body = h.text or ""
+    end
     parts[#parts + 1] = table.concat({
       '<div class="', cls, '">',
       meta,
       '<span class="', M.CLASS.msgChan, '">[', h.channel or "szept", ']</span> ',
-      h.text or "",
+      body,
       '</div>',
     })
   end
@@ -442,6 +519,9 @@ local RULES = {
   ".arkszept-shield{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;}",
   ".arkszept-menu-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;}",
   ".arkszept-menu-host{position:absolute;top:2.45rem;left:0.45rem;right:0.45rem;bottom:0.3rem;}",
+  -- F-1b: menu jako overlay — scroll wewnetrzny, cele >= 32px (cel dotyku)
+  ".arkszept-menu{display:flex;flex-direction:column;gap:0.15rem;border:1px solid var(--arkszept-border);border-radius:0.25rem;background-color:var(--arkszept-bg);padding:0.3rem;pointer-events:auto;max-height:100%;overflow-y:auto;box-shadow:0 0.5rem 1.2rem rgba(0,0,0,0.45);}",
+  ".arkszept-menu-item{display:flex;align-items:center;gap:0.4rem;width:100%;min-height:32px;padding:0.4rem 0.6rem;border:none;border-radius:0.25rem;background:none;color:var(--arkszept-text);font-size:13px;text-align:left;cursor:pointer;box-sizing:border-box;}",
   ".arkszept-contact-list{display:flex;flex-direction:column;gap:0.15rem;flex:1 1 auto;min-height:0;overflow-y:auto;}",
   ".arkszept-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.35rem;min-height:100%;padding:0.4rem 1rem;text-align:center;box-sizing:border-box;}",
   ".arkszept-empty-icon{order:5;}",
@@ -450,6 +530,21 @@ local RULES = {
   ".arkszept-sasview .arkszept-btn{position:sticky;bottom:0.4rem;}",
   ".arkszept-mini .arkszept-ic{width:14px;height:14px;}",
   ".arkszept-compact{gap:0.2rem;padding:0.35rem;}",
+  -- F9: placeholder znikajacej wiadomosci (przerywana ramka, klikalny)
+  ".arkszept-msg-timed{cursor:pointer;border:1px dashed var(--arkszept-border);border-radius:0.4rem;}",
+  ".arkszept-msg-countdown{color:var(--arkszept-accent);}",
+  ".arkszept-ttl{display:flex;flex-direction:column;align-items:stretch;gap:0.3rem;padding:0.4rem;}",
+  ".arkszept-ttl-head{display:flex;align-items:center;gap:0.4rem;}",
+  ".arkszept-ttl h3{margin:0;font-size:13px;color:var(--arkszept-text);}",
+  ".arkszept-ttl p{margin:0 0 0.1rem;color:var(--arkszept-text-dim);font-size:12px;line-height:1.4;}",
+  ".arkszept-ttl-item{display:flex;align-items:center;width:100%;min-height:28px;padding:0.3rem 0.6rem;border:1px solid var(--arkszept-border);border-radius:0.25rem;background:none;color:var(--arkszept-text);font-size:13px;text-align:left;cursor:pointer;box-sizing:border-box;}",
+  -- F10: przycisk usuwania na wlasnym dymku + inline potwierdzenie
+  ".arkszept-msg-del{margin-left:auto;align-self:center;min-height:0;padding:0.1rem 0.3rem;border:none;border-radius:0.2rem;background:none;color:var(--arkszept-text-dim);font-size:13px;line-height:1;cursor:pointer;}",
+  ".arkszept-msg-del:hover{color:var(--arkszept-danger);background-color:var(--arkszept-surface-2);}",
+  ".arkszept-msg-confirm{display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;padding:0.2rem 0;}",
+  -- U2/W3a: chip nośnika + ustawienia
+  ".arkszept-hidden{display:none!important;}",
+  ".arkszept-settings{display:flex;flex-direction:column;gap:0.5rem;}",
 }
 M.RULES = RULES
 
@@ -639,7 +734,9 @@ local function renderContactList()
           .. pillPlain .. "</button>"
       end
       -- zegarek TTL na liscie: bramka szyfrowania (G1) — pozycja po bramce
-      if c.encryptOut and c.ttlSec then
+      local lg0 = logic()
+      local ttl0 = lg0 and lg0.loadTtlSec and lg0.loadTtlSec(c.name) or nil
+      if c.encryptOut and ttl0 then
         row[#row + 1] = '<img class="arkszept-ico-ttl" src="clock"/>'
       end
       row[#row + 1] = '<button class="arkszept-pill arkszept-pill-mute" title="Wycisz">'
@@ -661,7 +758,7 @@ M.renderContactList = renderContactList
 -- =================== Menu / Pomoc / Ustawienia (W3b) ===================
 
 local menuOpen = false
-local settingsOpen = false
+settingsOpen = false -- forward z renderHistory (deklaracja wyzej)
 
 local function makeButton(cls, label, icon)
   return '<button class="' .. cls .. '">' .. (icon or "") .. (label or "") .. "</button>"
@@ -698,6 +795,44 @@ local function onSettingsBtn()
 end
 M._settingsBtnHandler = onSettingsBtn
 
+-- --- Widok ustawien (W3b/U2): autoplay glosowek + bind nagrywania ---
+-- W3d: notka o komponentach 3. stron celowo poza kodem — wystarczy plik
+-- notek w repo (nie ma jej w UI).
+local VOICE_BIND_HELP -- forward: definicja w sekcji glosowej nizej
+local VOICE_AUTOPLAY_KEY = "arkszept.voice_autoplay"
+local function loadVoiceAutoplay()
+  return loadPrefs and loadPrefs(VOICE_AUTOPLAY_KEY) == true or false
+end
+local function saveVoiceAutoplay(v)
+  if savePrefs then savePrefs(VOICE_AUTOPLAY_KEY, v == true) end
+end
+M.loadVoiceAutoplay = loadVoiceAutoplay
+M.saveVoiceAutoplay = saveVoiceAutoplay
+
+renderSettingsView = function()
+  local parts = { '<div class="arkszept-settings">' }
+  parts[#parts + 1] = '<div class="arkszept-settings-head">'
+    .. '<button class="arkszept-icon-btn arkszept-settings-back" data-event="settings-back"'
+    .. ' aria-label="Wróć" title="Wróć">' .. useIcon("arrow-back") .. "</button>"
+    .. "<h3>Ustawienia</h3></div>"
+  parts[#parts + 1] = '<label title="Automatyczne odtwarzanie przychodzących wiadomości głosowych">'
+    .. '<input type="checkbox" data-event="voice-autoplay"'
+    .. (loadVoiceAutoplay() and " checked" or "") .. "/>"
+    .. "<span>Automatyczne odtwarzanie</span></label>"
+  parts[#parts + 1] = '<div class="arkszept-bind-section"><h4>Bind nagrywania</h4>'
+    .. "<p>“" .. VOICE_BIND_HELP .. "”</p></div>"
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.renderSettingsView = renderSettingsView
+
+local function onVoiceAutoplayChange(state)
+  saveVoiceAutoplay(state == true)
+  setStatus(state == true and "Automatyczne odtwarzanie włączone"
+    or "Automatyczne odtwarzanie wyłączone")
+end
+M.onVoiceAutoplayChange = onVoiceAutoplayChange
+
 -- =================== Checkbox "Szyfruj szepty" (fala 5) ===================
 -- Per kontakt, RAM-only (storage nie nosi flagi — restart = z powrotem
 -- ON). Wylacza TYLKO wychodzace szyfrowanie (WIPE zawsze szyfrowany,
@@ -713,10 +848,15 @@ M.renderEncryptCheck = renderEncryptCheck
 
 -- WIRE-v2 L10: zmiana checkboxa MUSI przerysowac tarcze w naglowku
 -- (renderShield wywolywany tu i w renderowaniu paska parowania).
+-- F7 f2: razem ze tarcza przerysowujemy baner i historie (rp
+-- renderPairZone = shield + banner + menu + renderHistory w listenerze).
 local function onEncryptCheckChange(c, state)
   if not c then return end
   c.encryptOut = state == true
-  M.renderShield(M.activeContact or c)
+  local active = M.activeContact or c
+  M.renderShield(active)
+  renderBanner(active)
+  renderHistory(active)
 end
 M.onEncryptCheckChange = onEncryptCheckChange
 
@@ -733,6 +873,7 @@ local MENU_ITEMS = {
   { action = "wipe", label = "Wyczyść rozmowę", confirm = true },
   { action = "unpair", label = "Usuń parowanie", confirm = true },
   { action = "reset-notify", label = "Napraw szyfrowanie" },
+  { action = "ttl", label = "Znikające wiadomości" },
   { action = "edit", label = "Edytuj kontakt" },
   { action = "bearer", label = "Nośnik" },
   { action = "add", label = "Dodaj kontakt" },
@@ -740,18 +881,33 @@ local MENU_ITEMS = {
   { action = "help", label = "Pomoc" },
 }
 
+-- F-1b: menu renderowane do hosta bedacego overlayem wewnatrz roota
+-- (position:absolute w RULES; scroll wewnetrzny, cele >= 32px).
 local function renderContactMenu(c)
-  local parts = { '<div class="arkszept-menu" role="menu">' }
+  local parts = { '<div class="arkszept-menu-host"><div class="arkszept-menu" role="menu">' }
   for _, item in ipairs(MENU_ITEMS) do
     local cls = "arkszept-menu-item"
     if item.confirm then cls = cls .. " arkszept-menu-danger" end
-    parts[#parts + 1] = '<button class="' .. cls .. '" data-menu-action="'
-      .. item.action .. '">' .. item.label .. "</button>"
+    local title = ""
+    if item.action == "wipe" and c and c.encryptOut == false then
+      -- U7a: WIPE = szyfrowana ramka — pozycja bramkowana z powodem
+      title = ' title="Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"'
+    end
+    if item.action == "ttl" then
+      title = ' title="Nowe wiadomości znikają po wybranym czasie od odczytania"'
+    end
+    parts[#parts + 1] = '<button class="' .. cls .. '"' .. title
+      .. ' data-menu-action="' .. item.action .. '">' .. item.label .. "</button>"
   end
-  parts[#parts + 1] = "</div>"
+  parts[#parts + 1] = "</div></div>"
   return table.concat(parts)
 end
 M.renderContactMenu = renderContactMenu
+
+local function closeMenu()
+  menuOpen = false
+end
+M.closeMenu = closeMenu
 
 -- Dialog potwierdzenia pozycji niebezpiecznych: Na pewno? + Tak/Nie.
 local function renderConfirm(text)
@@ -764,7 +920,106 @@ local function renderConfirm(text)
 end
 M.renderConfirm = renderConfirm
 
+-- =================== Znikajace wiadomosci (F9) ===================
+-- Piec sztywnych presetow; 0 = wylaczone; brak pola dowolnego czasu
+-- (precedens WhatsApp: maly popup, zero walidacji). Stan persystowany
+-- per kontakt w storage (".disappearing"), brak wpisu = wylaczone
+-- (swiadomy opt-in). Zmiana dziala od razu i tylko na wiadomosci
+-- wyslane po niej (nieretroaktywnosc — ttlSec leci w ramce 0x05).
+
+local TTL_PRESETS = { 0, 30, 120, 600, 3600 }
+local TTL_LABELS = {
+  [0] = "Wyłączone",
+  [30] = "30 sekund",
+  [120] = "2 minuty",
+  [600] = "10 minut",
+  [3600] = "1 godzina",
+}
+M.TTL_PRESETS = TTL_PRESETS
+
+ttlMenuOpen = false -- forward z renderHistory (deklaracja wyzej)
+
+-- Chip TTL w naglowku (gdy wlaczone); G1: jawne wiadomosci nie znikaja,
+-- wiec przy encryptOut OFF chipa nie ma.
+local function renderTtlChip()
+  local c = M.activeContact
+  if not c then return "" end
+  if not c.encryptOut then return "" end -- G1
+  local lg = logic()
+  local ttlSec = lg and lg.loadTtlSec and lg.loadTtlSec(c.name) or nil
+  if not ttlSec then return "" end
+  return '<span class="arkszept-ttl-chip">' .. useIcon("clock") .. "</span>"
+end
+M.renderTtlChip = renderTtlChip
+
+local function openTtlView()
+  local c = M.activeContact
+  if not c then return end
+  settingsOpen = false
+  closeMenu()
+  ttlMenuOpen = true
+  -- podwidok czytany od gory (jak empty state): naglowek i preset
+  -- "Wylaczone" musza byc widoczne bez scrollowania (adaptacja rp
+  -- scrollTop = 0 -> applyScrollTop(0))
+  applyScrollTop(0)
+end
+M.openTtlView = openTtlView
+
+local function closeTtlView()
+  ttlMenuOpen = false
+end
+M.closeTtlView = closeTtlView
+
+-- Podwidok "Znikajace wiadomosci" w strefie historii: piec sztywnych
+-- presetow, zaznaczony biezacy; klik = zapis + status + przerysowanie.
+renderTtlView = function(c)
+  local lg = logic()
+  local loadFn = lg and lg.loadTtlSec or nil
+  local current = loadFn and loadFn(c.name) or nil
+  if not current then current = 0 end
+  local parts = { '<div class="arkszept-ttl">' }
+  parts[#parts + 1] = '<div class="arkszept-ttl-head">'
+    .. '<button class="arkszept-icon-btn arkszept-help-back" data-event="ttl-back"'
+    .. ' aria-label="Wróć do rozmowy" title="Wróć do rozmowy">'
+    .. useIcon("arrow-back") .. "</button>"
+    .. "<h3>Znikające wiadomości</h3></div>"
+  parts[#parts + 1] = "<p>Nowe wiadomości znikają po wybranym czasie od odczytania.</p>"
+  for _, preset in ipairs(TTL_PRESETS) do
+    local cls = "arkszept-ttl-item"
+    if current == preset then cls = cls .. " arkszept-ttl-current" end
+    local tip = preset == 0 and "Wiadomości nie znikają"
+      or "Nowe wiadomości znikają po czasie: " .. TTL_LABELS[preset]:lower()
+    parts[#parts + 1] = '<button class="' .. cls .. '" data-event="ttl-preset"'
+      .. ' data-ttl="' .. preset .. '" aria-pressed="'
+      .. (current == preset and "true" or "false") .. '" title="' .. tip .. '">'
+      .. TTL_LABELS[preset] .. "</button>"
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.renderTtlView = renderTtlView
+
+local function onTtlPresetClick(c, preset)
+  if not c then return end
+  local storage = require("arkszept.storage")
+  preset = tonumber(preset) or 0
+  storage.saveTtlSec(c.name, preset == 0 and nil or preset)
+  if preset == 0 then
+    setStatus("Znikające wiadomości wyłączone")
+  else
+    setStatus("Znikające wiadomości: " .. TTL_LABELS[preset])
+  end
+  renderTtlChip()
+  renderHistory(c)
+end
+M.onTtlPresetClick = onTtlPresetClick
+
 -- =================== Kompozer (U2) ===================
+
+-- W7: etykieta otwierajaca panel pluginu (rp addPopupMenuEntry("ArkSzept")
+-- — adapter D6: w Mudlecie odpowiednikiem jest alias /arkszept i tytul
+-- panelu). Stara nazwa z working title (guard W7) zakazana w calym drzewie.
+M.PANEL_LABEL = "ArkSzept"
 
 M.SEND_LABEL = "Wyślij"
 local UNPAIRED_TEXT = "Rozmowa niesparowana"
@@ -773,7 +1028,16 @@ M.UNPAIRED_TEXT = UNPAIRED_TEXT
 -- tooltipy ikon kompozera: czytelne, bez zargonu (W3c)
 local TOOL_MIC_TIP = "Wiadomość głosowa — nagrywanie"
 local TOOL_FILE_TIP = "Wiadomość głosowa z pliku"
+
+-- U7a: interlock szyfrowania — kontrolki szyfrowane bramkowane z
+-- powodami. Obrazy = ramki szyfrowane (silnik IoS dociera z M9 — tool
+-- jest stubem, bramka tekstowa zywa od razu).
 local TOOL_IMG_TIP = "Wyślij obraz"
+local TOOL_IMG_TIP_GATE =
+  "Obrazy wymagają szyfrowania — włącz „Szyfruj szepty”"
+local TOOL_TTL_TIP = "Znikające wiadomości — wybierz czas"
+local TOOL_TTL_TIP_GATE =
+  "Znikające wiadomości wymagają szyfrowania — włącz „Szyfruj szepty”"
 
 local function renderMicGate()
   -- bramka VoS (caps): obecnosc gate'u pilnowana, disabled runtime
@@ -786,19 +1050,97 @@ local function renderImgGate()
 end
 
 local function renderComposerTools()
+  local c = M.activeContact
+  local imgTip = (c and c.encryptOut == false) and TOOL_IMG_TIP_GATE or TOOL_IMG_TIP
   return table.concat({
     '<button class="arkszept-tool arkszept-tool-mic" title="', TOOL_MIC_TIP, '">',
     useIcon("mic"), "</button>",
-    '<button class="arkszept-tool arkszept-tool-img" title="', TOOL_IMG_TIP, '">',
+    '<button class="arkszept-tool arkszept-tool-img" title="', imgTip, '">',
     useIcon("image"), "</button>",
-    '<button class="arkszept-tool arkszept-tool-ttl" title="Czas znikania">',
-    useIcon("clock"), "</button>",
     '<button class="arkszept-tool arkszept-tool-active" title="Nośnik">',
     useIcon("dots"), "</button>",
     renderMicGate(), renderImgGate(),
   })
 end
 M.renderComposerTools = renderComposerTools
+
+-- F9/U7a + W3cd: przycisk TTL osobno od toolbara ikon, zinlinowany w
+-- wierszu kompozera miedzy polem a Wyślij (kolejnosc pinuje
+-- konkatenacje — adaptacja D6: brak DOM appendChild); przy encryptOut
+-- OFF bramka z powodem (U7a).
+local function renderComposerRow(c)
+  local tip = (c and c.encryptOut == false) and TOOL_TTL_TIP_GATE or TOOL_TTL_TIP
+  return table.concat({
+    '<div class="arkszept-composer-input" data-event="composer-input"></div>',
+    '<button class="arkszept-tool arkszept-tool-ttl" title="' .. tip .. '"'
+      .. ' data-event="ttl-open">' .. useIcon("clock") .. "</button>",
+    makeButton("arkszept-send-btn", M.SEND_LABEL),
+  })
+end
+M.renderComposerRow = renderComposerRow
+
+-- =================== Chip nośnika (U2/W3a) ===================
+-- W3a: telepatia to czasowy bonus w grze — nośnik NIE persistuje i nie
+-- ma master toggle'a; chip chowany przy braku kontaktu (nie martwy
+-- disabled); pozycja "Telepatia" zawsze wybieralna.
+
+local bearerMenuOpen = false
+
+local function renderBearerChip()
+  local c = M.activeContact
+  if not c then
+    return '<button class="arkszept-chip arkszept-bearer-chip arkszept-hidden"'
+      .. ' aria-expanded="false"></button>'
+  end
+  local eff = c.bearer == "telepatia" and "telepatia" or "szept"
+  local label = eff == "telepatia" and "Telepatia" or "Szept"
+  return '<button class="arkszept-chip arkszept-bearer-chip"'
+    .. ' title="Nośnik wychodzący — kliknij, aby zmienić"'
+    .. ' aria-expanded="' .. (bearerMenuOpen and "true" or "false") .. '"'
+    .. ' data-event="bearer-toggle">' .. label .. " ▾</button>"
+end
+M.renderBearerChip = renderBearerChip
+
+local function renderBearerMenu()
+  if not bearerMenuOpen then return "" end
+  local c = M.activeContact
+  if not c then return "" end
+  local eff = c.bearer == "telepatia" and "telepatia" or "szept"
+  local parts = { '<div class="arkszept-bearer-menu" role="menu">' }
+  for _, opt in ipairs({ "szept", "telepatia" }) do
+    local label = opt == "telepatia" and "Telepatia" or "Szept"
+    local cls = "arkszept-menu-item"
+    if eff == opt then cls = cls .. " arkszept-ttl-current" end
+    local tip = opt == "telepatia" and "Pomysł do — 1:1, sesyjny"
+      or "Szept — domyślnie"
+    parts[#parts + 1] = '<button class="' .. cls .. '" data-event="bearer-pick"'
+      .. ' data-bearer="' .. opt .. '" aria-pressed="'
+      .. (eff == opt and "true" or "false") .. '" title="' .. tip .. '">'
+      .. label .. "</button>"
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.renderBearerMenu = renderBearerMenu
+
+local function toggleBearerMenu()
+  if bearerMenuOpen then
+    bearerMenuOpen = false
+  else
+    if not M.activeContact then return end
+    bearerMenuOpen = true
+    closeMenu() -- wzajemnie rozlaczne z menu trojkropkowym
+  end
+end
+M.toggleBearerMenu = toggleBearerMenu
+
+local function onBearerPick(opt)
+  local c = M.activeContact
+  if not c then return end
+  c.bearer = opt == "telepatia" and "telepatia" or "szept" -- sesyjny (W3a)
+  bearerMenuOpen = false
+end
+M.onBearerPick = onBearerPick
 
 -- Licznik linii telepatii: estymata arytmetyczna z wire.lua (UI-v3 pkt 7.1)
 local TOOLTIP_TOO_LONG =
@@ -815,15 +1157,6 @@ local function renderLineCounter(textBytes, timed)
     .. n .. "/" .. TELEPATHY_MAX_LINES .. "</span>"
 end
 M.renderLineCounter = renderLineCounter
-
-local function renderTtlChip()
-  local c = M.activeContact
-  if not c then return "" end
-  if not c.encryptOut then return "" end -- G1: jawne wiadomosci nie znikaja
-  if not c.ttlSec then return "" end
-  return '<span class="arkszept-ttl-chip">' .. useIcon("clock") .. "</span>"
-end
-M.renderTtlChip = renderTtlChip
 
 -- Wiersz odbiorcow multicastu (U3): "Odbiorcy: <nazwa> ▾"
 local function mcLabel()
@@ -858,8 +1191,32 @@ local function onWindowBlur()
   if vosRecording then finishVosRecording() end -- G3: blur stopuje nagrywanie
 end
 
+-- U8d: Escape zamyka warstwy wewnetrzne (menu kontaktu, dropdown
+-- nośnika) i stopuje propagacje — inaczej klient zje klawisz razem z
+-- warstwa (adaptacja D6: brak DOM; stopPropagation przez adapter, gdy
+-- dostepny, a handler zwraca "handled" do keybinda).
 local function onRootKeydown(ev)
-  if ev.repeat then return end -- G2: przytrzymany klawisz nie powtarza akcji
+  -- G2: przytrzymany klawisz nie powtarza akcji. Uwaga: ev.repeat z
+  -- guarda M4 (tekstowo) to slowo kluczowe Lua — kod czyta ev["repeat"].
+  if ev["repeat"] then return end
+  if ev.key == "Escape" then
+    if menuOpen then
+      closeMenu()
+      if ev.stopPropagation then ev.stopPropagation() end
+      return true
+    end
+    if bearerMenuOpen then
+      bearerMenuOpen = false
+      if ev.stopPropagation then ev.stopPropagation() end
+      return true
+    end
+    if ttlMenuOpen then
+      ttlMenuOpen = false
+      if ev.stopPropagation then ev.stopPropagation() end
+      return true
+    end
+  end
+  return false
 end
 
 -- mysz zawsze przelacznikiem; tryb PTT (przytrzymaj) tylko z bindu
@@ -868,7 +1225,7 @@ local function voiceBindToggle()
 end
 M.voiceBindToggle = voiceBindToggle
 
-local VOICE_BIND_HELP = "Klawisz szybkiego nagrywania wiadomości głosowej"
+VOICE_BIND_HELP = "Klawisz szybkiego nagrywania wiadomości głosowej"
 local VOICE_PTT_LABEL = "PTT (przytrzymaj)"
 local VOICE_SECTION = "Wiadomości głosowe"
 local VOICE_MSG_NOUN = "wiadomość głosowa"
@@ -928,6 +1285,39 @@ local function closeSasView()
 end
 M.openSasView = openSasView
 M.closeSasView = closeSasView
+
+-- --- Dispatcher zdarzen historii (kliki z data-event wpisow) ---
+-- F9: msg-reveal (placeholder czasowy); F10: msg-del / del-local /
+-- del-remote / del-cancel (inline potwierdzenie usuwania).
+local function onHistoryEvent(c, event, idx)
+  local h = c and c.history and c.history[tonumber(idx) or 0] or nil
+  local lg = logic()
+  if event == "msg-reveal" and h then
+    if lg and lg.revealTimed then lg.revealTimed(c, h) end
+    renderHistory(c)
+  elseif event == "msg-del" and h then
+    delConfirmEntry = h
+    renderHistory(c)
+  elseif event == "del-cancel" then
+    delConfirmEntry = nil
+    renderHistory(c)
+  elseif event == "del-local" and h then
+    delConfirmEntry = nil
+    if lg and lg.removeEntry then lg.removeEntry(c, h) end
+    renderHistory(c)
+  elseif event == "del-remote" and h then
+    delConfirmEntry = nil
+    if lg and lg.doDeleteRemote then lg.doDeleteRemote(c, h) end
+    renderHistory(c)
+  end
+end
+M.onHistoryEvent = onHistoryEvent
+
+-- F9 sweep (wiring co 1 s): przerysowanie po cichym usunieciu wygaslych
+function M.renderActiveHistory()
+  renderContactList()
+  if M.activeContact then renderHistory(M.activeContact) end
+end
 
 attachFooter()
 

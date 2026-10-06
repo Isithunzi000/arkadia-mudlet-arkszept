@@ -105,6 +105,11 @@ function EXPORT.sendFrameLines(c, frame, msgId, forceBearer)
   local bearer = forceBearer or (c and c.bearer) or "szept"
   local armorOk, lines = pcall(wire.armorPayload, frame, msgId)
   if not armorOk then return { ok = false, reason = "Wiadomość za długa" } end
+  if bearer == "telepatia" and c and c.recipients and #c.recipients > 1 then
+    -- multicast wylacznie szeptem (ARKSZEPT-v1 v1.4); recipient list
+    -- dociera z M6 — guard forward-compatible
+    return { ok = false, reason = "Telepatia jest 1:1 — multicast wyślij szeptem" }
+  end
   if bearer == "telepatia" and #lines > 2 then
     -- cap 1:1 rp TELEPATHY_MAX_LINES (logic.lua eksportuje te sama stala);
     -- tu litera z uwagi na ladunek przed logic (brak cyklu require)

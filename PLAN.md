@@ -546,8 +546,19 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   port protocol M5 (7) + w8 F-3/F-4 (2) = 9 przypadków; dowód §13.
   Transfer do M9 (reguła M4-D4): w8 F-6/F-10 (guardy silnika głosowego —
   port nie ma sendVosPreview/planMulticastVariants; wracają z M9 voice).
-  Zostało w fali: M5c statyki UI (30), M5d scenariusze harnessu +
-  tracker.
+  M5c zielone — statyki UI M5 (30 przypadków wg M4-D4 w
+  tests/lua/test_ui_m5.lua): F7 (menu overlay + checkbox przerysowuje
+  tarczę/baner/historię), F9 znikające wiadomości end-to-end (presety,
+  persystencja ".disappearing", placeholder+reveal od odczytania, sweep
+  1 s, nieretroaktywność, własna kopia od wysłania), F10 usuwanie
+  (inline potwierdzenie, bramka epoki sesji = adaptacja sessionFp,
+  dispatch DELETE idempotentny, clamp unseen), U2 (chip nośnika,
+  widok ustawień z autoplay), U3 telepatia 1:1, U7 interlock bramek
+  (obrazy/reakcje odnotowane jako M9/M6), U8d Escape zamyka warstwy,
+  W3cd TTL między polem a Wyślij, W7 etykieta panelu ArkSzept. Przy
+  okazji naprawiony realny błąd: ev.repeat (słowo kluczowe Lua) — ui.lua
+  na HEAD nie parsował się; guard M4 wymagał literalu tekstowo. Dowód §14.
+  Zostało w fali: M5d scenariusze harnessu + tracker.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

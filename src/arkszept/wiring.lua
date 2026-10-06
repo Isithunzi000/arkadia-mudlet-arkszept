@@ -8,6 +8,7 @@ local okW, wire = pcall(require, "arkszept.wire")
 local okL, logic = pcall(require, "arkszept.logic")
 local okT, transport = pcall(require, "arkszept.transport")
 local okS, storage = pcall(require, "arkszept.storage")
+local okTi, timers = pcall(require, "arkszept.timers")
 if not (okW and okL and okT and okS) then
   return { _error = "arkszept.wiring: brak wymaganego modulu" }
 end
@@ -67,10 +68,21 @@ local function onFrame(name, pub, frame)
     logic.appendHistory(c, {
       kind = "msg", dir = "in", channel = frame.kind,
       text = wire.noticeIncoming(name, payload),
-      payload = payload, msgId = frame.msgId, epoch = frame.epoch,
+      -- F9 nieretroaktywnosc: ttlSec TYLKO z ramki 0x05 (wiadomosci
+      -- sprzed wlaczenia znikania przychodza jako zwykly TEXT bez ttlSec)
+      payload = payload, msgId = frame.msgId,
+      epoch = frame.epoch or (logic.epochOf and logic.epochOf(c)),
+      ttlSec = frame.ttlSec,
       ts = os.time(),
     })
     c.unseenCount = c.unseenCount + 1
+  elseif frame.kind == "delete" then
+    -- F10: ramka DELETE 0x06 — wpis biezacej epoki zamieniany na
+    -- nagrobek; brak wpisu / inna epoka = cicho (idempotentne)
+    local fp = logic.epochOf and logic.epochOf(c)
+    for _, counter in ipairs(frame.counters or {}) do
+      logic.deleteIncoming(c, wire.msgIdFromCounter(counter), fp)
+    end
   elseif frame.kind == "offer" or frame.kind == "accept" or frame.kind == "reset" then
     logic.handleControlFrame2(c, pub, frame)
   end
@@ -133,6 +145,20 @@ function M.attach()
     -- kontakty dla A1 (resolvePendingKey/findByGenitive/Dative):
     -- ta sama referencja co ponizej po loadContacts
     logic.contacts = M.contacts
+    -- F9: preset znikania per kontakt (rp loadTtlSec w sendText)
+    logic.loadTtlSec = storage.loadTtlSec
+  end
+end
+
+-- F9: sweep wygaslonych co 1 s (rp setInterval(sweepExpired, 1000) w
+-- init). Logika zwraca liczbe usunietych; przy zmianie przerysowujemy
+-- aktywny kontakt (odliczanie na ekranie, badge listy).
+local function sweepTick()
+  if not logic.sweepExpired then return end
+  local removed = logic.sweepExpired()
+  if removed and removed > 0 then
+    local okU, ui = pcall(require, "arkszept.ui")
+    if okU and ui and ui.renderActiveHistory then ui.renderActiveHistory() end
   end
 end
 
@@ -146,6 +172,7 @@ function M.bootstrap()
   M.contacts = storage.loadContacts(revive)
   logic.contacts = M.contacts
   M.attach()
+  if timers and timers.every then timers.every("ttl-sweep", 1, sweepTick) end
 end
 
 -- sysExitEvent: snapshot kontaktow (M4-D2).

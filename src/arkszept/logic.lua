@@ -172,9 +172,20 @@ function M.deleteIncoming(c, msgId, epoch)
       h.kind = "deleted"
       h.text = "Rozmówca usunął wiadomość"
       h.payload = nil
+      c.unseenCount = math.min(c.unseenCount or 0, #c.history)
       return
     end
   end
+end
+
+-- Odcisk epoki sesji w hex (F10): wpisy z poprzedniego parowania maja
+-- inny fp8 i nie podlegaja zdalnemu kasowaniu (adaptacja sessionFp z rp).
+function M.epochOf(c)
+  local fp = c and c.machine and c.machine.fp8
+  if type(fp) ~= "table" then return nil end
+  local parts = {}
+  for i = 1, #fp do parts[i] = string.format("%02x", fp[i] or 0) end
+  return table.concat(parts)
 end
 
 function M.appendHistory(c, msg)
@@ -561,6 +572,57 @@ local function removeEntry(c, e)
   end
   c.unseenCount = math.min(c.unseenCount or 0, #c.history)
 end
+M.removeEntry = removeEntry -- F10: UI "Usuń u siebie" (rp removeEntry)
+
+-- --- Znikajace wiadomosci (F9, rp index.ts revealTimed/sweepExpired) ---
+
+-- Klik w placeholder: odsłonięcie treści; odliczanie startuje dopiero
+-- teraz (AFK-safe); wlasne kopie licza od wyslania i tego nie uzywaja.
+function M.revealTimed(c, e)
+  if not e or e.revealed or not e.ttlSec then return end
+  e.revealed = true
+  e.expiresAt = M.nowMs() + e.ttlSec * 1000
+end
+
+-- Sweep wygaslonych wpisow (rp sweepExpired): ciche usuniecie, clamp
+-- licznika nieprzeczytanych, zwolnienie payloadu. Adaptacja D6: rp
+-- robi revokeImageUrl na blob URL — port nie ma blob URL (obrazy = M9),
+-- wiec zwalniamy referencje payload/image wpisu. Zwraca liczbe usunietych.
+function M.sweepExpired(now)
+  now = now or M.nowMs()
+  local removed = 0
+  for _, c in ipairs(M.contacts or {}) do
+    if c.history then
+      local before = #c.history
+      for i = #c.history, 1, -1 do
+        local e = c.history[i]
+        if e.expiresAt and e.expiresAt <= now then
+          e.payload = nil -- zwolnienie payloadu wygaslego wpisu
+          e.image = nil
+          table.remove(c.history, i)
+          removed = removed + 1
+        end
+      end
+      if #c.history ~= before then
+        c.unseenCount = math.min(c.unseenCount or 0, #c.history)
+      end
+    end
+  end
+  return removed
+end
+
+-- --- Reakcje (U6): helper bramkowany szyfrowaniem (rendering = M6) ---
+-- rp canReact 1:1: licznik ramki, kierunek in/out, epoka sesji,
+-- aktywna sesja, encryptOut (U7a: reakcje = ramki szyfrowane), caps bit4.
+function M.canReact(c, e)
+  if not e or e.counter == nil then return false end
+  if e.dir ~= "in" and e.dir ~= "out" then return false end
+  if not c or not c.machine then return false end
+  if e.epoch ~= M.epochOf(c) then return false end
+  if not (c.machine.session and c.machine.session.active) then return false end
+  if c.encryptOut == false then return false end -- U7a
+  return math.floor((c.machine.peerCaps or 0) / 16) % 2 == 1
+end
 
 local deletingEntries = {} -- guard: jeden delete 1:1 w locie na wpis
 
@@ -662,9 +724,17 @@ function M.sendText(c, text)
   local utf8 = require("arkszept.utf8")
   local body = utf8.encode(m)
   if not body then return { ok = false, reason = "Błąd kodowania UTF-8" } end
-  local inner = {}
-  inner[1] = 0x00 -- INNER2_TEXT (pkt. 4; wariant czasowy = M5c F9)
-  for i = 1, #body do inner[#inner + 1] = body[i] end
+  -- F9: preset czasowy per kontakt (rp loadTtlSec w sendText); ramka
+  -- czasowa 0x05 zamiast zwyklego tekstu, gdy wlaczono znikanie.
+  local ttlSec = M.loadTtlSec and M.loadTtlSec(c.name) or nil
+  local inner
+  if ttlSec then
+    inner = wire.buildTextTimedInner(ttlSec, m)
+  else
+    inner = {}
+    inner[1] = 0x00 -- INNER2_TEXT (pkt. 4)
+    for i = 1, #body do inner[#inner + 1] = body[i] end
+  end
   local sealed = c.machine.session.seal(inner)
   if not sealed.ok then
     return { ok = false, reason = "Błąd szyfrowania: " .. tostring(sealed.reason) }
@@ -679,6 +749,13 @@ function M.sendText(c, text)
   local entry = { ts = os.time(), dir = "out", text = m, status = "pending", bearer = bearer }
   local parsedFrame = wire.parseFrame2(sealed.frame)
   if parsedFrame and parsedFrame.counter then entry.counter = parsedFrame.counter end
+  if ttlSec then
+    -- F9: wlasna kopia czasowa liczy OD WYSLANIA (nie od klikniecia);
+    -- epoka sesji do bramki zdalnego kasowania (F10)
+    entry.ttlSec = ttlSec
+    entry.expiresAt = M.nowMs() + ttlSec * 1000
+    entry.epoch = M.epochOf(c)
+  end
   wire.pushCapped(c.history, entry, HISTORY_CAP)
   noteSent(c.name, entry)
   local contactName = c.name
