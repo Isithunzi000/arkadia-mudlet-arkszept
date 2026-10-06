@@ -799,7 +799,8 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 - [x] M4 logika ToS + storage + panel (zielone światło: 2026-10-05/06;
   red→green lokalny: M4a §8, M4f §9, M4g §10; scenariusze harnessu M4
   5/5 plików = 49/49 testów na live main 9e620b06 §11)
-- [ ] M5 echo resolution + kontrolki (zielone światło: __)
+- [x] M5 echo resolution + kontrolki (zielone światło: 2026-10-06; M5a §12,
+  M5b §13, M5c §14, fix CI §15, M5d scenariusze 4/4 = 35/35 ×2 §16)
 - [ ] M6 telepatia + multicast + reakcje (zielone światło: __)
 - [ ] M7 IoS (zielone światło: __)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)

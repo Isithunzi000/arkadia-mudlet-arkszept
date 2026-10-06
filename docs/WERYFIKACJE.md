@@ -487,3 +487,42 @@ revokeImageUrl) odnotowane per przypadek w komentarzach kotwic.
   `lua`), normalny PATH (`lua5.1`), LUA_BIN=lua. Bez zadnej binarki:
   natychmiastowy blad "brak binarki Lua 5.1". Bramki: lua 11/11
   (249 fixture), node 21/21, XML OK, hygiene OK, metadata OK.
+
+## 16. M5d: scenariusze harnessu M5 (2026-10-06, fala M5 — zamkniecie)
+
+Pin: `arkadia-dargoth-testy@main` = 1cd1f30bfb8a381889741320ee124eb60db3e8e1
+(commit 2026-10-06T02:56:19Z, "W8.2 (harness): re-sync mirrora www po
+W7.4/W8.1 + bump pinu"). Cztery pliki M5 uruchomione przez `npx vitest
+run` na swiezym drzewie:
+
+- `tests/arkszept-formy-telepatia.test.mjs` — 23 testy
+- `tests/arkszept-nosniki.test.mjs` — 4 testy
+- `tests/arkszept-del-1of1.test.mjs` — 5 testow
+- `tests/arkszept-interlock.test.mjs` — 3 testy
+
+Wynik: dwa niezalezne przebiegi, kazdy 4/4 plikow = 35/35 testow.
+
+Swiezosc (regula §7 — zadnych starych scenariuszy): pobieranie tarballa
+REST bylo przerywane deadlineami powloki, wiec swiezosc potwierdzono
+dokladniej niz zwykle — rekursywny listing drzewa git HEAD (359 wpisow)
+i porownanie blob-SHA kazdego pliku lustrzanego z SHA z drzewa HEAD.
+Wynik: 358/359 identycznych bajtowo; jedyna roznica to `dist/arkszept.zip`
+(brakujacy w mirorze) oraz — spowodowane tym samym commitem pinujacym —
+`engines/www-arkadia_arkszept/arkszept_panel.js` i
+`tests/www-arkszept-mirror-sync.test.mjs`. Wszystkie cztery scenariusze
+M5 oraz cale poddrzewo `engines/arkadia-dargoth-arkszept/` (82 bloby)
+sa bajtowo zgodne z HEAD; dodatkowo kazdy z 4 plikow scenariuszy
+porownano przez REST contents API (base64) — zgodnosc 1:1. Zadna z
+4 scen M5 nie odwoluje sie do silnika www ani do `dist/arkszept.zip`
+(grep: brak trafien), wiec miror z node_modules po `npm ci` jest
+wystarczajaco swiezy; pliki www nie wplywaja na wynik.
+
+Mapowanie na suity portu (M4-D4): formy-telepatia → `gateForms` /
+`missingForms` + bramki nosnikow w test_transport/test_ui; nosniki →
+transport (guard multicast telepatia 1:1) + chip nosnika; del-1of1 →
+`test_pending_sends` (doDeleteRemote) + `t_remote_delete_gated_on_current_session`
+w test_ui_m5; interlock → `t_gates`/`t_can_react_gated` w test_ui_m5.
+
+Bramki portu po M5d: lua 11/11 (249 fixture), node 21/21, XML OK,
+hygiene OK, metadata OK. Tracker M5 przelaczony w PLAN.md w tym samym
+commicie co ten dowod.
