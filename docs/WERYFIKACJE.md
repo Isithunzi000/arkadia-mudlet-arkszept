@@ -1065,3 +1065,35 @@ widzi installer/mudlet-web) musi być identyczny z opisem w README
 9. `test_double_build_deterministic` — dwukrotny build w teście =
    identyczny SHA-256 (dublet bramki publikacyjnej w kontekście
    release readiness).
+
+## §26 — M8b-2: release.yml + strażnik kontraktu release'u (2026-10-07)
+
+### Cel
+
+Konwencja rodziny (KONWENCJE §5, wzorzec: truwer `fala0/ref/imp/
+release.yml`): tag `v*` publikuje `arkadia_mudlet_arkszept.xml` +
+`.mpackage` o **stałych nazwach** (F3: tożsamość paczki na
+mudlet-web z nazwy pliku); guard **tag == ARKSZEPT_VERSION z
+`src/arkszept/version.lua`** (§9 dec. 1: version.lua jedyne źródło
+prawdy; guard czyta źródło, nie wygenerowany XML); walidacja XML;
+bramka determinizmu (build 2×, identyczny SHA-256); `gh release
+create/upload --clobber` (idempotencja re-runa); checkout sha-pinned.
+
+### RED→GREEN (lokalnie)
+
+- RED: `tests/node/release_workflow.test.mjs` (nowy, strażnik
+  strukturalny kontraktu: trigger, sha-pin checkoutu, guard czyta
+  version.lua + exit 1 przy mismatch, determinizm, clobber, tytuł
+  „ArkSzept $TAG", stałe nazwy bez wersji, guard bez sztywnej
+  wersji) — **7/8 pada** (release.yml nie istniał).
+- GREEN: `.github/workflows/release.yml` 1:1 wzorzec rodziny z
+  adaptacjami portu (guard czyta `version.lua` przez `grep -oP`,
+  asset `dist/arkadia_mudlet_arkszept.mpackage` + `.xml`, tytuł
+  „ArkSzept $TAG"). Strażnik 8/8.
+- Symulacja guarda lokalnie: `v1.0.0` → zgodność OK; `v9.9.9` →
+  exit 1 (jak na runnerze).
+- `tests.yml` dopisany krok **Testy publikacyjne**
+  (`python3 -m unittest discover -s tests -t .`) — publikacyjny
+  zestaw z M8b-1 biegnie też w CI.
+- Pełne bramki: unittest 9/9, lua 19/19, **node 9/9**, hygiene OK
+  (134 pliki), metadata OK, pin OK, determinizm OK.

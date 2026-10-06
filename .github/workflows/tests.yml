@@ -34,3 +34,6 @@ jobs:
 
       - name: Testy node + strażnicy M0
         run: node --test tests/node/*.test.mjs
+
+      - name: Testy publikacyjne (gotowość release'u: opis/wersja/notices/zip)
+        run: python3 -m unittest discover -s tests -t .

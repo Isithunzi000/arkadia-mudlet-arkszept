@@ -883,6 +883,15 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     notices spójne ze stanem paczki [brak komponentów do HA2], zip
     sanity + determinizm w teście); RED 8/9 (README bez pełnego opisu)
     → GREEN 9/9 (WERYFIKACJE §25)
+    - [x] M8b-2 release.yml + strażnik kontraktu — gotowe 2026-10-07:
+    wzorzec rodziny (tag v* → stałe nazwy assetów F3, guard tag ==
+    ARKSZEPT_VERSION z version.lua [§9 dec. 1: źródło, nie XML],
+    walidacja XML, build 2× determinizm, gh create/upload --clobber,
+    tytuł „ArkSzept $TAG", checkout sha-pinned); RED: strażnik
+    tests/node/release_workflow.test.mjs 7/8 padał (plik nie
+    istniał) → GREEN 8/8; guard symulowany lokalnie (v1.0.0 OK,
+    v9.9.9 exit 1); tests.yml z krokiem Testy publikacyjne (unittest
+    w CI); WERYFIKACJE §26
   - [ ] M8c wpis w arkadia-mpackage/sources.json (decyzja ownera)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)

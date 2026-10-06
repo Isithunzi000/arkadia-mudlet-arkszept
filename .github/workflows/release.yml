@@ -1,0 +1,81 @@
+# Release — tag v* publikuje arkadia_mudlet_arkszept.xml + .mpackage (F3: stala nazwa).
+# Guard: tag (bez v) == ARKSZEPT_VERSION w src/arkszept/version.lua
+# (KONWENCJE s9 dec. 1: version.lua to jedyne zrodlo prawdy; mismatch = exit 1).
+# Bramka determinizmu: dwukrotny build musi dac identyczny SHA-256.
+# Idempotencja: ponowny run dla istniejacego release nadpisuje assety (--clobber).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0  # pelna historia + tagi (git describe przy workflow_dispatch)
+
+      - name: Ustal tag
+        id: tag
+        run: |
+          set -euo pipefail
+          if [ -n "${GITHUB_REF_NAME:-}" ] && [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$(git describe --tags --abbrev=0)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: "Guard: tag == ARKSZEPT_VERSION w version.lua"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          SRCV=$(grep -oP 'local ARKSZEPT_VERSION = "\K[^"]+' src/arkszept/version.lua | head -1)
+          echo "tag=$TAG  ARKSZEPT_VERSION=$SRCV"
+          if [ "$SRCV" != "$VER" ]; then
+            echo "BLAD: niespojnosc wersji (tag $TAG vs version.lua $SRCV)" >&2
+            exit 1
+          fi
+
+      - name: "Validate XML (expat, linia/kolumna)"
+        run: python3 scripts/validate_xml.py
+
+      - name: "Bramka determinizmu: build 2x, identyczny SHA-256"
+        run: |
+          set -euo pipefail
+          python3 scripts/build_mpackage.py
+          S1=$(sha256sum dist/arkadia_mudlet_arkszept.mpackage | awk '{print $1}')
+          python3 scripts/build_mpackage.py
+          S2=$(sha256sum dist/arkadia_mudlet_arkszept.mpackage | awk '{print $1}')
+          echo "SHA-256 mpackage: $S1"
+          if [ "$S1" != "$S2" ]; then
+            echo "BLAD: build niedeterministyczny ($S1 != $S2)" >&2
+            exit 1
+          fi
+
+      - name: Release z assetami (.xml + .mpackage)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage --clobber
+          else
+            gh release create "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage \
+              --title "ArkSzept $TAG" \
+              --notes "Automatyczny release z taga $TAG. Historia zmian w commitach; pelna instrukcja w README."
+          fi
