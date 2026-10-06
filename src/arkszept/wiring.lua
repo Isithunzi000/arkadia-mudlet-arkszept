@@ -83,6 +83,10 @@ local function onFrame(name, pub, frame)
     for _, counter in ipairs(frame.counters or {}) do
       logic.deleteIncoming(c, wire.msgIdFromCounter(counter), fp)
     end
+  elseif frame.kind == "reaction" then
+    -- U6c: reakcja odbierana cicho (toggle na wpisie/nodze, zero
+    -- odpowiedzi na drut); lookup counter+epoka w logice
+    logic.reactionIncoming(c, frame.emoji, frame.counter)
   elseif frame.kind == "offer" or frame.kind == "accept" or frame.kind == "reset" then
     logic.handleControlFrame2(c, pub, frame)
   end
@@ -147,6 +151,17 @@ function M.attach()
     logic.contacts = M.contacts
     -- F9: preset znikania per kontakt (rp loadTtlSec w sendText)
     logic.loadTtlSec = storage.loadTtlSec
+    -- M6c: reakcje/C2 zmieniaja historie — przerysowanie przez hook
+    -- (logika nie zna powierzchni; adapter podpina renderActiveHistory)
+    local okU, ui = pcall(require, "arkszept.ui")
+    if okU and ui and ui.renderActiveHistory then
+      logic.onMulticastChanged = ui.renderActiveHistory
+    end
+    if okU and ui then
+      ui.onContactsPersist = function()
+        storage.saveContacts(M.contacts)
+      end
+    end
   end
 end
 

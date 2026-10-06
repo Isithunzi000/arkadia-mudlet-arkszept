@@ -591,9 +591,21 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   onComposerInput na M (drivability). RED na HEAD a9bd19a7: test_ui_mc
   (8) + piny F12 (autoGrow 5→4). Smoke 28 asercji: kolejka szeregowa
   funkcjonalnie (echo nogi 1 → start nogi 2), noga jawna natychmiast,
-  counter/epoch nogi po echcie. Dowód §18. Zostało w fali: M6c reakcje +
-  emoji + mute, M6d scenariusze harnessu (multicast, mc-delete,
-  mc-reactions, telepatia-limity, emoji) + overcap + tracker.
+  counter/epoch nogi po echcie. Dowód §18.
+  M6c zielone — reakcje (toggleReactionLocal/Leg, reactionIncoming 1:1 +
+  C3 nogi, sendReaction optimistic + controlEcho "react"), C2 zdalne
+  kasowanie nóg (mcDeleteLeg/mcDeleteAll szeregowo przez resolve→advance,
+  mcDelLegDelivered, przycisk "Usuń u wszystkich odbiorców", dispatch
+  wiring frame.kind "reaction"), mute-toggle U6a (ikona speaker-off w
+  wierszu, aria-pressed, tooltip AUTOPLAY_TIP_PREFIX, persist przez
+  hook onContactsPersist; resztki sekcji "wyciszeni" odrzucone 1:1 z rp),
+  panel emoji U7c (emoji.lua port 77 pozycji z rp, szukajka, recent w
+  prefs "arkszept.emoji_recent" max 16, wstawianie na kursorze, wzajemność
+  z pickerem Do:, Escape U8d), react-btn/rząd reakcji/agregat z nóg w
+  historii. RED na HEAD 46c1617d (9 przypadków). Smoke 27 asercji.
+  Dowód §19. Zostało w fali: M6d scenariusze harnessu (multicast,
+  mc-delete, mc-reactions, telepatia-limity, emoji) + overcap + tracker
+  [x] M6.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

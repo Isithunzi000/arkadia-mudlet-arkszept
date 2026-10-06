@@ -322,12 +322,57 @@ end
 local delConfirmEntry = nil
 
 -- Deklaracje forward: definicje nizej (sekcje ustawien/TTL/multicast), a
--- renderHistory (wyzej) musi je widziec jako upvalue.
+-- renderHistory/renderContactList (wyzej) musza je widziec jako upvalue.
+local AUTOPLAY_TIP_PREFIX -- definicja przy eksporcie W3e (nizej)
 local settingsOpen
 local ttlMenuOpen
 local renderSettingsView
 local renderTtlView
 local buildMcStatus
+
+-- U6c: picker reakcji otwarty dla jednego wpisu naraz (rp reactPickerFor)
+local reactPickerFor = nil
+
+-- Rzad istniejacych reakcji (rp renderReactionsRow, index.ts:7237):
+-- C3 wpis grupowy — agregat = suma reakcji z nog ("😊 Imię · 👍 Imię2").
+-- Indeks emoji po drucie 0-based; tablica Lua 1-based (+1).
+local function renderReactionsRow(c, e)
+  local items = e.reactions or {}
+  if e.recipients then
+    items = {}
+    for _, l in ipairs(e.recipients) do
+      for _, r in ipairs(l.reactions or {}) do
+        items[#items + 1] = r
+      end
+    end
+    if #items == 0 then return "" end
+  end
+  if #items == 0 then return "" end
+  local em = wire.REACTION_EMOJIS or {}
+  local parts = { '<div class="arkszept-reactions">' }
+  for _, r in ipairs(items) do
+    parts[#parts + 1] = '<span class="arkszept-reaction">'
+      .. (em[r.emoji + 1] or "?") .. " " .. tostring(r.from) .. "</span>"
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+
+-- Rzadek wyboru emoji pod dymkiem (picker otwarty dla wpisu; rp
+-- renderReactPicker, index.ts:7252). Surowy HTML — makeButton nie
+-- emituje data-event/title (M6b).
+local function renderReactPicker(c, e, i)
+  local em = wire.REACTION_EMOJIS or {}
+  local parts = { '<div class="arkszept-react-row">' }
+  for j = 0, #em - 1 do
+    parts[#parts + 1] = '<button class="arkszept-react-pick"'
+      .. ' data-event="react-pick" data-entry="' .. i .. '"'
+      .. ' data-emoji="' .. j .. '" title="Reaguj: ' .. em[j + 1] .. '">'
+      .. em[j + 1] .. "</button>"
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
 
 local function renderHistory(c)
   local parts = {}
@@ -374,6 +419,15 @@ local function renderHistory(c)
         .. ' aria-label="Usuń wiadomość" data-event="msg-del" data-entry="'
         .. i .. '">×</button>'
     end
+    -- U6c: przycisk reakcji przy dymkach z biezacej epoki sesji (peer
+    -- musi rozumiec reakcje — caps bit4); placeholder TTL bez reakcji
+    local timedHidden = h.ttlSec and h.dir == "in" and not h.revealed
+    local lgR = logic()
+    if lgR and lgR.canReact and lgR.canReact(c, h) and not timedHidden then
+      meta = meta .. '<button class="arkszept-react-btn"'
+        .. ' data-event="react-toggle" data-entry="' .. i .. '"'
+        .. ' title="Dodaj reakcję" aria-label="Dodaj reakcję">☺</button>'
+    end
     local body
     if delConfirmEntry == h then
       -- inline potwierdzenie w miejscu tresci dymku (F10)
@@ -381,7 +435,17 @@ local function renderHistory(c)
       row[#row + 1] = '<button class="arkszept-btn" data-event="del-local"'
         .. ' data-entry="' .. i .. '" title="Usuwa wiadomość tylko z Twojej historii">'
         .. "Usuń u siebie</button>"
-      if canDeleteRemote(c, h) then
+      if h.recipients then
+        -- C2 multicast: DELETE szeregowo per dostarczona noga (counter
+        -- per noga z C1); wpis znika lokalnie dopiero gdy wszystkie
+        -- dostarczone nogi oznaczono (mcDeleteAll — logika M6c)
+        if c.machine.session.active and c.encryptOut then
+          row[#row + 1] = '<button class="arkszept-btn arkszept-btn-danger"'
+            .. ' data-event="del-all" data-entry="' .. i .. '"'
+            .. ' title="Usuwa wiadomość u Ciebie i u wszystkich odbiorców">'
+            .. "Usuń u wszystkich odbiorców</button>"
+        end
+      elseif canDeleteRemote(c, h) then
         row[#row + 1] = '<button class="arkszept-btn arkszept-btn-danger"'
           .. ' data-event="del-remote" data-entry="' .. i .. '"'
           .. ' title="Usuwa wiadomość u Ciebie i u rozmówcy">'
@@ -412,6 +476,11 @@ local function renderHistory(c)
     -- U3: status dymku multicast (zwiniety + rozwiniecie per odbiorca)
     if h.recipients then
       parts[#parts + 1] = buildMcStatus(c, h, i)
+    end
+    -- U6c: rzad istniejacych reakcji + picker (agregat z nog — C3)
+    parts[#parts + 1] = renderReactionsRow(c, h)
+    if reactPickerFor == h then
+      parts[#parts + 1] = renderReactPicker(c, h, i)
     end
   end
   return table.concat(parts, "\n")
@@ -761,7 +830,15 @@ local function renderContactList()
       if c.encryptOut and ttl0 then
         row[#row + 1] = '<img class="arkszept-ico-ttl" src="clock"/>'
       end
-      row[#row + 1] = '<button class="arkszept-pill arkszept-pill-mute" title="Wycisz">'
+      -- U6a/U7b: wyciszenie autoplay glosowek per kontakt — ikona w
+      -- wierszu (decyzja ownera: zadnej sekcji "wyciszeni" w Ustawieniach).
+      -- W3c: tooltip = nazwa funkcji + stan + akcja; aria-pressed jak rp.
+      row[#row + 1] = '<button class="arkszept-mute-toggle"'
+        .. ' data-event="mute-toggle" data-name="' .. c.name .. '"'
+        .. ' aria-pressed="' .. tostring(not c.voiceMuted) .. '"'
+        .. ' title="' .. AUTOPLAY_TIP_PREFIX .. c.name
+        .. (c.voiceMuted and " wyciszone — kliknij, aby włączyć"
+            or " — kliknij, aby wyciszyć") .. '">'
         .. useIcon(c.voiceMuted and "speaker-off" or "speaker") .. "</button>"
     else
       -- niesparowany = wylacznie pigulka "sparuj" (W3e)
@@ -776,6 +853,19 @@ local function renderContactList()
   return table.concat(parts)
 end
 M.renderContactList = renderContactList
+
+-- U6a: klik w glosnik w wierszu kontaktu. Klik nie przelacza rozmowy;
+-- flaga persistuje przez hook onContactsPersist (wiring: saveContacts).
+function M.onMuteToggle(name)
+  local c = nil
+  for _, k in ipairs(M.contacts) do
+    if k.name == name then c = k break end
+  end
+  if not c then return end
+  c.voiceMuted = not c.voiceMuted
+  if M.onContactsPersist then M.onContactsPersist() end
+  renderContactList()
+end
 
 -- =================== Menu / Pomoc / Ustawienia (W3b) ===================
 
@@ -1081,6 +1171,9 @@ local function renderComposerTools()
     useIcon("image"), "</button>",
     '<button class="arkszept-tool arkszept-tool-active" title="Nośnik">',
     useIcon("dots"), "</button>",
+    '<button class="arkszept-tool arkszept-tool-emoji" data-event="emoji-toggle"'
+      .. ' title="Wstaw emoji" aria-label="Wstaw emoji">',
+    useIcon("smile"), "</button>",
     renderMicGate(), renderImgGate(),
   })
 end
@@ -1187,6 +1280,113 @@ local mcPicked = {}      -- imiona (tablica-as-set)
 local pickerOpen = false
 local mcAutoNote = nil   -- 1d: trwala notka po auto-zaznaczeniu z 0 trafien
 
+-- =================== U7c: panel emoji (czyste UI) ===================
+-- Wstawia na kursorze, NIGDY nie wysyla; wspoldzieli host z pickerem
+-- Do: — wzajemnie rozlaczne. Ostatnie w prefs adaptera (rp localStorage
+-- "arkszept.emoji_recent", max 16 — klucz i limit 1:1).
+local emojiOpen = false
+local emojiQuery = ""
+local EMOJI_RECENT_KEY = "arkszept.emoji_recent"
+local EMOJI_RECENT_MAX = 16
+
+-- Port emoji.js: kuratorski zestaw (sekcje + polskie nazwy do szukania).
+local function loadEmojiSections()
+  local ok, emoji = pcall(require, "arkszept.emoji")
+  if ok and emoji and emoji.EMOJI_SECTIONS then return emoji.EMOJI_SECTIONS end
+  return {}
+end
+
+local function loadEmojiRecent()
+  if type(loadPrefs) ~= "function" then return {} end
+  local ok, list = pcall(loadPrefs, EMOJI_RECENT_KEY)
+  if not ok or type(list) ~= "table" then return {} end
+  local out = {}
+  for _, x in ipairs(list) do
+    if type(x) == "string" then out[#out + 1] = x end
+  end
+  return out
+end
+
+local function pushEmojiRecent(ch)
+  local list = {}
+  for _, x in ipairs(loadEmojiRecent()) do
+    if x ~= ch then list[#list + 1] = x end
+  end
+  table.insert(list, 1, ch)
+  while #list > EMOJI_RECENT_MAX do table.remove(list) end
+  if type(savePrefs) == "function" then
+    pcall(savePrefs, EMOJI_RECENT_KEY, list)
+  end
+end
+
+-- Wstawianie na kursorze: pola selectionStart/End zyja na stubie
+-- textarea (adapter podmienia na DOM tak jak rp); brak = koniec pola.
+local function insertEmoji(ch)
+  local ta = textarea
+  local text = ta.text or ""
+  local startPos = ta.selectionStart or #text
+  local endPos = ta.selectionEnd or startPos
+  ta.text = string.sub(text, 1, startPos) .. ch .. string.sub(text, endPos + 1)
+  local pos = startPos + #ch
+  ta.selectionStart = pos
+  ta.selectionEnd = pos
+  pushEmojiRecent(ch)
+  autoGrowTextarea()
+end
+
+local function toggleEmojiPanel()
+  if not emojiOpen and not M.activeContact then return end
+  emojiOpen = not emojiOpen
+  emojiQuery = ""
+  if emojiOpen then
+    -- wzajemnie rozlaczny z pickerem Do: (U7c)
+    pickerOpen = false
+  end
+end
+
+-- Panel emoji do hosta pickera (rp renderEmojiPanel, index.ts:6623):
+-- szukajka + sekcja ostatnich (tylko bez zapytania) + siatka sekcji.
+local function renderEmojiPanel()
+  local c = M.activeContact
+  if not emojiOpen or not c then return "" end
+  local parts = { '<div class="arkszept-emoji-panel">' }
+  parts[#parts + 1] = '<input class="arkszept-emoji-search"'
+    .. ' data-event="emoji-search" placeholder="Szukaj emoji…" value="'
+    .. emojiQuery .. '"/>'
+  local q = string.lower(string.gsub(emojiQuery or "", "^%s*(.-)%s*$", "%1"))
+  local recent = loadEmojiRecent()
+  if q == "" and #recent > 0 then
+    local rec = {}
+    for _, chp in ipairs(recent) do
+      rec[#rec + 1] = '<button class="arkszept-emoji-item"'
+        .. ' data-event="emoji-pick" data-ch="' .. chp .. '"'
+        .. ' title="' .. chp .. '">' .. chp .. "</button>"
+    end
+    parts[#parts + 1] = '<div class="arkszept-emoji-recent">'
+      .. table.concat(rec) .. "</div>"
+  end
+  local grid = {}
+  for _, sec in ipairs(loadEmojiSections()) do
+    local items = {}
+    for _, it in ipairs(sec.items or {}) do
+      if q == "" or string.find(string.lower(it.name or ""), q, 1, true) then
+        items[#items + 1] = '<button class="arkszept-emoji-item"'
+          .. ' data-event="emoji-pick" data-ch="' .. it.ch .. '"'
+          .. ' title="' .. (it.name or it.ch) .. '">' .. it.ch .. "</button>"
+      end
+    end
+    if #items > 0 then
+      grid[#grid + 1] = '<div class="arkszept-emoji-head">' .. sec.name .. "</div>"
+      grid[#grid + 1] = '<div class="arkszept-emoji-row">'
+        .. table.concat(items) .. "</div>"
+    end
+  end
+  parts[#parts + 1] = '<div class="arkszept-emoji-grid">'
+    .. table.concat(grid) .. "</div>"
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+
 -- (pierwsze dwa nazwiska alfabetycznie + "+K"); przy nosniku telepatia
 -- zawsze biezacy kontakt (multicast zakazany — ARKSZEPT-v1 v1.4).
 -- Adaptacja: rp sortuje localeCompare("pl") — port bytowo (determinizm,
@@ -1246,7 +1446,11 @@ M.mcAutoSelect = mcAutoSelect
 -- z GMCP + licznik + notka.
 local function renderPicker()
   local c = M.activeContact
-  if not pickerOpen or not c then return "" end
+  if not pickerOpen or not c then
+    -- U7c: panel emoji dzieli host z pickerem Do: (obie warstwy z tej
+    -- funkcji; wzajemna rozlacznosc stanow w toggle*)
+    return renderEmojiPanel()
+  end
   local lg = logic()
   local contacts = (lg and lg.contacts) or M.contacts or {}
   local parts = { '<div class="arkszept-picker">' }
@@ -1286,6 +1490,7 @@ local function renderPicker()
     parts[#parts + 1] = '<div class="arkszept-picker-note">' .. mcAutoNote .. "</div>"
   end
   parts[#parts + 1] = "</div>"
+  parts[#parts + 1] = renderEmojiPanel()
   return table.concat(parts)
 end
 M.renderPicker = renderPicker
@@ -1353,6 +1558,11 @@ M.resetMcState = resetMcState
 local function togglePicker()
   if not pickerOpen and not M.activeContact then return end
   pickerOpen = not pickerOpen
+  if pickerOpen then
+    -- U7c: wzajemnie rozlaczny z panelem emoji
+    emojiOpen = false
+    emojiQuery = ""
+  end
 end
 M.togglePicker = togglePicker
 
@@ -1389,6 +1599,13 @@ function M.onComposerEvent(event, arg)
       end
     end
     mcAutoSelect(names, "Lokacja: brak sparowanych kontaktów do zaznaczenia")
+  elseif event == "emoji-toggle" then
+    toggleEmojiPanel()
+  elseif event == "emoji-pick" then
+    -- wstawienie na kursorze + recent; wysylka zawsze swiadomym [Wyslij]
+    if arg and arg.ch then insertEmoji(arg.ch) end
+  elseif event == "emoji-search" then
+    emojiQuery = (arg and arg.q) or ""
   end
 end
 
@@ -1444,6 +1661,14 @@ local function onRootKeydown(ev)
       if ev.stopPropagation then ev.stopPropagation() end
       return true
     end
+    if emojiOpen then
+      -- U8d: panel emoji to warstwa wewnetrzna — bez stopPropagation
+      -- Escape zamknalby cale okno razem z panelem
+      emojiOpen = false
+      emojiQuery = ""
+      if ev.stopPropagation then ev.stopPropagation() end
+      return true
+    end
   end
   return false
 end
@@ -1458,7 +1683,7 @@ VOICE_BIND_HELP = "Klawisz szybkiego nagrywania wiadomości głosowej"
 local VOICE_PTT_LABEL = "PTT (przytrzymaj)"
 local VOICE_SECTION = "Wiadomości głosowe"
 local VOICE_MSG_NOUN = "wiadomość głosowa"
-local AUTOPLAY_TIP_PREFIX = "Automatyczne odtwarzanie wiadomości głosowych od "
+AUTOPLAY_TIP_PREFIX = "Automatyczne odtwarzanie wiadomości głosowych od "
 M.VOICE_BIND_HELP = VOICE_BIND_HELP
 M.VOICE_PTT_LABEL = VOICE_PTT_LABEL
 M.AUTOPLAY_TIP_PREFIX = AUTOPLAY_TIP_PREFIX
@@ -1469,7 +1694,8 @@ connect("blur", onWindowBlur)
 connect("keyup", onRootKeydown)
 M.onRootKeydown = onRootKeydown
 
--- autoGrow: 5 sciezek — input, obie sciezki sendText, multicast, emoji
+-- autoGrow: 4 sciezki — input, obie sciezki sendText, emoji (multicast
+-- jedzie przez sendText; insertEmoji w sekcji emoji — 1 wywolanie)
 local function onComposerInput()
   textarea.text = composerText or ""
   autoGrowTextarea()
@@ -1518,10 +1744,6 @@ function sendMulticast(text) -- forward z sendText (deklaracja wyzej)
 end
 M.sendMulticast = sendMulticast
 
-local function insertEmoji()
-  autoGrowTextarea()
-end
-
 -- =================== Przelaczniki SAS z przerysowaniem ===================
 
 local function openSasView(c)
@@ -1542,7 +1764,7 @@ M.closeSasView = closeSasView
 -- --- Dispatcher zdarzen historii (kliki z data-event wpisow) ---
 -- F9: msg-reveal (placeholder czasowy); F10: msg-del / del-local /
 -- del-remote / del-cancel (inline potwierdzenie usuwania).
-local function onHistoryEvent(c, event, idx)
+local function onHistoryEvent(c, event, idx, arg)
   local h = c and c.history and c.history[tonumber(idx) or 0] or nil
   local lg = logic()
   if event == "msg-reveal" and h then
@@ -1564,6 +1786,21 @@ local function onHistoryEvent(c, event, idx)
     renderHistory(c)
   elseif event == "mc-toggle" and h then
     h.mcExpanded = not h.mcExpanded
+    renderHistory(c)
+  elseif event == "react-toggle" and h then
+    -- U6c: ten sam wpis zamyka picker, inny przenosi
+    reactPickerFor = reactPickerFor == h and nil or h
+    renderHistory(c)
+  elseif event == "react-pick" and h then
+    reactPickerFor = nil
+    if lg and lg.sendReaction then
+      lg.sendReaction(c, h, tonumber(arg and arg.emoji) or 0)
+    end
+    renderHistory(c)
+  elseif event == "del-all" and h then
+    -- C2: zdalne kasowanie per noga, szeregowo w logice
+    delConfirmEntry = nil
+    if lg and lg.mcDeleteAll then lg.mcDeleteAll(c, h) end
     renderHistory(c)
   end
 end

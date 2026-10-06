@@ -637,3 +637,48 @@ Zakres implementacji:
 Zostało w fali M6: M6c (reakcje + emoji + mute), M6d (scenariusze
 harnessu: multicast, mc-delete, mc-reactions, telepatia-limity, emoji +
 overcap + tracker).
+
+## 19. M6c: reakcje + emoji + mute + C2 kasowanie nóg (2026-10-06, fala M6)
+
+RED lokalny (reguła: nigdy przez CI): nowa suita `tests/lua/test_reactions.lua`
+(9 przypadków: U6 reactions 1 + U6a mute 1 + U7 emoji 2 + U8d emoji-escape 1
++ C2 mcdelete 1 + toggle 1 + reactionIncoming 1 + C2 szeregowo 1) na starym
+kodzie (źródła z HEAD 46c1617d): `reakcje (ui) nie zawiera: arkszept-react-btn`.
+
+GREEN: 14/14 suit Lua (13 + test_reactions), fixture 249, node 21/21, XML OK
+(emoji.lua wchodzi przez glob builda), hygiene OK (123 pliki), metadata OK.
+Smoke M6c `UI-M6C-SMOKE-OK` (27 asercji): react-toggle/pick z optimistic
+toggle i wysyłką ramki, rząd reakcji, C3 agregat z nóg, emoji wstawianie
++ recent (dedup, kolejność, klucz `arkszept.emoji_recent`), wzajemność
+panelu emoji z pickerem Do:, Escape zamyka panel, mute-toggle (flaga,
+persist przez hook, ikona speaker-off), C2 del-all z kasowaniem szeregowym
+i znikanie wpisu po ostatnim echu. Smoke M6b bez regresu.
+
+Zakres implementacji:
+- `logic.lua` — toggleReactionLocal / toggleReactionLeg (C3) /
+  reactionIncoming (1:1 po counter+epoch, potem lookup nogi multicastu;
+  brak wpisu = cicho, idempotentne) / sendReaction (optimistic UI, seal
+  synchroniczny, controlEcho kind "react", brak stirEntropy — adaptacja:
+  crypto_lua miesza sama) / mcDeleteLeg / mcDeleteAll (kolejka szeregowa
+  przez resolve→advance, błąd nogi nie zatrzymuje) / mcDelLegDelivered
+  (leg.deleted, agregat, removeEntry gdy wszystkie dostarczone nogi
+  usunięto). controlEcho.onDelivered: gałąź mc-del-leg woła
+  mcDellegDelivered. Hook M.onMulticastChanged (wiring → ui.renderActiveHistory).
+- `wiring.lua` — dispatch `frame.kind == "reaction"` → reactionIncoming;
+  hooki: logic.onMulticastChanged, ui.onContactsPersist (saveContacts).
+- `ui.lua` — react-btn (bramka canReact + bez placeholdera TTL), rząd
+  reakcji (agregat z nóg, indeks emoji 0-based po drucie → +1 w Lua),
+  picker reakcji, del-all w potwierdzeniu (tylko aktywna sesja +
+  encryptOut), mute-toggle (aria-pressed 1:1 z rp, tooltip AUTOPLAY_TIP_PREFIX
+  + stan + akcja; forward-declare stałej — renderContactList żyje wyżej),
+  panel emoji (szukajka, recent z prefs, siatka sekcji, wstawianie na
+  kursorze przez selectionStart/End na stubie textarea), wzajemność
+  panel↔picker Do:, Escape (U8d) ze stopPropagation, przycisk
+  arkszept-tool-emoji w toolbarze.
+- `emoji.lua` (NOWY) — EMOJI_SECTIONS port 1:1 z rp emoji.js (77 pozycji).
+- Adaptacje: localStorage → prefs adaptera (loadPrefs/savePrefs, ten sam
+  mechanizm co W3e); Promise → callback onDone; sekcja "wyciszeni"
+  odrzucona u źródła (decyzja ownera U7b — ikona zamiast sekcji).
+
+Zostało w fali M6: M6d (scenariusze harnessu: multicast, mc-delete,
+mc-reactions, telepatia-limity, emoji + overcap + tracker [x] M6).

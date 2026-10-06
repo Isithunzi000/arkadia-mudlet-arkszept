@@ -130,10 +130,9 @@ local function t_textarea_autogrow_js()
   for line in string.gmatch(SRC.ui, "[^\n]*autoGrowTextarea%(%)[^\n]*") do
     if not string.find(line, "function", 1, true) then n = n + 1 end
   end
-  -- M6b: multicast przechodzi przez sendText (2 wywolania wspoldzielone
-  -- przed dispatch), wiec sciezki = input + 2x sendText = 4; emoji
-  -- dopina M6c -> wraca 5
-  assert(n == 4, "wywolania autoGrowTextarea: " .. n .. ", oczekiwano 4 (M6b)")
+  -- M6b/M6c: multicast przez sendText (2 wywolania wspoldzielone),
+  -- emoji przez insertEmoji (1) — razem: input + 2x sendText + emoji = 4
+  assert(n == 4, "wywolania autoGrowTextarea: " .. n .. ", oczekiwano 4 (M6b/M6c)")
 end
 
 local function t_textarea_rows_1()

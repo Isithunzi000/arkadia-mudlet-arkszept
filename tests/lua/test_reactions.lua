@@ -1,0 +1,284 @@
+-- Testy M6c — reakcje (U6c) + mute (U6a) + emoji (U7c) + C2 zdalne
+-- kasowanie nóg multicastu + U8d Escape z panelem emoji. Port: rp
+-- tests/test_ui.py TestU6Static (reactions 1) + TestU7EmojiStatic (2) +
+-- TestU8dEscapeLayers (emoji_escape 1) + C2 (mcDeleteLeg/mcDeleteAll).
+-- Runner: tests/lua/run.lua. Adaptacje (M4-D6) per przypadek.
+
+local function read(path)
+  local f = assert(io.open(path, "rb"), "brak pliku: " .. path)
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+
+local SRC = {
+  ui = read("src/arkszept/ui.lua"),
+  logic = read("src/arkszept/logic.lua"),
+  wire = read("src/arkszept/wire.lua"),
+  wiring = read("src/arkszept/wiring.lua"),
+}
+
+local function assertIn(good, hay, what)
+  assert(string.find(hay, good, 1, true), what .. " nie zawiera: " .. good)
+end
+local function assertNotIn(bad, hay, what)
+  assert(not string.find(hay, bad, 1, true),
+    what .. " nadal zawiera: " .. bad)
+end
+
+local function fnBody(src, name)
+  local i = string.find(src, "function " .. name .. "(", 1, true)
+  if not i then
+    i = string.find(src, "function M." .. name .. "(", 1, true)
+  end
+  assert(i, "brak funkcji " .. name)
+  return string.sub(src, i, i + 4000)
+end
+
+-- ============ U6c: reakcje (straznik rp TestU6Static.test_reactions) ============
+
+local function t_u6_reactions()
+  for _, s in ipairs({ "arkszept-react-btn", "arkszept-react-pick",
+                       "arkszept-reactions" }) do
+    assertIn(s, SRC.ui, "reakcje (ui)")
+  end
+  for _, s in ipairs({ "REACTION_EMOJIS" }) do
+    assertIn(s, SRC.ui, "reakcje (ui, paleta)")
+  end
+  for _, s in ipairs({ "function M.sendReaction",
+                       "function M.toggleReactionLocal",
+                       "function M.reactionIncoming" }) do
+    assertIn(s, SRC.logic, "reakcje (logika)")
+  end
+  -- U7a: reakcje = ramki szyfrowane — bramka encryptOut (rp canReact)
+  local body = fnBody(SRC.logic, "M.canReact")
+  assertIn("encryptOut", body, "canReact (bramka szyfrowania)")
+end
+
+-- ============ U6a: wyciszenie glosowek (straznik rp test_muted_section) ============
+
+local function t_u6a_mute()
+  for _, s in ipairs({ "arkszept-mute-toggle", "speaker-off",
+                       "aria-pressed" }) do
+    assertIn(s, SRC.ui, "mute")
+  end
+  -- W3c: tooltip = nazwa funkcji + stan + akcja (AUTOPLAY_TIP_PREFIX
+  -- zdefiniowany w ui.lua od fali W3e)
+  local i = assert(string.find(SRC.ui, "arkszept-mute-toggle", 1, true),
+    "brak arkszept-mute-toggle")
+  local frag = string.sub(SRC.ui, i - 400, i + 800)
+  assertIn("AUTOPLAY_TIP_PREFIX", frag, "mute (tooltip AUTOPLAY_TIP_PREFIX)")
+  -- resztki odrzuconej sekcji U6a (decyzja ownera: ikona, nie sekcja)
+  assertNotIn("arkszept-muted-list", SRC.ui, "mute")
+  assertNotIn('"Wycisz głos"', SRC.ui, "mute")
+  assertNotIn("arkszept-pill-mute", SRC.ui, "mute (stary placeholder)")
+end
+
+-- ============ U7c: emoji picker (straznik rp TestU7EmojiStatic) ============
+
+local function t_u7_emoji()
+  for _, s in ipairs({ "arkszept-tool-emoji", "arkszept-emoji-panel",
+                       "arkszept-emoji-search", "arkszept-emoji-recent",
+                       "arkszept-emoji-item", "arkszept.emoji_recent",
+                       "EMOJI_SECTIONS" }) do
+    assertIn(s, SRC.ui, "emoji")
+  end
+  -- wstawianie na kursorze: port trzyma pola selectionStart/End na
+  -- stubie textarea (adapter podmienia na DOM); brak = koniec pola
+  local body = fnBody(SRC.ui, "insertEmoji")
+  assertIn("selectionStart", body, "emoji (kursor)")
+  -- LS rp -> prefs adaptera Mudleta (ten sam loadPrefs co W3e)
+  assertIn("loadPrefs", SRC.ui, "emoji (recent odczyt)")
+  assertIn("savePrefs", SRC.ui, "emoji (recent zapis)")
+end
+
+local function t_u7_emoji_zestaw()
+  -- kuratorski zestaw 1:1 z rp emoji.js: modul danych, >60 pozycji,
+  -- unikalne, ⚔️ i ❤️ obecne (straznik rp test_zestaw_spojny)
+  local ok, emoji = pcall(function()
+    return assert(loadfile("src/arkszept/emoji.lua"))()
+  end)
+  assert(ok and emoji and emoji.EMOJI_SECTIONS,
+    "brak modulu src/arkszept/emoji.lua z EMOJI_SECTIONS")
+  local chars, seen = {}, {}
+  for _, sec in ipairs(emoji.EMOJI_SECTIONS) do
+    assert(sec.name and sec.items, "emoji: sekcja bez name/items")
+    for _, it in ipairs(sec.items) do
+      assert(it.ch and it.name, "emoji: item bez ch/name")
+      chars[#chars + 1] = it.ch
+      assert(not seen[it.ch], "emoji: duplikat " .. it.ch)
+      seen[it.ch] = true
+    end
+  end
+  assert(#chars > 60, "emoji: zestaw kuratorski >= 60, jest " .. #chars)
+  assertIn("⚔️", table.concat(chars, ""), "emoji (⚔️)")
+  assertIn("❤️", table.concat(chars, ""), "emoji (❤️)")
+end
+
+-- ============ U8d: Escape zamyka panel emoji ze stopPropagation ============
+
+local function t_u8d_emoji_escape()
+  local body = fnBody(SRC.ui, "onRootKeydown")
+  local i = assert(string.find(body, "emojiOpen", 1, true),
+    "handler klawiatury nie zna panelu emoji")
+  local frag = string.sub(body, i, i + 300)
+  assertIn("emojiOpen = false", frag, "Escape nie zamyka panelu emoji")
+  assertIn("stopPropagation", frag, "Escape na emoji nie stopuje propagacji")
+end
+
+-- ============ C2: zdalne kasowanie nóg multicastu ============
+
+local function t_c2_mcdelete()
+  for _, s in ipairs({ "function M.mcDeleteLeg", "function M.mcDeleteAll",
+                       "function M.mcDelLegDelivered" }) do
+    assertIn(s, SRC.logic, "C2 (logika)")
+  end
+  local leg = fnBody(SRC.logic, "M.mcDeleteLeg")
+  assertIn("mc-del-leg", leg, "mcDeleteLeg (rejestr echa)")
+  assertIn("buildDeleteInner", leg, "mcDeleteLeg (ramka DELETE)")
+  assertIn("gateForms", leg, "mcDeleteLeg (bramka form)")
+  -- kolejka szeregowa jak wysylka: noga N+1 po rozstrzygnieciu nogi N
+  local all = fnBody(SRC.logic, "M.mcDeleteAll")
+  assertIn("mcDeleteLeg", all, "mcDeleteAll (petla po nogach)")
+  assertIn("delivered", all, "mcDeleteAll (tylko dostarczone nogi)")
+  assertIn("not l.deleted", all, "mcDeleteAll (pomijaj usuniete)")
+  local del = fnBody(SRC.logic, "M.mcDelLegDelivered")
+  assertIn("leg.deleted = true", del, "mcDelLegDelivered (oznaczenie)")
+  assertIn("removeEntry", del, "mcDelLegDelivered (wpis znika gdy wszystkie)")
+  -- echo kontrolne mc-del-leg oznacza noge (controlEcho onDelivered)
+  local i = assert(string.find(SRC.logic, '"mc-del-leg"', 1, true),
+    "brak galezi mc-del-leg w controlEcho")
+  local frag = string.sub(SRC.logic, i, i + 400)
+  assertIn("mcDelLegDelivered", frag, "controlEcho delivered nie oznacza nogi")
+  -- UI: przycisk w potwierdzeniu usuwania wpisu grupowego
+  assertIn("Usuń u wszystkich odbiorców", SRC.ui, "C2 (przycisk)")
+  assertIn('data-event="del-all"', SRC.ui, "C2 (event)")
+  -- dispatch zdarzenia
+  local he = fnBody(SRC.ui, "onHistoryEvent")
+  assertIn("del-all", he, "onHistoryEvent (del-all)")
+  assertIn("mcDeleteAll", he, "onHistoryEvent (mcDeleteAll)")
+end
+
+-- ============ Funkcyjnie: toggle reakcji, reactionIncoming, C2 ============
+
+local sent = {}
+local logic
+
+local function loadLogic()
+  package.preload["arkszept.utf8"] = function()
+    return assert(loadfile("src/arkszept/utf8.lua"))()
+  end
+  package.preload["arkszept.wire"] = function()
+    local w = assert(loadfile("src/arkszept/wire.lua"))()
+    w.parseFrame2 = function() return { type = "msg", counter = 42 } end
+    return w
+  end
+  package.preload["arkszept.transport"] = function()
+    return {
+      sendFrameLines = function(rc, frame, msgId)
+        sent[#sent + 1] = { name = rc.name, msgId = msgId }
+        return { ok = true }
+      end,
+      send = function() return { ok = true } end,
+    }
+  end
+  _G.arkszept = { utf8 = require("arkszept.utf8") }
+  logic = assert(loadfile("src/arkszept/logic.lua"))()
+  return logic
+end
+
+local function mkContact(name)
+  return {
+    name = name,
+    dative = name, genitive = name,
+    encryptOut = true,
+    history = {},
+    unseenCount = 0,
+    machine = {
+      state = "sparowany",
+      fp8 = { 0xab },
+      session = {
+        active = true,
+        seal = function() return { ok = true, frame = { 9 } } end,
+      },
+    },
+  }
+end
+
+local function t_toggle_semantyka()
+  local lg = loadLogic()
+  local e = {}
+  lg.toggleReactionLocal(e, 2, "ja") -- nowa
+  assert(#e.reactions == 1 and e.reactions[1].emoji == 2, "toggle: nowa reakcja")
+  lg.toggleReactionLocal(e, 2, "ja") -- ta sama = zdejmij
+  assert(#e.reactions == 0, "toggle: ta sama emoji zdejmuje")
+  lg.toggleReactionLocal(e, 1, "ja")
+  lg.toggleReactionLocal(e, 3, "ja") -- inna = zamien
+  assert(#e.reactions == 1 and e.reactions[1].emoji == 3, "toggle: zamiana")
+  lg.toggleReactionLocal(e, 4, "Legolas") -- druga osoba = dopisz
+  assert(#e.reactions == 2, "toggle: per-from osobno")
+end
+
+local function t_reaction_incoming_1na1_i_noga()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  peer.history[1] = { counter = 5, epoch = "ab", dir = "in" }
+  lg.reactionIncoming(peer, 3, 5)
+  local r = peer.history[1].reactions
+  assert(r and #r == 1 and r[1].emoji == 3 and r[1].from == "Peer",
+    "reactionIncoming 1:1")
+  -- zly counter = cicho (idempotentne)
+  lg.reactionIncoming(peer, 3, 99)
+  assert(#peer.history[1].reactions == 1, "reactionIncoming: brak wpisu cicho")
+  -- C3: multicast — lookup trafia w NOGE (counter+epoch per noga)
+  local host = mkContact("Host")
+  host.history[1] = { dir = "out", text = "x", status = "delivered",
+    recipients = { { name = "Peer", status = "delivered", counter = 7,
+                     epoch = "ab" } } }
+  lg.contacts = { host, peer }
+  lg.reactionIncoming(peer, 1, 7)
+  local leg = host.history[1].recipients[1]
+  assert(leg.reactions and #leg.reactions == 1 and leg.reactions[1].emoji == 1,
+    "reactionIncoming: noga multicastu")
+end
+
+local function t_mcdelete_c2_szeregowo()
+  local lg = loadLogic()
+  local host = mkContact("Host")
+  local a, b = mkContact("Ala"), mkContact("Bob")
+  lg.contacts = { host, a, b }
+  host.history[1] = { dir = "out", text = "x", status = "delivered",
+    recipients = {
+      { name = "Ala", status = "delivered", counter = 1, epoch = "ab" },
+      { name = "Bob", status = "delivered", counter = 2, epoch = "ab" },
+      { name = "Cel", status = "failed", reason = "zła forma" },
+    } }
+  local entry = host.history[1]
+  -- tylko 2 dostarczone nogi dostaja DELETE; failed pominieta
+  lg.mcDeleteAll(host, entry)
+  assert(#sent == 1, "C2: jedna noga w locie (szeregowo), jest " .. #sent)
+  assert(sent[1].name == "Ala", "C2: pierwsza noga = Ala")
+  -- echo DELETE nogi 1 -> noga oznaczona, wpis zostaje (noga 2 nieusunieta)
+  local wire = require("arkszept.wire")
+  local msgId = wire.msgIdFromCounter(42)
+  local r = lg.handleEcho("Ala", wire.MARKER2 .. msgId, nil)
+  assert(r == "hide", "C2: echo kontrolne schowane")
+  assert(entry.recipients[1].deleted == true, "C2: noga 1 oznaczona po echcie")
+  assert(#host.history == 1, "C2: wpis zostaje dopoki wszystkie dostarczone usuniete")
+  -- echo DELETE nogi 2 -> wpis znika lokalnie
+  r = lg.handleEcho("Bob", wire.MARKER2 .. msgId, nil)
+  assert(r == "hide", "C2: echo nogi 2 schowane")
+  assert(#host.history == 0, "C2: wpis grupowy znika gdy wszystkie nogi usuniete")
+end
+
+return function()
+  t_u6_reactions()
+  t_u6a_mute()
+  t_u7_emoji()
+  t_u7_emoji_zestaw()
+  t_u8d_emoji_escape()
+  t_c2_mcdelete()
+  t_toggle_semantyka()
+  t_reaction_incoming_1na1_i_noga()
+  t_mcdelete_c2_szeregowo()
+end

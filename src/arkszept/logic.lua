@@ -389,7 +389,10 @@ controlEcho = wire.newEchoTracker{
   clearTimeoutFn = sooner,
   onDelivered = function(meta)
     if meta and meta.kind == "mc-del-leg" then
-      -- C2: echo DELETE nogi = odbiorca dostal zadanie kasowania
+      -- C2: echo DELETE nogi = odbiorca dostal zadanie kasowania;
+      -- noga oznaczona "usunięto", wpis znika gdy wszystkie dostarczone
+      -- nogi oznaczono (mcDelLegDelivered)
+      M.mcDelLegDelivered(meta)
       if meta.resolve then meta.resolve(true) end
     elseif meta and meta.kind == "del" then
       -- fala D: echo DELETE 1:1 = dopiero teraz kasujemy lokalnie
@@ -1039,6 +1042,188 @@ function M.sendMulticast(host, text, targetNames)
   end
   advance()
   return { ok = true, entry = entry, skipped = skipped }
+end
+
+-- =================== Reakcje (U6c) + C2: kasowanie nóg (M6c) ===================
+
+-- toggle lokalny: ta sama emotka od tej samej osoby zdejmuje, inna
+-- zamienia (rp toggleReactionLocal, index.ts:7152).
+function M.toggleReactionLocal(e, emoji, from)
+  if not e then return end
+  local list = e.reactions or {}
+  local idx = nil
+  for i, r in ipairs(list) do
+    if r.from == from then idx = i break end
+  end
+  if idx and list[idx].emoji == emoji then
+    table.remove(list, idx)
+  elseif idx then
+    list[idx] = { emoji = emoji, from = from }
+  else
+    list[#list + 1] = { emoji = emoji, from = from }
+  end
+  e.reactions = list
+end
+
+-- C3: toggle reakcji na nodze multicastu (per odbiorca; agregat w
+-- renderReactionsRow sumuje reakcje z nog).
+local function toggleReactionLeg(leg, emoji, from)
+  if not leg then return end
+  local list = leg.reactions or {}
+  local idx = nil
+  for i, r in ipairs(list) do
+    if r.from == from then idx = i break end
+  end
+  if idx and list[idx].emoji == emoji then
+    table.remove(list, idx)
+  elseif idx then
+    list[idx] = { emoji = emoji, from = from }
+  else
+    list[#list + 1] = { emoji = emoji, from = from }
+  end
+  leg.reactions = list
+end
+
+-- Wysylka reakcji (rp sendReaction, index.ts:7163): optimistic UI
+-- (lokalnie od razu, echo kontrolne cicho jak DELETE), ramka szyfrowana
+-- sesja rozmowcy. Port: seal synchroniczny (crypto_lua), brak stirEntropy
+-- (adaptacja: port pomija RNG pozaczasowy rp — crypto_lua miesza sama).
+function M.sendReaction(c, e, emoji)
+  if not c or not c.machine or not e or e.counter == nil then return end
+  if not (c.machine.session and c.machine.session.active) then return end
+  M.toggleReactionLocal(e, emoji, "ja")
+  local sealed = c.machine.session.seal(wire.buildReactionInner(emoji, e.counter))
+  if not sealed.ok then
+    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    return
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  controlEcho.register(ctlKey(msgId), { kind = "react", contactName = c.name })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = c.name, entry = e, ctrl = "react" }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  if not sent.ok then
+    controlEcho.discard(ctlKey(msgId))
+    M.setStatus("Błąd wysyłki reakcji: " .. tostring(sent.reason), "error")
+  end
+end
+
+-- Odebrana reakcja: toggle na wpisie z biezacej epoki; brak wpisu = cicho
+-- (idempotentne, replay-safe, zero odpowiedzi na drut — jak DELETE).
+-- C3: ramka od odbiorcy niesie counter RAMKI, ktora dostal; u nadawcy
+-- lookup trafia w NOGE wpisu grupowego (counter+epoch per noga z C1).
+function M.reactionIncoming(contact, emoji, counter)
+  if not contact or not contact.machine then return end
+  local fp = M.epochOf(contact)
+  if not fp then return end
+  for _, e in ipairs(contact.history or {}) do
+    if e.counter == counter and e.epoch == fp then
+      M.toggleReactionLocal(e, emoji, contact.name)
+      if M.onMulticastChanged then M.onMulticastChanged() end
+      return
+    end
+  end
+  for _, c in ipairs(M.contacts or {}) do
+    for _, h in ipairs(c.history or {}) do
+      if h.recipients then
+        for _, l in ipairs(h.recipients) do
+          if l.counter == counter and l.epoch == fp then
+            toggleReactionLeg(l, emoji, contact.name)
+            if M.onMulticastChanged then M.onMulticastChanged() end
+            return
+          end
+        end
+      end
+    end
+  end
+end
+
+-- C2: zdalne kasowanie JEDNEJ nogi multicastu (rp mcDeleteLeg,
+-- index.ts:5483). Port: zamiast Promise — callback onDone(ok); echo
+-- kontrolne (kind "mc-del-leg") oznacza noge przez mcDelLegDelivered.
+function M.mcDeleteLeg(host, entry, leg, onDone)
+  local function done(ok)
+    if onDone then onDone(ok) end
+  end
+  if not host or not entry or not leg then done(false) return false end
+  if leg.counter == nil or leg.deleted then done(false) return false end
+  local rc = findContactByName(leg.name)
+  if not rc or not (rc.machine and rc.machine.session and rc.machine.session.active) then
+    done(false)
+    return false
+  end
+  local ok, gateErr = M.gateForms(rc, "szept", "usunięcie wiadomości")
+  if not ok then
+    M.setStatus(gateErr, "error")
+    done(false)
+    return false
+  end
+  local sealed = rc.machine.session.seal(wire.buildDeleteInner({ leg.counter }))
+  if not sealed.ok then
+    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    done(false)
+    return false
+  end
+  local msgId = M.msgIdOfFrame(sealed.frame)
+  controlEcho.register(ctlKey(msgId), {
+    kind = "mc-del-leg", contactName = rc.name, hostName = host.name,
+    entry = entry, leg = leg,
+    resolve = function(okRes) done(okRes) end,
+  })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = rc.name, entry = entry, mcLeg = leg,
+                  ctrl = "del-leg", resolve = function(okRes) done(okRes) end }
+  local sent = transport.sendFrameLines(rc, sealed.frame, msgId)
+  if not sent.ok then
+    controlEcho.discard(ctlKey(msgId))
+    M.setStatus("Niedoręczono usunięcie: " .. rc.name, "error")
+    done(false)
+    return false
+  end
+  return true
+end
+
+-- C2: "Usuń u wszystkich odbiorców" — DELETE szeregowo per dostarczona
+-- noga (jak wysyłka multicastu: jedna świadoma akcja, atrybucja przez
+-- kolejkę, noga N+1 dopiero po rozstrzygnieciu nogi N). Błąd jednej nogi
+-- nie zatrzymuje kolejki (status per noga, retry przez ×).
+function M.mcDeleteAll(host, entry)
+  if not host or not entry or not entry.recipients then return end
+  local legs = entry.recipients
+  local i = 0
+  local function advance()
+    i = i + 1
+    while i <= #legs do
+      local l = legs[i]
+      if l.status == "delivered" and not l.deleted and l.counter ~= nil then
+        M.mcDeleteLeg(host, entry, l, function() advance() end)
+        return
+      end
+      i = i + 1
+    end
+  end
+  advance()
+end
+
+-- C2: po echu DELETE nogi — oznacz noge; jesli wszystkie dostarczone nogi
+-- wpisu grupowego oznaczono, wpis znika lokalnie (razem ze statusem).
+function M.mcDelLegDelivered(meta)
+  if not meta or not meta.leg or not meta.entry then return end
+  meta.leg.deleted = true
+  M.mcAggregate(meta.entry)
+  local legs = meta.entry.recipients or {}
+  local allGone = true
+  for _, l in ipairs(legs) do
+    if not l.deleted and l.status == "delivered" then
+      allGone = false
+      break
+    end
+  end
+  if allGone then
+    local host = meta.hostName and findContactByName(meta.hostName) or nil
+    if host then removeEntry(host, meta.entry) end
+  end
+  if M.onMulticastChanged then M.onMulticastChanged() end
 end
 
 return M
