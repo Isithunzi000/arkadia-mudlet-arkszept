@@ -682,3 +682,41 @@ Zakres implementacji:
 
 Zostało w fali M6: M6d (scenariusze harnessu: multicast, mc-delete,
 mc-reactions, telepatia-limity, emoji + overcap + tracker [x] M6).
+
+## 20. M6d: scenariusze harnessu M6 + AuditTeksty overcap (2026-10-06, fala M6 — zamknięcie)
+
+Pin: `arkadia-dargoth-testy@main` = fbcdd8b3cb2522247169b5ce00f55fac56559c24.
+Świeżość (reguła §7): rekursywny listing drzewa git HEAD (449 wpisów) —
+wszystkie 5 scenariuszy M6 bajtowo zgodne z HEAD; poddrzewo silnika
+`engines/arkadia-dargoth-arkszept/` 81/82 (jedyna różnica: `dist/arkszept.zip`,
+brakujący w mirorze — artefakt builda, żaden scenariusz M6 go nie dotyka;
+grep potwierdza: 5/5 plików ładuje wyłącznie silnik rp `index.ts`, zero
+odwołań do silnika www). `npm ci` + lua5.1 zainstalowane w sandboxie.
+
+Wynik: `npx vitest run` ×2 niezależne przebiegi, każdy 5/5 plików = 38/38
+testów:
+- `tests/arkszept-multicast.test.mjs` — picker Do:, auto-select (NIGDY nie
+  wysyła), multicast wyłącznie szeptem, wysyłka SZEREGOWA, dymek ze
+  zwijanym statusem per odbiorca
+- `tests/arkszept-mc-delete.test.mjs` — C2 "Usuń u wszystkich odbiorców",
+  DELETE szeregowo per dostarczona noga, wpis znika po ostatnim echu
+- `tests/arkszept-mc-reactions.test.mjs` — reakcje per noga, agregat,
+  toggle zdejmuje/zamienia
+- `tests/arkszept-telepatia-limity.test.mjs` — limity linii telepatii,
+  jedno brzmienie over-cap
+- `tests/arkszept-emoji.test.mjs` — panel emoji, wstawianie na kursorze,
+  recent w LS, wzajemność z pickerem Do:, Esc, E2E UTF-8 po szyfrze
+
+Mapowanie na suity portu (M4-D4): multicast → test_ui_mc + smoke M6b
+(kolejka szeregowa funkcjonalnie); mc-delete → t_c2_mcdelete + smoke M6c;
+mc-reactions → test_reactions (C3); telepatia-limity → test_audit_teksty +
+transport.lua:117 / ui.lua TOOLTIP_TOO_LONG; emoji → test_reactions
+(t_u7_emoji*) + smoke M6c.
+
+AuditTeksty port: `tests/lua/test_audit_teksty.lua` — pin dokumentacyjny
+(brzmienie over-cap jedyne od fali nosników; guard zamyka regresję).
+Brak zmian w kodzie — pin zielony z definicji.
+
+Bramki portu po M6d: lua 15/15 (249 fixture), node 21/21, XML OK, hygiene
+OK, metadata OK. Tracker M6 → [x] w PLAN.md w tym samym commicie co ten
+dowód. Fala M6 zamknięta.

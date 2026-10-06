@@ -843,7 +843,8 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   5/5 plików = 49/49 testów na live main 9e620b06 §11)
 - [x] M5 echo resolution + kontrolki (zielone światło: 2026-10-06; M5a §12,
   M5b §13, M5c §14, fix CI §15, M5d scenariusze 4/4 = 35/35 ×2 §16)
-- [ ] M6 telepatia + multicast + reakcje (zielone światło: __)
+- [x] M6 telepatia + multicast + reakcje (zielone światło: 2026-10-06;
+  M6a §17, M6b §18, M6c §19, M6d scenariusze 5/5 = 38/38 ×2 + overcap §20)
 - [ ] M7 IoS (zielone światło: __)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
