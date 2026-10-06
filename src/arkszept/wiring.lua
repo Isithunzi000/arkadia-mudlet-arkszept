@@ -181,9 +181,13 @@ local function onSysExitEvent()
 end
 
 -- sysUninstallPackage: posprzataj triggery/akapia paczki (M4-D3).
+-- A5: reset stanu wyboru odbiorcow multicastu (bez tego restart pluginu
+-- wisi ze zaznaczeniami po kontaktach, ktorych juz nie ma w pamieci).
 local function onSysUninstallPackage(event, name)
   if name == "arkszept" and transport.teardown then
     transport.teardown()
+    local okU, ui = pcall(require, "arkszept.ui")
+    if okU and ui.resetMcState then ui.resetMcState() end
   end
 end
 

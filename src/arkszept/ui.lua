@@ -321,12 +321,13 @@ end
 -- F10: wpis z otwartym inline potwierdzeniem usuwania (1 naraz)
 local delConfirmEntry = nil
 
--- Deklaracje forward: definicje nizej (sekcje ustawien/TTL), a
+-- Deklaracje forward: definicje nizej (sekcje ustawien/TTL/multicast), a
 -- renderHistory (wyzej) musi je widziec jako upvalue.
 local settingsOpen
 local ttlMenuOpen
 local renderSettingsView
 local renderTtlView
+local buildMcStatus
 
 local function renderHistory(c)
   local parts = {}
@@ -408,6 +409,10 @@ local function renderHistory(c)
       body,
       '</div>',
     })
+    -- U3: status dymku multicast (zwiniety + rozwiniecie per odbiorca)
+    if h.recipients then
+      parts[#parts + 1] = buildMcStatus(c, h, i)
+    end
   end
   return table.concat(parts, "\n")
 end
@@ -545,6 +550,23 @@ local RULES = {
   -- U2/W3a: chip nośnika + ustawienia
   ".arkszept-hidden{display:none!important;}",
   ".arkszept-settings{display:flex;flex-direction:column;gap:0.5rem;}",
+  -- U3 (UI-v3 pkt 7.2): wiersz Do: + picker odbiorcow + status multicast
+  ".arkszept-composer-meta{display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:11px;}",
+  ".arkszept-picker-host:empty{display:none;}",
+  ".arkszept-do-btn{background:none;border:none;color:var(--arkszept-dim);cursor:pointer;font-size:11px;padding:0.15rem 0.25rem;min-height:1.5rem;}",
+  ".arkszept-picker{display:flex;flex-direction:column;gap:0.3rem;border:1px solid var(--arkszept-surface-2);border-radius:0.4rem;background:var(--arkszept-bg);padding:0.4rem 0.5rem;margin-bottom:0.25rem;font-size:12px;}",
+  ".arkszept-picker-head{font-weight:600;color:var(--arkszept-text);}",
+  ".arkszept-picker-radio{display:flex;align-items:center;gap:0.3rem;background:none;border:none;color:var(--arkszept-text);cursor:pointer;text-align:left;padding:0.15rem 0.2rem;font-size:12px;}",
+  ".arkszept-picker-radio[aria-checked='true']{color:var(--arkszept-accent);}",
+  ".arkszept-pick-list{display:flex;flex-direction:column;gap:0.1rem;max-height:9rem;overflow-y:auto;}",
+  ".arkszept-pick-item{display:flex;align-items:center;gap:0.35rem;font-size:12px;color:var(--arkszept-text);}",
+  ".arkszept-pick-auto{display:flex;gap:0.3rem;flex-wrap:wrap;}",
+  ".arkszept-pick-count{font-size:11px;color:var(--arkszept-dim);}",
+  ".arkszept-picker-note{color:var(--arkszept-dim);}",
+  -- U3 (UI-v3 pkt 6): status dymku multicast — zwiniety + rozwiniecie
+  ".arkszept-mc-status{display:flex;align-items:baseline;gap:0.4rem;flex-wrap:wrap;font-size:11px;color:var(--arkszept-dim);margin-top:0.15rem;}",
+  ".arkszept-mc-toggle{background:none;border:none;color:var(--arkszept-accent);cursor:pointer;font-size:11px;padding:0 0.2rem;min-height:1.25rem;}",
+  ".arkszept-mc-row{font-size:11px;color:var(--arkszept-dim);padding-left:0.5rem;}",
 }
 M.RULES = RULES
 
@@ -1158,15 +1180,216 @@ local function renderLineCounter(textBytes, timed)
 end
 M.renderLineCounter = renderLineCounter
 
--- Wiersz odbiorcow multicastu (U3): "Odbiorcy: <nazwa> ▾"
+-- =================== Multicast: stan pickera (U3) ===================
+-- Stan wyboru odbiorcow (RAM-only, jak w rp — zaznaczenie nie persistuje).
+local mcMode = "current" -- "current" | "picked"
+local mcPicked = {}      -- imiona (tablica-as-set)
+local pickerOpen = false
+local mcAutoNote = nil   -- 1d: trwala notka po auto-zaznaczeniu z 0 trafien
+
+-- (pierwsze dwa nazwiska alfabetycznie + "+K"); przy nosniku telepatia
+-- zawsze biezacy kontakt (multicast zakazany — ARKSZEPT-v1 v1.4).
+-- Adaptacja: rp sortuje localeCompare("pl") — port bytowo (determinizm,
+-- C-locale); zestaw imion po mcNorm jest ASCII, wiec kolejnosc zgodna.
 local function mcLabel()
   local c = M.activeContact
-  return c and c.name or "—"
+  if not c then return "—" end
+  if mcMode ~= "picked" or c.bearer == "telepatia" then return c.name end
+  local names = {}
+  for name in pairs(mcPicked) do names[#names + 1] = name end
+  if #names == 0 then return c.name end
+  table.sort(names)
+  local head = table.concat({ names[1], names[2] or names[1] }, ", ")
+  if #names == 1 then head = names[1] end
+  return #names > 2 and (head .. " +" .. (#names - 2)) or head
 end
 
-local doBtn = makeButton("arkszept-do-btn", "Odbiorcy: —")
-M._doBtnLabel = function()
-  return "Odbiorcy: " .. mcLabel() .. " ▾"
+local function renderDoBtn()
+  local c = M.activeContact
+  if not c then
+    return '<button class="arkszept-do-btn" disabled>Odbiorcy: —</button>'
+  end
+  return '<button class="arkszept-do-btn" data-event="do-toggle"'
+    .. ' title="Odbiorcy — kliknij, aby zmienić">Odbiorcy: '
+    .. mcLabel() .. " ▾</button>"
+end
+M.renderDoBtn = renderDoBtn
+
+-- 1d: auto-zaznaczanie NIGDY nie wysyla — tylko ustawia zaznaczenie;
+-- wysylka zawsze swiadomym [Wyslij]. Dopasowanie po normalizacji
+-- (lowercase + strip diakrytykow) i imieniu jako SLOWIE w opisie —
+-- GMCP desc to pelny opis postaci, nigdy czyste imie.
+local function mcAutoSelect(names, emptyNote)
+  local lg = logic()
+  local contacts = (lg and lg.contacts) or M.contacts or {}
+  local matched = lg and lg.mcMatchContacts
+    and lg.mcMatchContacts(contacts, names) or {}
+  mcPicked = {}
+  for _, n in ipairs(matched) do mcPicked[n] = true end
+  if #matched == 0 then
+    -- brak imienia w opisie = brak oficjalnego poznania — 0 jest
+    -- POPRAWNE; wracamy na Biezacy kontakt i pokazujemy notke (cicha
+    -- porazka zakazana)
+    mcMode = "current"
+    mcAutoNote = string.upper(string.sub(emptyNote, 1, 1))
+      .. string.sub(emptyNote, 2)
+      .. " — wybrano: 0 (opisy z gry ≠ imiona kontaktów)"
+  else
+    mcMode = "picked"
+    mcAutoNote = nil
+  end
+end
+M.mcAutoSelect = mcAutoSelect
+
+-- Picker odbiorcow (UI-v3 pkt 7.2): radio Biezacy/Wybrani + checklista
+-- sparowanych (niesparowani disabled z tooltipem) + auto-zaznaczanie
+-- z GMCP + licznik + notka.
+local function renderPicker()
+  local c = M.activeContact
+  if not pickerOpen or not c then return "" end
+  local lg = logic()
+  local contacts = (lg and lg.contacts) or M.contacts or {}
+  local parts = { '<div class="arkszept-picker">' }
+  parts[#parts + 1] = '<div class="arkszept-picker-head">Odbiorcy</div>'
+  local curSel = mcMode == "current"
+  parts[#parts + 1] = '<button class="arkszept-picker-radio"'
+    .. ' data-event="mc-radio-current" aria-checked="'
+    .. (curSel and "true" or "false") .. '">'
+    .. (curSel and "● " or "○ ") .. "Bieżący kontakt (" .. c.name .. ")</button>"
+  parts[#parts + 1] = '<button class="arkszept-picker-radio"'
+    .. ' data-event="mc-radio-picked" aria-checked="'
+    .. (not curSel and "true" or "false") .. '">'
+    .. (not curSel and "● " or "○ ") .. "Wybrani:</button>"
+  local list = {}
+  for _, k in ipairs(contacts) do
+    local paired = k.machine and k.machine.state == "sparowany"
+      and k.machine.session and k.machine.session.active
+    list[#list + 1] = '<label class="arkszept-pick-item"'
+      .. (paired and "" or ' title="Sparuj najpierw"') .. ">"
+      .. '<input type="checkbox" data-event="mc-pick" data-name="' .. k.name .. '"'
+      .. (mcPicked[k.name] and " checked" or "")
+      .. (paired and "" or " disabled") .. "/>" .. k.name .. "</label>"
+  end
+  parts[#parts + 1] = '<div class="arkszept-pick-list">'
+    .. table.concat(list) .. "</div>"
+  parts[#parts + 1] = '<div class="arkszept-pick-auto">'
+    .. makeButton("arkszept-btn arkszept-pick-team", "Cała drużyna",
+        "Zaznacz sparowane kontakty z aktualnej drużyny")
+    .. makeButton("arkszept-btn arkszept-pick-location", "Wszyscy na lokacji",
+        "Zaznacz sparowane kontakty obecne na lokacji")
+    .. "</div>"
+  local n = 0
+  for _ in pairs(mcPicked) do n = n + 1 end
+  parts[#parts + 1] = '<div class="arkszept-pick-count">wybrano: '
+    .. n .. " — sparowani</div>"
+  if mcAutoNote then
+    parts[#parts + 1] = '<div class="arkszept-picker-note">' .. mcAutoNote .. "</div>"
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.renderPicker = renderPicker
+
+-- Meta-wiersz kompozera (UI-v3 pkt 7.1/7.2): picker host nad wierszem,
+-- w wierszu licznik linii telepatii + przycisk Do:.
+local function renderComposerMeta()
+  return table.concat({
+    '<div class="arkszept-picker-host">' .. renderPicker() .. "</div>",
+    '<div class="arkszept-composer-meta">'
+      .. renderLineCounter(#(textarea.text or ""), false)
+      .. renderDoBtn() .. "</div>",
+  })
+end
+M.renderComposerMeta = renderComposerMeta
+
+-- U3 (UI-v3 pkt 6): wiersz statusu dymku multicast — zwiniety:
+-- "✓ dostarczono: A, B · ⏳ C · ✗ D [rozwiń]", rozwiniecie = lista per
+-- odbiorca z powodem niepowodzenia (zdalne kasowanie nogi = M6c, C2).
+function buildMcStatus(c, e, i) -- forward z renderHistory (deklaracja wyzej)
+  local legs = e.recipients or {}
+  local parts = { '<div class="arkszept-mc-status"><span>' }
+  local delivered, pending, failedL = {}, {}, {}
+  for _, l in ipairs(legs) do
+    if l.status == "delivered" then delivered[#delivered + 1] = l.name
+    elseif l.status == "pending" then pending[#pending + 1] = l.name
+    else failedL[#failedL + 1] = l.name end
+  end
+  local bits = {}
+  if #delivered > 0 then bits[#bits + 1] = "✓ dostarczono: " .. table.concat(delivered, ", ") end
+  if #pending > 0 then bits[#bits + 1] = "⏳ " .. table.concat(pending, ", ") end
+  if #failedL > 0 then bits[#bits + 1] = "✗ " .. table.concat(failedL, ", ") end
+  parts[#parts + 1] = table.concat(bits, "  ·  ")
+  parts[#parts + 1] = '</span><button class="arkszept-mc-toggle"'
+    .. ' data-event="mc-toggle" data-entry="' .. i .. '"'
+    .. ' title="Rozwiń statusy per odbiorca">'
+    .. (e.mcExpanded and "zwiń" or "rozwiń") .. "</button></div>"
+  if e.mcExpanded then
+    for _, l in ipairs(legs) do
+      local icon = l.status == "delivered" and "✓"
+        or (l.status == "pending" and "⏳" or "✗")
+      local info = l.plain and " (jawnie)" or ""
+      if l.deleted then info = info .. " — usunięto u odbiorcy"
+      elseif l.reason then info = info .. " — " .. l.reason end
+      parts[#parts + 1] = '<div class="arkszept-mc-row">' .. icon .. " "
+        .. l.name .. info .. "</div>"
+    end
+  end
+  parts[#parts + 1] = "</div>"
+  return table.concat(parts)
+end
+M.buildMcStatus = buildMcStatus
+
+-- A5: reset stanu wyboru odbiorcow (wzorzec destroy() z rp: bez tego
+-- restart pluginu wisi z zaznaczeniami po kontaktach, ktorych juz nie
+-- ma w pamieci). Wywoluje go wiring przy sysUninstallPackage.
+local function resetMcState()
+  mcMode = "current"
+  mcPicked = {}
+  pickerOpen = false
+  mcAutoNote = nil
+end
+M.resetMcState = resetMcState
+
+local function togglePicker()
+  if not pickerOpen and not M.activeContact then return end
+  pickerOpen = not pickerOpen
+end
+M.togglePicker = togglePicker
+
+-- Dispatcher zdarzen kompozera/pickera (kliki z data-event; adapter
+-- panelu podpina je pod klawiature/mysz). auto-zaznaczenie idzie
+-- wylacznie przez te przyciski — NIGDY nie wysyla.
+function M.onComposerEvent(event, arg)
+  if event == "do-toggle" then
+    togglePicker()
+  elseif event == "mc-radio-current" then
+    mcMode = "current"
+    mcAutoNote = nil
+  elseif event == "mc-radio-picked" then
+    mcMode = "picked"
+    mcAutoNote = nil
+  elseif event == "mc-pick" then
+    -- arg = {name=..., checked=bool}; reczna zmiana kasuje notke 1d
+    if arg and arg.name then
+      mcPicked[arg.name] = arg.checked and true or nil
+      mcMode = "picked"
+      mcAutoNote = nil
+    end
+  elseif event == "pick-team" then
+    local okG, gmcp_objects = pcall(require, "arkszept.gmcp_objects")
+    local names = okG and gmcp_objects.getTeamMembers() or {}
+    mcAutoSelect(names, "Drużyna: brak sparowanych kontaktów do zaznaczenia")
+  elseif event == "pick-location" then
+    local okG, gmcp_objects = pcall(require, "arkszept.gmcp_objects")
+    local objs = okG and gmcp_objects.getObjectsOnLocation() or {}
+    local names = {}
+    for _, o in ipairs(objs) do
+      if o.__category == "player" or o.__category == "team" then
+        names[#names + 1] = o.desc or ""
+      end
+    end
+    mcAutoSelect(names, "Lokacja: brak sparowanych kontaktów do zaznaczenia")
+  end
 end
 
 -- =================== Wiadomosci glosowe: PTT, blur, bind (W3e) ===================
@@ -1215,6 +1438,12 @@ local function onRootKeydown(ev)
       if ev.stopPropagation then ev.stopPropagation() end
       return true
     end
+    if pickerOpen then
+      -- U8d: picker odbiorcow zamyka sie klawiszem (warstwa wewnetrzna)
+      pickerOpen = false
+      if ev.stopPropagation then ev.stopPropagation() end
+      return true
+    end
   end
   return false
 end
@@ -1238,12 +1467,15 @@ M.AUTOPLAY_TIP_PREFIX = AUTOPLAY_TIP_PREFIX
 local function connect(ev, fn) end
 connect("blur", onWindowBlur)
 connect("keyup", onRootKeydown)
+M.onRootKeydown = onRootKeydown
 
 -- autoGrow: 5 sciezek — input, obie sciezki sendText, multicast, emoji
 local function onComposerInput()
   textarea.text = composerText or ""
   autoGrowTextarea()
 end
+
+local sendMulticast -- forward: definicja ponizej (sendText ja wywoluje)
 
 local function sendText()
   -- sciezka 1: przed wyslaniem przelicz wysokosc
@@ -1252,18 +1484,39 @@ local function sendText()
   textarea.text = ""
   -- sciezka 2: po wyslaniu/czyszczeniu pole wraca do 1 linii
   autoGrowTextarea()
+  local lg = logic()
+  local c = M.activeContact
+  -- U3 (UI-v3 pkt 7.2): jawny wybor "Wybrani" przy nosniku szept =
+  -- multicast szeregowy; telepatia zawsze 1:1 (picker zablokowany)
+  if lg and lg.sendMulticast and c and mcMode == "picked"
+      and (c.bearer or "szept") == "szept" then
+    sendMulticast(out)
+    return out
+  end
   -- M5a: wysylka przez logike (A1 — pendingSends pod "nazwa:msgId",
   -- echa kontrolne/wiadomosci rozstrzyga handleEcho)
-  local lg = logic()
-  if lg and lg.sendText and M.activeContact then
-    lg.sendText(M.activeContact, out)
+  if lg and lg.sendText and c then
+    lg.sendText(c, out)
   end
   return out
 end
+M.onComposerInput = onComposerInput
+M.sendText = sendText
 
-local function sendMulticast()
-  autoGrowTextarea()
+-- U3: wysylka multicastu z kompozera — cele z pickera, jeden dymek u
+-- hosta, nogi szeregowo w logice (M6a).
+function sendMulticast(text) -- forward z sendText (deklaracja wyzej)
+  local lg = logic()
+  local c = M.activeContact
+  if not lg or not lg.sendMulticast or not c then return end
+  local names = {}
+  for name in pairs(mcPicked) do names[#names + 1] = name end
+  table.sort(names)
+  lg.sendMulticast(c, text, names)
+  -- 1d: reczna wysylka nie zamyka pickera ani nie kasuje zaznaczenia;
+  -- czyszczenie pola wykonal juz sendText
 end
+M.sendMulticast = sendMulticast
 
 local function insertEmoji()
   autoGrowTextarea()
@@ -1308,6 +1561,9 @@ local function onHistoryEvent(c, event, idx)
   elseif event == "del-remote" and h then
     delConfirmEntry = nil
     if lg and lg.doDeleteRemote then lg.doDeleteRemote(c, h) end
+    renderHistory(c)
+  elseif event == "mc-toggle" and h then
+    h.mcExpanded = not h.mcExpanded
     renderHistory(c)
   end
 end

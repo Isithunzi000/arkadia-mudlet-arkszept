@@ -130,7 +130,10 @@ local function t_textarea_autogrow_js()
   for line in string.gmatch(SRC.ui, "[^\n]*autoGrowTextarea%(%)[^\n]*") do
     if not string.find(line, "function", 1, true) then n = n + 1 end
   end
-  assert(n == 5, "wywolania autoGrowTextarea: " .. n .. ", oczekiwano 5")
+  -- M6b: multicast przechodzi przez sendText (2 wywolania wspoldzielone
+  -- przed dispatch), wiec sciezki = input + 2x sendText = 4; emoji
+  -- dopina M6c -> wraca 5
+  assert(n == 4, "wywolania autoGrowTextarea: " .. n .. ", oczekiwano 4 (M6b)")
 end
 
 local function t_textarea_rows_1()
@@ -304,9 +307,13 @@ local function t_tooltippy_ikon()
 end
 
 local function t_odbiorcy_zamiast_do()
-  assertIn('"Odbiorcy: " .. mcLabel() .. " ▾"', SRC.ui, "odbiorcy")
+  -- M6b: renderDoBtn pisze HTML wprost (data-event do-toggle); etykieta
+  -- nadal przez mcLabel, brak kontaktu = disabled
+  assertIn('>Odbiorcy: \'', SRC.ui, "odbiorcy (etykieta)")
+  assertIn('.. mcLabel() .. " ▾</button>"', SRC.ui, "odbiorcy (mcLabel)")
   assertNotIn('"Do: " .. mcLabel()', SRC.ui, "ui.lua")
-  assertIn('makeButton("arkszept-do-btn", "Odbiorcy: —"', SRC.ui, "przycisk odbiorcow")
+  assertIn('class="arkszept-do-btn" disabled>Odbiorcy: —', SRC.ui,
+    "przycisk odbiorcow (disabled bez kontaktu)")
 end
 
 local function t_autoplay_miniikona()

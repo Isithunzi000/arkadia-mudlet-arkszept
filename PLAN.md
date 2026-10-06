@@ -580,11 +580,20 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   (picker UI dobija w M6b, wstrzykiwanie jak M3-D2). Port
   test_mc_leg_meta (2) + gmcp (5) + matryca (6) w tests/lua/test_mc.lua;
   pin guardu M5a 1→2 sety pendingSends (rp liczy .set() == 2). Smoke
-  funkcyjny ścieżek jawnym/filtrów/TTL zielony. Dowód §17. Zostało w
-  fali: M6b UI multicastu (picker Do, auto-select, wiersz statusu, A5
-  reset), M6c reakcje + emoji + mute, M6d scenariusze harnessu
-  (multicast, mc-delete, mc-reactions, telepatia-limity, emoji) +
-  overcap + tracker.
+  funkcyjny ścieżek jawnym/filtrów/TTL zielony. Dowód §17.
+  M6b zielone — UI multicastu: picker (radio bieżący/wybrani, checklista,
+  auto-select drużyna/lokacja przez gmcp_objects, notka 1d przy 0
+  trafieniach), meta-wiersz kompozera (picker + licznik linii + doBtn
+  „Odbiorcy: ”), wiersz statusu ✓/⏳/✗ per wpis z rozwinięciem mc-toggle,
+  dispatch sendText (picked + szept → multicast; telepatia 1:1),
+  resetMcState w wiring.onSysUninstallPackage (A5), surowy HTML doBtn
+  (makeButton nie emituje data-event/title), eksporty onRootKeydown/
+  onComposerInput na M (drivability). RED na HEAD a9bd19a7: test_ui_mc
+  (8) + piny F12 (autoGrow 5→4). Smoke 28 asercji: kolejka szeregowa
+  funkcjonalnie (echo nogi 1 → start nogi 2), noga jawna natychmiast,
+  counter/epoch nogi po echcie. Dowód §18. Zostało w fali: M6c reakcje +
+  emoji + mute, M6d scenariusze harnessu (multicast, mc-delete,
+  mc-reactions, telepatia-limity, emoji) + overcap + tracker.
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

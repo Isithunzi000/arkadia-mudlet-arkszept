@@ -585,3 +585,55 @@ granice słowa — zielone.
 
 Zostało w fali M6: M6b (UI pickera + A5 reset), M6c (reakcje + emoji +
 mute), M6d (scenariusze harnessu + overcap + tracker).
+
+## 18. M6b: UI multicastu + reset stanu (2026-10-06, fala M6)
+
+RED lokalny (reguła: nigdy przez CI): nowa suita `tests/lua/test_ui_mc.lua`
+(8 przypadków: do_button 1 + picker 1 + auto-select 1 + telepatia-1:1 1 +
+wiersz statusu 1 + guardy wysyłki 1 + A5 reset 1 + picker-Escape 1) oraz
+podniesione piny `test_ui_f12.lua` (autoGrow 5→4 — multicast jedzie przez
+ścieżkę sendText; piny doBtn w nowej surowej formie HTML). Na starym kodzie
+(pliki źródłowe pobrane z HEAD a9bd19a7 do katalogu roboczego, nie kopia
+lokalna): test_ui_mc pada na `do_button (meta-wiersz) nie zawiera:
+arkszept-composer-meta`, test_ui_f12 pada na `wywolania autoGrowTextarea:
+5, oczekiwano 4 (M6b)`.
+
+GREEN: 13/13 suit Lua (12 dotychczasowych + test_ui_mc), fixture 249,
+node 21/21, XML OK, hygiene OK (122 pliki), metadata OK. Smoke
+funkcyjny (`UI-MC-SMOKE-OK`, 28 asercji, stuby wire/transport): otwarcie
+pickera do-toggle, auto-select drużyna/lokacja (2 dopasowania), notka
+`wybrano: 0` przy 0 trafieniach z powrotem na bieżący kontakt, ręczny
+mc-pick, Escape zamyka picker (onRootKeydown wyeksportowany na M —
+drivability adaptera, jak w rp), wysyłka multicastu — kolejka szeregowa
+dowiedziona funkcjonalnie: po sendText dokładnie 1 noga w locie
+(Legolas, forceBearer „szept”), echo nogi 1 dopiero odpala nogę 2
+(Saruman), meta nogi counter=42 + epoch sesji po echcie, agregat
+pending→delivered, noga jawna (encryptOut OFF) rozstrzyga się natychmiast
+przez transport.send z dative bez śledzenia, wiersz statusu multicastu w
+historii, mc-toggle rozwija/zwija rzędy per odbiorca, resetMcState (A5)
+zamyka picker i zdejmuje zaznaczenie.
+
+Zakres implementacji:
+- `ui.lua` — stan pickera U3 (mcMode/mcPicked/pickerOpen/mcAutoNote),
+  mcLabel (2 nazwiska + „+K”, sortowanie bytowe — determinizm,
+  adaptacja localeCompare("pl")), renderDoBtn (surowy HTML — makeButton
+  nie emituje data-event/title), renderPicker (radio bieżący/wybrani,
+  checklista z `Sparuj najpierw` dla niesparowanych, przyciski
+  Cała drużyna/Wszyscy na lokacji, notka 1d), renderComposerMeta
+  (picker-host + licznik linii + doBtn), buildMcStatus (✓/⏳/✗,
+  mc-toggle per wpis, rozwinięcie z `(jawnie)`/powodem/usunięciem),
+  onComposerEvent (NIGDY nie wysyła — auto-select ustawia tylko
+  zaznaczenie), dispatch w sendText (mcMode picked + nosnik szept →
+  sendMulticast; telepatia zawsze 1:1), onHistoryEvent += mc-toggle,
+  Escape w onRootKeydown zamyka picker, forward-deklaracje
+  buildMcStatus/sendMulticast, eksporty M.onRootKeydown/M.onComposerInput
+  (drivability). insertEmoji pozostaje stubem na M6c (autoGrow wróci do 5).
+- `wiring.lua` — onSysUninstallPackage woła ui.resetMcState() po
+  transport.teardown (A5: stan multicastu ginie z paczką).
+- Adaptacje: etykieta „Do: ” z rp żyje w widokach VoS/IoS (M9/M7) —
+  port pinuje „Odbiorcy: ” w wierszu kompozera; D6 (cele z zewnątrz)
+  z M6a — picker dobija listę imion.
+
+Zostało w fali M6: M6c (reakcje + emoji + mute), M6d (scenariusze
+harnessu: multicast, mc-delete, mc-reactions, telepatia-limity, emoji +
+overcap + tracker).
