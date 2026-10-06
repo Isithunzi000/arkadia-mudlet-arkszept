@@ -464,3 +464,26 @@ Fix: `ev["repeat"]` + komentarz; guard M4 zielony, parsowanie zielone.
 
 Adaptacje D6 (aria/DOM/appendChild/scrollTop/addPopupMenuEntry/
 revokeImageUrl) odnotowane per przypadek w komentarzach kotwic.
+
+## 15. Naprawa CI: sas_e2e — binarka Lua (2026-10-06, fala M5, przed M5d)
+
+- Objaw: workflow "Tests" czerwony na CI od M4g (ce1f20a9) po każdym
+  commicie; lokalnie 21/21 zielone. Validate XML zielony przez caly czas.
+- Przyczyna: `tests/node/sas_e2e.test.mjs` spawnuje `lua5.1`, a CI
+  (leafo/gh-actions-lua@v8, luaVersion 5.1.5) dostarcza binarke `lua`
+  (komentarz w tests.yml to przyznaje). ENOENT ladowal sie do tablicy
+  `errors`, ktora niczego nie odrzucala — harness wisial do timeoutu
+  30 s zamiast odpowiedziec realnym bledem.
+- RED lokalny (reguła: nigdy przez CI): shim-PATH z samym `lua`
+  (symlink do lua5.1, bez `lua5.1` w PATH) — stary kod: timeout 30 s
+  (`timeout harnessu SAS (30 s)`), identyczny jak w logach CI na 7
+  commitach. Dowod zewnetrzny: logi workflowu (job test, run
+  37403610126 i wcześniejsze).
+- Fix: `resolveLuaBin()` — LUA_BIN z env → `lua5.1` → `lua`, z asercja
+  wersji (`-v` musi zaczynac sie od "Lua 5.1"; 5.1.x dowolny, pin
+  5.1.5 egzekwowany); spawn error = fail-fast (natychmiastowy reject z
+  przyczyna zamiast 30 s timeoutu); kill procesow w finally.
+- GREEN lokalny: 3 warianty srodowiska, kazdy 1/1: shim-PATH (tylko
+  `lua`), normalny PATH (`lua5.1`), LUA_BIN=lua. Bez zadnej binarki:
+  natychmiastowy blad "brak binarki Lua 5.1". Bramki: lua 11/11
+  (249 fixture), node 21/21, XML OK, hygiene OK, metadata OK.

@@ -559,6 +559,11 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   okazji naprawiony realny błąd: ev.repeat (słowo kluczowe Lua) — ui.lua
   na HEAD nie parsował się; guard M4 wymagał literalu tekstowo. Dowód §14.
   Zostało w fali: M5d scenariusze harnessu + tracker.
+- **Fix CI 2026-10-06 (przed M5d):** workflow Tests czerwony od M4g —
+  sas_e2e spawnował `lua5.1`, a gh-actions-lua dostarcza `lua`; ENOENT
+  wisiał do timeoutu 30 s. Fix: resolveLuaBin (LUA_BIN/lua5.1/lua +
+  asercja wersji 5.1) + fail-fast; red→green lokalny na shim-PATH
+  (dowód §15).
 
 #### Decyzje M4 (zamknięte przed falą, 2026-10-05)
 

@@ -7,7 +7,7 @@
 // Runner: node --test tests/node/ (decyzja 19 — jedna noga z fixture).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import readline from "node:readline";
@@ -16,6 +16,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const DRIVER = path.join(ROOT, "tests/lua/sas_driver.lua");
 const PLAINTEXT = "tajny komunikat SAS";
 
+// Binarka Lua 5.1: lokalnie jest 'lua5.1', CI (leafo/gh-actions-lua,
+// pin 5.1.5 w tests.yml) dostarcza 'lua'. LUA_BIN z env ma pierwsenstwo.
+// Wersja pinowana: -v musi zaczynac sie od "Lua 5.1" (5.1.x dowolny).
+function resolveLuaBin() {
+  const candidates = process.env.LUA_BIN ? [process.env.LUA_BIN] : ["lua5.1", "lua"];
+  for (const bin of candidates) {
+    const probe = spawnSync(bin, ["-v"], { encoding: "utf8" });
+    const v = ((probe.stdout || "") + (probe.stderr || "")).trim();
+    if (!probe.error && v.indexOf("Lua 5.1") === 0) return bin;
+  }
+  throw new Error("brak binarki Lua 5.1 (szukano: " + candidates.join(", ") + "); ustaw LUA_BIN");
+}
+const LUA_BIN = resolveLuaBin();
+
 function hexToBytes(s) {
   const out = [];
   for (let i = 0; i < s.length; i += 2) out.push(parseInt(s.slice(i, i + 2), 16));
@@ -23,7 +37,7 @@ function hexToBytes(s) {
 }
 
 function runDriver(side) {
-  return spawn("lua5.1", [DRIVER, side], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
+  return spawn(LUA_BIN, [DRIVER, side], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
 }
 
 function lines(proc) {
@@ -37,12 +51,14 @@ test("SAS e2e: dwie instancje Lua sparowane, zgodny fp8 + SAS, roundtrip", async
   const done = { A: null, B: null };
   let msgOk = null;
   let aOffer = null;
-  const errors = [];
-  a.on("error", (e) => errors.push("A: " + e.message));
-  b.on("error", (e) => errors.push("B: " + e.message));
 
   const finished = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error("timeout harnessu SAS (30 s)")), 30000);
+    // fail-fast: blad spawnu (np. brak binarki) odrzuca od razu,
+    // zamiast czekac 30 s na mylacy timeout
+    const fail = (msg) => { clearTimeout(timeout); reject(new Error(msg)); };
+    a.on("error", (e) => fail("spawn A (" + LUA_BIN + "): " + e.message));
+    b.on("error", (e) => fail("spawn B (" + LUA_BIN + "): " + e.message));
     const maybeDone = () => {
       if (done.A && done.B && msgOk) {
         clearTimeout(timeout);
@@ -81,9 +97,12 @@ test("SAS e2e: dwie instancje Lua sparowane, zgodny fp8 + SAS, roundtrip", async
     handleB().catch(reject);
   });
 
-  await finished;
-  a.kill(); b.kill();
-  assert.deepEqual(errors, []);
+  try {
+    await finished;
+  } finally {
+    a.kill();
+    b.kill();
+  }
 
   // obie strony DONE
   assert.ok(done.A, "brak DONE od A");
