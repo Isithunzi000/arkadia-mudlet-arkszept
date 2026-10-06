@@ -1097,3 +1097,38 @@ create/upload --clobber` (idempotencja re-runa); checkout sha-pinned.
   zestaw z M8b-1 biegnie też w CI.
 - Pełne bramki: unittest 9/9, lua 19/19, **node 9/9**, hygiene OK
   (134 pliki), metadata OK, pin OK, determinizm OK.
+
+## §27 — M8b-3: scenariusze updatera w harnessie + M8b-2fix (2026-10-07)
+
+### M8b-3 (repo arkadia-dargoth-testy, commit 7f9192a6)
+
+Vendor mirror portu odświeżony do `bda9df94` (22 pliki; per-blob
+SHA-1 verify), guard mirror-sync: pin + manifest 22 wpisów. Leg
+rozszerzony o shimy updatera (M8b): Lua-side event-handlery
+semantyki Mudleta, timery zachowujące fn, yajl na fixture Lua,
+`downloadFile`/`installPackage`/`uninstallPackage` nagrywające,
+`io.open`/`os.remove` dla ścieżek profilu → prawdziwy fs przez
+`__FS_*` handle (VFS wasmoon nie widzi pobranych plików).
+
+Scenariusz `arkszept-mudlet-updater.test.mjs` — 4/4 (RED 4/4 →
+GREEN): auto-check throttle 8 h; auto z nowszą wersją = wyłącznie
+powiadomienie; manual verifyPkg odrzuca zły zip; pełna instalacja
+podmienia paczkę (uninstall własnej + legacy → tempTimer →
+installPackage → os.remove → komunikat wersji).
+
+Usterki wykryte przy GREEN: `rmSync` niezaimportowany w leg
+(ReferenceError w catch → zwrót null → crash granicy wasmoon);
+4 timery o seconds==1 (wiring rejestruje własne) — helper odpala
+od końca.
+
+Regresje harnessu: 37 plików arkszept (268 testów) + 21 www (117)
+zielone. Czerwień truwer pre-existing (brak vendora
+`arkadia-dargoth-plugins-truwer` w sandboxie — poza zakresem).
+
+### M8b-2fix (repo portu, commit 0374a0af)
+
+CI po M8b-2: run tests.yml failure bez jobów — GitHub nie
+przeczytał `name:` z workflow. Przyczyna: w nazwie kroku
+publikacyjnego sekwencja `: ` (plain scalar YAML traktuje jak
+mapping). Fix lokalnie zwalidowany (`yaml.safe_load`), CI po
+fixie: Validate XML + Tests success.
