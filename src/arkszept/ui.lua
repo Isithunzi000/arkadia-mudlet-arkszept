@@ -804,6 +804,8 @@ local function hookLogicStatus()
   if not lg or lg._statusHooked then return end
   lg._statusHooked = true
   lg.setStatus = function(text, kind) setStatus(text) end
+  -- B2: leniwie (M.isConversationVisible zdefiniowane nizej w module)
+  lg.isConversationVisible = function(c) return M.isConversationVisible(c) end
   lg.onPendingTimeout = function(p)
     -- widoczny kontakt odswieza historie; inny liczy niewidziane
     if M.activeContact and p.contactName == M.activeContact.name then
@@ -833,6 +835,13 @@ function M.switchTo(name, startPair)
       M.activeContact = M.contacts[i]
       break
     end
+  end
+  -- B2 (rp applyScrollForActive, index.ts:3790): ogladanie rozmowy
+  -- oznacza jako przeczytana. Roznica platformowa: minikonsola Mudleta
+  -- po repaint jest zawsze na dole (brak API pozycji scrolla), wiec
+  -- "atBottom" = rozmowa widoczna na otwartym panelu.
+  if M.activeContact and panel and panel.isOpen and panel.isOpen() then
+    M.activeContact.unseenCount = 0
   end
   if startPair and M.activeContact then
     M.onAction(M.activeContact, "pair")
@@ -1952,6 +1961,29 @@ end
 
 -- Pelny obraz otwartych warstw (rp: te same flagi steruja gauntletem
 -- renderHistory). Host maluje overlay wg priorytetu jak model.
+-- B2 (rp historyModalOpen/renderNewBelow, index.ts:3780-3788/3644-3649):
+-- modale podmieniaja strefe historii — wiadomosc przychodzaca pod
+-- modalem liczy sie do "nowe ponizej", bo user jej nie widzi.
+function M.historyModalOpen()
+  return settingsOpen or helpOpen or ttlMenuOpen or sasViewOpen
+    or inlineMode ~= nil or false
+end
+
+-- Rozmowa "widoczna" (odpowiednik wasAtBottom z rp): aktywna + panel
+-- otwarty + zaden modal. Wiring/inner uzywaja do bramkowania licznika
+-- nieprzeczytanych (rp appendHistory, index.ts:3734-3753).
+function M.isConversationVisible(c)
+  if not c or M.activeContact ~= c then return false end
+  if not (panel and panel.isOpen and panel.isOpen()) then return false end
+  return not M.historyModalOpen()
+end
+
+-- Klik chipa "nowe ponizej" (rp index.ts:8132-8136): minikonsola po
+-- repaint pokazuje dno, wiec klik = oznacz przeczytane + przemaluj.
+function M.markRead(c)
+  if c then c.unseenCount = 0 end
+end
+
 function M.viewState()
   return {
     menuOpen = menuOpen,

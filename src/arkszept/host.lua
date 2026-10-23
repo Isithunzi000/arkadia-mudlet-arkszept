@@ -1396,6 +1396,20 @@ function paintConv(x0, y0, w, h, vs)
   local overlay = paintOverlay(x0, y0, w, h - compH, vs)
   if overlay == nil then
     paintHistory(c, x0 + 4, y0 + 2, w - 8, h - compH - 4)
+    -- B2 (rp renderNewBelow, index.ts:3644-3649): chip "v nowe ponizej
+    -- [N]" dla aktywnej rozmowy z nieprzeczytanymi; modal zastepujacy
+    -- historie chowa chip (malowany tylko w sciezce bez overlayu).
+    if (c.unseenCount or 0) > 0 then
+      local chip = ensureLabel("hist", WIN .. "/hist/newbelow",
+        x0 + w - 150, y0 + h - compH - 30, 140, 22,
+        "v nowe poniżej " .. tostring(c.unseenCount),
+        qssButton(TOK.bg, TOK.accent))
+      setLabelToolTip(chip, "Przewiń na dół i oznacz jako przeczytane")
+      setLabelClickCallback(chip, function()
+        ui.markRead(c)
+        M.repaint()
+      end)
+    end
   else
     hideZone("hist")
   end

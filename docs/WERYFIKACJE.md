@@ -1367,3 +1367,30 @@ t_senderror_reject_status, t_pick_location_b1). **GREEN**: caly zestaw.
 
 Bramki: lua 22/22, node 31/31, unittest 12/12, determinizm, ikony OK,
 metadata OK, higiena OK. Commit: (ten wpis).
+
+## §34 — M12a: B2 chip "nowe ponizej" + semantyka nieprzeczytanych (2026-10-23)
+
+Wzorzec dg 4.0.15: renderNewBelow (index.ts:3644-3649 — pill gdy
+unseen>0 lub user odsuniety od dolu, schowany przy modalach),
+appendHistory (3734-3753 — +1 chyba ze aktywna rozmowa na dole),
+onHistoryScroll/applyScrollForActive (dno = licznik zerowany), klik
+chipa (8132-8136 — scroll na dol + markRead).
+
+Adaptacja platformowa (udokumentowana roznica): minikonsola Mudleta
+nie raportuje pozycji scrolla i po repaint jest na dole — "atBottom"
+przekladane na "rozmowa widoczna" (aktywna + panel otwarty + zaden
+modal w strefie historii: settings/help/ttl/sas/inline).
+
+Implementacja: ui.historyModalOpen/isConversationVisible/markRead,
+switchTo zeruje licznik na otwartym panelu; wiring.bumpUnseen bramkuje
+5 inkrementow (voice/image/text inner + plaintext); oferta parowania
+w logic przez hook (logic nie require'uje ui — cykl); host maluje
+chip "v nowe poniżej N" tylko w sciezce bez overlayu.
+
+RED (stary kod, lokalnie): test_chip — 3/4 scenariuszy pada
+(skip_when_viewing, switchto_marks_read, chip_modal); czwarty
+(other_and_closed) to straznik regresji, zielony na starym kodzie
+celowo. GREEN: caly zestaw.
+
+Bramki: lua 23/23, node 31/31, unittest OK, determinizm, ikony,
+metadata, higiena. Commit: (ten wpis).

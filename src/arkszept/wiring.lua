@@ -130,6 +130,18 @@ local function printGame(text)
   end
 end
 
+-- B2 (rp appendHistory wasAtBottom, index.ts:3734-3753): rozmowa
+-- ogladana (aktywna + panel otwarty + bez modala) nie liczy
+-- nieprzeczytanych — minikonsola Mudleta po repaint jest na dole.
+local function bumpUnseen(c)
+  local okU, ui = pcall(require, "arkszept.ui")
+  if okU and ui and ui.isConversationVisible
+      and ui.isConversationVisible(c) then
+    return
+  end
+  c.unseenCount = (c.unseenCount or 0) + 1
+end
+
 local dispatchInner -- deklaracja w przod (decodeAndDispatch ja wywoluje)
 
 -- Zlozony szyfrogram: base32 -> ramka -> kontrolna albo sesyjna.
@@ -228,7 +240,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
     if contact.desync then contact.desync = false end
     -- I1 (guard 6 linii) siedzi w logice — handleImage dostaje lineCount
     logic.handleImage(contact, r.image, counter, lineCount)
-    contact.unseenCount = contact.unseenCount + 1
+    bumpUnseen(contact)
     -- B5: notka na ekranie gry (rp dispatchInner image, index.ts:1467)
     local whoI = sender ~= "" and sender or contact.name
     printGame(bearer == "telepatia" and wire.noticeTelepathy(whoI)
@@ -247,7 +259,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
       ttlSec = r.ttlSec, -- F9 nieretroaktywnosc: tylko z ramki 0x05
       ts = os.time(),
     })
-    contact.unseenCount = contact.unseenCount + 1
+    bumpUnseen(contact)
     -- B5: notka zamiast szyfrogramu; nadawca z regexa gry, fallback
     -- mianownik kontaktu (rp dispatchInner text, index.ts:1489)
     local who = sender ~= "" and sender or contact.name
@@ -449,7 +461,7 @@ local function onFrame(name, pub, frame)
       ttlSec = frame.ttlSec,
       ts = os.time(),
     })
-    c.unseenCount = c.unseenCount + 1
+    bumpUnseen(c)
   elseif frame.kind == "delete" then
     -- F10: ramka DELETE 0x06 — wpis biezacej epoki zamieniany na
     -- nagrobek; brak wpisu / inna epoka = cicho (idempotentne)
@@ -466,7 +478,7 @@ local function onFrame(name, pub, frame)
     -- logika sklada wpis, adapter (attach) zapisuje bajty do profilu
     -- i probuje podglad w labelu z fallbackiem przy false
     logic.handleImage(c, frame.image, frame.counter, frame.lineCount)
-    c.unseenCount = c.unseenCount + 1
+    bumpUnseen(c)
   elseif frame.kind == "offer" or frame.kind == "accept" or frame.kind == "reset" then
     logic.handleControlFrame2(c, pub, frame)
   end
@@ -484,7 +496,7 @@ local function onIncoming(name, payload)
     text = wire.noticeIncoming(name, payload),
     payload = payload, ts = os.time(),
   })
-  c.unseenCount = c.unseenCount + 1
+  bumpUnseen(c)
 end
 
 -- Nasz echo (wychodzace) do wlasnej historii. A1/A2 (M5a): logika

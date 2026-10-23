@@ -189,7 +189,11 @@ function M.handleControlFrame2(c, pub, frame)
       txt = txt .. "kliknij „Akceptuję” w panelu."
     end
     wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
-    c.unseenCount = (c.unseenCount or 0) + 1
+    -- B2 (rp appendHistory wasAtBottom): rozmowa ogladana nie liczy —
+    -- hook podpina ui (logic nie moze require'owac ui: cykl)
+    if not (M.isConversationVisible and M.isConversationVisible(c)) then
+      c.unseenCount = (c.unseenCount or 0) + 1
+    end
     -- B5: widocznosc w oknie gry — bez wskazowki "/arkszept" (logi)
     if M.printGame then
       M.printGame(c.name .. " zaprasza Cię do tajemniczej rozmowy")
