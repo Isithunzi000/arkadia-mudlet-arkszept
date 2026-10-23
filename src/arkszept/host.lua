@@ -7,8 +7,8 @@
 -- Zero HTML po stronie hosta.
 --
 -- Realizacja UI-D1..D12 z docs/UI-MUDLET.md:
--- - okno natywne (createUserWindow; rownowaznik Geyser.UserWindow —
---   surowe API, ten sam natywny efekt, prostszy kontrakt),
+-- - okno natywne (openUserWindow + moveWindow/resizeWindow; surowy
+--   odpowiednik Geyser.UserWindow, zgodny z Mudlet 5.0.1),
 -- - rozmiar startowy 45% szer. glownego okna, clamp 350-700 (UI-D1),
 -- - historia w minikonsoli, re-render ostatnich 200 wpisow (UI-D6),
 -- - tooltipy natywne (UI-D7), ikony PNG z paczki (UI-D9) z fallbackiem
@@ -258,7 +258,9 @@ local function ensureWindow()
     local a = getMainWindowSize()
     if type(a) == "number" then mw = a end
   end
-  createUserWindow(WIN, math.floor((mw - winW) / 2), 40, winW, winH)
+  openUserWindow(WIN, false, false, "floating")
+  resizeWindow(WIN, winW, winH)
+  moveWindow(WIN, math.floor((mw - winW) / 2), 40)
   created[WIN] = true
   winCreated = true
 end
@@ -1599,7 +1601,9 @@ function M.close()
 end
 
 local function hasWidgetApi()
-  return type(createUserWindow) == "function"
+  return type(openUserWindow) == "function"
+    and type(moveWindow) == "function"
+    and type(resizeWindow) == "function"
     and type(createLabel) == "function"
     and type(createMiniConsole) == "function"
     and type(createCommandLine) == "function"

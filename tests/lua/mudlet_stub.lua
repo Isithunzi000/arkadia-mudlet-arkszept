@@ -357,8 +357,17 @@ function M.install()
     logCall(kind, name, { parent = parent, x = x, y = y, w = w, h = h })
     return true
   end
-  _G.createUserWindow = function(name, x, y, w, h)
-    return register("userwindow", nil, name, x, y, w, h)
+  _G.createUserWindow = nil
+  _G.openUserWindow = function(name, restoreLayout, autoDock, pos)
+    local r = W().byName[name]
+    if not r then
+      register("userwindow", nil, name, 0, 0, 0, 0)
+      r = W().byName[name]
+    end
+    r.visible = true
+    logCall("openUserWindow", name, { restoreLayout = restoreLayout,
+      autoDock = autoDock, pos = pos })
+    return true
   end
   _G.closeUserWindow = function(name)
     local r = W().byName[name]

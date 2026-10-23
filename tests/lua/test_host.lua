@@ -56,6 +56,10 @@ end
 
 -- --- H1: leniwe tworzenie — zero wywolan widgetow przed otwarciem ---
 local function t_lazy()
+  assert(type(createUserWindow) == "nil",
+    "Mudlet 5.0.1 nie ma createUserWindow")
+  assert(type(openUserWindow) == "function",
+    "Mudlet 5.0.1 ma openUserWindow")
   assert(host.attach() == true, "attach powinien sie powiesc (API jest)")
   assert(#W().log == 0, "zero wywolan widget API przed otwarciem, jest: "
     .. #W().log .. " (" .. tostring(W().log[1] and W().log[1].fn) .. ")")
@@ -68,6 +72,18 @@ local function t_open()
   assert(host.isOpen() == true, "panel otwarty po /arkszept")
   local names = createdNames()
   assert(names["arkszeptPanel"], "okno userwindow")
+  local win = W().byName["arkszeptPanel"]
+  assert(win.w == 540 and win.h == 480,
+    "natywny rozmiar 540x480, jest: " .. tostring(win.w) .. "x" .. tostring(win.h))
+  assert(win.x == 330 and win.y == 40,
+    "natywne polozenie 330,40, jest: " .. tostring(win.x) .. "," .. tostring(win.y))
+  local opened = false
+  for _, entry in ipairs(W().log) do
+    if entry.fn == "openUserWindow" and entry.name == "arkszeptPanel"
+      and entry.restoreLayout == false and entry.autoDock == false
+      and entry.pos == "floating" then opened = true end
+  end
+  assert(opened, "openUserWindow(false, false, floating)")
   assert(names["arkszeptPanel/top/title"], "tytul")
   assert(names["arkszeptPanel/top/menu"], "przycisk menu/pomocy")
   assert(names["arkszeptPanel/status/text"], "wiersz statusu")

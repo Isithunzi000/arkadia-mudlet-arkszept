@@ -638,13 +638,10 @@ function M.bootstrap()
   logic.printGame = printGame
   M.attach()
   -- M10c: fizyczny panel — host podpina adapter do ui i handler
-  -- transport.handlers.panel (alias /arkszept). Bez createUserWindow
-  -- (stary Mudlet/konsola) panel niedostepny, reszta dziala.
+  -- transport.handlers.panel (alias /arkszept). Dostepnosc natywnego API
+  -- sprawdza host.attach; bez widgetow reszta dziala dalej.
   local okH, host = pcall(require, "arkszept.host")
-  if okH and host and host.attach
-      and type(createUserWindow) == "function" then
-    host.attach()
-  end
+  if okH and host and host.attach then host.attach() end
   if timers and timers.every then timers.every("ttl-sweep", 1, sweepTick) end
   -- M8a: cichy auto-check aktualizacji 10 s po starcie (kontrakt §7
   -- pkt 1; throttle 8 h w updaterze — sam check przy zaladowanym
