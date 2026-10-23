@@ -984,6 +984,15 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     dokumenty 4.0.15, historyczne pomiary 4.0.2 oznaczone; GREEN Lua
     27/27, node 31/31, python 12 OK [1 skip], build/ikony/metadata/
     hygiene/PIN OK; WERYFIKACJE §39)
+  - [x] M12c-5 interoperacyjność Mudlet + release 1.1.0 — gotowe
+    2026-10-23 (rt: natywny panel przez bootstrap równoważny XML,
+    B6/PAIR_REJECT 0x05, rollback niedoręczonej oferty; mirror 176/176
+    i manifest 146/146; rt commit 1bd9241c, pełne lokalne GREEN
+    555 passed/3 skipped, kontrole negatywne 10/10, walidatory ZIP 3/3;
+    port RED '1.0.1' != '1.1.0' → wersja i stempel 23-10-2026;
+    GREEN Lua 27/27, node 31/31, python 12 OK [1 skip], Node 24 31/31;
+    deterministyczne XML+mpackage, metadata/hygiene/PIN/ikony OK;
+    WERYFIKACJE §40)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

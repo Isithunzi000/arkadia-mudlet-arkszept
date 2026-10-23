@@ -1720,3 +1720,55 @@ o pochodzeniu orków z 4.0.2 pozostają jawnie oznaczone jako historyczne.
 - metadata OK (1.0.1), hygiene OK (267 plików), PIN OK;
 - skan sekretów: brak realnych tokenów/kluczy; trafienia to wyłącznie
   wzorce strażnika i dokumentacja zasad.
+
+## §40 — M12c-5: interoperacyjność Mudlet + release 1.1.0 (2026-10-23)
+
+### Harness interoperacyjności
+
+W `Isithunzi000/arkadia-dargoth-testy` mirror portu podniesiono do commita
+`f30e88bd4e78a06c82bfb570a0d679457292301c`. Wszystkie 176 plików
+`src/arkszept` i `tests/lua` porównano bajtowo z Git Data API portu:
+**176/176 identyczne**; manifest mirrora: **146/146 zgodnych** (w tym 120
+ikon). Commit harnessu: `1bd9241c30cb7ac6b92cb3ec11d01ca889dee498`.
+
+Bootstrap harnessu wykonuje teraz tę samą kolejność `require` i publikację
+modułów do `arkszept.*` co produkcyjny `zz_bootstrap` z XML. Dodano rejestr
+natywnych widgetów Mudleta oraz scenariusze: otwarcie i zawartość panelu,
+B6 `PAIR_REJECT` (`0x05`) przez panel, rollback niedoręczonej oferty
+(`oczekuje` → `niesparowany`, `pendingCount() == 0`, komunikat w historii
+i statusie). `machine.incoming` sprawdzany jest zgodnie z kontraktem jako
+obiekt/nil; ramki kontrolne od nieznajomych pozostają ignorowane; fixture
+parowania ma wymagany celownik.
+
+RED na starym mirrorze, lokalnie: **3/3 scenariuszy padały** — brak
+`arkszept.host`, brak oferty przychodzącej i rollback utkwiony w `oczekuje`.
+GREEN docelowy: **6/6** (nowe scenariusze + mirror sync), również Node 24.
+Pełna suita harnessu Node 20: **555 passed, 3 skipped, 0 failed**; kontrole
+negatywne **10/10 mutantów wykrytych**; walidatory ZIP **3/3** (ArkSzept
+v4.0.15, Truwer v1.0.11, Truwer-ext v1.0.10).
+
+### Wersja i wydanie portu
+
+`version.lua` pozostaje jedynym źródłem wersji. Strażnik publikacji wymaga
+zgodności `version.lua` = `PLUGIN_VERSION` w XML = `config.lua` w paczce.
+
+RED na starym kodzie, lokalnie: `test_version_is_release` —
+`AssertionError: '1.0.1' != '1.1.0'`. Po zmianie wersji i stempla builda na
+`23-10-2026` strażnik: **2/2 OK**.
+
+Pełne GREEN przed commitem release:
+
+- Lua: **27 passed, 0 failed**; fixtures **249 stanowisk, 9 plików**;
+- Node 20: **31 pass, 0 fail**; Node 24: **31 pass, 0 fail**;
+- Python: **12 tests OK (1 skip)**;
+- XML: build + walidacja OK; ikony: **120 plików + manifest**, generacja OK;
+- `.mpackage`: dwa buildy identyczne; SHA-256
+  `2bb9785ad55bf03715fa1be4b52e0145a05d21ab69999591fecb47e63d230b37`;
+- `.xml` SHA-256
+  `269fc94cda236ac3aa44677bf51c0efc69546ed9004451cc09d0bf4460f4623f`;
+- metadata OK (wersja 1.1.0 spójna we wszystkich trzech miejscach),
+  hygiene OK (267 plików), PIN OK (5 plików), skan sekretów czysty.
+
+Commit release: (ten wpis). Tag `v1.1.0` i GitHub Release z dwoma assetami
+o stałych nazwach są częścią tej samej fali; wynik publikacji dopisywany
+jest po weryfikacji REST.
