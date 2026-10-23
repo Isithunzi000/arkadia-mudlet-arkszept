@@ -162,11 +162,19 @@ function M.handleControlFrame2(c, pub, frame)
     end
     wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
     c.unseenCount = (c.unseenCount or 0) + 1
+    -- B5: widocznosc w oknie gry — bez wskazowki "/arkszept" (logi)
+    if M.printGame then
+      M.printGame(c.name .. " zaprasza Cię do tajemniczej rozmowy")
+    end
     return
   end
   if frame.kind == "accept" then
     local r = m.rxAccept(pub, frame.echo, frame.caps)
     if r.kind == "ignored" then return end
+    -- B5: widocznosc w oknie gry (strona nadawcy oferty)
+    if M.printGame then
+      M.printGame(c.name .. " przyjmuje zaproszenie do tajemniczej rozmowy")
+    end
     c.desync = false -- nowa sesja = synchronizacja odbudowana (rp)
     -- F-4 werbatim: imie po dwukropku, bez odmiany
     local txt = r.kind == "repaired"
@@ -186,6 +194,11 @@ end
 
 -- Desync = nasze sas nie zgadza sie z sas rozmowcy (rp reportDesync, 1542).
 function M.reportDesync(c)
+  -- B5/D2: notka fail-open na ekranie gry (rp printGame, index.ts:1641)
+  if M.printGame then
+    M.printGame("arkszept: nie można odszyfrować szeptu — klucze obu stron"
+      .. " się rozminęły; kliknij „Napraw szyfrowanie” i sparuj ponownie")
+  end
   if not c then return end
   c.desync = true
 end
@@ -434,6 +447,12 @@ controlEcho = wire.newEchoTracker{
       -- echo przychodzi po zakonczeniu doPairClick — komunikat musi
       -- niesc te sama informacje, bo nadpisuje status po kliku
       M.setStatus("Wysłano ofertę parowania — dostarczono do serwera", "success")
+      -- B5: parowanie widoczne tez w oknie gry — zamkniety panel inaczej
+      -- ukrywa caly flow (rp index.ts:811)
+      if M.printGame and meta.contactName then
+        M.printGame("Wysłano zaproszenie do tajemniczej rozmowy dla "
+          .. meta.contactName)
+      end
     elseif meta and meta.kind == "pair-accept" then
       -- 1e: wersja z imieniem (jak wpis w historii)
       M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
@@ -559,6 +578,15 @@ end
 -- "Myslisz do X:") — rozni sie tylko notka; dopasowanie po markerze
 -- ramki jest wspolne. Zwraca "hide" (linia zjedzona: kontrolka/pending/
 -- powtorny fragment) albo "keep" (notka do historii).
+-- B5: notka zamiast echa szyfrogramu (rp index.ts:2025; raz na msgId,
+-- echa kolejnych fragmentow znikaja cicho — noticedEchoes)
+local function echoNotice(medium, echoTarget)
+  if not M.printGame then return end
+  local tgt = tostring(echoTarget or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  M.printGame(medium == "telepatia" and wire.noticeTelepathyEcho(tgt)
+    or wire.noticeEcho(tgt))
+end
+
 function M.handleEcho(echoTarget, payload, medium)
   local tRaw = tostring(payload or ""):gsub("^%s+", ""):gsub("%s+$", "")
   local tUpper = string.upper(tRaw)
@@ -584,6 +612,7 @@ function M.handleEcho(echoTarget, payload, medium)
       else
         pending.entry.status = "delivered"
       end
+      echoNotice(medium, echoTarget) -- B5
       if pending.onDone then pending.onDone() end -- kolejka szeregowa M6
       return "hide"
     end

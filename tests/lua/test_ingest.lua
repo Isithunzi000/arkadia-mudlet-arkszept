@@ -203,6 +203,9 @@ local function loadHarness()
 
   echoed = {}
   _G.echo = function(s) echoed[#echoed + 1] = s end
+  -- runner nie czysci globali miedzy suitami: hecho ze stubowych suit
+  -- (test_b5/test_host) przejmowaloby printy B5 — harness ma swoje echo
+  _G.hecho = nil
   deletedLines = 0
   _G.deleteLine = function() deletedLines = deletedLines + 1 end
 

@@ -117,6 +117,19 @@ local function reprintLines(recs)
   end
 end
 
+-- B5: notki na ekranie gry (rp printGame, index.ts:1348) — pomaranczowo
+-- (#e08a3c jak ORANGE_HEX rp), przez hecho; bez hecho (konsola) zwykly
+-- echo. Notki NIE zawieraja tresci ani struktury szyfrogramu (logi).
+local ORANGE_HEX = "#e08a3c"
+local function printGame(text)
+  local s = tostring(text)
+  if type(hecho) == "function" then
+    hecho(ORANGE_HEX .. " " .. s .. "\n")
+  elseif type(echo) == "function" then
+    echo(s .. "\n")
+  end
+end
+
 local dispatchInner -- deklaracja w przod (decodeAndDispatch ja wywoluje)
 
 -- Zlozony szyfrogram: base32 -> ramka -> kontrolna albo sesyjna.
@@ -205,6 +218,10 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
         text = "Wiadomość głosowa nie dotarła poprawnie — poproś o ponowne wysłanie",
       })
     end
+    -- B5: notka na ekranie gry (rp dispatchInner voice, index.ts:1427)
+    local whoV = sender ~= "" and sender or contact.name
+    printGame(bearer == "telepatia" and wire.noticeTelepathy(whoV)
+      or wire.noticeIncoming(whoV))
     return
   end
   if r.kind == "image" then
@@ -212,6 +229,10 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
     -- I1 (guard 6 linii) siedzi w logice — handleImage dostaje lineCount
     logic.handleImage(contact, r.image, counter, lineCount)
     contact.unseenCount = contact.unseenCount + 1
+    -- B5: notka na ekranie gry (rp dispatchInner image, index.ts:1467)
+    local whoI = sender ~= "" and sender or contact.name
+    printGame(bearer == "telepatia" and wire.noticeTelepathy(whoI)
+      or wire.noticeIncoming(whoI))
     return
   end
   if r.kind == "text" then
@@ -227,6 +248,11 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
       ts = os.time(),
     })
     contact.unseenCount = contact.unseenCount + 1
+    -- B5: notka zamiast szyfrogramu; nadawca z regexa gry, fallback
+    -- mianownik kontaktu (rp dispatchInner text, index.ts:1489)
+    local who = sender ~= "" and sender or contact.name
+    printGame(bearer == "telepatia" and wire.noticeTelepathy(who)
+      or wire.noticeIncoming(who))
     return
   end
   if r.kind == "wipe" then
@@ -311,9 +337,7 @@ function M.ingestIncomingLine(sender, text, bearer)
     end
     -- obrona nosnika: telepatia niesie wylacznie 1-2 linie (cap nadawcy)
     if bearer == "telepatia" and hdr.partCount > 2 then
-      if type(echo) == "function" then
-        echo(wire.noticeTelepathyInvalid(sender))
-      end
+      printGame(wire.noticeTelepathyInvalid(sender))
       if type(deleteLine) == "function" then deleteLine() end
       return
     end
@@ -513,6 +537,10 @@ function M.attach()
       M.ingestIncomingLine(who, text, "telepatia")
     end
     transport.handlers.onIncoming = onIncoming
+    -- fix M10c: transport.dispatch czyta handlers.echo (klucz z DEFS),
+    -- wiring rejestrowal onEcho — echo wlasne NIGDY nie docieralo
+    -- (pendingSends rozstrzygaly sie dopiero timeoutem)
+    transport.handlers.echo = onEcho
     transport.handlers.onEcho = onEcho
     transport.handlers.onDesync = onDesync
     transport.handlers.sendError = onSendError
@@ -548,15 +576,22 @@ function M.attach()
     logic.onImageReceived = function(c, entry)
       if not entry.image then return true end
       local path = storage.saveImageBytes(c.name, entry.image)
+      -- historia trzyma sciezke, nie bajty (zapisane w profilu);
+      -- sweep TTL i tak zwalnia entry.image
+      entry.image.path = path
+      entry.image.bytes = nil
+      -- M10c: host podpiety = wpis maluje host w historii (podglad na
+      -- zadanie echoLink -> previewImage, UI-D10); legacy label
+      -- ui.showImageEntry zostaje dla trybu bez panelu.
+      local okH, host = pcall(require, "arkszept.host")
+      if okH and host and host.isAttached and host.isAttached() then
+        return true
+      end
       local okU2, ui2 = pcall(require, "arkszept.ui")
       local shown = true
       if okU2 and ui2.showImageEntry then
         shown = ui2.showImageEntry(entry, path)
       end
-      -- historia trzyma sciezke, nie bajty (zapisane w profilu);
-      -- sweep TTL i tak zwalnia entry.image
-      entry.image.path = path
-      entry.image.bytes = nil
       return shown
     end
     logic.onImageFallback = function(c, entry)
@@ -600,7 +635,18 @@ function M.bootstrap()
   -- hook entropii dla klikow parowania w logice (cykl: logic nie moze
   -- require'owac wiring)
   logic.stirEntropy = stirEntropy
+  -- B5: printy na ekran gry z glebi logiki (parowanie/desync/echa) —
+  -- logika nie zna powierzchni, wiring podstawia printGame (rp printGame)
+  logic.printGame = printGame
   M.attach()
+  -- M10c: fizyczny panel — host podpina adapter do ui i handler
+  -- transport.handlers.panel (alias /arkszept). Bez createUserWindow
+  -- (stary Mudlet/konsola) panel niedostepny, reszta dziala.
+  local okH, host = pcall(require, "arkszept.host")
+  if okH and host and host.attach
+      and type(createUserWindow) == "function" then
+    host.attach()
+  end
   if timers and timers.every then timers.every("ttl-sweep", 1, sweepTick) end
   -- M8a: cichy auto-check aktualizacji 10 s po starcie (kontrakt §7
   -- pkt 1; throttle 8 h w updaterze — sam check przy zaladowanym

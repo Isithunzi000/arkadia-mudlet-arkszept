@@ -1396,6 +1396,9 @@ local openState = false
 
 function M.isOpen() return openState end
 
+-- M10c: wiring rozpoznaje podpiety host (preferencja przy odbiorze obrazu)
+function M.isAttached() return attached end
+
 function M.open()
   if not attached then return end
   ensureWindow()

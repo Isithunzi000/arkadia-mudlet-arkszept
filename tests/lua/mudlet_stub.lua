@@ -21,6 +21,7 @@ local function freshState()
     sends = {},         -- {cmd=..., show=...}
     deleteLineCount = 0,
     handlers = {},      -- registerAnonymousEventHandler: event -> {fn,...}
+    mainEchoes = {},    -- printy glownej konsoli (echo/hecho 1-arg, B5)
     -- M10b: powierzchnia widgetow (okna/label/minikonsole/cmdline)
     widgets = {
       created = {},     -- kolejność tworzenia: {kind=, name=, parent=, x=,y=,w=,h=}
@@ -400,10 +401,27 @@ function M.install()
     return true
   end
   _G.echo = function(name, text)
+    if text == nil then
+      -- forma glownej konsoli: echo("tekst") — printy B5 ląduja tu
+      state.mainEchoes[#state.mainEchoes + 1] = tostring(name or "")
+      logCall("echo", nil)
+      return true
+    end
     if name then
       W().echoes[name] = W().echoes[name] or {}
       table.insert(W().echoes[name], tostring(text or ""))
       logCall("echo", name)
+    end
+    return true
+  end
+  _G.hecho = function(name, text)
+    if text == nil then
+      state.mainEchoes[#state.mainEchoes + 1] = tostring(name or "")
+      logCall("hecho", nil)
+    else
+      W().echoes[name] = W().echoes[name] or {}
+      table.insert(W().echoes[name], tostring(text))
+      logCall("hecho", name)
     end
     return true
   end
