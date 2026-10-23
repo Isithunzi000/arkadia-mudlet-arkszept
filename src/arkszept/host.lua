@@ -455,8 +455,15 @@ local function paintList(y0, y1, x0, w)
           M.repaint()
         end)
       end
-      if (c.unseenCount or 0) > 0 then
-        ensureLabel(zone, base .. "/badge", x0 + 36, y + 22, 40, 12,
+      -- 4.0.13 (rp renderContactList 3082-3207): podglad ostatniego
+      -- wpisu pod imieniem (TTL maskowany przez contactPreview)
+      ensureLabel(zone, base .. "/prev", x0 + 36, y + 20, w - 120, 13,
+        ui.contactPreview(c),
+        qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+      -- badge nieprzeczytanych po prawej; aktywna rozmowa bez badge'a
+      -- (rp index.ts:3199-3207)
+      if c ~= ui.activeContact and (c.unseenCount or 0) > 0 then
+        ensureLabel(zone, base .. "/badge", x0 + w - 32, y + 10, 28, 14,
           tostring(c.unseenCount),
           qssLabel(TOK.bg, TOK.danger, "font-size: 9px; text-align: center;"))
       end
@@ -812,12 +819,35 @@ local function paintComposer(x0, y, w)
     end)
   end
   x = x + cmdW + 4
+  -- 4.0.9 pkt 2 (rp index.ts:3020-3029): emoji jedzie wylacznie po
+  -- szyfrze — gate jak Wyslij (canSend = kontakt + (sparowany lub
+  -- jawny tryb); busy nie istnieje w porcie — wysylki synchroniczne)
+  -- plus encOn: zwyklym szeptem emoji nie dojdzie.
+  local cE = ui.activeContact
+  local encOn = cE == nil or cE.encryptOut ~= false
+  -- session.active w maszynie wire.lua to closure; atrapy testowe
+  -- ustawiaja boolean (jak getter JS w rp)
+  local sessA = cE and cE.machine and cE.machine.session
+    and cE.machine.session.active or nil
+  local pairedE = cE ~= nil and cE.machine ~= nil
+    and cE.machine.state == "sparowany"
+    and ((type(sessA) == "function" and sessA()) or sessA == true)
+  local canSendE = cE ~= nil and (pairedE or not encOn)
+  local emojiEnabled = canSendE and encOn
   local em = ensureLabel(zone, WIN .. "/comp/emoji", x, y + 4, bw, 22, nil,
-    qssButton(TOK.text, TOK.surface))
+    qssButton(emojiEnabled and TOK.text or TOK.textDim, TOK.surface))
   paintIcon(em, "smile", "dim", 16,
-    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
-  setLabelToolTip(em, "Emoji")
+    qssButton(emojiEnabled and TOK.text or TOK.textDim, TOK.surface)
+    .. " QLabel{ font-size: 13px; }")
+  setLabelToolTip(em, not canSendE
+    and "Emoji wymagają szyfrowania — sparuj kontakt, aby używać"
+    or (not encOn
+      and "Emoji działają tylko przy szyfrowaniu — włącz „Szyfruj szepty”"
+      or "Wstaw emoji"))
+  -- callback zawsze (Mudlet: label trzyma stary callback, gdy go nie
+  -- nadpisac) — gate wewnatrz, jak disabled w rp
   setLabelClickCallback(em, function()
+    if not emojiEnabled then return end -- 4.0.9: gate jak toolEmoji.disabled
     ui.onComposerEvent("emoji-toggle")
     M.repaint()
   end)
@@ -864,7 +894,8 @@ end
 
 local function execMenuAction(c, action)
   local lg = logicMod()
-  if action == "pair" then ui.onAction(c, "pair")
+  if action == "settings" then ui.openSettingsView()
+  elseif action == "pair" then ui.onAction(c, "pair")
   elseif action == "sas" then ui.openSasView(c)
   elseif action == "wipe" then
     if lg and lg.doWipeHistory then lg.doWipeHistory(c) end
@@ -918,6 +949,8 @@ local function paintMenu(x0, y0, w, h)
       setLabelToolTip(btn, "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”")
     elseif item.action == "ttl" then
       setLabelToolTip(btn, "Nowe wiadomości znikają po wybranym czasie od odczytania")
+    elseif item.action == "settings" then
+      setLabelToolTip(btn, "Ustawienia")
     end
     setLabelClickCallback(btn, function()
       if item.confirm then

@@ -930,9 +930,13 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     rekord, atrapa maszyny w test_host kodowała błędny kontrakt;
     WERYFIKACJE §33)
   - [x] M12a B2 chip „nowe poniżej" + semantyka nieprzeczytanych —
-    gotowe 2026-10-23 (RED test_chip 3/4 + strażnik regresji;
-    isConversationVisible/historyModalOpen/markRead, bumpUnseen,
-    switchTo zeruje na otwartym panelu; WERYFIKACJE §34)
+    gotowe 2026-10-23 (commit 8fe0adcb; RED test_chip 3/4 + strażnik
+    regresji; isConversationVisible/historyModalOpen/markRead,
+    bumpUnseen, switchTo zeruje na otwartym panelu; WERYFIKACJE §34)
+  - [x] M12b porządki UI 4.0.9/4.0.12/4.0.13 — gotowe 2026-10-23 (RED
+    test_m12b 5/5; Ustawienia pierwsze w menu rozmowy, gate ikony
+    emoji z tooltipami dg, podgląd listy z maską TTL + badge nie dla
+    aktywnej; fix test_host H13 fixture; WERYFIKACJE §35)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

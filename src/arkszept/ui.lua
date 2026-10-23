@@ -1076,6 +1076,10 @@ local CONFIRM_YES = '"Tak"'
 local CONFIRM_NO = '"Nie"'
 
 local MENU_ITEMS = {
+  -- 4.0.12 (rp index.ts:4217-4233): "Ustawienia" na pierwszej pozycji
+  -- menu rozmowy — w trybie 1-panel stopka listy z gearem znika i z
+  -- rozmowy nie bylo jak wejsc w ustawienia (1:1 z www W22)
+  { action = "settings", label = "Ustawienia" },
   { action = "pair", label = "Sparuj" },
   { action = "sas", label = "Zweryfikuj" },
   { action = "wipe", label = "Wyczyść rozmowę", confirm = true },
@@ -1961,6 +1965,16 @@ end
 
 -- Pelny obraz otwartych warstw (rp: te same flagi steruja gauntletem
 -- renderHistory). Host maluje overlay wg priorytetu jak model.
+-- 4.0.13 (rp contactPreview, index.ts:3073-3079): podglad ostatniego
+-- wpisu w wierszu listy; TTL maskuje tresc ("znikająca wiadomość").
+function M.contactPreview(c)
+  local last = c and c.history and c.history[#c.history] or nil
+  if not last then return "—" end
+  if last.ttlSec then return "znikająca wiadomość" end
+  if not last.text then return "• • •" end
+  return (tostring(last.text):gsub("\n.*$", ""))
+end
+
 -- B2 (rp historyModalOpen/renderNewBelow, index.ts:3780-3788/3644-3649):
 -- modale podmieniaja strefe historii — wiadomosc przychodzaca pod
 -- modalem liczy sie do "nowe ponizej", bo user jej nie widzi.

@@ -1394,3 +1394,36 @@ celowo. GREEN: caly zestaw.
 
 Bramki: lua 23/23, node 31/31, unittest OK, determinizm, ikony,
 metadata, higiena. Commit: (ten wpis).
+
+## §35 — M12b: porzadki UI 4.0.9/4.0.12/4.0.13 (2026-10-23)
+
+Wzorce dg 4.0.15:
+
+1. **4.0.12** (index.ts:4217-4233): "Ustawienia" na pierwszej pozycji
+   menu rozmowy — w trybie 1-panel stopka listy z gearem znika, wiec
+   z rozmowy nie bylo jak wejsc w ustawienia (1:1 z www W22). Port:
+   MENU_ITEMS[1] = settings + dispatch execMenuAction + tooltip.
+   Gate "nieaktywne przy nagrywaniu" pominiety — port nie ma VoS.
+2. **4.0.9 pkt 2** (index.ts:3020-3029): ikona emoji bramkowana jak
+   Wyslij (canSend = kontakt + (sparowany || jawny tryb); busy nie
+   istnieje — wysylki synchroniczne) + encOn; tooltipe werbatim
+   ("Emoji wymagają szyfrowania — sparuj kontakt, aby używać" /
+   "Emoji działają tylko przy szyfrowaniu — włącz „Szyfruj szepty”" /
+   "Wstaw emoji"). Realizacja: callback zawsze ustawiany (Mudlet
+   trzyma stary callback, gdy go nie nadpisac — znalezisko z testu),
+   gate wewnatrz callbacku jak disabled w rp. session.active w
+   maszynie wire.lua to closure, atrapy testowe boolean — obsluga obu.
+3. **4.0.13** (index.ts:3073-3079, 3199-3207): podglad ostatniego
+   wpisu w wierszu listy (contactPreview: pusty -> "—", TTL ->
+   "znikająca wiadomość", bez tekstu -> "• • •", inaczej pierwsza
+   linia); badge nieprzeczytanych po prawej stronie wiersza i NIE dla
+   aktywnej rozmowy.
+
+RED (stary kod, lokalnie): test_m12b — 5/5 scenariuszy pada
+(t_menu_settings_first, t_emoji_gate_unpaired, t_emoji_gate_plain,
+t_preview_mask, t_badge_active_skip). GREEN: caly zestaw. Fix fixture
+test_host H13 (maszyna atrapa "oczekuje" -> "sparowany" pod gate
+emoji).
+
+Bramki: lua 24/24, node 31/31, unittest OK, determinizm, ikony,
+metadata, higiena. Commit: (ten wpis).

@@ -305,6 +305,10 @@ end
 
 -- --- H13: emoji — picker wstawia do kompozera, NIGDY nie wysyla ---
 local function t_emoji()
+  -- 4.0.9 pkt 2 (M12b): ikona emoji bramkowana (sparowany + szyfr) —
+  -- po H12 maszyna Zenona to atrapa "oczekuje", ustaw sparowana
+  local c = wiring.find("Zenon")
+  c.machine = { state = "sparowany", session = { active = true } }
   host.repaint()
   stub.click("arkszeptPanel/comp/emoji")
   host.repaint()
