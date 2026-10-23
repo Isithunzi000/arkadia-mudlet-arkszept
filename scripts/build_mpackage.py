@@ -31,11 +31,7 @@ OUT_DIR = os.path.join(ROOT, "dist")
 PACKAGE = "arkadia_mudlet_arkszept"
 TITLE = "ArkSzept"
 DESCRIPTION = (
-    "Szeptnik szyfrowany end-to-end (X25519 + ratchet v2): szepty, telepatia, "
-    "reakcje, obrazki, wiadomości znikające. Pełna interoperacyjność z "
-    "klientami Dargoth i WWW. Komenda: /arkszept. "
-    "Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / "
-    "Plugin for Arkadia MUD (arkadia.rpg.pl)."
+    "Prywatne, szyfrowane szepty między graczami — serwer gry nie widzi treści"
 )
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16

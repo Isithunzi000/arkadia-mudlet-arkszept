@@ -4,7 +4,7 @@ Port koncepcji rp402/tests/test_publication.py (wtyczka www: opis
 PluginInfo == plugin.json) na paczke Mudlet: opis config.lua
 (widzi installer/mudlet-web) musi byc identyczny z opisem w README
 (widza uzytkownicy GitHuba). Pilnuje tez, zeby README nie wracalo
-do notatek o prywatnosci repo, ze wersja jest wydaniem 1.0.0
+do notatek wrazliwych, ze wersja jest zgodna z wydaniem
 (KONWENCJE s5/s9), ze THIRD-PARTY-NOTICES jest spojny ze stanem
 paczki (obecnie: brak komponentow — helper audio dopiero faza HA)
 i ze artefakty release'owe maja stale nazwy (F3: tozsamosc paczki
@@ -64,15 +64,15 @@ class TestPublicationReady(unittest.TestCase):
                       "README nie zawiera dokladnie opisu z config.lua "
                       "(DESCRIPTION w build_mpackage.py)")
 
-    def test_description_nonempty(self):
-        self.assertTrue(len(self.desc) > 20, "opis katalogowy za krotki")
-        for frag in ("Arkadia MUD", "arkadia.rpg.pl", "/arkszept"):
-            self.assertIn(frag, self.desc, f"opis: brak '{frag}'")
+    def test_description_matches_dg_4015(self):
+        expected = ("Prywatne, szyfrowane szepty między graczami — "
+                    "serwer gry nie widzi treści")
+        self.assertEqual(self.desc, expected,
+                         "opis katalogowy != plugin.json dg 4.0.15")
 
-    def test_readme_no_private_notes(self):
+    def test_readme_no_sensitive_notes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8").lower()
-        for bad in ("prywatne", "private", "collaborator", "zalogowania",
-                    "github_pat", "token"):
+        for bad in ("collaborator", "zalogowania", "github_pat", "token"):
             self.assertNotIn(bad, readme,
                              f"README zawiera notatke wrazliwa: {bad}")
 

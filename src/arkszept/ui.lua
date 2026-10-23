@@ -549,11 +549,15 @@ function M.closeSasView() sasViewOpen = false end
 
 function M.renderSasView(c)
   local fp = c and c.machine and c.machine.fp8 or "........"
+  local caption = c and c.machine and c.machine.verified
+    and "Kod bezpieczeństwa zweryfikowany."
+    or "Porównaj kod z rozmówcą poza grą — zgodność potwierdza poufność połączenia."
   return table.concat({
     '<div class="', M.CLASS.sasView, '">',
     '<button class="', M.CLASS.sasBack, '" data-action="back">',
     '<img src="arrow-back"/></button>',
-    '<div>Kod bezpieczeństwa: ', fp, '</div>',
+    '<div>', fp, '</div>',
+    '<div>', caption, '</div>',
     '<button class="', M.CLASS.emptyCta, '" data-action="confirm-sas">',
     SAS_CONFIRM, '</button>',
     '</div>',
@@ -1400,8 +1404,7 @@ local function renderBearerMenu()
     local label = opt == "telepatia" and "Telepatia" or "Szept"
     local cls = "arkszept-menu-item"
     if eff == opt then cls = cls .. " arkszept-ttl-current" end
-    local tip = opt == "telepatia" and "Pomysł do — 1:1, sesyjny"
-      or "Szept — domyślnie"
+    local tip = "Nośnik wychodzący dla " .. c.name .. ": " .. opt
     parts[#parts + 1] = '<button class="' .. cls .. '" data-event="bearer-pick"'
       .. ' data-bearer="' .. opt .. '" aria-pressed="'
       .. (eff == opt and "true" or "false") .. '" title="' .. tip .. '">'

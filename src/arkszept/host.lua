@@ -375,7 +375,7 @@ local function paintTopbar()
     qssButton(TOK.text, TOK.bg))
   paintIcon(menu, c and "dots" or "help", "dim", 16,
     qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
-  setLabelToolTip(menu, c and "Menu rozmowy" or "Pomoc")
+  setLabelToolTip(menu, c and "Menu akcji" or "Pomoc")
   setLabelClickCallback(menu, function()
     ui.toggleMenu()
     M.repaint()
@@ -872,7 +872,7 @@ local function paintComposer(x0, y, w)
   local doBtn = ensureLabel(zone, WIN .. "/comp/do", x, y + 4, 34, 22, "Do:",
     qssButton(bearer == "telepatia" and TOK.textDim or TOK.text, TOK.surface))
   setLabelToolTip(doBtn, bearer == "telepatia"
-    and "Telepatia jest 1:1 — wybór odbiorców niedostępny"
+    and "Telepatia jest 1:1 — wysyłka do wielu odbiorców działa tylko szeptem"
     or "Wybierz odbiorców (multicast)")
   if bearer ~= "telepatia" then
     setLabelClickCallback(doBtn, function()
@@ -1393,18 +1393,23 @@ local function paintMcPicker(x0, y0, w, h)
   y = y + 26
   if vs.mcMode == "picked" then
     for _, k in ipairs(ui.contacts) do
-      if k.machine and k.machine.state == "sparowany" then
-        if y + 22 > y0 + h then break end
-        local checked = vs.mcPicked and vs.mcPicked[k.name] == true
-        local row = ensureLabel(zone, WIN .. "/mc/pick/" .. k.name, x0 + 16, y,
-          w - 24, 20, (checked and "[x] " or "[ ] ") .. k.name,
-          qssButton(checked and TOK.accent or TOK.text, TOK.surface))
-        setLabelClickCallback(row, function()
+      -- CTA druzyny/lokacji maja zarezerwowane miejsce takze przy dlugiej
+      -- liscie; dg przewija liste, natywny host ogranicza widoczne wiersze.
+      if y + 22 + 24 > y0 + h then break end
+      local paired = k.machine and k.machine.state == "sparowany"
+      local checked = paired and vs.mcPicked and vs.mcPicked[k.name] == true
+      local row = ensureLabel(zone, WIN .. "/mc/pick/" .. k.name, x0 + 16, y,
+        w - 24, 20, (checked and "[x] " or "[ ] ") .. k.name,
+        qssButton(checked and TOK.accent or (paired and TOK.text or TOK.textDim),
+          TOK.surface))
+      setLabelToolTip(row, not paired and "Sparuj najpierw" or nil)
+      setLabelClickCallback(row, function()
+        if paired then
           ui.onComposerEvent("mc-pick", { name = k.name, checked = not checked })
           M.repaint()
-        end)
-        y = y + 22
-      end
+        end
+      end)
+      y = y + 22
     end
     if y + 24 <= y0 + h then
       local team = ensureLabel(zone, WIN .. "/mc/team", x0 + 16, y, 110, 20,

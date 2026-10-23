@@ -2,7 +2,7 @@
 
 ArkSzept — szeptnik szyfrowany end-to-end (X25519 + ratchet v2) dla klienta
 Mudlet, w pełni interoperacyjny z klientami Dargoth i WWW na Arkadii
-MUD (arkadia.rpg.pl). Port 1:1 pluginu `arkadia-dargoth-arkszept` v4.0.2.
+MUD (arkadia.rpg.pl). Port 1:1 pluginu `arkadia-dargoth-arkszept` v4.0.15.
 
 Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD
 (arkadia.rpg.pl).
@@ -11,7 +11,7 @@ Opis identyczny z polem `description` w `config.lua` paczki (to samo
 źródło: `DESCRIPTION` w `scripts/build_mpackage.py`; pilnuje tego
 `tests/test_publication.py`):
 
-> Szeptnik szyfrowany end-to-end (X25519 + ratchet v2): szepty, telepatia, reakcje, obrazki, wiadomości znikające. Pełna interoperacyjność z klientami Dargoth i WWW. Komenda: /arkszept. Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD (arkadia.rpg.pl).
+> Prywatne, szyfrowane szepty między graczami — serwer gry nie widzi treści
 
 ## O wtyczce
 
@@ -59,4 +59,4 @@ Opis identyczny z polem `description` w `config.lua` paczki (to samo
 ## Licencja
 
 AGPL-3.0 — patrz `LICENSE`. Kod protokołu: ground truth
-`arkadia-dargoth-arkszept` v4.0.2 @ `6f9d75e` (ten sam autor).
+`arkadia-dargoth-arkszept` v4.0.15 @ `6050cd8a` (ten sam autor).

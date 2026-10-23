@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-test("sync_pin: vendor/rp zgodny z PIN (5 plików rp @ 6f9d75e)", () => {
+test("sync_pin: vendor/rp zgodny z PIN (5 plików rp @ 6050cd8a)", () => {
   const out = execFileSync("python3",
     [join(ROOT, "tests", "guards", "check_sync_pin.py")],
     { cwd: ROOT, encoding: "utf-8" });

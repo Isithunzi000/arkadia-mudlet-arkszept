@@ -1,7 +1,7 @@
 # PORT — ArkSzept na Mudlet (desktop + mudlet-web)
 
 Analiza wykonalności portu 1:1 pluginu ArkSzept (źródło: `arkadia-dargoth-arkszept`
-v4.0.2) na klienta Mudlet desktop oraz mudlet-web.
+v4.0.15) na klienta Mudlet desktop oraz mudlet-web.
 
 Data analizy: 2026-10-04 (całość zweryfikowana na żywo: REST API repo,
 kod źródłowy Mudlet/Mudlet@development, Mudlet/mudlet-web@master, release
@@ -21,7 +21,7 @@ drutu www ↔ Dargoth ↔ Mudlet jest wymaganiem nadrzędnym.
 
 | Repozytorium | Wersja/HEAD | Uwagi |
 |---|---|---|
-| `Isithunzi000/arkadia-dargoth-arkszept` | v4.0.2 @ `6f9d75e` | źródło portu; 213 testów python + 230 node = 443/443 |
+| `Isithunzi000/arkadia-dargoth-arkszept` | v4.0.15 @ `6050cd8a` | źródło portu; pierwotny pomiar v4.0.2: 213 testów python + 230 node = 443/443 |
 | `Isithunzi000/www-arkadia_arkszept` | @ `86e847a` | port www w toku (fala W4); wzór organizacji docs |
 | `Isithunzi000/arkadia-dargoth-testy` | @ `6d7d8fc` | harness; spike krypto-Lua (pkt 6) |
 | `Isithunzi000/arkadia-mudlet-arkszept` | repo portu (niniejsze) | scaffold |
@@ -34,7 +34,7 @@ mikrofonu, kodeków, obrazków w labelach czy WASM-z-Lua — nic w drodze,
 co by zmieniało wnioski tego dokumentu. Jedyne istotne: mudlet-web #388
 (import profilu z desktopa — przydatne przy migracji, nie przy porcie).
 
-## 3. Mapa funkcji pluginu (v4.0.2)
+## 3. Mapa funkcji pluginu (v4.0.15; pierwotna analiza v4.0.2)
 
 Źródło: README, spec `docs/ARKSZEPT-v1.md` (v1.8), `docs/UI-v2/v3.md`,
 `docs/PORT.md` (repo A), kod `index.ts` (8047 linii).

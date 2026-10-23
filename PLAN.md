@@ -1,14 +1,14 @@
 # ArkSzept Mudlet — plan portu 1:1
 
 Wersja dokumentu: 1.0 (2026-10-04). Plan wdrożeniowy portu pluginu
-ArkSzept (źródło: `arkadia-dargoth-arkszept` v4.0.2, ground truth @
-`6f9d75e`) na klienta **Mudlet desktop** (Windows / macOS / Linux) oraz
+ArkSzept (źródło: `arkadia-dargoth-arkszept` v4.0.15, ground truth @
+`6050cd8a`) na klienta **Mudlet desktop** (Windows / macOS / Linux) oraz
 **mudlet-web**, jako paczka `.mpackage` (Lua 5.1 + Geyser).
 
 Dokument jest źródłem prawdy o falach, testach i zasadach tego repo.
 Analiza platform (udowodniona w źródłach klientów) żyje w
 `docs/PORT.md` — ten dokument jej nie powiela, tylko z niej wynika.
-Kompletność: każda funkcja pluginu v4.0.2 ma przypisaną falę, źródło
+Kompletność: każda funkcja pluginu v4.0.15 ma przypisaną falę, źródło
 testów i kryterium done; każde wymaganie protokołu ma punkt
 weryfikacji. Plan jest idempotentny (sekcja 10), deterministyczny
 (sekcja 11) i bezpieczny (sekcja 9, 12).
@@ -343,7 +343,7 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   import mpackage, alias `/arkszept` jeszcze nieaktywny — README opisuje
   docelowo, strażnik pinezkuje sekcje), `THIRD-PARTY-NOTICES.md` (na dziś
   tylko „brak komponentów third-party" — wpisy helpera dojdą w HA).
-- `vendor/rp/` — pin @ 4.0.2 (`6f9d75e`): wire.js, vos.js, ios.js,
+- `vendor/rp/` — pin @ 4.0.15 (`6050cd8a`): wire.js, vos.js, ios.js,
   webm.js, emoji.js + `tests/vectors/` (kopia wektorów). Plik
   `vendor/rp/PIN` (sha256 per plik) + strażnik.
 - Skrypty rodziny (kontrakt docs/KONWENCJE.md): `build_xml.py`
@@ -719,7 +719,7 @@ kryteria + zielone CI + checkbox trackera w commicie zamykającym falę.
   wpis w `arkadia-mpackage/sources.json` (decyzja ownera; trusted
   publishing OIDC robi resztę). `test_publication.py` (8) port.
 - Scenariusze: reakcje, lifecycle-w8.
-- **Done:** pełna parzystość funkcji z rp v4.0.2 poza VoS; release
+- **Done:** pełna parzystość funkcji z rp v4.0.15 poza VoS; release
   opublikowany; podwójny build zipa identyczny.
 
 ### M9 — VoS (tylko po zielonym HA, sekcja 8)
@@ -785,7 +785,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
    tak samo" dla repo Mudleta).
 9. „Plik projektu" = plik przekazany przez ownera poza repo (upload
    sesji) — sekrety tylko tam, nigdy w repo.
-10. Wersja rp (ground truth) = 4.0.2 @ `6f9d75e`; bump wyłącznie przez
+10. Wersja rp (ground truth) = 4.0.15 @ `6050cd8a`; bump wyłącznie przez
     `scripts/sync_pin.py` + świeży pin w trackerze.
 
 ## 10. Idempotentność (każdy krok da się powtórzyć bezpiecznie)
@@ -808,7 +808,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 
 | Element | Pin | Miejsce pinu |
 |---|---|---|
-| rp ground truth | v4.0.2 @ `6f9d75e` | `vendor/rp/PIN` |
+| rp ground truth | v4.0.15 @ `6050cd8a` | `vendor/rp/PIN` |
 | Lua (testy) | 5.1.5 | workflow gh-actions-lua |
 | Node | 24 | workflow |
 | wasmoon (harness) | wersja w package.json harnessu | `arkadia-dargoth-testy` |
@@ -973,6 +973,17 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     realnym kliencie czytaly zle sloty; stub: prescan leksykalny
     grup + base per alternatywa + false-padding; onAlias czyta
     sloty 2/3/4/5/6 przez capAt; WERYFIKACJE §38)
+  - [x] M12c-4 strażnik tekstów/metadanych + vendor 4.0.15 — gotowe
+    2026-10-24 (RED 6/9 scenariuszy test_text_parity + 1/3
+    TestPublicationReady = 7/12; pełne pozytywy dg dla ui/host/logic,
+    negatywy 9 wycofanych brzmień, description 1:1 z plugin.json;
+    korekty SAS, tooltipów nośnika/menu i notki telepatii; picker MC
+    pokazuje także niesparowane z „Sparuj najpierw”, CTA drużyny/lokacji
+    mają zarezerwowane miejsce; vendor/rp 5/5 zweryfikowany z REST
+    @6050cd8a, wire.js sha256 623f26dc…, PIN zregenerowany; bieżące
+    dokumenty 4.0.15, historyczne pomiary 4.0.2 oznaczone; GREEN Lua
+    27/27, node 31/31, python 12 OK [1 skip], build/ikony/metadata/
+    hygiene/PIN OK; WERYFIKACJE §39)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Strażnik pinu vendor/rp (ground truth protokołu, PLAN.md §4 pkt 10, §6.1).
 
-vendor/rp/ zawiera moduły JS rp @ 6f9d75e (v4.0.2) — wyłącznie do strażników
+vendor/rp/ zawiera moduły JS rp @ 6050cd8a (v4.0.15) — wyłącznie do strażników
 parzystości testów; NIE trafiają do paczki. Źródło vendorowania: tarball/REST
 z repo rp pod sha pinu (WERYFIKACJE.md §7 — zakaz lokalnych lustrzanych kopii).
 

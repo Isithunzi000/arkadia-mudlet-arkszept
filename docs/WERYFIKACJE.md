@@ -3,8 +3,10 @@
 Data weryfikacji: 2026-10-04. Zakres: wszystko, co da się zamknąć
 **bez pisania kodu pluginu** — liczby, wektory, API, receptury.
 Wykonawca każdej fali czyta ten dokument zamiast zgadywać.
-Ground truth: rp v4.0.2 @ `6f9d75e` (commit
-`6f9d75e36ee1`, repo `Isithunzi000/arkadia-dargoth-arkszept`),
+Ground truth: rp v4.0.15 @ `6050cd8a` (commit
+`6050cd8a2c1e26746c532155aaa241a5205ddb35`, repo
+`Isithunzi000/arkadia-dargoth-arkszept`; pierwotne pomiary w §1–§7:
+v4.0.2 @ `6f9d75e36ee1`),
 Mudlet tag `Mudlet-5.0.1`, harness `Isithunzi000/arkadia-dargoth-testy`
 @ main (2026-10-04).
 
@@ -1650,3 +1652,71 @@ RED (stary kod, lokalnie): t_alias_szukaj pada dwukrotnie —
 (1) „alias /arkszept szukaj dopasowany (UI-D2)" na starym pattern,
 (2) „sloty grup 1:1 z Mudletem…, jest: szukaj/nil" na kompaktujacym
 stubie. GREEN: test_b5 + cala suita 26/26 po implementacji.
+
+
+## §39 — M12c-4: strażnik tekstów/metadanych + vendor rp 4.0.15 (2026-10-24)
+
+Ground truth: `Isithunzi000/arkadia-dargoth-arkszept` v4.0.15, commit
+`6050cd8a2c1e26746c532155aaa241a5205ddb35`. Opis katalogowy pobrany
+z `plugin.json` przez REST: „Prywatne, szyfrowane szepty między
+graczami — serwer gry nie widzi treści”.
+
+### Strażnik tekstowej parzystości
+
+Nowy `tests/lua/test_text_parity.lua` wykonuje 9 niezależnych scenariuszy:
+opis build, opis README, onboarding/tarcza, banery/parowanie, SAS, menu,
+nośnik, topbar/picker oraz negatywy starych tekstów. Pozytywy obejmują
+model `ui.lua` i natywny `host.lua`; normalizacja łączy wyłącznie literały
+rozdzielone operatorem `..`, więc asercje obejmują pełne zdania mimo
+łamania wierszy. Negatywy blokują powrót 9 wycofanych brzmień w `ui`,
+`host`, `logic` i `transport`.
+
+`tests/test_publication.py` dodatkowo wymaga opisu dokładnie z dg 4.0.15.
+Dawny filtr README nie blokuje już słów „prywatne/private”, które są
+częścią publicznego opisu produktu; nadal blokuje dane dostępowe i notatki
+o współpracownikach/logowaniu.
+
+RED na starym kodzie, lokalnie:
+
+- Lua: 6/9 scenariuszy — opis build, opis README, SAS, nośnik,
+  topbar/picker, negatywy; pozostałe 3 przechodziły po M12c-1/2;
+- Python `TestPublicationReady`: 1/3 — `test_description_matches_dg_4015`;
+- razem RED 7/12. Pełny runner przed implementacją: Lua 26 pass/1 fail;
+  nowy strażnik raportował wszystkie 6 błędów, nie tylko pierwszy.
+
+Implementacja: opis `DESCRIPTION` i blockquote README 1:1 z dg; dwa
+warianty podpisu SAS w modelu; tooltipy opcji nośnika „Nośnik wychodzący
+dla X: szept/telepatia”; tooltip „Menu akcji”; pełna notka telepatii w
+pickerze. Strażnik wykazał też, że natywny picker pomijał kontakty
+niesparowane: obecnie są widoczne z tooltipami „Sparuj najpierw” i bez
+możliwości zaznaczenia. CTA drużyny/lokacji mają zarezerwowane 24 px,
+więc nie znikają przy dłuższej liście (dg przewija listę; host ogranicza
+widoczne wiersze).
+
+### Vendor i PIN
+
+Wszystkie 5 plików `vendor/rp` pobrano/porównano bezpośrednio z Git Data
+API dg pod pełnym SHA ground truth. Dla każdego zweryfikowano rozmiar,
+Git blob SHA1 i zgodność bajtową z lokalnym plikiem: **5/5 identyczne**.
+Cztery pliki bez zmian; `wire.js` 4.0.2 → 4.0.15 dodaje B6/PAIR_REJECT
+(`0x05`, build/parse/rxReject), bez zmian dotychczasowych wektorów.
+
+Nowy SHA-256 `wire.js`:
+`623f26dcea6fe36697519bec20144a4fafc792c9c3bce59efc9cd25369a0bdd8`.
+`sync_pin.py --write` zregenerował PIN; read-only strażnik: `PIN OK:
+5 plików zgodnych`. Bieżące odniesienia w PLAN/README/PORT/docstringu/
+teście PIN wskazują 4.0.15 @ `6050cd8a`; historyczne pomiary i komentarze
+o pochodzeniu orków z 4.0.2 pozostają jawnie oznaczone jako historyczne.
+
+### Pełne GREEN przed commitem
+
+- Lua: **27 passed, 0 failed**; fixtures **249 stanowisk, 9 plików**;
+- Node: **31 pass, 0 fail**; golden na nowym vendorze także 249/249;
+- Python: **12 tests OK (1 skip)**;
+- wstępny golden `wire_golden` + `crypto_golden` po podmianie: 11/11;
+- `.mpackage`: dwa buildy identyczne, SHA-256
+  `0d13970863991bc16033a90475f31b9f5e5552c3a274c143a2d5b95f277f590e`;
+- ikony: 120 plików + manifest, bajty identyczne;
+- metadata OK (1.0.1), hygiene OK (267 plików), PIN OK;
+- skan sekretów: brak realnych tokenów/kluczy; trafienia to wyłącznie
+  wzorce strażnika i dokumentacja zasad.
