@@ -1618,3 +1618,35 @@ onEncryptCheckChange/onShieldClick/onBearerPick/MENU_TOOLTIPS/
 renderConfirm; host.lua paintTopbar/paintBanner/paintList/
 paintHistoryEntry/paintMenu/paintBearerMenu/overlayBack/paintSasView/
 paintMcPicker + forward logicMod).
+
+## §38 — M12c-3: alias /arkszept szukaj (UI-D2) + naprawa numeracji grup w stubie (2026-10-23)
+
+Zakres:
+
+1. **ALIAS_PATTERN** (transport.lua): trzecia alternatywa
+   `| ([Ss][Zz][Uu][Kk][Aa][Jj])(?: (.*))?` — grupy: 2 = aktualizuj,
+   3 = szerokosc, 4 = tryb, 5 = szukaj, 6 = fraza.
+2. **onAlias** (UI-D2): `szukaj` → host.setFilter(fraza; pusta/brak
+   → "" czysci filtr), potem handlers.panel() (jak samo /arkszept).
+3. **capAt**: Mudlet wypelnia matches niedopasowanych grup
+   alternatywy wartoscia false (slot ZAJETY) — odczyt slotow 2/3/4/5/6
+   z traktowaniem false/nil jako brak. Dotychczasowy kod czytal
+   m[2]/m[3], co na stubie kompaktujacym dzialalo, ale na REALNYM
+   kliencie "/arkszept szerokosc waska" mialo m[2]=false,
+   m[3]="szerokosc", m[4]="waska" — podkomendy aktualizuj/szerokosc
+   nie dzialalyby na desktopie (ukryty bug od M8a/M10c, wykryty
+   dopiero przez dodanie trzeciej alternatywy).
+4. **mudlet_stub rexmatch — naprawa wiernosci**: prescan leksykalny
+   grup przechwytujacych (poza klasami [...] i escape'ami) —
+   numeracja wg pozycji otwarcia nawiasu jak PCRE/Mudlet; slot
+   przekazywany przez base offset per ALTERNATYWA (matchHere
+   dopasowuje alt-substringi — kazda ma wlasny start w oryginale);
+   niedopasowana grupa = false w wyniku (uwaga: idiom
+   `x == nil and false or x` daje nil, bo `false or nil` = nil —
+   rozpisane na if). Wzorce triggerow DEFS maja wylacznie grupy
+   zawsze dopasowane — zachowanie feedLine bez zmian.
+
+RED (stary kod, lokalnie): t_alias_szukaj pada dwukrotnie —
+(1) „alias /arkszept szukaj dopasowany (UI-D2)" na starym pattern,
+(2) „sloty grup 1:1 z Mudletem…, jest: szukaj/nil" na kompaktujacym
+stubie. GREEN: test_b5 + cala suita 26/26 po implementacji.

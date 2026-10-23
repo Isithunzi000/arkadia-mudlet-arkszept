@@ -59,11 +59,13 @@ local GROUP_NAME = "arkszept"
 local ALIAS_NAME = "arkszept_alias"
 -- /^\/arkszept$/i z rp (ALIAS_REGEX) jako PCRE per-litera; M8a: wariant
 -- "/arkszept aktualizuj" (kontrakt updatera, KONWENCJE §7 pkt 2);
--- M10c: "/arkszept szerokosc waska|szeroka|auto" (UI-D4). Podkomenda
--- przechwytywana (grupa 2), tryb szerokosci — grupa 3.
+-- M10c: "/arkszept szerokosc waska|szeroka|auto" (UI-D4);
+-- M12c-3: "/arkszept szukaj [fraza]" (UI-D2 — filtr listy z aliasu).
+-- Grupy: 2 = aktualizuj, 3 = szerokosc, 4 = tryb, 5 = szukaj, 6 = fraza.
 local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]"
   .. "(?: ([Aa][Kk][Tt][Uu][Aa][Ll][Ii][Zz][Uu][Jj])"
-  .. "| ([Ss][Zz][Ee][Rr][Oo][Kk][Oo][Ss][Cc])(?: ([A-Za-z]+))?)?$"
+  .. "| ([Ss][Zz][Ee][Rr][Oo][Kk][Oo][Ss][Cc])(?: ([A-Za-z]+))?"
+  .. "| ([Ss][Zz][Uu][Kk][Aa][Jj])(?: (.*))?)?$"
 
 -- Kontrakt transport->logika (M3-D2): M3 testuje ze stubami, M4 podstawia
 -- implementacje bez zmiany sygnatur. Klucze: incoming(who, payload),
@@ -96,7 +98,14 @@ end
 -- "/arkszept aktualizuj": reczny check updatera (M8a, kontrakt §7 pkt 2).
 function EXPORT.onAlias()
   local m = rawget(_G, "matches")
-  local sub = m and m[2] and string.lower(tostring(m[2])) or nil
+  -- Mudlet: niedopasowana grupa alternatywy = false (slot zajety) —
+  -- capAt traktuje false/nil jako brak
+  local function capAt(i)
+    local v = m and m[i]
+    if v == nil or v == false then return nil end
+    return tostring(v)
+  end
+  local sub = capAt(2) and string.lower(capAt(2)) or nil
   if sub == "aktualizuj" then
     local ok, updater = pcall(require, "arkszept.updater")
     if ok and updater and updater.check then updater.check(true) end
@@ -104,8 +113,9 @@ function EXPORT.onAlias()
   end
   -- M10c: preset szerokosci panelu (UI-D4); potwierdzenie na glownej
   -- konsoli, bledny tryb = uzycie
-  if sub == "szerokosc" then
-    local mode = m and m[3] and string.lower(tostring(m[3])) or nil
+  local subSz = capAt(3) and string.lower(capAt(3)) or nil
+  if subSz == "szerokosc" then
+    local mode = capAt(4) and string.lower(capAt(4)) or nil
     local okH, host = pcall(require, "arkszept.host")
     if mode == "waska" or mode == "szeroka" or mode == "auto" then
       if okH and host and host.setWidthMode then host.setWidthMode(mode) end
@@ -115,6 +125,17 @@ function EXPORT.onAlias()
     elseif type(echo) == "function" then
       echo("Użycie: /arkszept szerokosc waska|szeroka|auto\n")
     end
+    return
+  end
+  -- M12c-3 (UI-D2): filtr listy z aliasu; pusta/brak frazy czysci
+  -- filtr, potem panel (jak samo /arkszept)
+  local subSzukaj = capAt(5) and string.lower(capAt(5)) or nil
+  if subSzukaj == "szukaj" then
+    local fraza = capAt(6) or ""
+    local okH, host = pcall(require, "arkszept.host")
+    if okH and host and host.setFilter then host.setFilter(fraza) end
+    local h = EXPORT.handlers.panel
+    if h then h() end
     return
   end
   local h = EXPORT.handlers.panel

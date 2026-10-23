@@ -245,6 +245,34 @@ local function t_alias_panel_nietkniety()
   assert(host.isOpen() == false, "/arkszept zamyka panel (toggle)")
 end
 
+-- ============ alias /arkszept szukaj (M12c-3, UI-D2) ============
+
+local function t_alias_szukaj()
+  assert(host.isOpen() == false, "fixture: panel zamkniety przed")
+  local hit = stub.feedAlias("/arkszept szukaj kaczka")
+  assert(hit ~= nil, "alias /arkszept szukaj dopasowany (UI-D2)")
+  -- numeracja grup 1:1 z Mudletem: niedopasowana grupa = false
+  -- (sloty: 2=aktualizuj, 3=szerokosc, 4=tryb, 5=szukaj, 6=fraza)
+  assert(matches[2] == false and matches[3] == false
+    and matches[5] == "szukaj" and matches[6] == "kaczka",
+    "sloty grup 1:1 z Mudletem (niedopasowana = false), jest: "
+      .. tostring(matches[2]) .. "/" .. tostring(matches[5]))
+  assert(host.isOpen() == true, "szukaj otwiera panel")
+  assert(host.getFilter() == "kaczka",
+    "filtr z frazy (UI-D2), jest: " .. tostring(host.getFilter()))
+  hit = stub.feedAlias("/arkszept SZUKAJ Gęś")
+  assert(hit ~= nil and host.getFilter() == "Gęś",
+    "podkomenda case-insensitive, jest: " .. tostring(host.getFilter()))
+  -- bez frazy: czysci filtr (spec fali: zawsze handlers.panel())
+  hit = stub.feedAlias("/arkszept szukaj")
+  assert(hit ~= nil, "szukaj bez frazy dopasowane")
+  assert(host.getFilter() == "", "pusta fraza czysci filtr, jest: "
+    .. tostring(host.getFilter()))
+  -- porzadek: panel zamkniety po scenariuszu
+  if host.isOpen() then stub.feedAlias("/arkszept") end
+  assert(host.isOpen() == false, "porzadek po scenariuszu")
+end
+
 -- ============ obraz: preferencja hosta nad legacy labelem ============
 
 local function t_image_prefers_host()
@@ -273,5 +301,6 @@ return function()
   t_alias_szerokosc()
   t_alias_aktualizuj()
   t_alias_panel_nietkniety()
+  t_alias_szukaj()
   t_image_prefers_host()
 end

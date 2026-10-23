@@ -963,6 +963,16 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     i etykietami dg, menu nośnika z tooltipami per opcja, lista:
     zegarek TTL + tooltips pigułek tele/plain/sparuj, wpisy info w
     historii kolorowane wg kind (accent/ok/danger); WERYFIKACJE §37)
+  - [x] M12c-3 alias /arkszept szukaj [fraza] (UI-D2) — gotowe
+    2026-10-23 (RED test_b5 t_alias_szukaj 2/2: alias niedopasowany
+    na starym pattern + sloty grup; ALIAS_PATTERN + alternatywa
+    szukaj (grupy 5/6), onAlias: filtr listy + panel; NAPRAWA
+    UKRYTEGO BUGA: stub rexmatch kompaktowal grupy (numeracja nie
+    1:1 z Mudletem — niedopasowana grupa alternatywy = false ze
+    ZAJĘTYM slotem), przez co /arkszept szerokosc i aktualizuj na
+    realnym kliencie czytaly zle sloty; stub: prescan leksykalny
+    grup + base per alternatywa + false-padding; onAlias czyta
+    sloty 2/3/4/5/6 przez capAt; WERYFIKACJE §38)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

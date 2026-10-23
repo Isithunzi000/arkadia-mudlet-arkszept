@@ -81,13 +81,19 @@ local function parseClass(p, i)
 end
 
 -- grupa: ( ) przechwytujaca lub (?: ) nieprzechwytujaca, z alternacja |
-local function parseGroup(p, pi)
+-- Numeracja grup 1:1 z PCRE/Mudletem: slot wg leksykalnej pozycji
+-- otwarcia nawiasu (prescan w rexmatch), niedopasowana = false.
+local groupSlots = nil
+
+local function parseGroup(p, pi, base)
+  base = base or 0
   local capture = true
   local bodyStart = pi + 1
   if p:sub(pi + 1, pi + 2) == "?:" then
     capture = false
     bodyStart = pi + 3
   end
+  local slot = capture and groupSlots and groupSlots[base + pi] or nil
   local depth, j = 0, bodyStart
   while true do
     local ch = p:sub(j, j)
@@ -106,23 +112,26 @@ local function parseGroup(p, pi)
     if ch == "(" then d2 = d2 + 1
     elseif ch == ")" then d2 = d2 - 1
     elseif ch == "|" and d2 == 0 then
-      table.insert(alts, body:sub(last, k - 1)); last = k + 1
+      table.insert(alts, { body:sub(last, k - 1), last }); last = k + 1
     end
   end
-  table.insert(alts, body:sub(last))
+  table.insert(alts, { body:sub(last), last })
   local ei = j + 1
   -- fn(si, cb): dla kazdej galezi dopasuj jej cialo, potem cb(newSi)
+  -- base: offset poczatku p w oryginalnym wzorcu; kazda alternatywa ma
+  -- wlasny start w body (sloty prescanu liczone leksykalnie na calym
+  -- wzorcu)
   local function fn(si, cb, s, caps)
     for _, alt in ipairs(alts) do
-      local idx = #caps + 1
-      local r = matchHere(alt, 1, s, si, caps, function(newSi)
-        if capture then caps[idx] = s:sub(si, newSi - 1) end
+      local altBase = base + bodyStart - 1 + alt[2] - 1
+      local r = matchHere(alt[1], 1, s, si, caps, function(newSi)
+        if capture then caps[slot] = s:sub(si, newSi - 1) end
         local r2 = cb(newSi)
-        if not r2 then caps[idx] = nil end
+        if not r2 and capture then caps[slot] = nil end
         return r2
-      end)
+      end, altBase)
       if r then return true end
-      caps[idx] = nil
+      if capture then caps[slot] = nil end
     end
     return false
   end
@@ -130,9 +139,9 @@ local function parseGroup(p, pi)
 end
 
 -- atom prosty (bez grup): klasa, kropka, escape, literal
-parseAtom = function(p, pi)
+parseAtom = function(p, pi, base)
   local c = p:sub(pi, pi)
-  if c == "(" then return parseGroup(p, pi) end
+  if c == "(" then return parseGroup(p, pi, base) end
   if c == "[" then
     local m, ei = parseClass(p, pi)
     return ei, function(si, cb, s)
@@ -160,20 +169,22 @@ parseAtom = function(p, pi)
   end
 end
 
--- matchHere(p, pi, s, si, caps, k): czy p[pi..] dopasuje s[si..] tak,
--- ze kontynuacja k(noweSi) zwroci true?
-matchHere = function(p, pi, s, si, caps, k)
+-- matchHere(p, pi, s, si, caps, k, base): czy p[pi..] dopasuje s[si..] tak,
+-- ze kontynuacja k(noweSi) zwroci true? base = offset p w oryginalnym
+-- wzorcu (numeracja grup prescanu)
+matchHere = function(p, pi, s, si, caps, k, base)
+  base = base or 0
   local c = p:sub(pi, pi)
   if c == "" then return k(si) end
   if c == "^" then
     if si ~= 1 then return false end
-    return matchHere(p, pi + 1, s, si, caps, k)
+    return matchHere(p, pi + 1, s, si, caps, k, base)
   end
   if c == "$" then
     if si ~= #s + 1 then return false end
-    return matchHere(p, pi + 1, s, si, caps, k)
+    return matchHere(p, pi + 1, s, si, caps, k, base)
   end
-  local ei, atomFn = parseAtom(p, pi)
+  local ei, atomFn = parseAtom(p, pi, base)
   local q = p:sub(ei, ei)
   local lazy = false
   if q == "*" or q == "+" or q == "?" then
@@ -184,7 +195,7 @@ matchHere = function(p, pi, s, si, caps, k)
   end
   if not q then
     return atomFn(si, function(newSi)
-      return matchHere(p, ei, s, newSi, caps, k)
+      return matchHere(p, ei, s, newSi, caps, k, base)
     end, s, caps)
   end
   local min = (q == "+") and 1 or 0
@@ -198,7 +209,7 @@ matchHere = function(p, pi, s, si, caps, k)
       end, s, caps)
     end
     local tryStop = function()
-      if count >= min then return matchHere(p, ei, s, curSi, caps, k) end
+      if count >= min then return matchHere(p, ei, s, curSi, caps, k, base) end
       return false
     end
     if lazy then return tryStop() or tryOne() end
@@ -207,12 +218,54 @@ matchHere = function(p, pi, s, si, caps, k)
   return tryRep(0, si)
 end
 
+-- prescan: leksykalna numeracja grup przechwytujacych (poza klasami
+-- [...] i escape'ami) — PCRE/Mudlet numeruje wg otwarcia nawiasu
+local function prescanGroups(p)
+  local slots = {}
+  local i, n, count = 1, #p, 0
+  while i <= n do
+    local c = p:sub(i, i)
+    if c == "\\" then
+      i = i + 2
+    elseif c == "[" then
+      local j = i + 1
+      if p:sub(j, j) == "^" then j = j + 1 end
+      if p:sub(j, j) == "]" then j = j + 1 end
+      while j <= n and p:sub(j, j) ~= "]" do
+        if p:sub(j, j) == "\\" then j = j + 1 end
+        j = j + 1
+      end
+      i = j + 1
+    elseif c == "(" then
+      if p:sub(i + 1, i + 2) == "?:" then
+        i = i + 3
+      else
+        count = count + 1
+        slots[i] = count
+        i = i + 1
+      end
+    else
+      i = i + 1
+    end
+  end
+  return slots, count
+end
+
 M.rexmatch = function(p, s)
+  local slots, groupCount = prescanGroups(p)
+  groupSlots = slots
   local caps = {}
   local ok = matchHere(p, 1, s, 1, caps, function() return true end)
+  groupSlots = nil
   if not ok then return nil end
+  -- Mudlet: niedopasowana grupa = false (slot zostaje zajety);
+  -- ostroznie: "x == nil and false or x" daloby nil (false or nil)
   local out = { s }
-  for i = 1, #caps do out[#out + 1] = caps[i] end
+  for i = 1, groupCount do
+    local v = caps[i]
+    if v == nil then v = false end
+    out[#out + 1] = v
+  end
   return out
 end
 
