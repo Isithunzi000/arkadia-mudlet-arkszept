@@ -1778,3 +1778,42 @@ draftem ani prerelease. Zawiera dokładnie dwa assety o stałych nazwach:
 `arkadia_mudlet_arkszept.xml` (373373 B) oraz
 `arkadia_mudlet_arkszept.mpackage` (193106 B). Po pobraniu przez REST oba
 mają rozmiary i SHA-256 identyczne z lokalnymi buildami wymienionymi wyżej.
+
+## §41 — Stabilizacja natywnego Mudleta i restart 1.1.1 (2026-10-24)
+
+### Zakres i dowody RED → GREEN
+
+Poprawki wykonano na Mudlet 5.0.1, bez zastępczego API hosta i bez sztucznego
+zasilania puli entropii. Każda zmiana produktu ma lokalny dowod RED na starym
+kodzie, a test i implementacja trafiły razem do jednego commita:
+
+- `2486adfcce51af1f056213f5919f7be53e368177`: natywne `openUserWindow`,
+  `resizeWindow` i `moveWindow`; RED 20 PASS / 7 FAIL, docelowo Lua 27/27;
+- `c9379b9abe86e8c917d3b74861baf3d222ae775e`: wspólny kontrakt
+  `table.load(path, target)` dla kontaktów, TTL, maszyn, entropii, preferencji
+  i cache updatera; RED 23 PASS / 5 FAIL, docelowo Lua 28/28;
+- `105dd30bec81e96e5d9c55cd078f6f163c1ea10d`: klucze first-run z systemowego
+  CSPRNG, z zachowanym fallbackiem `EntropyPool2` i progiem 64 zdarzeń zgodnym
+  z dg; RED `za malo entropii`, docelowo pełne GREEN;
+- `008e057cf800fbdb163b4da33122075f89251072`: `revive` ponownie przypisuje
+  maszynę do odtworzonego kontaktu; RED `c.machine == nil`, docelowo pełne
+  GREEN;
+- `82032fddefffaef87c885e7a6de1397c96728b9b`: synchroniczny zapis kontaktów
+  po mutacjach historii, statusów, obrazów, reakcji, usuwania, czyszczenia
+  i TTL; RED 27 PASS / 1 FAIL, docelowo Lua 28/28.
+
+### Prawdziwe E2E i restart profili
+
+Dwie instancje Mudleta uruchomiono na osobnych profilach i połączono z lokalnym
+serwerem Telnet/GMCP. Pakiet zainstalowano przez natywne `installPackage`.
+Scenariusz obejmował odrzucenie oferty, rollback, parowanie, szyfrowane szepty
+w obu kierunkach, telepatię, obraz oraz aliasy panelu. Wynik końcowy: zero FAIL
+po obu stronach. Sonda first-run potwierdziła odczyt 32 bajtów z `/dev/urandom`;
+nie wykonywano 70 sztucznych wywołań `stirEntropy`.
+
+Po restarcie zachowanych profili, bez ponownej instalacji sterownika, Ala i Bob
+odzyskali kontakt, aktywną sesję, historię po 8 wpisów, szerokość `waska` oraz
+działający panel. Wszystkie asercje restartu zakończyły się PASS.
+
+Release 1.1.1 wymaga ponownie pełnych bramek: Lua 28/28, Node 24 31/31,
+Python 12/12, poprawnego XML, higieny oraz dwóch identycznych buildów pakietu.
