@@ -1769,6 +1769,12 @@ Pełne GREEN przed commitem release:
 - metadata OK (wersja 1.1.0 spójna we wszystkich trzech miejscach),
   hygiene OK (267 plików), PIN OK (5 plików), skan sekretów czysty.
 
-Commit release: (ten wpis). Tag `v1.1.0` i GitHub Release z dwoma assetami
-o stałych nazwach są częścią tej samej fali; wynik publikacji dopisywany
-jest po weryfikacji REST.
+Commit release: `1f829fa019cd016f16b5776e3751eaf8711da792`; annotowany tag
+`v1.1.0` wskazuje dokładnie ten commit. CI commita i tagu: Tests, Validate
+XML i Release — wszystkie `completed/success`.
+
+GitHub Release `ArkSzept v1.1.0` (ID 422226097) jest opublikowany, nie jest
+draftem ani prerelease. Zawiera dokładnie dwa assety o stałych nazwach:
+`arkadia_mudlet_arkszept.xml` (373373 B) oraz
+`arkadia_mudlet_arkszept.mpackage` (193106 B). Po pobraniu przez REST oba
+mają rozmiary i SHA-256 identyczne z lokalnymi buildami wymienionymi wyżej.
