@@ -633,7 +633,7 @@ end
 -- --- Bootstrap: wczytaj kontakty, rozpina zdarzenia systemowe ---
 
 local function revive(c, savedMachine)
-  return buildMachine(c.name)
+  c.machine = buildMachine(c.name)
 end
 
 function M.bootstrap()

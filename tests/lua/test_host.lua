@@ -370,8 +370,27 @@ local function t_teardown()
   assert(host.isOpen() == true, "panel otwiera sie po teardown")
 end
 
+-- --- H15: restart wiringu — revive musi przypisac maszyne do kontaktu ---
+local function t_restart_revives_machine()
+  local c = wiring.addContact("Restart", "restartu", "restartowi")
+  c.machine.state = "sparowany"
+  c.machine.fp8 = { 7, 6, 5, 4 }
+  c.machine.session.rekey({ 1, 2, 3 }, { 4, 5, 6 })
+  assert(c.machine.persist(), "snapshot maszyny przed restartem")
+  assert(loaded.storage.saveContacts(wiring.contacts), "kontakty przed restartem")
+  wiring.bootstrap()
+  local restored = wiring.find("Restart")
+  assert(restored and restored.machine,
+    "restart: revive przypisuje maszyne do kontaktu")
+  assert(restored.machine.state == "sparowany"
+    and restored.machine.session.active() == true,
+    "restart: maszyna i sesja odzyskane ze snapshotu")
+  assert(restored.history and restored.dative == "restartowi",
+    "restart: rekord kontaktu zachowany")
+end
+
 return function()
   t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
   t_menu(); t_form_add(); t_form_edit(); t_ttl(); t_banner()
-  t_banner_offer(); t_emoji(); t_teardown()
+  t_banner_offer(); t_emoji(); t_teardown(); t_restart_revives_machine()
 end
