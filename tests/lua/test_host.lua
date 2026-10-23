@@ -282,13 +282,15 @@ end
 -- --- H12: baner oferty — Akceptuj (maszyna atrapowa 1:1 z bramka) ---
 local function t_banner_offer()
   local c = wiring.find("Zenon")
+  -- kontrakt maszyny wire.lua (M11): pendingCount = funkcja, incoming =
+  -- tablica bajtow pub (atrapa kodowala wczesniej bledny kontrakt .pub)
   c.machine = {
     state = "oczekuje",
-    pendingCount = 1,
     pending = { [1] = { pub = { 2 } } },
-    incoming = { pub = { 1 } },
+    incoming = { 1 },
     session = { active = false },
   }
+  c.machine.pendingCount = function() return #c.machine.pending end
   host.repaint()
   local echoes = stub.echoesOf("arkszeptPanel/ban/text")
   assert(echoes[#echoes] == "Kontakt proponuje szyfrowane połączenie",

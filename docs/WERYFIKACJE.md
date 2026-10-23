@@ -1298,3 +1298,72 @@ wczesniejszymi sesjami.
 
 Bramki: lua 21/21, node 31/31, unittest 12/12, determinizm, ikony OK,
 metadata OK. Commit 77a4815d, CI Validate XML + Tests success.
+
+## §33 — M11: B6 jawne odrzucenie oferty (PAIR_REJECT 0x05) + fix B1 + fix canAcceptOffer (2026-10-23)
+
+Zakres (dg 4.0.15: wire.js 459/784-788/1084/1788-1831; index.ts
+829-843/891/1612-1624/1849-1935/3946-3964/4509-4544/5109-5116):
+
+1. **wire.lua**: `FRAME_PAIR_REJECT = 0x05`, `buildPairRejectFrame()`
+   (pusta ramka `[0x05]`), parse -> `{type="reject"}` z twarda cesura
+   dlugosci (1 B jak reset); maszyna: `rxReject()` (pop najnowszej
+   oczekujacej oferty, pusta kolejka w "oczekuje" -> "niesparowany",
+   guard anty-spam "ignored"; oferta PRZYCHODZACA skrzyzowana zostaje),
+   `clickPairFailed()` (rollback wlasnej oferty, symetria rxReject,
+   "rolled-back"/"ignored"), `clearIncomingOffer()` (true/false).
+2. **logic.lua**: `doRejectClick(c)` — gateForms("szept","odrzucenie
+   oferty"), guard `m.incoming` (cicho), stirEntropy("reject"),
+   clearIncomingOffer od razu (baner znika bez czekania na echo),
+   echo "AAA" kind "pair-reject", wysylka szeptem; gałąź
+   `frame.kind == "reject"` w handleControlFrame2 (rxReject + printGame
+   "X odrzuca zaproszenie do tajemniczej rozmowy" + wpis historii
+   "Odrzucono ofertę parowania przez X"); controlEcho onDelivered
+   pair-reject (wpis "Odrzucono ofertę parowania od X" + printGame
+   "Odrzucasz zaproszenie do tajemniczej rozmowy od X" + status
+   "Odrzucono ofertę parowania od X — dostarczono do serwera") i
+   onTimeout ("(brak potwierdzenia z serwera)"); handleSendError:
+   dedykowane galezie pair-offer (rollback clickPairFailed + wpis
+   "Oferta parowania nie dotarła do X — spróbuj ponownie" +
+   wyrejestrowanie echa AAA) i pair-accept (BEZ rollbacku — lokalny
+   rekey; wpis "Akceptacja parowania nie dotarła do X — spróbuj
+   ponownie (Sparuj)" + wyrejestrowanie echa); CTRL_ERROR_MSGS:
+   pair-offer/pair-accept wyniesione do galezi, dodane
+   `pair-reject = "Niedoręczono odrzucenie parowania do "` (werbatim
+   dg); dg NIE wyrejestrowuje echa przy pair-reject (timeout ma swoj
+   tekst) — zachowane 1:1. Flaga pairCtrlSendFailed z rp niepotrzebna:
+   wysylki synchroniczne, blad gry przychodzi osobnym triggerem.
+3. **ui.lua**: baner oferty z drugim przyciskiem `action2 = "Odrzuć"`
+   + tooltipe werbatim z dg ("Akceptuj otrzymaną ofertę parowania",
+   "Odrzucasz ofertę parowania — rozmówca dowie się o odrzuceniu");
+   routing `onAction(c, "reject")` -> `doRejectClick`; **fix B1**:
+   pick-location `o.__category ~= "player"` (dg 5114 — "player" to my
+   sami; inni gracze bez druzyny siedza w "rest-noncombat", allowlist
+   wycinala ich i ZOSTAWIALA nas).
+4. **host.lua**: paintBanner maluje dwa przyciski dla banera oferty
+   (`arkszeptPanel/ban/action` 96px + `arkszeptPanel/ban/reject` 100px,
+   tooltipe, tekst kurczony do winW-216).
+
+**Bugi wykryte analiza/testami (red->green)**:
+
+- `canAcceptOffer` (logic.lua) kodowala ZGORSZONY kontrakt: wymagala
+  stanu "oczekuje" (baner Akceptuj nigdy nie wstal dla zwyklej oferty
+  przychodzacej — dg zwraca true gdy jest incoming), czytala
+  `m.incoming.pub` (incoming to tablica bajtow — wyjattek przy
+  skrzyzowaniu) i `m.pendingCount` jako liczbe (to funkcja-closure —
+  wyjattek "attempt to compare function with number"). Fix: kolejnosc
+  i semantyka dg index.ts:4023-4032 (`m.pendingCount()`).
+- `renderBanner` (ui.lua) galaz crossed: `m.pendingCount > 0` — ten
+  sam blad funkcja-vs-liczba; fix `m.pendingCount()`.
+- Atrapa maszyny w test_host H12 kodowala bledny kontrakt
+  (`pendingCount = 1`, `incoming = {pub=...}`) — poprawiona na
+  kontrakt wire.lua.
+
+**RED (stary kod, lokalnie)**: tests/lua/test_reject.lua — 14/14
+scenariuszy pada (t_frame_reject, t_rxreject_state, t_clickpairfailed,
+t_clearincoming, t_canaccept_plain_offer, t_canaccept_crossed,
+t_banner_odrzuc, t_host_banner_reject_button, t_reject_tx_echo,
+t_reject_rx, t_senderror_rollback_offer, t_senderror_accept_norollback,
+t_senderror_reject_status, t_pick_location_b1). **GREEN**: caly zestaw.
+
+Bramki: lua 22/22, node 31/31, unittest 12/12, determinizm, ikony OK,
+metadata OK, higiena OK. Commit: (ten wpis).

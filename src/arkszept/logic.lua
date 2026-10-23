@@ -39,7 +39,7 @@ M.SEND_ERROR_WINDOW_MS = SEND_ERROR_WINDOW_MS
 
 -- Rodzaje akcji kontrolnych (rp SendCtrl, index.ts:853): komplet
 -- dozwolonych wartosci ctrl w lastSentRef.
-local SEND_CTRL_KINDS = { "del", "del-leg", "wipe", "unpair", "pair-offer", "pair-accept" }
+local SEND_CTRL_KINDS = { "del", "del-leg", "wipe", "unpair", "pair-offer", "pair-accept", "pair-reject" }
 M.SEND_CTRL_KINDS = SEND_CTRL_KINDS
 
 local pendingSends, pendingKey, ctlKey, controlEcho, noticedEchoes
@@ -87,6 +87,29 @@ function M.doAcceptClick(c)
   return r and r.frame or nil
 end
 
+-- B6: klik "Odrzuc" w banerze oferty — kasuje oferte lokalnie i wysyla
+-- PAIR_REJECT, zeby nadawca nie czekal w nieskonczonosc na akceptacje
+-- (rp doRejectClick, index.ts:4510). Wysylka synchroniczna — blad gry
+-- przychodzi osobnym triggerem po zakonczeniu funkcji (flaga
+-- pairCtrlSendFailed z rp niepotrzebna).
+function M.doRejectClick(c)
+  if not c or not c.machine then return nil end
+  local ok, gateErr = M.gateForms(c, "szept", "odrzucenie oferty")
+  if not ok then return nil, gateErr end
+  local m = c.machine
+  if not m.incoming then return nil end -- oferta zniknela — cicho (rp)
+  if M.stirEntropy then M.stirEntropy("reject") end
+  m.clearIncomingOffer() -- baner znika od razu — nie czeka na echo (rp)
+  controlEcho.register(ctlKey("AAA"), { kind = "pair-reject", contactName = c.name })
+  lastSentAt = M.nowMs()
+  lastSentRef = { contactName = c.name, ctrl = "pair-reject" }
+  -- M11 1:1 rp (index.ts:4525): odrzucenie szeptem, msgId "AAA"
+  local frame = wire.buildPairRejectFrame()
+  local sent = transport.sendFrameLines(c, frame, "AAA", "szept")
+  if not sent.ok then return nil end
+  return frame
+end
+
 -- Ramka v1 (123ABC) na drucie: protokoly rozdzielone, nie laczymy.
 -- Wiadomosc do gracza werbatim z rp (spojne slowo "plugin" w UI).
 function M.noteLegacyVersion(c)
@@ -129,13 +152,18 @@ function M.doResetNotifyClick(c)
   return frame
 end
 
+-- rp canAcceptOffer (index.ts:4023): oferta przychodzaca jest warunkiem;
+-- test pierwszenstwa HI tylko przy skrzyzowaniu. m.incoming to tablica
+-- bajtow pub (nie rekord) — dostep .pub wywalal porownanie.
 function M.canAcceptOffer(c)
   if not c or not c.machine then return false end
   local m = c.machine
-  if m.state ~= "oczekuje" or m.pendingCount < 1 then return false end
-  local last = m.pending[m.pendingCount]
-  if not last or not m.incoming then return false end
-  return wire.compareBytes(last.pub, m.incoming.pub) > 0
+  if not m.incoming then return false end
+  if m.state == "oczekuje" and m.pendingCount() > 0 then
+    local own = m.pending[m.pendingCount()].pub
+    return wire.compareBytes(own, m.incoming) > 0
+  end
+  return true
 end
 
 local function framePlain(r)
@@ -181,6 +209,19 @@ function M.handleControlFrame2(c, pub, frame)
       and "Szyfrowanie naprawione."
       or ("Sparowano: " .. tostring(c.name))
     wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
+    return
+  end
+  if frame.kind == "reject" then
+    -- B6: jawne odrzucenie oferty — kasuje NADAWCE jego oczekujaca
+    -- oferte (rp handleControlFrame2, index.ts:1612-1624)
+    local r = m.rxReject()
+    if r.kind == "ignored" then return end -- guard anty-spam
+    if M.printGame then
+      M.printGame(c.name .. " odrzuca zaproszenie do tajemniczej rozmowy")
+    end
+    wire.pushCapped(c.history, { kind = "system", dir = "in",
+      text = "Odrzucono ofertę parowania przez " .. tostring(c.name),
+      ts = os.time() }, HISTORY_CAP)
     return
   end
   if frame.kind == "reset" then
@@ -457,6 +498,21 @@ controlEcho = wire.newEchoTracker{
       -- 1e: wersja z imieniem (jak wpis w historii)
       M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
         .. " — porównaj kod bezpieczeństwa", "success")
+    elseif meta and meta.kind == "pair-reject" then
+      -- B6: widocznosc po stronie odrzucajacej dopiero na echo
+      -- (symetria z pair-offer) — rp index.ts:829-843
+      local host = meta.contactName and findContactByName(meta.contactName) or nil
+      if host then
+        wire.pushCapped(host.history, { kind = "system", dir = "out",
+          text = "Odrzucono ofertę parowania od " .. meta.contactName,
+          ts = os.time() }, HISTORY_CAP)
+        if M.printGame then
+          M.printGame("Odrzucasz zaproszenie do tajemniczej rozmowy od "
+            .. meta.contactName)
+        end
+      end
+      M.setStatus("Odrzucono ofertę parowania od "
+        .. tostring(meta.contactName or "?") .. " — dostarczono do serwera", "info")
     else
       M.setStatus("Żądanie dostarczone do serwera", "success")
     end
@@ -478,6 +534,10 @@ controlEcho = wire.newEchoTracker{
     elseif meta and meta.kind == "pair-accept" then
       M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
         .. " — porównaj kod bezpieczeństwa (brak potwierdzenia z serwera)", "info")
+    elseif meta and meta.kind == "pair-reject" then
+      -- B6: rp index.ts:891
+      M.setStatus("Odrzucono ofertę parowania od "
+        .. tostring(meta.contactName or "?") .. " (brak potwierdzenia z serwera)", "info")
     else
       M.setStatus("Żądanie wysłane (brak potwierdzenia z serwera)", "info")
     end
@@ -506,12 +566,15 @@ end
 
 -- fala D: statusy bledu gry per akcja kontrolna (ctrl w lastSentRef) —
 -- atrybucja nigdy nie spada na ostatnia wysylke tekstu.
+-- M11: pair-offer/pair-accept maja dedykowane galezie w handleSendError
+-- (rollback maszyny + wpis w historii, rp index.ts:1875-1916) — w tabeli
+-- zostaje tylko pair-reject (rp CTRL_ERROR_MSGS, index.ts:1849-1856).
+-- Teksty istniejacych wpisow: sync do wersji z " do " w M12.
 local CTRL_ERROR_MSGS = {
   ["del"] = "Niedoręczono usunięcie: ",
   ["wipe"] = "Niedoręczono wyczyszczenie: ",
   ["unpair"] = "Niedoręczono usunięcie parowania: ",
-  ["pair-offer"] = "Niedoręczono ofertę parowania: ",
-  ["pair-accept"] = "Niedoręczono akceptację parowania: ",
+  ["pair-reject"] = "Niedoręczono odrzucenie parowania do ",
 }
 M.CTRL_ERROR_MSGS = CTRL_ERROR_MSGS
 
@@ -540,6 +603,42 @@ function M.handleSendError(errKind)
     -- wysylki (noga zostaje delivered), tylko dedykowany status
     M.setStatus("Niedoręczono usunięcie: " .. tostring(contactName), "error")
     if resolve then resolve(false) end
+    return true
+  end
+  -- M11 1:1 rp (index.ts:1875-1899): blad gry przy wysylce oferty
+  -- ("Szepnij komu co?" = brak celu na lokacji). Rollback maszyny
+  -- (symetria rxReject) — inaczej kontakt wisialby w "oczekuje" po
+  -- ofercie, ktora w ogole nie wyszla. Echo "AAA" wyrejestrowane —
+  -- serwer ramki nie przyjal, timeout echa nie wolno nadpisac statusu.
+  if ctrl == "pair-offer" then
+    local c = findContactByName(contactName)
+    if c and c.machine then
+      c.machine:clickPairFailed()
+      wire.pushCapped(c.history, { kind = "system", dir = "out",
+        text = "Oferta parowania nie dotarła do " .. tostring(contactName)
+          .. " — spróbuj ponownie",
+        ts = os.time() }, HISTORY_CAP)
+    end
+    controlEcho.discard(ctlKey("AAA"))
+    M.setStatus("Oferta parowania nie dotarła do " .. tostring(contactName)
+      .. " — spróbuj ponownie", "error")
+    return true
+  end
+  if ctrl == "pair-accept" then
+    -- BEZ rollbacku maszyny: clickAccept juz zrobil lokalny rekey —
+    -- cofniecie stanu zostawiloby lokalnie "sparowany" kontakt bez
+    -- wiedzy drugiej strony (desync). Wpis kaze ponowic "Sparuj"
+    -- (rp index.ts:1900-1916).
+    local c = findContactByName(contactName)
+    if c then
+      wire.pushCapped(c.history, { kind = "system", dir = "out",
+        text = "Akceptacja parowania nie dotarła do " .. tostring(contactName)
+          .. " — spróbuj ponownie (Sparuj)",
+        ts = os.time() }, HISTORY_CAP)
+    end
+    controlEcho.discard(ctlKey("AAA"))
+    M.setStatus("Akceptacja parowania nie dotarła do " .. tostring(contactName)
+      .. " — spróbuj ponownie (Sparuj)", "error")
     return true
   end
   -- fala D: pozostale akcje kontrolne — dedykowany status per akcja,

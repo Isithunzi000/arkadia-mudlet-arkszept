@@ -17,6 +17,7 @@ local FRAME_PAIR_OFFER = 0x01
 local FRAME_PAIR_ACCEPT = 0x02
 local FRAME_MSG = 0x03
 local FRAME_RESET_NOTIFY = 0x04
+local FRAME_PAIR_REJECT = 0x05 -- v3.2: jawne odrzucenie oferty (B6)
 
 local INNER2_TEXT = 0x00
 local INNER2_WIPE_HISTORY = 0x01
@@ -154,6 +155,11 @@ local function buildResetNotifyFrame()
   return { FRAME_RESET_NOTIFY }
 end
 
+-- PAIR_REJECT (v3.2): 0x05, pusta — jawne odrzucenie oferty parowania.
+local function buildPairRejectFrame()
+  return { FRAME_PAIR_REJECT }
+end
+
 -- Twarda cesura: ramki PAIR bez bajtu caps (33 B / 41 B, format
 -- WIRE-v2) sa odrzucane (nil), jak w wire.js.
 local function parseFrame2(bytes)
@@ -183,6 +189,10 @@ local function parseFrame2(bytes)
   if t == FRAME_RESET_NOTIFY then
     if #bytes ~= 1 then return nil end
     return { type = "reset" }
+  end
+  if t == FRAME_PAIR_REJECT then
+    if #bytes ~= 1 then return nil end
+    return { type = "reject" }
   end
   return nil
 end
@@ -1177,6 +1187,45 @@ local function newContactMachine2(opts)
     return { kind = wasRepaired and "repaired" or "paired" }
   end
 
+  -- Odebrana PAIR_REJECT: kasuje NADAWCE jego najnowsza oczekujaca
+  -- oferte. Guard anty-spam: bez wiszacej oferty -> ignored, stan
+  -- nietkniety. Oferta PRZYCHODZACA (skrzyzowana) zostaje — strona HI
+  -- moze akceptowac (rp rxReject, wire.js:1793).
+  function m.rxReject()
+    if #m.pending == 0 then return { kind = "ignored" } end
+    m.pending[#m.pending] = nil
+    if m.state == "oczekuje" and #m.pending == 0 then
+      m.state = "niesparowany"
+    end
+    m.persist()
+    return { kind = "rejected" }
+  end
+
+  -- Rollback wlasnej oferty po bledzie wysylki (serwer: "Szepnij komu
+  -- co?" / brak celu na lokacji). Symetria z rxReject — zdejmuje
+  -- najnowsza oczekujaca oferte; przy pustej kolejce w stanie oczekuje
+  -- wraca do niesparowanego. Stan sparowany nietkniety (rp
+  -- clickPairFailed, wire.js:1811).
+  function m.clickPairFailed()
+    if #m.pending == 0 then return { kind = "ignored" } end
+    m.pending[#m.pending] = nil
+    if m.state == "oczekuje" and #m.pending == 0 then
+      m.state = "niesparowany"
+    end
+    m.persist()
+    return { kind = "rolled-back" }
+  end
+
+  -- Kasuje oferte przychodzaca (klik "Odrzuc" w banerze). Bez ramki
+  -- wysylanej — ramke PAIR_REJECT wysyla osobno doRejectClick (rp
+  -- clearIncomingOffer, wire.js:1826).
+  function m.clearIncomingOffer()
+    if not m.incoming then return false end
+    m.incoming = nil
+    m.persist()
+    return true
+  end
+
   -- Klik "Usun parowanie": najpierw ramka UNPAIR (szyfrowana), dopiero
   -- potem kasowanie kluczy — inwariant 5.5. W N/O bez kluczy: same
   -- lokalne czyszczenie, bez ramki.
@@ -1341,6 +1390,7 @@ local EXPORT = {
   FRAME_PAIR_ACCEPT = FRAME_PAIR_ACCEPT,
   FRAME_MSG = FRAME_MSG,
   FRAME_RESET_NOTIFY = FRAME_RESET_NOTIFY,
+  FRAME_PAIR_REJECT = FRAME_PAIR_REJECT,
   INNER2_TEXT = INNER2_TEXT,
   INNER2_WIPE_HISTORY = INNER2_WIPE_HISTORY,
   INNER2_UNPAIR = INNER2_UNPAIR,
@@ -1371,6 +1421,7 @@ local EXPORT = {
   buildPairAcceptFrame = buildPairAcceptFrame,
   buildMsgFrame = buildMsgFrame,
   buildResetNotifyFrame = buildResetNotifyFrame,
+  buildPairRejectFrame = buildPairRejectFrame,
   parseFrame2 = parseFrame2,
   buildWipeHistoryInner = buildWipeHistoryInner,
   buildUnpairInner = buildUnpairInner,

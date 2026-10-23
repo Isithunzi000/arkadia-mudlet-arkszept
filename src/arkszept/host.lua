@@ -334,15 +334,19 @@ end
 -- =================== Malowanie: baner ===================
 
 -- Mapowanie akcji banera (model zwraca strukture; rp: baner offer ma
--- Akceptuj + Odrzuc od 4.0.2 — odrzucenie dodane w M11; tu rezerwa).
+-- Akceptuj + Odrzuc — M11).
 local function paintBanner()
   local zone = "ban"
   hideZone(zone)
   local c = ui.activeContact
   local b = c and ui.renderBanner(c) or nil
   if not b then return 0 end
+  -- B6: baner oferty ma dwa przyciski (Akceptuj + Odrzuc, rp
+  -- index.ts:3946-3964) — tekst kurczony, oba CTA z tooltipami dg
+  local twoBtns = b.action2 ~= nil
+  local textW = twoBtns and (winW - 216) or (winW - 160)
   local lbl = ensureLabel(zone, WIN .. "/ban/text", 4, TOP_H + 2,
-    winW - 160, BAN_H - 4, b.text,
+    textW, BAN_H - 4, b.text,
     qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
   setLabelToolTip(lbl, b.title or b.text)
   local actionFn = nil
@@ -354,11 +358,24 @@ local function paintBanner()
     actionFn = function() ui.onAction(c, "reset-notify") end
   end
   if b.action and actionFn then
-    local btn = ensureLabel(zone, WIN .. "/ban/action", winW - 152,
-      TOP_H + 2, 148, BAN_H - 4, b.action,
+    local bx = twoBtns and (winW - 208) or (winW - 152)
+    local bw = twoBtns and 96 or 148
+    local btn = ensureLabel(zone, WIN .. "/ban/action", bx,
+      TOP_H + 2, bw, BAN_H - 4, b.action,
       qssButton(TOK.bg, TOK.accent))
+    if b.actionTooltip then setLabelToolTip(btn, b.actionTooltip) end
     setLabelClickCallback(btn, function()
       actionFn()
+      M.repaint()
+    end)
+  end
+  if twoBtns and b.kind == "offer" then
+    local rej = ensureLabel(zone, WIN .. "/ban/reject", winW - 106,
+      TOP_H + 2, 100, BAN_H - 4, b.action2,
+      qssButton(TOK.bg, TOK.accent))
+    if b.action2Tooltip then setLabelToolTip(rej, b.action2Tooltip) end
+    setLabelClickCallback(rej, function()
+      ui.onAction(c, "reject")
       M.repaint()
     end)
   end

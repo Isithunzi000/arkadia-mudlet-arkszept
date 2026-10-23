@@ -238,11 +238,16 @@ local function renderBanner(c)
       text = text,
       title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Akceptuj",
+      actionTooltip = "Akceptuj otrzymaną ofertę parowania",
+      -- B6: jawne odrzucenie oferty — rozmowca dostaje PAIR_REJECT
+      -- (rp baner oferty, index.ts:3958-3963; tooltipe werbatim)
+      action2 = "Odrzuć",
+      action2Tooltip = "Odrzucasz ofertę parowania — rozmówca dowie się o odrzuceniu",
       qss = QSS.bannerOffer,
     }
   end
   -- 2b) skrzyżowane oferty: akceptacja u obu stron niemozliwa bez resetu
-  if m.state == "oczekuje" and m.pendingCount and m.pendingCount > 0 then
+  if m.state == "oczekuje" and m.pendingCount and m.pendingCount() > 0 then
     local text = "Oferty parowania skrzyżowały się — zacznij od nowa"
     return {
       kind = "crossed",
@@ -567,6 +572,8 @@ function M.onAction(c, action)
     return logic() and logic().doPairClick(c)
   elseif action == "accept" then
     return logic() and logic().doAcceptClick(c)
+  elseif action == "reject" then
+    return logic() and logic().doRejectClick(c)
   elseif action == "unpair" then
     return logic() and logic().doUnpairClick(c)
   elseif action == "reset-notify" then
@@ -1693,7 +1700,10 @@ function M.onComposerEvent(event, arg)
     local objs = okG and gmcp_objects.getObjectsOnLocation() or {}
     local names = {}
     for _, o in ipairs(objs) do
-      if o.__category == "player" or o.__category == "team" then
+      -- B1 1:1 z dg (index.ts:5109-5116): __category "player" = my sami;
+      -- inni gracze bez druzyny siedza w "rest-noncombat" — bez filtra
+      -- allowlist; wybor robia nazwy kontaktow w mcAutoSelect.
+      if o.__category ~= "player" then
         names[#names + 1] = o.desc or ""
       end
     end

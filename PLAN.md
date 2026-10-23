@@ -923,6 +923,12 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     2026-10-23 (commit 77a4815d; RED test_b5 11/11; bugi: klucz
     handlers.echo, grupa przechwytująca aliasu aktualizuj;
     WERYFIKACJE §32)
+  - [x] M11 B6 jawne odrzucenie oferty (PAIR_REJECT 0x05) + fix B1 +
+    fix canAcceptOffer — gotowe 2026-10-23 (RED test_reject 14/14 na
+    starym kodzie; bugi: pendingCount funkcja vs getter JS w
+    canAcceptOffer i renderBanner, m.incoming tablica bajtów nie
+    rekord, atrapa maszyny w test_host kodowała błędny kontrakt;
+    WERYFIKACJE §33)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)
