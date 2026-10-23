@@ -911,6 +911,18 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     FAILS=0: 20/20 modułów ok, showImageEntry png=true/webp=false;
     tag v1.0.1, Release run 37534497981 success; re-vendor testy-live
     cc3e93ac; WERYFIKACJE §29)
+- [x] M10a ikony PNG do paczki (UI-D9) — gotowe 2026-10-23 (commity
+    f455316 + f6bd2175; RED strażników check_icons/icons.test na
+    starym kodzie; 120 PNG + manifest sha256; WERYFIKACJE §30)
+  - [x] M10b fizyczny binding panelu desktop (host.lua + model
+    headless w ui.lua) — gotowe 2026-10-23 (commit 5fde14b3; RED
+    test_host A/B; 14 scenariuszy H1-H14; fix ui.contacts w
+    bootstrapie; stopka listy [+ Dodaj kontakt]/[gear] U1/U2;
+    WERYFIKACJE §31)
+  - [x] M10c printy B5 + glue hosta + alias szerokości — gotowe
+    2026-10-23 (commit 77a4815d; RED test_b5 11/11; bugi: klucz
+    handlers.echo, grupa przechwytująca aliasu aktualizuj;
+    WERYFIKACJE §32)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

@@ -1215,3 +1215,86 @@ vitest mirror-sync 3/3; pelny vitest: czerwien wyłacznie pre-existing
 (truwer/dargoth mirrors nieobecne lokalnie). Sync-publish
 (packages.mudlet.org) NIE uruchomiony — wyłacznie ręczny
 workflow_dispatch ownera.
+
+## §30 — M10a: ikony PNG do paczki (UI-D9, 2026-10-23)
+
+Kontekst: fala M10 (fizyczny UI Mudleta) potrzebuje assetow ikon bez
+zaleznosci runtime — 20 nazw x 2 warianty (dim/accent) x 3 rozmiary
+(16/24/32) = 120 PNG renderowanych z sciezek SVG 1:1 z dg.
+
+RED: tests/guards/check_icons.py + tests/node/icons.test.mjs padaly na
+starym kodzie (brak katalogu src/arkszept/icons/, brak manifestu).
+GREEN: scripts/build_icons.py (cairosvg dev-side; import lokalny w
+funkcji — modul laduje sie bez zaleznosci), manifest
+src/arkszept/icons.sha256 ("sha256  rel\n") generowany przy renderze,
+build_mpackage.py doklada icons/*.png do zipa, check_metadata.py liczy
+wpisy zip dynamicznie z dysku. CI: fix f6bd2175 — strażnik nie renderuje
+SVG w CI (brak cairosvg), weryfikuje bajty PNG z manifestem (hashlib).
+
+Bramki: determinizm --check 2x identyczne bajty, unittest/lua/node
+zielone, CI Validate XML + Tests success (f455316 + f6bd2175).
+
+## §31 — M10b: fizyczny binding panelu desktop (host.lua, 2026-10-23)
+
+Kontekst: dotychczas ui.lua byl modelem z HTML-stringami dla
+mudlet-web; desktopowemu Mudletowi brakowalo natywnej powierzchni.
+
+Architektura: ui.lua = wlasciciel stanu (model headless, API
+setPanelAdapter/onRepaint/viewState + formularze 1:1 z dg:
+NAME_RE ^[A-Za-z]+$, normalizeName, validateContactFields,
+submitAddForm/submitEditForm/deleteActiveContact); host.lua = glucha
+powierzchnia natywna (userwindow + label/minikonsole/cmdline,
+leniwe tworzenie widgetow, zero HTML, kliki -> zamkniety zbior
+handlerow modelu).
+
+RED (tests/lua/test_host.lua na starym kodzie): A) cannot open
+src/arkszept/host.lua; B) attempt to call field 'setPanelAdapter'
+(a nil value). GREEN: 14 scenariuszy H1-H14 (leniwe tworzenie,
+otwarcie aliasem, lista+kontakt, kompozer Enter przez setCmdLineAction,
+prefs table.save/load, ikony PNG/fallback glifu, menu z Tak/Nie,
+formularze add/edit z komunikatami 1:1, TTL, banery desync/offer,
+emoji panel bez wysylki, teardown/reattach).
+
+Bugi znalezione przy GREEN: ui.contacts nigdy nie sync'owane z
+wiring.contacts (lista zawsze pusta — fix w bootstrapie:
+uiB.contacts = M.contacts); readCmd preferowal getCommandLine nad
+mirror (Enter czysci pole — wartosc ginela); overlaye rysowane tylko w
+strefie rozmowy — formularz Dodaj kontakt martwy bez aktywnego
+kontaktu (dg: staly przycisk [+ Dodaj kontakt] + [gear] w stopce
+listy, U1/U2 — dodany do paintList).
+
+Bramki: lua 20/20, node 31/31, unittest 12/12, determinizm, ikony OK,
+metadata OK. Commit 5fde14b3, CI Validate XML + Tests success.
+
+## §32 — M10c: printy B5 na ekran gry + glue hosta + alias szerokosci (2026-10-23)
+
+Kontekst: dg drukuje pomaranczowe notki przez output.print
+(ORANGE_HEX #e08a3c) za kazda zjedzona linie szyfrogramu — port
+zjadal linie bez sladu w oknie gry.
+
+RED (tests/lua/test_b5.lua, 11 scenariuszy — kazdy padal na starym
+kodzie): glue panelu, print zaproszenia/akceptacji, notki odbioru
+szeptu/telepatii, notka desync, notka echa wlasnego, print
+dostarczenia oferty, alias szerokosc, alias aktualizuj, preferencja
+hosta przy obrazie.
+
+GREEN: printGame w wiring (hecho #e08a3c, fallback echo); printy w
+logic przez hook M.printGame (oferta/akceptacja dg 1575/1591, desync
+dg 1641, pair-offer dostarczone dg 811, echoNotice dg 2025);
+bootstrap wola host.attach gdy createUserWindow dostepne;
+onImageReceived preferuje hosta; alias "/arkszept szerokosc
+waska|szeroka|auto" (UI-D4).
+
+Realne bugi portu wykryte przez RED: (1) transport.dispatch czyta
+handlers.echo, wiring rejestrowal onEcho — echo wlasne nigdy nie
+docieralo, pendingSends rozstrzygaly sie timeoutem; (2) wzorzec
+aliasu bez grupy przechwytujacej — "/arkszept aktualizuj" otwieral
+panel zamiast updater.check(true).
+
+Uwaga harnessowa: pelna sekwencja testow wspoldzieli sesje — obca
+ramka z licznikiem kolizyjnym odpada jako "dup" na sesji innego
+kontaktu (zachowanie 1:1 z rp); test desync uzywa licznika ponad
+wczesniejszymi sesjami.
+
+Bramki: lua 21/21, node 31/31, unittest 12/12, determinizm, ikony OK,
+metadata OK. Commit 77a4815d, CI Validate XML + Tests success.
