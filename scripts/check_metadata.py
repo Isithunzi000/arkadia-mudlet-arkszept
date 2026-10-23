@@ -58,7 +58,12 @@ def main():
 
         with zipfile.ZipFile(os.path.join(tmp, build_mpackage.PACKAGE + ".mpackage")) as zf:
             names = sorted(zf.namelist())
-            if names != sorted(["config.lua", "arkadia_mudlet_arkszept.xml"]):
+            icons_dir = os.path.join(ROOT, "src", "arkszept", "icons")
+            expected = ["config.lua", "arkadia_mudlet_arkszept.xml"]
+            if os.path.isdir(icons_dir):
+                expected += sorted("icons/" + f for f in os.listdir(icons_dir)
+                                   if f.endswith(".png"))
+            if names != sorted(expected):
                 fail("nieoczekiwane wpisy zipa: %r" % names)
             cfg = zf.read("config.lua").decode("utf-8")
         cv = re.search(r'^version = "([^"]+)"', cfg, re.MULTILINE)

@@ -84,6 +84,18 @@ def build_zip(out_dir):
         "config.lua": config_lua(version).encode("utf-8"),
         build_xml.XML_NAME: xml_bytes,
     }
+    # Ikony panelu (UI-D9): wygenerowane przez build_icons.py do
+    # src/arkszept/icons/. W paczce laduja jako icons/<nazwa>.png;
+    # host.lua czyta je spod katalogu profilu pakietu (M10b).
+    icons_dir = os.path.join(ROOT, "src", "arkszept", "icons")
+    if not os.path.isdir(icons_dir):
+        raise SystemExit(
+            "BLAD: brak src/arkszept/icons/ — uruchom scripts/build_icons.py")
+    for fname in sorted(os.listdir(icons_dir)):
+        if not fname.endswith(".png"):
+            continue
+        with open(os.path.join(icons_dir, fname), "rb") as f:
+            entries["icons/" + fname] = f.read()
     with zipfile.ZipFile(mpackage_path, "w") as zf:
         for arcname in sorted(entries):
             write_entry(zf, arcname, entries[arcname])
