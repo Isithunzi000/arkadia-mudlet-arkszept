@@ -136,8 +136,12 @@ local function t_unseen_other_and_closed()
   openPanel()
   ui.switchTo("Norbert")
   host.repaint()
+  -- baza: rx accept wpisuje sie przez appendHistory (dg 1593-1607) —
+  -- fixture parowania sam liczy +1, gdy rozmowy nie ogladamy (M12c-1)
+  local u0 = c2.unseenCount or 0
   peerText(peer2, "Oktawian", "halo", 0)
-  assert(c2.unseenCount == 1, "inny kontakt: unseen +1 (dg)")
+  assert(c2.unseenCount == u0 + 1, "inny kontakt: unseen +1 (dg), jest: "
+    .. tostring(c2.unseenCount) .. " (baza " .. tostring(u0) .. ")")
   -- zamkniety panel: wiadomosc do aktywnego kontaktu tez liczy (dg)
   closePanel()
   peerText(peerM, "Norbert", "druga", 0)
@@ -149,9 +153,12 @@ end
 local function t_switchto_marks_read()
   local c, peer = pairedWorld("Patryk", "patryka", "patrykowi", 55)
   closePanel()
+  -- baza: rx accept liczy unseen przez appendHistory (dg, M12c-1)
+  local u0 = c.unseenCount or 0
   peerText(peer, "Patryk", "nie przeczytane", 0)
   peerText(peer, "Patryk", "tez nie", 1)
-  assert(c.unseenCount == 2, "fixture: 2 nieprzeczytane")
+  assert(c.unseenCount == u0 + 2, "fixture: 2 nieprzeczytane ponad baze, jest: "
+    .. tostring(c.unseenCount) .. " (baza " .. tostring(u0) .. ")")
   openPanel()
   ui.switchTo("Patryk")
   host.repaint()

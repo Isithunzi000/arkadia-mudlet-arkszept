@@ -222,8 +222,11 @@ local function t_badge_active_skip()
   cB.unseenCount = 2
   host.repaint()
   local badgeActive, badgeOther = false, false
-  for name, _ in pairs(stub.state().widgets.byName) do
-    if string.find(name, "/list/") and string.find(name, "/badge$") then
+  for name, rec in pairs(stub.state().widgets.byName) do
+    -- tylko WIDOCZNE badge'e: host chowa stara etykiete przez hideZone
+    -- przy kazdym repaint (tekst w slocie zostaje — dg przemalowuje DOM)
+    if rec.visible ~= false
+        and string.find(name, "/list/") and string.find(name, "/badge$") then
       local e = stub.echoesOf(name)
       if e[#e] == "3" then badgeActive = true end
       if e[#e] == "2" then badgeOther = true end

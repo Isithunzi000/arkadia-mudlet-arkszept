@@ -575,9 +575,15 @@ function M.onAction(c, action)
   elseif action == "reject" then
     return logic() and logic().doRejectClick(c)
   elseif action == "unpair" then
-    return logic() and logic().doUnpairClick(c)
+    -- dg 4575: po sukcesie widok SAS znika (parowanie skasowane)
+    local r = logic() and logic().doUnpairClick(c)
+    if r then M.closeSasView() end
+    return r
   elseif action == "reset-notify" then
-    return logic() and logic().doResetNotifyClick(c)
+    -- dg 4606: po sukcesie widok SAS znika (klucze skasowane)
+    local r = logic() and logic().doResetNotifyClick(c)
+    if r then M.closeSasView() end
+    return r
   elseif action == "confirm-sas" then
     M.confirmSas(c)
     return nil
@@ -806,6 +812,11 @@ local function hookLogicStatus()
   lg.setStatus = function(text, kind) setStatus(text) end
   -- B2: leniwie (M.isConversationVisible zdefiniowane nizej w module)
   lg.isConversationVisible = function(c) return M.isConversationVisible(c) end
+  -- dg isActiveContact (index.ts:1376): zgodnosc NAZWY z aktywna rozmowa
+  lg.isActiveContact = function(c)
+    return M.activeContact ~= nil and c ~= nil
+      and M.activeContact.name == c.name
+  end
   lg.onPendingTimeout = function(p)
     -- widoczny kontakt odswieza historie; inny liczy niewidziane
     if M.activeContact and p.contactName == M.activeContact.name then
@@ -814,7 +825,10 @@ local function hookLogicStatus()
       local c = lg.findContactByName and lg.findContactByName(p.contactName)
       if c then c.unseenCount = (c.unseenCount or 0) + 1 end
     end
-    renderContactList()
+    -- lookup przez M: closure powstaje PRZED definicja local
+    -- renderContactList nizej — bezposrednie wywolanie szlo w globala
+    -- i crashowalo nil-em (latentny blad, wykryty w M12c-1)
+    M.renderContactList()
   end
 end
 hookLogicStatus()

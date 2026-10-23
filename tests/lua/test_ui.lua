@@ -119,13 +119,16 @@ local function t_f3_send_button_diacritics()
 end
 
 local function t_f4_name_texts_case_free()
-  for _, s in ipairs({'"Sparowano: "', '"Oferta parowania: "',
-      '"Wysłano ofertę parowania: "'}) do
+  -- dg 4.0.9/2+ (M12c-1 sync): sukces parowania dopiero na echu, teksty
+  -- z imieniem w formie "z X" / "dla X" / "od X" (index.ts:803-828,
+  -- 1568-1573, 1593-1607)
+  for _, s in ipairs({'"Sparowano z "', '"Oferta parowania od "',
+      '"Wysłano ofertę parowania dla "'}) do
     assertIn(s, SRC.logic, "logic.lua")
   end
-  for _, s in ipairs({'"Sparowano z "', '"Oferta parowania od "',
+  for _, s in ipairs({'"Sparowano: "', '"Oferta parowania: "',
       '"Otrzymano ofertę parowania od "',
-      '"Wysłano ofertę parowania do "'}) do
+      '"Wysłano ofertę parowania do "', '"Wysłano ofertę parowania: "'}) do
     assertNotIn(s, SRC.logic .. SRC.ui, "logic/ui")
   end
 end

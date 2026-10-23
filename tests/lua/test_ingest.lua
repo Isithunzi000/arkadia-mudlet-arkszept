@@ -144,6 +144,10 @@ local function loadHarness()
     end,
     appendHistory = function(c, entry)
       logicStub.history[#logicStub.history + 1] = { c = c, e = entry }
+      -- kontrakt dg appendHistory (index.ts:3726): liczy unseen, gdy
+      -- rozmowy nie ogladamy — w tej suficie brak UI, wiec zawsze licz
+      -- (M12c-1: bump przeniesiony z wiring.bumpUnseen do appendHistory)
+      c.unseenCount = (c.unseenCount or 0) + 1
     end,
     reportDesync = function(c)
       logicStub.desyncNotes = logicStub.desyncNotes + 1

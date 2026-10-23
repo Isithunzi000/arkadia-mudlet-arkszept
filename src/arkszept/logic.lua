@@ -13,7 +13,10 @@ local NAME_RE = "^[A-Za-z]+$"
 local HISTORY_CAP = wire.HISTORY_CAP
 local TELEPATHY_MAX_LINES = 2 -- cap ramki telepatii (rp index.ts 1:1)
 
-local MISSING_FORMS = "Brakuje form dla %s (menu ⋮ → Edytuj kontakt)"
+-- rp gateForms (index.ts:1290-1300): komunikat z imieniem, lista brakujacych
+-- form i kontekstem akcji; skutki (wpis info/error + status) w gateForms.
+local MISSING_FORMS = "Brakuje form dla %s: %s (%s)."
+  .. " Uzupełnij: menu ⋮ → Edytuj kontakt"
 
 local function normalizeName(raw)
   if not raw then return nil end
@@ -25,6 +28,45 @@ end
 M.normalizeName = normalizeName
 M.MISSING_FORMS = MISSING_FORMS
 M.TELEPATHY_MAX_LINES = TELEPATHY_MAX_LINES
+
+-- rp warstwa komunikatow UI (index.ts:2941-2957): surowe powody z wire
+-- nigdy wprost na ekran — mapa + fallback powod / "nieznany błąd".
+local SEAL_REASON_HUMAN = {
+  ["sesja zamknieta"] = "sesja została zamknięta",
+  ["przepelnienie licznika wysylkowego"] = "przekroczono limit wiadomości sesji — napraw szyfrowanie",
+  ["awaria zapisu stanu — wysylka przerwana"] = "nie udało się zapisać stanu sesji — spróbuj ponownie",
+  ["brak oferty do akceptacji"] = "rozmówca nie wysłał oferty parowania",
+  ["self-pair zakazany"] = "nie możesz sparować kontaktu z samym sobą",
+  ["pierwszenstwo strony LO — czekaj na akceptacje wlasnej oferty"] = "jednocześnie wysłaliście oferty parowania — poczekaj chwilę i spróbuj ponownie",
+}
+local function humanizeSealReason(reason)
+  if not reason then return "nieznany błąd" end
+  return SEAL_REASON_HUMAN[reason] or reason
+end
+M.humanizeSealReason = humanizeSealReason
+
+-- rp MSG_KEYGEN_FAIL (index.ts:2956) — awaria keygen (brak entropii).
+local MSG_KEYGEN_FAIL = "Nie udało się wygenerować kluczy — napisz coś w grze i spróbuj ponownie"
+M.MSG_KEYGEN_FAIL = MSG_KEYGEN_FAIL
+
+-- rp MC_ERROR_REASONS (index.ts:1841-1847): krotkie powody do wiersza
+-- statusu dymka multicast (per odbiorca).
+local MC_ERROR_REASONS = {
+  generic = "zła forma albo offline",
+  offline = "offline",
+  inactive = "telepatia nie działa",
+}
+M.MC_ERROR_REASONS = MC_ERROR_REASONS
+
+-- sesja drutu: active() to CLOSURE (wire.lua:928), w atrupach bywa
+-- boolean — odczyt zawsze przez ten helper (dg !session.active).
+local function sessionActive(s)
+  if not s then return false end
+  local a = s.active
+  if type(a) == "function" then return a() and true or false end
+  return a == true
+end
+M.sessionActive = sessionActive
 
 -- ===== A1/A2: echa wysylek, kolizje msgId, namespace kontrolek =====
 -- Stale rp index.ts:81-82,108 (werbatim). Forward-deklaracje: definicje
@@ -49,8 +91,17 @@ local lastSentRef, lastSentAt, noteSent
 -- Zwracaja ramke do wyslania lub nil gdy brak.
 function M.doPairClick(c)
   if not c or not c.machine then return nil end
+  -- parowanie wylacznie szeptem (osoba na lokacji) — wymaga celownika,
+  -- nawet gdy kontakt ma ustawiony nosnik telepatia (dg 4417)
+  local ok, gateErr = M.gateForms(c, "szept", "parowanie")
+  if not ok then return nil, gateErr end
   if M.stirEntropy then M.stirEntropy("pair") end
-  local r = c.machine:clickPair()
+  -- dg 4425-4431: awaria keygen -> status MSG_KEYGEN_FAIL, zero ramki
+  local okK, r = pcall(function() return c.machine:clickPair() end)
+  if not okK then
+    M.setStatus(MSG_KEYGEN_FAIL, "error")
+    return nil
+  end
   controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
   lastSentAt = M.nowMs()
   lastSentRef = { contactName = c.name, ctrl = "pair-offer" }
@@ -59,31 +110,52 @@ function M.doPairClick(c)
     -- "szept" — parowanie z osoba na lokacji); UI nie dobiera sie do
     -- ramki kontrolnej. Bez tego oferta ginela w warstwie UI.
     local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept")
-    if not sent.ok then return nil end
+    if not sent.ok then
+      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+      return nil
+    end
   end
-  if c.history then
-    -- teksty F-4 werbatim: z imieniem po dwukropku, bez odmiany przypadkow
-    wire.pushCapped(c.history, {
-      kind = "system", dir = "out",
-      text = "Wysłano ofertę parowania: " .. tostring(c.name),
-      ts = os.time(),
-    }, HISTORY_CAP)
-  end
+  -- dg 4449-4452 (fala 4.0.9/2): ZERO optymistycznego wpisu — sukces
+  -- (historia + printGame) dopiero w onDelivered echa; tu status
+  -- neutralny. Blad gry w trakcie wysylki obsluguje handleSendError
+  -- (rollback maszyny + wpis) — port synchroniczny, flaga
+  -- pairCtrlSendFailed z dg niepotrzebna.
+  M.setStatus("Wysyłanie oferty parowania…", "info")
   return r and r.frame or nil
 end
 
 function M.doAcceptClick(c)
   if not c or not c.machine then return nil end
-  local r = c.machine:clickAccept()
+  -- akceptacja parowania tez szeptem — symetrycznie z oferta (dg 4464)
+  local ok, gateErr = M.gateForms(c, "szept", "parowanie")
+  if not ok then return nil, gateErr end
+  if M.stirEntropy then M.stirEntropy("accept") end
+  -- dg 4472-4478: awaria keygen -> MSG_KEYGEN_FAIL; odmowa maszyny
+  -- (brak oferty / self-pair / pierwszenstwo LO) -> "Nie wysłano: ..."
+  local okK, r = pcall(function() return c.machine:clickAccept() end)
+  if not okK then
+    M.setStatus(MSG_KEYGEN_FAIL, "error")
+    return nil
+  end
+  if r and r.ok == false then
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(r.reason), "error")
+    return nil
+  end
   controlEcho.register(ctlKey("AAA"), { kind = "pair-accept", contactName = c.name })
   lastSentAt = M.nowMs()
   lastSentRef = { contactName = c.name, ctrl = "pair-accept" }
-  c.desync = false
   if r and r.frame then
     -- M7b-fix 1:1 rp (index.ts:4211): akceptacja tez szeptem
     local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept")
-    if not sent.ok then return nil end
+    if not sent.ok then
+      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+      return nil
+    end
   end
+  c.desync = false -- akceptacja = nowa sesja, desync przestaje obowiazywac
+  -- sukces (historia "Sparowano z X") dopiero w onDelivered echa (dg
+  -- 4501); tu status neutralny.
+  M.setStatus("Wysyłanie akceptacji parowania…", "info")
   return r and r.frame or nil
 end
 
@@ -106,7 +178,13 @@ function M.doRejectClick(c)
   -- M11 1:1 rp (index.ts:4525): odrzucenie szeptem, msgId "AAA"
   local frame = wire.buildPairRejectFrame()
   local sent = transport.sendFrameLines(c, frame, "AAA", "szept")
-  if not sent.ok then return nil end
+  if not sent.ok then
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+    return nil
+  end
+  -- widocznosc w oknie gry + wpis w historii dopiero w onDelivered echa
+  -- (dg 4537); tu status neutralny.
+  M.setStatus("Wysyłanie odrzucenia oferty…", "info")
   return frame
 end
 
@@ -125,6 +203,8 @@ end
 -- zwracaja tabele {frame}; adapter bierze tylko ramke.
 function M.doUnpairClick(c)
   if not c or not c.machine then return nil end
+  if not M.gateForms(c, "szept", "usunięcie parowania") then return nil end
+  if M.stirEntropy then M.stirEntropy("unpair") end
   -- destrukturyzacja 1:1 rp: ramka UNPAIR szyfrowana PRZED teardown
   -- kluczy (inwariant 5.5 wymuszony przez silnik)
   local frame = c.machine:clickUnpair().frame
@@ -135,20 +215,42 @@ function M.doUnpairClick(c)
     lastSentRef = { contactName = c.name, ctrl = "unpair" }
     -- M7b-fix 1:1 rp (index.ts:4248): UNPAIR szyfrowany PRZED teardown
     -- kluczy wylatuje na drut; ramka zwracana tylko dla kontraktu.
-    transport.sendFrameLines(c, frame, msgId)
+    local sent = transport.sendFrameLines(c, frame, msgId)
+    if not sent.ok then
+      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+      return nil
+    end
   end
+  -- dg 4566-4574: wpis + status + kasowanie desync po wysylce
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+    text = "Parowanie usunięte — klucze sesji skasowane" })
+  M.setStatus("Parowanie usunięte", "info")
+  c.desync = false
   return frame
 end
 
 function M.doResetNotifyClick(c)
   if not c or not c.machine then return nil end
+  if not M.gateForms(c, "szept", "naprawa szyfrowania") then return nil end
+  if M.stirEntropy then M.stirEntropy("reset") end
   -- rp doResetNotifyClick: rejestr echa kontrolnego, bez lastSentRef
   -- (reset nie ma wpisu w CTRL_ERROR_MSGS; blad gry nie jest do niego
   -- przypisywany — rp index.ts:4267-4277)
   controlEcho.register(ctlKey("AAA"), { kind = "reset", contactName = c.name })
   -- M7b-fix 1:1 rp (index.ts:4282): reset-notify tez sam wylatuje
   local frame = c.machine:clickResetNotify().frame
-  if frame then transport.sendFrameLines(c, frame, "AAA") end
+  if frame then
+    local sent = transport.sendFrameLines(c, frame, "AAA")
+    if not sent.ok then
+      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+      return nil
+    end
+  end
+  -- dg 4598-4605: wpis + status + kasowanie desync po wysylce
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+    text = "Wysłano żądanie naprawy — sparuj ponownie" })
+  M.setStatus("Wysłano żądanie naprawy", "info")
+  c.desync = false
   return frame
 end
 
@@ -182,21 +284,17 @@ function M.handleControlFrame2(c, pub, frame)
     -- M7a2: oferta obslugiwana w kazdym stanie (rxOffer sam rozpoznaje
     -- skrzyzowanie/re-pair); w P notka zamiast automatycznego re-pair
     local r = m.rxOffer(pub, frame.caps)
-    local txt = "Oferta parowania: "
-    if r.crossed and not r.canAccept then
-      txt = txt .. "ktoś inny już zaproponował Ci parowanie."
-    else
-      txt = txt .. "kliknij „Akceptuję” w panelu."
-    end
-    wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
-    -- B2 (rp appendHistory wasAtBottom): rozmowa ogladana nie liczy —
-    -- hook podpina ui (logic nie moze require'owac ui: cykl)
-    if not (M.isConversationVisible and M.isConversationVisible(c)) then
-      c.unseenCount = (c.unseenCount or 0) + 1
-    end
+    -- dg 1568-1573: wpis info/info (appendHistory liczy unseen)
+    M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+      text = "Oferta parowania od " .. tostring(c.name) })
     -- B5: widocznosc w oknie gry — bez wskazowki "/arkszept" (logi)
     if M.printGame then
       M.printGame(c.name .. " zaprasza Cię do tajemniczej rozmowy")
+    end
+    -- dg 1576-1583: przy skrzyzowaniu bez pierwszenstwa — drugi wpis
+    if r.crossed and not r.canAccept then
+      M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+        text = "Obie strony wysłały ofertę naraz — poczekaj, aż rozmówca zaakceptuje Twoją." })
     end
     return
   end
@@ -208,11 +306,19 @@ function M.handleControlFrame2(c, pub, frame)
       M.printGame(c.name .. " przyjmuje zaproszenie do tajemniczej rozmowy")
     end
     c.desync = false -- nowa sesja = synchronizacja odbudowana (rp)
-    -- F-4 werbatim: imie po dwukropku, bez odmiany
+    -- dg 1593-1607: wpis info (success / repaired info) + status tylko
+    -- dla aktywnej rozmowy (isActiveContact = zgodnosc nazwy, dg 1376)
     local txt = r.kind == "repaired"
-      and "Szyfrowanie naprawione."
-      or ("Sparowano: " .. tostring(c.name))
-    wire.pushCapped(c.history, { kind = "system", dir = "in", text = txt, ts = os.time() }, HISTORY_CAP)
+      and ("Ponowne parowanie z " .. tostring(c.name)
+        .. " — porównaj kod bezpieczeństwa (weryfikacja skasowana)")
+      or ("Sparowano z " .. tostring(c.name)
+        .. " — porównaj kod bezpieczeństwa")
+    M.appendHistory(c, { ts = os.time(), dir = "info",
+      kind = r.kind == "repaired" and "info" or "success", text = txt })
+    if M.isActiveContact and M.isActiveContact(c) then
+      M.setStatus("Sparowano z " .. tostring(c.name)
+        .. " — porównaj kod bezpieczeństwa", "success")
+    end
     return
   end
   if frame.kind == "reject" then
@@ -223,16 +329,18 @@ function M.handleControlFrame2(c, pub, frame)
     if M.printGame then
       M.printGame(c.name .. " odrzuca zaproszenie do tajemniczej rozmowy")
     end
-    wire.pushCapped(c.history, { kind = "system", dir = "in",
-      text = "Odrzucono ofertę parowania przez " .. tostring(c.name),
-      ts = os.time() }, HISTORY_CAP)
+    -- dg 1616-1622: wpis info/info (liczy unseen przez appendHistory)
+    M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+      text = "Odrzucono ofertę parowania przez " .. tostring(c.name) })
     return
   end
   if frame.kind == "reset" then
     local r = m.rxResetNotify()
     if r.kind == "noop" then return end
     c.desync = false -- rozmowca skasowal stan — desync przestaje obowiazywac
-    wire.pushCapped(c.history, { kind = "system", dir = "in", text = "Rozmówca zresetował szyfrowanie.", ts = os.time() }, HISTORY_CAP)
+    -- dg 1626-1631: wpis info/info
+    M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+      text = "Rozmówca naprawił szyfrowanie — parowanie i klucze skasowane, sparujcie ponownie" })
     return
   end
 end
@@ -245,7 +353,14 @@ function M.reportDesync(c)
       .. " się rozminęły; kliknij „Napraw szyfrowanie” i sparuj ponownie")
   end
   if not c then return end
-  c.desync = true
+  c.desync = true -- zrodlo banera desync (strefa 2), RAM-only
+  -- dg 1645-1650: wpis info/error z tekstem banera
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "error",
+    text = "Nie można odszyfrować wiadomości — klucze obu stron się rozminęły. Kliknij „Napraw szyfrowanie” i sparuj ponownie." })
+  -- dg 1653-1655: status tylko dla aktywnej rozmowy
+  if M.isActiveContact and M.isActiveContact(c) then
+    M.setStatus("Klucze obu stron się rozminęły — kliknij „Napraw szyfrowanie”", "error")
+  end
 end
 
 -- Usuniecie przychodzacej wiadomosci (tombstone, rp 1450-1474).
@@ -274,8 +389,14 @@ function M.epochOf(c)
   return table.concat(parts)
 end
 
+-- rp appendHistory (index.ts:3726): wpis + licznik niewidzianych, gdy
+-- rozmowy nie ogladamy (adaptacja M12a: brak API scrolla minikonsoli —
+-- "ogladana" = aktywna + panel otwarty + bez modala; hook podpina ui).
 function M.appendHistory(c, msg)
   wire.pushCapped(c.history, msg, HISTORY_CAP)
+  if not (M.isConversationVisible and M.isConversationVisible(c)) then
+    c.unseenCount = (c.unseenCount or 0) + 1
+  end
 end
 
 -- Formy (dopełniacz/dopełniacz?) — rp gateForms/missingForms:
@@ -292,11 +413,17 @@ function M.missingForms(c, channel)
   return missing
 end
 
+-- rp gateForms (index.ts:1290-1300): wpis w historii (info/error) + status,
+-- zwrot false z komunikatem dla wywolujacego. Wariant czysty (bez skutkow)
+-- dla nog multicastu: missingForms wprost (dg nie bramkuje nog gateForms).
 function M.gateForms(c, channel, context)
   local missing = M.missingForms(c, channel)
   if #missing == 0 then return true, nil end
-  local label = context or channel
-  return false, string.format(MISSING_FORMS, label)
+  local msg = string.format(MISSING_FORMS, tostring(c and c.name or "?"),
+    table.concat(missing, ", "), context or channel)
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "error", text = msg })
+  M.setStatus(msg, "error")
+  return false, msg
 end
 
 function M.pairTooltip(c)
@@ -489,27 +616,40 @@ controlEcho = wire.newEchoTracker{
     elseif meta and meta.kind == "wipe" then
       M.setStatus("Wysłano żądanie wyczyszczenia — dostarczono do serwera", "success")
     elseif meta and meta.kind == "pair-offer" then
-      -- echo przychodzi po zakonczeniu doPairClick — komunikat musi
-      -- niesc te sama informacje, bo nadpisuje status po kliku
-      M.setStatus("Wysłano ofertę parowania — dostarczono do serwera", "success")
-      -- B5: parowanie widoczne tez w oknie gry — zamkniety panel inaczej
-      -- ukrywa caly flow (rp index.ts:811)
-      if M.printGame and meta.contactName then
-        M.printGame("Wysłano zaproszenie do tajemniczej rozmowy dla "
-          .. meta.contactName)
+      -- fala 4.0.9/2 (dg 797-816): echo = dopiero teraz wiemy, ze oferta
+      -- wyszla. Historia + printGame przeniesione z doPairClick.
+      local host = meta.contactName and findContactByName(meta.contactName) or nil
+      if host then
+        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "info",
+          text = "Wysłano ofertę parowania dla " .. meta.contactName })
+        -- B5: parowanie widoczne tez w oknie gry — zamkniety panel inaczej
+        -- ukrywa caly flow (rp index.ts:811)
+        if M.printGame then
+          M.printGame("Wysłano zaproszenie do tajemniczej rozmowy dla "
+            .. meta.contactName)
+        end
       end
+      M.setStatus("Wysłano ofertę parowania dla "
+        .. tostring(meta.contactName or "?") .. " — dostarczono do serwera", "success")
     elseif meta and meta.kind == "pair-accept" then
-      -- 1e: wersja z imieniem (jak wpis w historii)
-      M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
+      -- 1e (dg 817-829): wpis z imieniem + status — sukces dopiero na
+      -- echo, nie optymistycznie w doAcceptClick
+      local host = meta.contactName and findContactByName(meta.contactName) or nil
+      if host then
+        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "success",
+          text = "Sparowano z " .. meta.contactName
+            .. " — porównaj kod bezpieczeństwa" })
+      end
+      M.setStatus("Sparowano z " .. tostring(meta.contactName or "?")
         .. " — porównaj kod bezpieczeństwa", "success")
     elseif meta and meta.kind == "pair-reject" then
       -- B6: widocznosc po stronie odrzucajacej dopiero na echo
       -- (symetria z pair-offer) — rp index.ts:829-843
       local host = meta.contactName and findContactByName(meta.contactName) or nil
       if host then
-        wire.pushCapped(host.history, { kind = "system", dir = "out",
-          text = "Odrzucono ofertę parowania od " .. meta.contactName,
-          ts = os.time() }, HISTORY_CAP)
+        -- dg 833-838: wpis info/info
+        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "info",
+          text = "Odrzucono ofertę parowania od " .. meta.contactName })
         if M.printGame then
           M.printGame("Odrzucasz zaproszenie do tajemniczej rozmowy od "
             .. meta.contactName)
@@ -524,19 +664,36 @@ controlEcho = wire.newEchoTracker{
   onTimeout = function(meta)
     if meta and meta.kind == "mc-del-leg" then
       -- C2: brak echa DELETE nogi — noga nietknieta, status + retry
-      M.setStatus("Niedoręczono usunięcie: " .. tostring(meta.contactName or "?"), "error")
+      M.setStatus("Niedoręczono usunięcie do " .. tostring(meta.contactName or "?"), "error")
       if meta.resolve then meta.resolve(false) end
     elseif meta and meta.kind == "del" then
       -- fala D: brak echa DELETE 1:1 — wpis zostaje, status + retry
-      M.setStatus("Niedoręczono usunięcie: " .. tostring(meta.contactName or "?")
+      M.setStatus("Niedoręczono usunięcie do " .. tostring(meta.contactName or "?")
         .. " (brak potwierdzenia z serwera)", "error")
       if meta.resolve then meta.resolve(false) end
     elseif meta and meta.kind == "wipe" then
       M.setStatus("Wysłano żądanie wyczyszczenia (brak potwierdzenia z serwera)", "info")
     elseif meta and meta.kind == "pair-offer" then
-      M.setStatus("Wysłano ofertę parowania (brak potwierdzenia z serwera)", "info")
+      -- fala 4.0.9/2 (dg 864-877): brak echa — oferta moze dojsc, wiec
+      -- maszyna zostaje w "oczekuje"; wpis w historii + status z imieniem
+      local host = meta.contactName and findContactByName(meta.contactName) or nil
+      if host then
+        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "error",
+          text = "Oferta parowania nie dotarła do " .. meta.contactName
+            .. " — spróbuj ponownie" })
+      end
+      M.setStatus("Wysłano ofertę parowania dla "
+        .. tostring(meta.contactName or "?") .. " (brak potwierdzenia z serwera)", "info")
     elseif meta and meta.kind == "pair-accept" then
-      M.setStatus("Sparowano" .. (meta.contactName and ": " .. meta.contactName or "")
+      -- dg 878-890: maszyna juz zrobila lokalny rekey — bez rollbacku
+      -- (desync); wpis kaze ponowic "Sparuj"
+      local host = meta.contactName and findContactByName(meta.contactName) or nil
+      if host then
+        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "error",
+          text = "Akceptacja parowania nie dotarła do " .. meta.contactName
+            .. " — spróbuj ponownie (Sparuj)" })
+      end
+      M.setStatus("Sparowano z " .. tostring(meta.contactName or "?")
         .. " — porównaj kod bezpieczeństwa (brak potwierdzenia z serwera)", "info")
     elseif meta and meta.kind == "pair-reject" then
       -- B6: rp index.ts:891
@@ -573,11 +730,11 @@ end
 -- M11: pair-offer/pair-accept maja dedykowane galezie w handleSendError
 -- (rollback maszyny + wpis w historii, rp index.ts:1875-1916) — w tabeli
 -- zostaje tylko pair-reject (rp CTRL_ERROR_MSGS, index.ts:1849-1856).
--- Teksty istniejacych wpisow: sync do wersji z " do " w M12.
+-- Teksty 1:1 z dg (wersja z " do ", index.ts:1849-1856).
 local CTRL_ERROR_MSGS = {
-  ["del"] = "Niedoręczono usunięcie: ",
-  ["wipe"] = "Niedoręczono wyczyszczenie: ",
-  ["unpair"] = "Niedoręczono usunięcie parowania: ",
+  ["del"] = "Niedoręczono usunięcie do ",
+  ["wipe"] = "Niedoręczono wyczyszczenie do ",
+  ["unpair"] = "Niedoręczono usunięcie parowania do ",
   ["pair-reject"] = "Niedoręczono odrzucenie parowania do ",
 }
 M.CTRL_ERROR_MSGS = CTRL_ERROR_MSGS
@@ -605,7 +762,7 @@ function M.handleSendError(errKind)
   if ctrl == "del-leg" then
     -- C2: blad gry przy DELETE per noga — NIE ruszamy statusu nogi
     -- wysylki (noga zostaje delivered), tylko dedykowany status
-    M.setStatus("Niedoręczono usunięcie: " .. tostring(contactName), "error")
+    M.setStatus("Niedoręczono usunięcie do " .. tostring(contactName), "error")
     if resolve then resolve(false) end
     return true
   end
@@ -618,10 +775,10 @@ function M.handleSendError(errKind)
     local c = findContactByName(contactName)
     if c and c.machine then
       c.machine:clickPairFailed()
-      wire.pushCapped(c.history, { kind = "system", dir = "out",
+      -- dg 1885-1890: wpis info/error
+      M.appendHistory(c, { ts = os.time(), dir = "info", kind = "error",
         text = "Oferta parowania nie dotarła do " .. tostring(contactName)
-          .. " — spróbuj ponownie",
-        ts = os.time() }, HISTORY_CAP)
+          .. " — spróbuj ponownie" })
     end
     controlEcho.discard(ctlKey("AAA"))
     M.setStatus("Oferta parowania nie dotarła do " .. tostring(contactName)
@@ -635,10 +792,10 @@ function M.handleSendError(errKind)
     -- (rp index.ts:1900-1916).
     local c = findContactByName(contactName)
     if c then
-      wire.pushCapped(c.history, { kind = "system", dir = "out",
+      -- dg 1904-1909: wpis info/error
+      M.appendHistory(c, { ts = os.time(), dir = "info", kind = "error",
         text = "Akceptacja parowania nie dotarła do " .. tostring(contactName)
-          .. " — spróbuj ponownie (Sparuj)",
-        ts = os.time() }, HISTORY_CAP)
+          .. " — spróbuj ponownie (Sparuj)" })
     end
     controlEcho.discard(ctlKey("AAA"))
     M.setStatus("Akceptacja parowania nie dotarła do " .. tostring(contactName)
@@ -654,8 +811,11 @@ function M.handleSendError(errKind)
     return true
   end
   if mcLeg then
-    -- U3: multicast (M6) — blad dotyczy biezacej nogi
+    -- U3: multicast (M6) — blad dotyczy biezacej nogi; powod w wierszu
+    -- statusu dymka, bez wpisu w historii (dg 1936-1945)
     mcLeg.status = "failed"
+    mcLeg.reason = MC_ERROR_REASONS[errKind] or MC_ERROR_REASONS.generic
+    if entry then M.mcAggregate(entry) end
   elseif entry then
     entry.status = "failed"
   end
@@ -829,13 +989,17 @@ end
 -- — silnik sejluje PRZED teardown, tu sesja dziala). Echo serwera =
 -- status "dostarczone" (rp doWipeHistory, index.ts:5366-5410).
 function M.doWipeHistory(c)
-  if not c or not c.machine or not c.machine.session then return false end
+  if not c or not c.machine or not sessionActive(c.machine.session) then
+    return false
+  end
+  -- dg 5701: bramka form PRZED czyszczeniem lokalnej historii
+  if not M.gateForms(c, "szept", "wyczyszczenie rozmowy") then return false end
   c.history = {}
   c.unseenCount = 0
   M.setStatus("Wysyłanie żądania wyczyszczenia do rozmówcy…", "info")
   local sealed = c.machine.session.seal(wire.buildWipeHistoryInner())
   if not sealed.ok then
-    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    M.setStatus("Błąd szyfrowania: " .. humanizeSealReason(sealed.reason), "error")
     return false
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
@@ -844,7 +1008,7 @@ function M.doWipeHistory(c)
   lastSentRef = { contactName = c.name, ctrl = "wipe" }
   local sent = transport.sendFrameLines(c, sealed.frame, msgId)
   if not sent.ok then
-    M.setStatus("Błąd wysyłki żądania: " .. tostring(sent.reason), "error")
+    M.setStatus("Błąd wysyłki żądania: " .. humanizeSealReason(sent.reason), "error")
     return false
   end
   return true
@@ -882,8 +1046,11 @@ function M.sendText(c, text)
     c.unseenCount = 0
     return { ok = true, plain = true }
   end
-  if not c.machine or not c.machine.session or not c.machine.session.active then
-    return { ok = false, reason = "Brak parowania — kliknij Sparuj" }
+  -- dg 5935-5939: jeden komunikat o stanie nieparowania w całym UI;
+  -- session.active to CLOSURE (wire.lua:928) — odczyt przez helper
+  if not c.machine or not sessionActive(c.machine.session) then
+    return { ok = false,
+      reason = "Ta rozmowa nie jest jeszcze szyfrowana — kliknij Sparuj" }
   end
   local utf8 = require("arkszept.utf8")
   local body = utf8.encode(m)
@@ -901,12 +1068,14 @@ function M.sendText(c, text)
   end
   local sealed = c.machine.session.seal(inner)
   if not sealed.ok then
-    return { ok = false, reason = "Błąd szyfrowania: " .. tostring(sealed.reason) }
+    return { ok = false,
+      reason = "Błąd szyfrowania: " .. humanizeSealReason(sealed.reason) }
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
   local sent = transport.sendFrameLines(c, sealed.frame, msgId)
   if not sent.ok then
-    return { ok = false, reason = "Błąd wysyłki: " .. tostring(sent.reason) }
+    return { ok = false,
+      reason = "Nie wysłano: " .. humanizeSealReason(sent.reason) }
   end
   -- wpis pending do echa serwera; timeout 5 s albo kontekstowy blad
   -- gry -> failed
@@ -1435,7 +1604,8 @@ function M.sendImage(c, img)
     return { ok = false,
       reason = "Obrazy wymagają szyfrowania — włącz „Szyfruj szepty”" }
   end
-  if not c.machine or not c.machine.session or not c.machine.session.active then
+  -- session.active to CLOSURE (wire.lua:928) — odczyt przez helper
+  if not c.machine or not sessionActive(c.machine.session) then
     return { ok = false, reason = "Brak parowania — kliknij Sparuj" }
   end
   local peerCaps = tonumber(c.machine.peerCaps) or 0
@@ -1531,7 +1701,7 @@ function M.handleImage(c, img, counter, lineCount)
   if lineCount and lineCount > ios.IMAGE_MAX_LINES then
     M.appendHistory(c, {
       kind = "error", dir = "info", ts = os.time(),
-      text = "Obraz nie dotarł — przekroczony limit wiadomości",
+      text = "Obraz nie dotarł — przekroczono limit wiadomości",
     })
     return
   end

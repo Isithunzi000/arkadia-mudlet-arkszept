@@ -1427,3 +1427,87 @@ emoji).
 
 Bramki: lua 24/24, node 31/31, unittest OK, determinizm, ikony,
 metadata, higiena. Commit: (ten wpis).
+
+## §36 — M12c-1: sync logiki i drutu 4.0.9-4.0.15 (2026-10-23)
+
+Zakres (wzorce dg index.ts @ 4.0.15):
+
+1. **gateForms ze skutkami** (1290-1300): wpis w historii (dir info,
+   kind error) + status, tekst werbatim „Brakuje form dla X: …
+   (kontekst). Uzupełnij: menu ⋮ → Edytuj kontakt".
+2. **Warstwa komunikatow UI** (2941-2957): SEAL_REASON_HUMAN (6
+   mapowan) + humanizeSealReason (fallback powod / „nieznany błąd"),
+   MSG_KEYGEN_FAIL, MC_ERROR_REASONS (generic/offline/inactive).
+3. **Kliki parowania** (4411-4610): bramka gateForms PRZED keygenem;
+   pcall na clickPair/clickAccept -> MSG_KEYGEN_FAIL; odmowa maszyny i
+   blad wysylki -> „Nie wysłano: " + humanize; ZERO optymistycznego
+   wpisu — sukces dopiero w onDelivered echa; status neutralny
+   „Wysyłanie oferty parowania…" / „Wysyłanie akceptacji parowania…" /
+   „Wysyłanie odrzucenia oferty…". Unpair/reset: wpis info/info +
+   status + kasowanie desync po wysylce.
+4. **onDelivered** (797-843): pair-offer — wpis info/info „Wysłano
+   ofertę parowania dla X" + status „… — dostarczono do serwera";
+   pair-accept — wpis info/success + status „Sparowano z X — porownaj
+   kod bezpieczenstwa"; pair-reject — wpis info/info.
+5. **onTimeout** (853-890): „ do " w mc-del-leg/del; pair-offer — wpis
+   info/error + status z imieniem; pair-accept — wpis info/error
+   „(Sparuj)" + status „(brak potwierdzenia z serwera)".
+6. **handleSendError** (1862-1945): CTRL_ERROR_MSGS z „ do ";
+   pair-offer z rollbackiem maszyny + wpis info/error; pair-accept bez
+   rollbacku + wpis info/error; mcLeg.reason z MC_ERROR_REASONS +
+   mcAggregate.
+7. **rx z drutu** (1568-1631): offer — „Oferta parowania od X"
+   (info/info) + przy skrzyzowaniu bez pierwszenstwa drugi wpis „Obie
+   strony wysłały ofertę naraz — poczekaj, aż rozmówca zaakceptuje
+   Twoją."; accept — „Sparowano z X — …" (info/success) / repaired
+   „Ponowne parowanie z X — … (weryfikacja skasowana)" (info/info) +
+   status gated isActiveContact; reject — info/info; reset — „Rozmówca
+   naprawił szyfrowanie — parowanie i klucze skasowane, sparujcie
+   ponownie" (info/info).
+8. **reportDesync** (1640-1656): wpis info/error z tekstem banera +
+   status „Klucze obu stron się rozminęły — kliknij „Napraw
+   szyfrowanie"" gated isActiveContact (zgodnosc nazwy, 1376).
+9. **wipe/unpair rx** (1493-1511): wipe — wpis info/info z timestampem
+   formatTs „DD-MM-YYYY HH:MM:SS" (950-963); unpair — info/info.
+10. **sendText** (5935-5969): bramka nieparowania „Ta rozmowa nie jest
+    jeszcze szyfrowana — kliknij Sparuj"; seal fail „Błąd szyfrowania:
+    " + humanize; send fail „Nie wysłano: " + humanize. Bramka
+    session.active CLOSURE-aware (wire.lua:928 — closure, w atrupach
+    boolean) przez logic.sessionActive; to samo w doWipeHistory i
+    sendImage.
+11. **IoS** (1440): „Obraz nie dotarł — przekroczono limit wiadomości"
+    (bylo „przekroczony").
+12. **doWipeHistory** (5696-5735): gateForms „wyczyszczenie rozmowy"
+    PRZED czyszczeniem lokalnym; humanize w obu failach.
+
+Fixy wykryte przez suita w trakcie (red→green z istniejacych
+scenariuszy):
+
+- **Podwojny bump unseen**: wiring trzymal wlasne bumpUnseen obok
+  appendHistory; po nadaniu appendHistory semantyki dg (licznik przy
+  nieogladanej rozmowie) tekst/obraz/plaintext liczyl 2x. bumpUnseen
+  usuniety (definicja + 5 wywolan) — jedynym zrodlem licznika jest
+  appendHistory (jak dg 3726). Dowod: test_chip t_unseen_other_and_closed
+  „jest: 3 (baza 1)".
+- **renderContactList w closure hookLogicStatus**: onPendingTimeout
+  wywolywal local zdefiniowany nizej w module -> lookup w globala ->
+  nil crash przy timeoutie pending z aktywnym UI. Fix: wywolanie przez
+  M.renderContactList (eksport istnial; lookup w czasie wywolania).
+- **ui.onAction unpair/reset-notify**: po sukcesie closeSasView
+  (dg 4575/4606 sasViewOpen=false).
+- **Atrapy/testy adaptowane do semantyki dg**: logicStub w test_ingest
+  (appendHistory liczy unseen), baseline'y unseen w test_chip (fixture
+  parowania liczy +1 przez wpis rx accept — dg appendHistory),
+  test_m12b badge czyta tylko WIDOCZNE widgety (host chowa stare
+  etykiety przez hideZone przy repaint — tekst w slocie zostaje),
+  strażniki tekstow test_ui/test_pending_sends do wersji „ do "/"z X".
+- **mudlet_stub**: noop downloadFile (auto-check updatera z wiring.start
+  wywalal pompe timerow w scenariuszach timeoutow).
+
+RED (stary kod, lokalnie, per scenariusz driverem loadstring):
+test_m12c1 — 30/30 scenariuszy pada (28 bazowych + 2 rx offer
+dowiedzione w tej sesji: „jest: Oferta parowania: kliknij…"). GREEN:
+caly zestaw po implementacji.
+
+Bramki: lua 25/25, node fail 0, unittest OK, determinizm builda,
+ikony, metadata, higiena. Commit: (ten wpis).

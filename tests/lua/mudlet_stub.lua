@@ -449,6 +449,10 @@ function M.install()
     table.insert(W().timers, { delay = delay, fn = fn })
     return #W().timers
   end
+  -- downloadFile (API Mudleta): noop — testy nie wychodza w siec; auto-check
+  -- updatera (wiring.start, tempTimer 10 s) odpala sie w runTimers i bez
+  -- tej atrap wywalal pompy timerow w scenariuszach timeoutow echa.
+  _G.downloadFile = function() return false end
   -- table.save/table.load: minimalna serializacja Lua (podzbior Mudleta:
   -- tablice/stringi/liczby/booleany), wystarcza dla prefs hosta.
   local function serialize(v, ind)

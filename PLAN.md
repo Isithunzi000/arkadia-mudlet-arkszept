@@ -937,6 +937,18 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     test_m12b 5/5; Ustawienia pierwsze w menu rozmowy, gate ikony
     emoji z tooltipami dg, podgląd listy z maską TTL + badge nie dla
     aktywnej; fix test_host H13 fixture; WERYFIKACJE §35)
+  - [x] M12c-1 sync logiki i drutu 4.0.9–4.0.15 — gotowe 2026-10-23
+    (RED test_m12c1 30/30; gateForms ze skutkami wpis+status,
+    humanizeSealReason + SEAL_REASON_HUMAN, MSG_KEYGEN_FAIL,
+    MC_ERROR_REASONS, CTRL_ERROR_MSGS „ do ”, kliki parowania z bramką
+    form i statusami neutralnymi „Wysyłanie …”, onDelivered/onTimeout
+    z wpisami offer/accept, rx offer/accept/reject/reset z wpisami dg
+    (info/info, unseen przez appendHistory), reportDesync wpis+status,
+    wipe rx z timestampem formatTs, IoS „przekroczono”, bramki
+    session.active closure-aware; fixy wykryte suitą: podwójny bump
+    unseen (bumpUnseen usunięty — appendHistory liczy jak dg),
+    renderContactList wywoływany przez M w closure hookLogicStatus;
+    WERYFIKACJE §36)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

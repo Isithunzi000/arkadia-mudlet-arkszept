@@ -160,9 +160,10 @@ local function t_handle_send_error_ma_statusy_ctrl()
   local i = string.find(SRC.logic, "local CTRL_ERROR_MSGS", 1, true)
   assert(i, "brak CTRL_ERROR_MSGS")
   local decl = string.sub(SRC.logic, i, i + 500)
-  assertIn("Niedoręczono usunięcie: ", decl, "CTRL_ERROR_MSGS")
-  assertIn("Niedoręczono wyczyszczenie: ", decl, "CTRL_ERROR_MSGS")
-  assertIn("Niedoręczono usunięcie parowania: ", decl, "CTRL_ERROR_MSGS")
+  -- dg 4.0.15 (index.ts:1849-1856): wariant z " do " (M12c-1 sync)
+  assertIn("Niedoręczono usunięcie do ", decl, "CTRL_ERROR_MSGS")
+  assertIn("Niedoręczono wyczyszczenie do ", decl, "CTRL_ERROR_MSGS")
+  assertIn("Niedoręczono usunięcie parowania do ", decl, "CTRL_ERROR_MSGS")
   assertIn("if ctrl and CTRL_ERROR_MSGS[ctrl] then", SRC.logic,
     "handleSendError")
 end
