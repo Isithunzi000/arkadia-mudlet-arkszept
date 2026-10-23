@@ -568,10 +568,12 @@ function M.attach()
     if okU and ui and ui.renderActiveHistory then
       logic.onMulticastChanged = ui.renderActiveHistory
     end
+    local function persistContacts()
+      storage.saveContacts(M.contacts)
+    end
+    logic.onContactsPersist = persistContacts
     if okU and ui then
-      ui.onContactsPersist = function()
-        storage.saveContacts(M.contacts)
-      end
+      ui.onContactsPersist = persistContacts
     end
     -- M7a: IoS — odczyt PNG/JPEG z dysku (bajty as-is do ramki) oraz
     -- odbior: zapis bajtow do profilu + podglad w labelu; false z

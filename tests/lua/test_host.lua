@@ -389,8 +389,26 @@ local function t_restart_revives_machine()
     "restart: rekord kontaktu zachowany")
 end
 
+-- --- H16: kazda mutacja historii zapisuje sie przed restartem ---
+local function t_history_persists_each_mutation()
+  local c = wiring.addContact("Trwaly", "trwalego", "trwalemu")
+  logic.appendHistory(c, { ts = 1, dir = "in", text = "przychodzaca" })
+  local saved = loaded.storage.loadContacts()
+  local history = saved[#saved].history
+  assert(history[#history] and history[#history].text == "przychodzaca",
+    "historia: wpis przychodzacy zapisany natychmiast")
+  c.encryptOut = false
+  local sent = logic.sendText(c, "wychodzaca")
+  assert(sent and sent.ok, "historia: jawna wiadomosc wyslana")
+  saved = loaded.storage.loadContacts()
+  history = saved[#saved].history
+  assert(history[#history] and history[#history].text == "wychodzaca",
+    "historia: wpis wychodzacy zapisany natychmiast")
+end
+
 return function()
   t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
   t_menu(); t_form_add(); t_form_edit(); t_ttl(); t_banner()
   t_banner_offer(); t_emoji(); t_teardown(); t_restart_revives_machine()
+  t_history_persists_each_mutation()
 end

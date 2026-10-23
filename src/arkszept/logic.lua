@@ -9,6 +9,12 @@ end
 
 local M = {}
 
+-- Historia jest czescia trwalego rekordu kontaktu. Adapter podpina tu
+-- synchroniczny zapis, aby nagly restart nie gubil wpisow ani statusow.
+local function persistContacts()
+  if M.onContactsPersist then M.onContactsPersist() end
+end
+
 local NAME_RE = "^[A-Za-z]+$"
 local HISTORY_CAP = wire.HISTORY_CAP
 local TELEPATHY_MAX_LINES = 2 -- cap ramki telepatii (rp index.ts 1:1)
@@ -197,6 +203,7 @@ function M.noteLegacyVersion(c)
     text = "Rozmówca używa starszej wersji pluginu ArkSzept — zaktualizujcie go oboje",
     ts = os.time(),
   }, HISTORY_CAP)
+  persistContacts()
 end
 
 -- Kontrakt destrukturyzacji ramki: clickUnpair()/clickResetNotify()
@@ -397,6 +404,7 @@ function M.appendHistory(c, msg)
   if not (M.isConversationVisible and M.isConversationVisible(c)) then
     c.unseenCount = (c.unseenCount or 0) + 1
   end
+  persistContacts()
 end
 
 -- Formy (dopełniacz/dopełniacz?) — rp gateForms/missingForms:
@@ -726,6 +734,7 @@ lastSentAt = 0
 function noteSent(contactName, entry, mcLeg)
   lastSentAt = M.nowMs()
   lastSentRef = { contactName = contactName, entry = entry, mcLeg = mcLeg }
+  persistContacts()
 end
 
 -- fala D: statusy bledu gry per akcja kontrolna (ctrl w lastSentRef) —
@@ -836,6 +845,7 @@ function M.handleSendError(errKind)
   if c and not mcLeg then
     wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg }, HISTORY_CAP)
   end
+  persistContacts()
   M.setStatus(msg, "error")
   return true
 end
@@ -880,6 +890,7 @@ function M.handleEcho(echoTarget, payload, medium)
       end
       echoNotice(medium, echoTarget) -- B5
       if pending.onDone then pending.onDone() end -- kolejka szeregowa M6
+      persistContacts()
       return "hide"
     end
     -- pierwszy fragment — notka; kolejne znikaja cicho do konca TTL
@@ -898,6 +909,7 @@ local function removeEntry(c, e)
     end
   end
   c.unseenCount = math.min(c.unseenCount or 0, #c.history)
+  persistContacts()
 end
 M.removeEntry = removeEntry -- F10: UI "Usuń u siebie" (rp removeEntry)
 
@@ -909,6 +921,7 @@ function M.revealTimed(c, e)
   if not e or e.revealed or not e.ttlSec then return end
   e.revealed = true
   e.expiresAt = M.nowMs() + e.ttlSec * 1000
+  persistContacts()
 end
 
 -- Sweep wygaslonych wpisow (rp sweepExpired): ciche usuniecie, clamp
@@ -935,6 +948,7 @@ function M.sweepExpired(now)
       end
     end
   end
+  if removed > 0 then persistContacts() end
   return removed
 end
 
@@ -999,6 +1013,7 @@ function M.doWipeHistory(c)
   if not M.gateForms(c, "szept", "wyczyszczenie rozmowy") then return false end
   c.history = {}
   c.unseenCount = 0
+  persistContacts()
   M.setStatus("Wysyłanie żądania wyczyszczenia do rozmówcy…", "info")
   local sealed = c.machine.session.seal(wire.buildWipeHistoryInner())
   if not sealed.ok then
@@ -1101,6 +1116,7 @@ function M.sendText(c, text)
     if not p then return end
     pendingSends[pKey] = nil
     if p.entry then p.entry.status = "failed" end
+    persistContacts()
     if M.onPendingTimeout then M.onPendingTimeout(p) end
   end, SEND_ECHO_TIMEOUT_MS)
   pendingSends[pKey] = { contactName = contactName, entry = entry, timer = timer }
@@ -1257,6 +1273,7 @@ local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advanc
     p.mcLeg.status = "failed"
     p.mcLeg.reason = "brak echa"
     M.mcAggregate(entry)
+    persistContacts()
     if M.onPendingTimeout then M.onPendingTimeout(p) end
     if p.onDone then p.onDone() end
   end, SEND_ECHO_TIMEOUT_MS)
@@ -1317,10 +1334,12 @@ function M.sendMulticast(host, text, targetNames)
   -- kolejka szeregowa: noga i+1 startuje po rozstrzygnieciu nogi i
   local i = 0
   local function advance()
+    persistContacts()
     i = i + 1
     local rc = targets[i]
     if not rc then
       M.mcAggregate(entry)
+      persistContacts()
       local parts = {}
       if #skipped > 0 then
         parts[#parts + 1] = "Pominięto: " .. mcReasonList(skipped)
@@ -1395,6 +1414,7 @@ function M.toggleReactionLocal(e, emoji, from)
     list[#list + 1] = { emoji = emoji, from = from }
   end
   e.reactions = list
+  persistContacts()
 end
 
 -- C3: toggle reakcji na nodze multicastu (per odbiorca; agregat w
@@ -1414,6 +1434,7 @@ local function toggleReactionLeg(leg, emoji, from)
     list[#list + 1] = { emoji = emoji, from = from }
   end
   leg.reactions = list
+  persistContacts()
 end
 
 -- Wysylka reakcji (rp sendReaction, index.ts:7163): optimistic UI
@@ -1543,6 +1564,7 @@ function M.mcDelLegDelivered(meta)
   if not meta or not meta.leg or not meta.entry then return end
   meta.leg.deleted = true
   M.mcAggregate(meta.entry)
+  persistContacts()
   local legs = meta.entry.recipients or {}
   local allGone = true
   for _, l in ipairs(legs) do
@@ -1686,6 +1708,7 @@ function M.sendImage(c, img)
     if not p then return end
     pendingSends[pKey] = nil
     if p.entry then p.entry.status = "failed" end
+    persistContacts()
   end, SEND_ECHO_TIMEOUT_MS)
   -- F-7: dopiero echo serwera startuje cooldown (pierwszy pomyslny
   -- fragment); porzucenie/pending = zero cooldownu
