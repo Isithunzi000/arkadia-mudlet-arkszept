@@ -5,7 +5,8 @@
    (scripts/build_icons.py) — żadna ikona bez specu, żaden spec bez ikony.
 2. Dla każdej nazwy istnieją kompletne PNG: 2 warianty (dim/accent)
    x 3 rozmiary (16/24/32) w src/arkszept/icons/, niepuste, magia PNG.
-3. Generator deterministyczny: build_icons.py --check przechodzi.
+3. Bajty PNG zgodne z manifestem src/arkszept/icons.sha256 (bramka CI bez
+   cairosvg; determinizm re-renderu sprawdza dev-side build_icons.py --check).
 4. Ikony trafiają do .mpackage (build do katalogu tymczasowego,
    wpisy icons/<nazwa>.png w zipie).
 
@@ -14,7 +15,6 @@ Zero sieci. Kod wyjścia 0 = wszystko OK; 1 = lista naruszeń na stderr.
 import importlib.util
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import zipfile
@@ -79,12 +79,36 @@ def check_files(names):
         fail("nadmiarowy plik w src/arkszept/icons/: " + fname)
 
 
-def check_determinism():
-    out = subprocess.run([sys.executable, BUILD_ICONS, "--check"],
-                         cwd=ROOT, capture_output=True, text=True)
-    if out.returncode != 0:
-        fail("build_icons.py --check nie przechodzi: "
-             + (out.stderr.strip() or out.stdout.strip()))
+def check_manifest(names):
+    """Bajty PNG == manifest icons.sha256 (bramka CI, bez cairosvg)."""
+    import hashlib
+    manifest = os.path.join(ROOT, "src", "arkszept", "icons.sha256")
+    if not os.path.isfile(manifest):
+        fail("brak manifestu src/arkszept/icons.sha256 (uruchom build_icons.py)")
+        return
+    entries = {}
+    with open(manifest, encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            digest, sep, rel = line.partition("  ")
+            if not sep:
+                fail("uszkodzona linia manifestu: %r" % line)
+                continue
+            entries[rel] = digest
+    expected = expected_files(names)
+    if sorted(entries) != sorted(expected):
+        fail("manifest nie pokrywa oczekiwanych plikow (manifest: %d, oczekiwane: %d)"
+             % (len(entries), len(expected)))
+        return
+    for rel in expected:
+        path = os.path.join(ICONS_DIR, rel)
+        if not os.path.isfile(path):
+            continue  # brak zgloszony w check_files
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != entries[rel]:
+                fail("sha256 niezgodne z manifestem: " + rel)
 
 
 def check_in_mpackage(names):
@@ -107,13 +131,13 @@ def main():
         fail("rozjazd zbiorów ikon: ui.lua=%s build_icons.py=%s"
              % (",".join(ui_names), ",".join(spec_names)))
     check_files(ui_names)
-    check_determinism()
+    check_manifest(ui_names)
     check_in_mpackage(ui_names)
     if problems:
         for p in problems:
             print("NARUSZENIE: " + p, file=sys.stderr)
         raise SystemExit(1)
-    print("ikony OK: %d nazw x %d plikow, determinizm + zip OK"
+    print("ikony OK: %d nazw x %d plikow, manifest + zip OK"
           % (len(ui_names), len(ui_names) * len(VARIANTS) * len(SIZES)))
 
 

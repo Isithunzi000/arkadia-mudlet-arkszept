@@ -20,6 +20,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "arkszept", "icons")
+MANIFEST = os.path.join(ROOT, "src", "arkszept", "icons.sha256")
 
 # Tokeny UI-v2 (src/arkszept/ui.lua ARKSZEPT_TOKENS) — warianty ikon.
 VARIANTS = {"dim": "#9aa0ab", "accent": "#d99a4e"}
@@ -115,12 +116,28 @@ def main():
             raise SystemExit(
                 "BLAD: ikony nieaktualne (stale: %d, braki: %d) — "
                 "uruchom scripts/build_icons.py" % (len(stale), len(missing)))
-        print("ikony OK: %d plikow, bajty identyczne" % len(fresh))
+        import hashlib
+        want = "\n".join("%s  %s" % (hashlib.sha256(fresh[r]).hexdigest(), r)
+                         for r in sorted(fresh)) + "\n"
+        have = open(MANIFEST, encoding="utf-8").read() \
+            if os.path.exists(MANIFEST) else ""
+        if have != want:
+            raise SystemExit(
+                "BLAD: manifest icons.sha256 nieaktualny — "
+                "uruchom scripts/build_icons.py")
+        print("ikony OK: %d plikow + manifest, bajty identyczne" % len(fresh))
         return
 
     os.makedirs(OUT, exist_ok=True)
     entries = render_all(OUT)
-    print("ikony OK: wygenerowano %d plikow do %s" % (len(entries), OUT))
+    # Manifest sha256: bramka CI (check_icons.py) weryfikuje bajty PNG bez
+    # cairosvg (brak w srodowisku CI); regenerowany przy kazdym renderze.
+    import hashlib
+    lines = ["%s  %s" % (hashlib.sha256(png).hexdigest(), rel)
+             for rel, png in entries]
+    with open(MANIFEST, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print("ikony OK: wygenerowano %d plikow do %s (+ manifest)" % (len(entries), OUT))
 
 
 if __name__ == "__main__":
