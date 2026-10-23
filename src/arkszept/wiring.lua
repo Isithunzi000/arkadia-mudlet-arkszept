@@ -20,12 +20,27 @@ M.contacts = {}
 
 -- --- Entropia (WIRE-v2 pkt. 9): pula per postac karmiona zdarzeniami
 -- sieciowymi i klikami (rp stirEntropy). Wodospad makeKeygen2:
--- CSPRNG (w Mudlecie brak API -> nil) -> pula (prog 64 zdarzen) ->
--- odmowa "za malo entropii". Spare pair z rp nie portujemy — draw puli
--- jest synchroniczny, wiec pokrywa egzotyczny przypadek od razu.
+-- CSPRNG systemu -> pula (prog 64 zdarzen) -> odmowa "za malo entropii".
+-- Spare pair z rp nie portujemy — draw puli jest synchroniczny, wiec
+-- pokrywa egzotyczny przypadek od razu.
 local entropyPool = nil
 local keygen = nil
 local timerSeq = 0
+
+-- Mudlet nie wystawia wspolnego API CSPRNG. Na systemach z /dev/urandom
+-- czytamy dokladnie n bajtow binarnie; krotki odczyt lub blad oznacza
+-- brak zrodla i uruchamia fallback puli. Nigdy nie uzywamy math.random.
+local function systemRandomBytes(n)
+  if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then return nil end
+  local f = io.open("/dev/urandom", "rb")
+  if not f then return nil end
+  local ok, data = pcall(f.read, f, n)
+  pcall(f.close, f)
+  if not ok or type(data) ~= "string" or #data ~= n then return nil end
+  local out = {}
+  for i = 1, n do out[i] = string.byte(data, i) end
+  return out
+end
 
 local function stirEntropy(tag)
   if not entropyPool then return end
@@ -44,7 +59,7 @@ local function initEntropy()
     persist = function(snap) return storage.saveEntropySnapshot(snap) end,
     snapshot = storage.loadEntropySnapshot(),
   }
-  keygen = wire.makeKeygen2{ randomBytes = nil, pool = entropyPool }
+  keygen = wire.makeKeygen2{ randomBytes = systemRandomBytes, pool = entropyPool }
 end
 
 -- Fabryka maszyny kontaktu (rp newContact): snapshot z persistu per

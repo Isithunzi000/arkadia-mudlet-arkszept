@@ -52,6 +52,7 @@ end
 
 local wiring = loaded.wiring
 local logic = loaded.logic
+local storage = loaded.storage
 local transport = loaded.transport
 local wire = loaded.wire
 local ui = loaded.ui
@@ -138,6 +139,21 @@ local function t_panel_glue()
 end
 
 -- ============ B5: printy parowania ============
+
+local function t_first_run_system_entropy()
+  local before = storage.loadEntropySnapshot()
+  assert(not before or (before.events or 0) == 0,
+    "first-run: pula entropii pusta przed pierwszym klikiem")
+  local c = wiring.addContact("Pierwszy", "pierwszego", "pierwszemu")
+  local result = c.machine.clickPair()
+  assert(result and result.frame,
+    "first-run: CSPRNG generuje klucze bez 64 zdarzen puli")
+  local after = storage.loadEntropySnapshot()
+  assert(not after or (after.events or 0) == 0,
+    "first-run: generowanie klucza nie wymaga zdarzen puli")
+  assert(not after or (after.draws or 0) == 0,
+    "first-run: klucz pochodzi z CSPRNG, nie z fallbacku puli")
+end
 
 local function t_offer_print()
   seedEntropy()
@@ -292,6 +308,7 @@ end
 
 return function()
   t_panel_glue()
+  t_first_run_system_entropy()
   t_offer_print()
   t_accept_print()
   t_incoming_prints()
