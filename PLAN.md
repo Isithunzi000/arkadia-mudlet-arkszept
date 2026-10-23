@@ -949,6 +949,20 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     unseen (bumpUnseen usunięty — appendHistory liczy jak dg),
     renderContactList wywoływany przez M w closure hookLogicStatus;
     WERYFIKACJE §36)
+  - [x] M12c-2 sync UI/host z dg 4.0.15 — gotowe 2026-10-23 (RED
+    test_m12c2 17/17 + test_host H11/H12 + test_reject = 20/20; tarcza
+    4 stany + tooltips + onShieldClick z routingiem widgetu, baner 5
+    gałęzi dg (desync/offer/crossed bez CTA/sas gated encryptOut/
+    unpaired-history z CTA Sparuj), pairTooltip 3 warianty, confirmSas
+    → machine:markVerified (flaga sasVerified wycofana), statusy
+    checkboxa szyfrowania dg, widok SAS: sasFromFp8 (fix crashu na
+    konkatenacji tabeli fp8) + caption 2 warianty + CTA gated
+    verified, topbar: back „Wróć do listy rozmów” + backBadge sumy
+    unseen innych + chip nośnika + chip TTL (gate encryptOut), tooltips
+    menu z ui.MENU_TOOLTIPS + confirm Tak/Nie, picker MC z tooltipami
+    i etykietami dg, menu nośnika z tooltipami per opcja, lista:
+    zegarek TTL + tooltips pigułek tele/plain/sparuj, wpisy info w
+    historii kolorowane wg kind (accent/ok/danger); WERYFIKACJE §37)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
 - [ ] HA0 spike audio (zielone światło: __)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)

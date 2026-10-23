@@ -247,8 +247,11 @@ local function t_host_banner_reject_button()
   assert(p and p.type == "reject", "klik Odrzuc -> PAIR_REJECT na drucie")
   assert(c.machine.incoming == nil, "oferta skasowana od razu (dg)")
   host.repaint()
-  assert(ui.renderBanner(c) == nil,
-    "baner znika po odrzuceniu")
+  local b2 = ui.renderBanner(c)
+  assert(b2 and b2.kind == "unpaired" and b2.text == "Rozmowa niesparowana",
+    "po odrzuceniu: baner oferty znika; historia niepusta -> baner"
+      .. " niesparowanego (dg 3990-4005), jest: "
+      .. tostring(b2 and b2.kind))
   stub.feedAlias("/arkszept") -- zamknij panel na koniec scenariusza
 end
 

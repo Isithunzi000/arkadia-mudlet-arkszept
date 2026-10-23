@@ -276,39 +276,90 @@ M._layoutMode = layoutMode
 
 -- =================== Malowanie: pasek gorny ===================
 
+-- logicMod uzywane juz w paintTopbar/paintList (chip TTL, dg 4836-4848
+-- / zegarek listy 3142-3148); definicja nizej (sekcja historii) — forward
+-- jak pairTooltipOf
+local logicMod
+
 local function paintTopbar()
   local zone = "top"
+  hideZone(zone) -- chipy warunkowe (dg): chowane, gdy bramka przestaje grac
   local c = ui.activeContact
   local x = 4
+  local sx = winW - 92
+  local chipLeft = sx
   if c then
+    -- chip nosnika (dg renderBearerChip 4805-4816)
+    local bearerW = 88
+    local bx = sx - bearerW
+    local bearerChip = ensureLabel(zone, WIN .. "/top/bearer", bx, 3,
+      bearerW, 24, (c.bearer == "telepatia" and "Telepatia" or "Szept")
+        .. " ▾",
+      qssButton(TOK.textDim, TOK.bg) .. " QLabel{ font-size: 11px; }")
+    setLabelToolTip(bearerChip, "Nośnik wychodzący — kliknij, aby zmienić")
+    setLabelClickCallback(bearerChip, function()
+      ui.toggleBearerMenu()
+      M.repaint()
+    end)
+    chipLeft = bx - 4
+    -- chip TTL (dg renderTtlChip 4836-4848): tylko szyfrowane z ustawionym
+    -- presetem (G1: jawne wiadomosci nie znikaja)
+    local lg = logicMod()
+    local ttlSec = lg and lg.loadTtlSec and lg.loadTtlSec(c.name) or nil
+    if c.encryptOut ~= false and ttlSec and ui.TTL_LABELS[ttlSec] then
+      local ttlW = 100
+      local tx = chipLeft - ttlW
+      local ttlChip = ensureLabel(zone, WIN .. "/top/ttl", tx, 3, ttlW, 24,
+        "⏱ " .. ui.TTL_LABELS[ttlSec],
+        qssButton(TOK.textDim, TOK.bg) .. " QLabel{ font-size: 11px; }")
+      setLabelToolTip(ttlChip, "Znikające wiadomości: "
+        .. ui.TTL_LABELS[ttlSec] .. " — kliknij, aby zmienić")
+      setLabelClickCallback(ttlChip, function()
+        ui.openTtlView()
+        M.repaint()
+      end)
+      chipLeft = tx - 4
+    end
     local back = ensureLabel(zone, WIN .. "/top/back", x, 3, 24, 24, nil,
       qssButton(TOK.text, TOK.bg))
     paintIcon(back, "arrow-back", "dim", 16,
       qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
-    setLabelToolTip(back, "Wróć do listy")
+    setLabelToolTip(back, "Wróć do listy rozmów") -- dg 7781
     setLabelClickCallback(back, function()
       ui.activeContact = nil
       M.repaint()
     end)
     x = x + 28
+    -- backBadge (dg renderBackBadge 3654-3662): suma nieprzeczytanych
+    -- z pozostalych rozmow, chowany przy 0
+    local n = 0
+    for _, k in ipairs(ui.contacts) do
+      if k ~= c then n = n + (k.unseenCount or 0) end
+    end
+    if n > 0 then
+      ensureLabel(zone, WIN .. "/top/backbadge", x - 10, 2, 20, 12,
+        tostring(n),
+        qssLabel(TOK.bg, TOK.danger, "font-size: 9px; text-align: center;"))
+    end
   end
-  local title = ensureLabel(zone, WIN .. "/top/title", x, 3, winW - x - 96, 24,
+  local title = ensureLabel(zone, WIN .. "/top/title", x, 3,
+    math.max(40, chipLeft - x - 4), 24,
     c and c.name or "ArkSzept",
     qssLabel(TOK.text, TOK.bg, "font-weight: bold; font-size: 14px;"))
-  local sx = winW - 92
-  local shield = ensureLabel(zone, WIN .. "/top/shield", sx, 3, 24, 24, nil,
-    qssButton(TOK.text, TOK.bg))
-  paintIcon(shield, ui.renderShield(c), c and c.machine
-    and c.machine.state == "sparowany" and not c.desync and "accent" or "dim",
-    16, qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
-  setLabelToolTip(shield, "Stan szyfrowania — kliknij, aby zweryfikować")
-  setLabelClickCallback(shield, function()
-    local cc = ui.activeContact
-    if cc and cc.machine and cc.machine.state == "sparowany" then
-      ui.openSasView(cc)
+  -- tarcza: ikona + tooltip z modelu (dg renderShield 3835-3872), klik
+  -- routuje przez ui.onShieldClick (dg 3874-3898); bez kontaktu chowana
+  if c then
+    local icon, tip = ui.renderShield(c)
+    local shield = ensureLabel(zone, WIN .. "/top/shield", sx, 3, 24, 24, nil,
+      qssButton(TOK.text, TOK.bg))
+    paintIcon(shield, icon, icon == "shield-check" and "accent" or "dim",
+      16, qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+    setLabelToolTip(shield, tip)
+    setLabelClickCallback(shield, function()
+      ui.onShieldClick()
       M.repaint()
-    end
-  end)
+    end)
+  end
   local gear = ensureLabel(zone, WIN .. "/top/gear", sx + 28, 3, 24, 24, nil,
     qssButton(TOK.text, TOK.bg))
   paintIcon(gear, "gear", "dim", 16,
@@ -354,6 +405,9 @@ local function paintBanner()
     actionFn = function() ui.onAction(c, "accept") end
   elseif b.kind == "sas" then
     actionFn = function() ui.openSasView(c) M.repaint() end
+  elseif b.kind == "unpaired" then
+    -- dg 4000-4003: baner niesparowanej rozmowy z historia -> CTA Sparuj
+    actionFn = function() ui.onAction(c, "pair") end
   else -- desync / crossed
     actionFn = function() ui.onAction(c, "reset-notify") end
   end
@@ -424,13 +478,27 @@ local function paintList(y0, y1, x0, w)
       end)
       local px = x0 + w - 80
       if paired then
+        -- zegarek TTL (dg 3142-3148): wskaznik przy szyfrowanej rozmowie
+        -- z ustawionym presetem (G1: jawne nie znikaja)
+        local lg = logicMod()
+        local ttlSec = lg and lg.loadTtlSec and lg.loadTtlSec(c.name) or nil
+        if c.encryptOut ~= false and ttlSec then
+          local clk = ensureLabel(zone, base .. "/ttlclk", px - 24, y + 6,
+            18, 18, nil, qssButton(TOK.text, TOK.surface))
+          paintIcon(clk, "clock", "dim", 14,
+            qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 12px; }")
+          setLabelToolTip(clk, "Znikające wiadomości włączone")
+        end
         if c.bearer == "telepatia" then
-          ensureLabel(zone, base .. "/tele", px, y + 6, 60, 16, "telepatia",
-            qssLabel(TOK.accent, TOK.bg, "font-size: 10px;"))
+          local tp = ensureLabel(zone, base .. "/tele", px, y + 6, 60, 16,
+            "telepatia", qssLabel(TOK.accent, TOK.bg, "font-size: 10px;"))
+          setLabelToolTip(tp, "Nośnik: telepatia") -- dg 3153
         elseif c.encryptOut == false then
           local plain = ensureLabel(zone, base .. "/plain", px, y + 6, 60, 16,
             "bez szyfr.", qssButton(TOK.textDim, TOK.bg))
-          setLabelToolTip(plain, "Wiadomości jawnie — kliknij, aby szyfrować")
+          setLabelToolTip(plain,
+            "Szyfrowanie wyłączone — wiadomości do " .. c.name
+            .. " idą jawnie; kliknij, aby włączyć szyfrowanie") -- dg 3173
           setLabelClickCallback(plain, function()
             ui.onEncryptCheckChange(c, true)
             M.repaint()
@@ -450,6 +518,8 @@ local function paintList(y0, y1, x0, w)
       else
         local sp = ensureLabel(zone, base .. "/sparuj", px, y + 6, 76, 18,
           "sparuj", qssButton(TOK.bg, TOK.accent))
+        setLabelToolTip(sp, "Brak parowania z " .. c.name
+          .. " — kliknij, aby sparować") -- dg 3161
         setLabelClickCallback(sp, function()
           ui.switchTo(c.name, true)
           M.repaint()
@@ -510,9 +580,18 @@ local pairTooltipOf
 local HISTORY_RENDER_CAP = 200
 local showAllHistoryFor = nil -- kontakt z rozwinietą pelna historia
 
-local function logicMod()
+logicMod = function()
   local ok, lg = pcall(require, "arkszept.logic")
   return ok and lg or nil
+end
+
+-- session.active w maszynie wire.lua to closure (wire.lua:928); atrapy
+-- testowe ustawiaja boolean (jak getter JS w dg) — obsluga obu przez
+-- logic.sessionActive
+local function sessionActiveOf(c)
+  local lg = logicMod()
+  return c ~= nil and c.machine ~= nil and lg ~= nil
+    and lg.sessionActive ~= nil and lg.sessionActive(c.machine.session)
 end
 
 local function paintHistoryEntry(c, i, h, cons)
@@ -531,8 +610,7 @@ local function paintHistoryEntry(c, i, h, cons)
       ui.onHistoryEvent(c, "del-local", i)
     end, "Usuwa wiadomość tylko z Twojej historii")
     if h.recipients then
-      if c.machine and c.machine.session and c.machine.session.active
-          and c.encryptOut then
+      if sessionActiveOf(c) and c.encryptOut then
         echo(cons, " ")
         echoLink(cons, "[Usuń u wszystkich odbiorców]", function()
           ui.onHistoryEvent(c, "del-all", i)
@@ -542,7 +620,7 @@ local function paintHistoryEntry(c, i, h, cons)
       -- canDeleteRemote nie jest eksportowane — replika bramki modelu
       local canRemote = h.counter and h.epoch and lg.epochOf
         and h.epoch == lg.epochOf(c)
-        and c.machine and c.machine.session and c.machine.session.active
+        and sessionActiveOf(c)
         and c.encryptOut ~= false
       if canRemote then
         echo(cons, " ")
@@ -595,6 +673,13 @@ local function paintHistoryEntry(c, i, h, cons)
     end, "Pokaż podgląd obrazu")
   elseif h.kind == "system" then
     decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">"
+      .. tostring(h.text or ""))
+  elseif h.dir == "info" then
+    -- dg 3477-3485 + CSS 2816-2818: wpisy info kolorowane wg kind
+    -- (c-info=accent, c-success=ok, c-error=danger)
+    local fg = h.kind == "success" and TOK.ok
+      or h.kind == "error" and TOK.danger or TOK.accent
+    decho(cons, "<" .. rgb(fg) .. ":" .. rgb(dirBg) .. ">"
       .. tostring(h.text or ""))
   else
     decho(cons, "<" .. rgb(TOK.text) .. ":" .. rgb(dirBg) .. ">"
@@ -879,12 +964,12 @@ end
 
 -- =================== Overlaye (UI-D12: warstwy w oknie panelu) ===================
 
-local function overlayBack(zone, x0, y0, closeFn, title)
+local function overlayBack(zone, x0, y0, closeFn, title, backTip)
   local back = ensureLabel(zone, WIN .. "/" .. zone .. "/back", x0 + 4, y0 + 4,
     24, 24, nil, qssButton(TOK.text, TOK.bg))
   paintIcon(back, "arrow-back", "dim", 16,
     qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
-  setLabelToolTip(back, "Wróć")
+  setLabelToolTip(back, backTip or "Wróć")
   setLabelClickCallback(back, function() closeFn() M.repaint() end)
   ensureLabel(zone, WIN .. "/" .. zone .. "/title", x0 + 34, y0 + 4,
     winW - 60, 24, title, qssLabel(TOK.text, TOK.bg, "font-weight: bold;"))
@@ -920,6 +1005,7 @@ local function paintMenu(x0, y0, w, h)
       ui.MENU_CONFIRM_TEXT, qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
     local yes = ensureLabel(zone, WIN .. "/menu/yes", x0 + 8, y + 26, 70, 22,
       "Tak", qssButton(TOK.bg, TOK.danger))
+    setLabelToolTip(yes, "Potwierdź akcję") -- dg 4188
     setLabelClickCallback(yes, function()
       local action = pendingConfirm
       pendingConfirm = nil
@@ -933,6 +1019,7 @@ local function paintMenu(x0, y0, w, h)
     end)
     local no = ensureLabel(zone, WIN .. "/menu/no", x0 + 84, y + 26, 70, 22,
       "Nie", qssButton(TOK.text, TOK.surface2))
+    setLabelToolTip(no, "Anuluj") -- dg 4189
     setLabelClickCallback(no, function()
       pendingConfirm = nil
       M.repaint()
@@ -945,13 +1032,14 @@ local function paintMenu(x0, y0, w, h)
     local danger = item.confirm == true
     local btn = ensureLabel(zone, name, x0 + 8, y, w - 16, 26, item.label,
       qssButton(danger and TOK.danger or TOK.text, TOK.surface))
+    -- dg 4233-4289: tooltipy pozycji z modelu (ui.MENU_TOOLTIPS);
+    -- wipe przy wylaczonym szyfrowaniu zostaje bramkowany (G1, port);
+    -- pozycje spoza dg (pair/reset-notify/bearer/add) bez tooltipu
+    local tip = ui.MENU_TOOLTIPS and ui.MENU_TOOLTIPS[item.action] or nil
     if item.action == "wipe" and c and c.encryptOut == false then
-      setLabelToolTip(btn, "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”")
-    elseif item.action == "ttl" then
-      setLabelToolTip(btn, "Nowe wiadomości znikają po wybranym czasie od odczytania")
-    elseif item.action == "settings" then
-      setLabelToolTip(btn, "Ustawienia")
+      tip = "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"
     end
+    if tip then setLabelToolTip(btn, tip) end
     setLabelClickCallback(btn, function()
       if item.confirm then
         pendingConfirm = item.action
@@ -979,8 +1067,7 @@ local function paintBearerMenu(x0, y0, w)
     local btn = ensureLabel(zone, WIN .. "/bearer/" .. opt, x0 + 8, y,
       w - 16, 26, (eff == opt and "● " or "○ ") .. label,
       qssButton(TOK.text, TOK.surface))
-    setLabelToolTip(btn, opt == "telepatia" and "Pomysł do — 1:1, sesyjny"
-      or "Szept — domyślnie")
+    setLabelToolTip(btn, "Nośnik wychodzący dla " .. c.name .. ": " .. opt)
     setLabelClickCallback(btn, function()
       ui.onBearerPick(opt)
       M.repaint()
@@ -1063,18 +1150,41 @@ local function paintSasView(x0, y0, w)
   local zone = "sas"
   hideZone(zone)
   local c = ui.activeContact
-  overlayBack(zone, x0, y0, function() ui.closeSasView() end, "Weryfikacja")
-  local fp = c and c.machine and c.machine.fp8 or "........"
-  ensureLabel(zone, WIN .. "/sas/fp", x0 + 8, y0 + 44, w - 16, 40,
-    "Kod bezpieczeństwa: " .. fp,
+  overlayBack(zone, x0, y0, function() ui.closeSasView() end, "Weryfikacja",
+    "Wróć do rozmowy") -- dg 3224
+  -- dg 3235: sasFromFp8(fp8) — fp8 to tablica bajtow (stary kod
+  -- konkatenowal tablice i crashowal); pcall na wypadek braku fp8
+  local sas = "........"
+  local verified = false
+  if c and c.machine then
+    verified = c.machine.verified == true
+    local okW, wire = pcall(require, "arkszept.wire")
+    if okW and type(wire) == "table" and type(wire.sasFromFp8) == "function"
+        and c.machine.fp8 ~= nil then
+      local okS, s = pcall(wire.sasFromFp8, c.machine.fp8)
+      if okS and type(s) == "string" then sas = s end
+    end
+  end
+  ensureLabel(zone, WIN .. "/sas/fp", x0 + 8, y0 + 40, w - 16, 24, sas,
     qssLabel(TOK.text, TOK.bg, "font-family: monospace; font-size: 16px;"))
-  local btn = ensureLabel(zone, WIN .. "/sas/ok", x0 + 8, y0 + 92, 180, 26,
-    ui.SAS_CONFIRM, qssButton(TOK.bg, TOK.ok))
-  setLabelClickCallback(btn, function()
-    if c then ui.onAction(c, "confirm-sas") end
-    ui.closeSasView()
-    M.repaint()
-  end)
+  -- caption 1:1 z dg (3240-3241)
+  ensureLabel(zone, WIN .. "/sas/cap", x0 + 8, y0 + 70, w - 16, 20,
+    verified and "Kod bezpieczeństwa zweryfikowany."
+      or "Porównaj kod z rozmówcą poza grą — zgodność potwierdza"
+        .. " poufność połączenia.",
+    qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+  -- CTA tylko dla niezweryfikowanego (dg 3244); klik = doVerifyClick
+  -- (dg 4612-4617): markVerified + status, bez kasowania desync
+  if not verified then
+    local btn = ensureLabel(zone, WIN .. "/sas/ok", x0 + 8, y0 + 96, 180, 26,
+      ui.SAS_CONFIRM, qssButton(TOK.bg, TOK.ok))
+    setLabelToolTip(btn, "Potwierdź, że kody zgadzają się u obu stron")
+    setLabelClickCallback(btn, function()
+      if c then ui.onAction(c, "confirm-sas") end
+      ui.closeSasView()
+      M.repaint()
+    end)
+  end
 end
 
 -- --- Formularze kontaktu (add/edit; pola przez cmdline + mirror) ---
@@ -1263,18 +1373,23 @@ local function paintMcPicker(x0, y0, w, h)
   hideZone(zone)
   local vs = ui.viewState()
   local y = y0 + 4
-  local function radio(mode, label)
-    local btn = ensureLabel(zone, WIN .. "/mc/" .. mode, x0 + 8, y, w / 2 - 12,
+  local c0 = ui.activeContact
+  -- dg 5026-5070: radio obok siebie, z tooltipami
+  local function radio(mode, label, tip, rx, rw)
+    local btn = ensureLabel(zone, WIN .. "/mc/" .. mode, rx, y, rw,
       22, (vs.mcMode == mode and "● " or "○ ") .. label,
       qssButton(TOK.text, TOK.surface))
+    setLabelToolTip(btn, tip)
     setLabelClickCallback(btn, function()
       ui.onComposerEvent(mode == "current" and "mc-radio-current"
         or "mc-radio-picked")
       M.repaint()
     end)
   end
-  radio("current", "Bieżący")
-  radio("picked", "Wybrani")
+  radio("current", "Bieżący kontakt (" .. (c0 and c0.name or "—") .. ")",
+    "Wysyłka tylko do rozmowy, którą widzisz", x0 + 8, w / 2 - 12)
+  radio("picked", "Wybrani:", "Wysyłka do zaznaczonych sparowanych kontaktów",
+    x0 + w / 2, w / 2 - 12)
   y = y + 26
   if vs.mcMode == "picked" then
     for _, k in ipairs(ui.contacts) do
@@ -1292,14 +1407,16 @@ local function paintMcPicker(x0, y0, w, h)
       end
     end
     if y + 24 <= y0 + h then
-      local team = ensureLabel(zone, WIN .. "/mc/team", x0 + 16, y, 90, 20,
-        "Drużyna", qssButton(TOK.text, TOK.surface2))
+      local team = ensureLabel(zone, WIN .. "/mc/team", x0 + 16, y, 110, 20,
+        "Cała drużyna", qssButton(TOK.text, TOK.surface2))
+      setLabelToolTip(team, "Zaznacz sparowane kontakty z aktualnej drużyny")
       setLabelClickCallback(team, function()
         ui.onComposerEvent("pick-team")
         M.repaint()
       end)
-      local loc = ensureLabel(zone, WIN .. "/mc/loc", x0 + 112, y, 90, 20,
-        "Lokacja", qssButton(TOK.text, TOK.surface2))
+      local loc = ensureLabel(zone, WIN .. "/mc/loc", x0 + 132, y, 140, 20,
+        "Wszyscy na lokacji", qssButton(TOK.text, TOK.surface2))
+      setLabelToolTip(loc, "Zaznacz sparowane kontakty obecne na lokacji")
       setLabelClickCallback(loc, function()
         ui.onComposerEvent("pick-location")
         M.repaint()

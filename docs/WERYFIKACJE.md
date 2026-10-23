@@ -1511,3 +1511,110 @@ caly zestaw po implementacji.
 
 Bramki: lua 25/25, node fail 0, unittest OK, determinizm builda,
 ikony, metadata, higiena. Commit: (ten wpis).
+
+## §37 — M12c-2: sync UI/host z dg 4.0.15 (2026-10-23)
+
+Zakres (wzorce dg index.ts @ 4.0.15):
+
+1. **Tarcza** (renderShield 3835-3872): 4 stany dg — paired =
+   `state == "sparowany" and sessionActive(session)` (closure-aware,
+   wire.lua:928); paired+encryptOut==false → lock-slashed, !paired →
+   lock-open, !verified → shield-exclaim, else shield-check. desync
+   NIE jest stanem tarczy (ma swoj baner). Drugi return = tooltip dg
+   (4 teksty). nil kontakt → ("lock-open", "Rozmowa nie jest
+   szyfrowana"); host bez kontaktu tarczy nie maluje (dg display:none).
+2. **onShieldClick** (dg 3874-3898): sasViewOpen → close; paired +
+   encryptOut==false → status „Szyfrowanie wyłączone — wiadomości
+   wychodzą jawnie"; !paired → status „Ta rozmowa nie jest jeszcze
+   szyfrowana — kliknij Sparuj"; else openSasView. Klik widgetu
+   arkszeptPanel/top/shield routuje przez ui.onShieldClick.
+3. **Baner — 5 galezi dg** (3925-4009): desync (tekst + actionTooltip
+   „Wysyła do rozmówcy sygnał naprawy i kasuje parowanie po Twojej
+   stronie"); m.incoming → canAcceptOffer ? offer („Oferta parowania
+   od X — zaakceptuj, aby ustalić szyfrowane połączenie.") : crossed
+   BEZ CTA („Obie strony wysłały ofertę naraz — poczekaj, aż rozmówca
+   zaakceptuje Twoją."); sas gated `encryptOut ~= false` („Kod
+   bezpieczeństwa do sprawdzenia — porównaj go z rozmówcą poza grą.");
+   unpaired-history (niesparowany + historia niepusta): kind
+   „unpaired", text „Rozmowa niesparowana", title ≠ text, CTA
+   „Sparuj" z actionTooltip = pairTooltip; host: klik CTA =
+   onAction(c, "pair"). Strażniki strukturalne zachowane: sasViewOpen
+   early-return (audit-7), kolejnosc desync < offer < sas-verified,
+   dokladnie 4× „title = text".
+4. **pairTooltip** (dg 4011-4021): desync → „Wygeneruj nowe klucze i
+   przywróć szyfrowanie"; sparowany → „Wygeneruj nowe klucze
+   szyfrowania (stare przestaną działać)"; else „Ustal szyfrowane
+   połączenie z tym kontaktem".
+5. **confirmSas** (dg 4612-4617): wylacznie machine:markVerified() +
+   status „Kontakt oznaczony jako zweryfikowany" — portowa flaga
+   c.sasVerified wycofana, desync NIE kasowany (dg doVerifyClick nie
+   dotyka desync).
+6. **Checkbox szyfrowania** (dg 8156-8165): statusy „Szyfrowanie
+   szeptów włączone" / „Szyfrowanie wyłączone — szepty wychodzą
+   jawnie" (MSG_CRYPTO_ON).
+7. **Widok SAS** (dg 3215-3260): fp label = wire.sasFromFp8(fp8) — fix
+   crashu: stary kod konkatenowal tablice fp8 („Kod bezpieczeństwa: "
+   .. fp). Format 4 grupy po 4 cyfry (u16BE mod 10000, zero-padding).
+   Caption 2 warianty: „Porównaj kod z rozmówcą poza grą — zgodność
+   potwierdza poufność połączenia." / „Kod bezpieczeństwa
+   zweryfikowany.". CTA gated `not verified` + tooltip „Potwierdź, że
+   kody zgadzają się u obu stron"; back tooltip „Wróć do rozmowy"
+   (overlayBack z opcjonalnym 6. parametrem).
+8. **Topbar** (dg 7781, 3654-3662, 4805-4848): back tooltip „Wróć do
+   listy rozmów"; backBadge = suma unseenCount pozostalych rozmow,
+   malowany tylko przy n>0 (hideZone na starcie paintTopbar chowa
+   warunkowe chipy); chip nosnika „Szept ▾"/„Telepatia ▾" (tooltip
+   „Nośnik wychodzący — kliknij, aby zmienić", klik →
+   toggleBearerMenu); chip TTL „⏱ " .. TTL_LABELS[sec] (tooltip
+   „Znikające wiadomości: X — kliknij, aby zmienić", klik →
+   openTtlView, gate: encryptOut ~= false and loadTtlSec(name)).
+9. **Menu rozmowy** (dg 4188-4289): ui.MENU_TOOLTIPS (wipe/edit/
+   delete-contact/unpair/help/sas/settings/ttl) — host maluje tooltipy
+   z modelu, model HTML renderContactMenu nosi title=; confirm Tak/Nie
+   z tooltipami „Potwierdź akcję"/„Anuluj" (host + renderConfirm).
+   Pozycje portowe spoza dg (pair/reset-notify/bearer/add) bez
+   tooltipu; wipe przy encryptOut==false zostaje z bramka G1.
+10. **Picker MC** (dg 5026-5110): radio „● Bieżący kontakt (X)"
+    (tooltip „Wysyłka tylko do rozmowy, którą widzisz") / „○ Wybrani:"
+    (tooltip „Wysyłka do zaznaczonych sparowanych kontaktów") —
+    rozstawione obok siebie (bylo: nakladanie w tej samej pozycji);
+    „Cała drużyna" (tooltip „Zaznacz sparowane kontakty z aktualnej
+    drużyny"), „Wszyscy na lokacji" (tooltip „Zaznacz sparowane
+    kontakty obecne na lokacji").
+11. **Menu nosnika** (dg 4140-4175): tooltips per opcja „Nośnik
+    wychodzący dla X: szept/telepatia"; status wyboru „Nośnik dla X:
+    …" (ui.onBearerPick).
+12. **Lista kontaktow** (dg 3135-3175): zegarek TTL (widget
+    list/N/ttlclk, paintIcon clock, tooltip „Znikające wiadomości
+    włączone", gate encryptOut+loadTtlSec); pigulka telepatia z
+    tooltipem „Nośnik: telepatia"; pigulka „bez szyfr." z tooltipem
+    „Szyfrowanie wyłączone — wiadomości do X idą jawnie; kliknij, aby
+    włączyć szyfrowanie"; pigulka „sparuj" z tooltipem „Brak parowania
+    z X — kliknij, aby sparować".
+13. **Wpisy info w historii** (dg 3477-3485 + CSS 2816-2818): dir
+    „info" kolorowany wg kind — success → ok, error → danger, else →
+    accent; system → textDim (zostaje), in/out → text (bez zmian).
+    Bramki session.active w paintHistoryEntry (del-all/del-remote)
+    closure-aware przez logic.sessionActive.
+
+Adaptacje/fixture testowe wykryte suitą w trakcie green:
+
+- **t_topbar_dg backBadge**: scenariusze dziela jeden swiat kontaktow
+  (runner: wszystkie pliki w jednym procesie) — wczesniejsze
+  scenariusze zostawily unseenCount>0; fixture zeruje liczniki przed
+  asercja sumy (dg liczy sume WSZYSTKICH innych rozmow).
+- **t_history_info_colors**: clearWindow w stubie podmienia tabele
+  ech — findEcho czyta swiezo przy kazdym szukaniu.
+
+RED (stary kod, lokalnie, per scenariusz driverem SCN przez
+os.getenv): test_m12c2 — 17/17 scenariuszy pada (m.in. t_shield_states
+„jest: shield-check", t_sas_view „attempt to concatenate local 'fp'
+(a table value)", t_topbar „jest: Wróć do listy", t_menu_tooltips
+„jest: nil"); dodatkowo test_host H11/H12 (teksty banerow dg) i
+test_reject:250 (baner unpaired-history po odrzuceniu: „jest: nil").
+Razem RED 20/20. GREEN: cala suita 26/26 po implementacji
+(logic.lua pairTooltip; ui.lua renderShield/renderBanner/confirmSas/
+onEncryptCheckChange/onShieldClick/onBearerPick/MENU_TOOLTIPS/
+renderConfirm; host.lua paintTopbar/paintBanner/paintList/
+paintHistoryEntry/paintMenu/paintBearerMenu/overlayBack/paintSasView/
+paintMcPicker + forward logicMod).

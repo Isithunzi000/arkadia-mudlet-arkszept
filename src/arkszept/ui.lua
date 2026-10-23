@@ -200,73 +200,109 @@ local function logic()
   return arkszept.logic
 end
 
--- --- Tarcza stanu szyfrowania (4 stany) ---
--- niesparowany -> lock-open, oferta -> shield-exclaim,
--- sparowany niezweryfikowany -> shield-check (aktywne), desync -> lock-slashed
+-- --- Tarcza stanu szyfrowania (dg renderShield, index.ts:3835-3872) ---
+-- 4 stany (kolejnosc = priorytet): lock-slashed (sparowany + encryptOut
+-- OFF) > lock-open (brak parowania) > shield-exclaim (niezweryfikowany)
+-- > shield-check (zweryfikowany). desync NIE jest stanem tarczy — ma
+-- swoj baner. paired = sparowany + sesja aktywna (closure-aware).
+-- Zwraca (ikona, tooltip) — dg 3860-3871 (btn.title).
 function M.renderShield(c)
-  if not c or not c.machine then return "lock-open" end
+  if not c or not c.machine then return "lock-open", "Rozmowa nie jest szyfrowana" end
   local m = c.machine
-  if c.desync then return "lock-slashed" end
-  if m.state == "sparowany" then return "shield-check" end
-  if m.state == "oczekuje" then return "shield-exclaim" end
-  return "lock-open"
+  local paired = m.state == "sparowany" and logic() ~= nil
+    and logic().sessionActive(m.session)
+  if paired and c.encryptOut == false then
+    return "lock-slashed", "Szyfrowanie wyłączone — wiadomości wychodzą jawnie"
+  elseif not paired then
+    return "lock-open", "Rozmowa nie jest szyfrowana"
+  elseif not m.verified then
+    return "shield-exclaim", "Sparowano — zweryfikuj kod bezpieczeństwa"
+  end
+  return "shield-check", "Połączenie zweryfikowane"
 end
 
--- --- Baner alertu (priorytet: desync > oferta > SAS-niezweryfikowany) ---
+-- --- Baner alertu (dg renderBanner, index.ts:3925-4009) ---
+-- Priorytet: desync > przychodzaca oferta (m.incoming: canAcceptOffer ->
+-- Akceptuj/Odrzuc, inaczej skrzyzowanie bez CTA) > SAS niezweryfikowany
+-- (bramkowany encryptOut) > niesparowany z niepusta historia.
 local function renderBanner(c)
   -- otwarty widok SAS uwalnia ~52 px historii (jego CTA otwiera ten widok;
   -- strzalka Wroc i CTA nakladaly sie w waskim viewporcie — audit-7)
   if sasViewOpen then return nil end
   if not c or not c.machine then return nil end
   local m = c.machine
-  -- 1) desync: szyfrowanie rozjechane — naprawa
+  -- 1) desync: klucze rozjechane — naprawa (dg 3926-3944)
   if c.desync then
-    local text = "Szyfrowanie rozjechało się z rozmówcą"
+    local text = "Nie można odszyfrować wiadomości — klucze obu stron"
+      .. " się rozminęły. Kliknij „Napraw szyfrowanie” i sparuj ponownie."
     return {
       kind = "desync",
       text = text,
       title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Napraw szyfrowanie",
+      actionTooltip = "Wysyła do rozmówcy sygnał naprawy i kasuje parowanie"
+        .. " po Twojej stronie",
       qss = QSS.banner,
     }
   end
-  -- 2) przychodzaca oferta parowania do akceptacji
-  if logic() and logic().canAcceptOffer(c) then
-    local text = "Kontakt proponuje szyfrowane połączenie"
-    return {
-      kind = "offer",
-      text = text,
-      title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
-      action = "Akceptuj",
-      actionTooltip = "Akceptuj otrzymaną ofertę parowania",
-      -- B6: jawne odrzucenie oferty — rozmowca dostaje PAIR_REJECT
-      -- (rp baner oferty, index.ts:3958-3963; tooltipe werbatim)
-      action2 = "Odrzuć",
-      action2Tooltip = "Odrzucasz ofertę parowania — rozmówca dowie się o odrzuceniu",
-      qss = QSS.bannerOffer,
-    }
-  end
-  -- 2b) skrzyżowane oferty: akceptacja u obu stron niemozliwa bez resetu
-  if m.state == "oczekuje" and m.pendingCount and m.pendingCount() > 0 then
-    local text = "Oferty parowania skrzyżowały się — zacznij od nowa"
+  -- 2) przychodzaca oferta parowania (dg 3946-3973)
+  if m.incoming then
+    if logic() and logic().canAcceptOffer(c) then
+      local text = "Oferta parowania od " .. tostring(c.name)
+        .. " — zaakceptuj, aby ustalić szyfrowane połączenie."
+      return {
+        kind = "offer",
+        text = text,
+        title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
+        action = "Akceptuj",
+        actionTooltip = "Akceptuj otrzymaną ofertę parowania",
+        -- B6: jawne odrzucenie oferty — rozmowca dostaje PAIR_REJECT
+        -- (rp baner oferty, index.ts:3958-3963; tooltipe werbatim)
+        action2 = "Odrzuć",
+        action2Tooltip = "Odrzucasz ofertę parowania — rozmówca dowie się"
+          .. " o odrzuceniu",
+        qss = QSS.bannerOffer,
+      }
+    end
+    -- skrzyzowane oferty u strony LO: tylko info, bez CTA (dg 3965-3971)
+    local text = "Obie strony wysłały ofertę naraz — poczekaj,"
+      .. " aż rozmówca zaakceptuje Twoją."
     return {
       kind = "crossed",
       text = text,
       title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
-      action = "Napraw szyfrowanie",
       qss = QSS.banner,
     }
   end
-  -- 3) SAS jeszcze niezweryfikowany po sparowaniu
-  local verified = c.sasVerified == true
-  if m.state == "sparowany" and m.session and not verified then
-    local text = "Zweryfikuj szyfrowanie z rozmówcą"
+  -- 3) SAS jeszcze niezweryfikowany po sparowaniu (dg 3975-3988;
+  -- verified = flaga MASZYNY, bramka encryptOut — jawne szepty nie
+  -- wymagaja weryfikacji)
+  if m.state == "sparowany" and logic() and logic().sessionActive(m.session)
+      and not m.verified and c.encryptOut ~= false then
+    local text = "Kod bezpieczeństwa do sprawdzenia — porównaj go"
+      .. " z rozmówcą poza grą."
     return {
       kind = "sas",
       text = text,
       title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Zweryfikuj",
+      actionTooltip = "Otwiera widok kodu bezpieczeństwa",
       qss = QSS.bannerOffer,
+    }
+  end
+  -- 4) niesparowany z niepusta historia (dg U2 3990-4006): stan
+  -- wymagajacy akcji nie kryje sie w menu; pusta historia zostaje
+  -- z duzym CTA onboardingowym (renderEmptyOnboarding)
+  if m.state == "niesparowany" and c.history and #c.history > 0 then
+    local text = "Rozmowa niesparowana"
+    return {
+      kind = "unpaired",
+      text = text,
+      -- dg 3997: title ROZNI sie od text (pelne wyjasnienie)
+      title = "Ta rozmowa nie jest szyfrowana — sparuj, aby ustalić klucze",
+      action = "Sparuj",
+      actionTooltip = logic() and logic().pairTooltip(c) or nil,
+      qss = QSS.banner,
     }
   end
   return nil
@@ -547,20 +583,23 @@ function M.renderHelp()
   })
 end
 
--- --- Sciezki czyszczenia flagi desync (4 wymagane) ---
+-- --- Sciezki czyszczenia flagi desync (3 wymagane) ---
 -- 1. akceptacja oferty w logice (logic.lua doAcceptClick)
--- 2. potwierdzenie SAS przez uzytkownika
+-- 2. naprawa szyfrowania (reset-notify) udana
+-- 3. odbior akceptacji od rozmowcy zgodnej z naszym fp
+-- dg doVerifyClick (index.ts:4612-4618): weryfikacja = flaga MASZYNY
+-- (persist), status success; NIE kasuje desync (desync naprawia tylko
+-- reset-notify / re-pair).
 function M.confirmSas(c)
-  if c then
-    c.sasVerified = true
-    c.desync = false
-  end
+  if not c or not c.machine then return end
+  if c.machine.markVerified then c.machine:markVerified() end
+  setStatus("Kontakt oznaczony jako zweryfikowany")
 end
--- 3. naprawa szyfrowania (reset-notify) udana
+-- 2. naprawa szyfrowania (reset-notify) udana
 function M.markRepairOk(c)
   if c then c.desync = false end
 end
--- 4. odbior akceptacji od rozmowcy zgodnej z naszym fp
+-- 3. odbior akceptacji od rozmowcy zgodnej z naszym fp
 function M.markAcceptOk(c)
   if c then c.desync = false end
 end
@@ -1072,9 +1111,13 @@ M.renderEncryptCheck = renderEncryptCheck
 -- (renderShield wywolywany tu i w renderowaniu paska parowania).
 -- F7 f2: razem ze tarcza przerysowujemy baner i historie (rp
 -- renderPairZone = shield + banner + menu + renderHistory w listenerze).
+-- dg (index.ts:8156-8165): status ON/OFF werbatim (MSG_CRYPTO_ON 2957).
+local MSG_CRYPTO_ON = "Szyfrowanie szeptów włączone"
 local function onEncryptCheckChange(c, state)
   if not c then return end
   c.encryptOut = state == true
+  setStatus(c.encryptOut and MSG_CRYPTO_ON
+    or "Szyfrowanie wyłączone — szepty wychodzą jawnie")
   local active = M.activeContact or c
   M.renderShield(active)
   renderBanner(active)
@@ -1107,6 +1150,20 @@ local MENU_ITEMS = {
   { action = "help", label = "Pomoc" },
 }
 
+-- Tooltipy pozycji menu 1:1 z dg (index.ts:4217-4289); portowe pozycje
+-- poza zbiorem dg (pair/reset-notify/bearer/add) zostaja bez tooltipu.
+local MENU_TOOLTIPS = {
+  settings = "Ustawienia",
+  sas = "Otwiera widok kodu bezpieczeństwa",
+  wipe = "Czyści historię rozmowy u Ciebie i u rozmówcy",
+  unpair = "Kasuje klucze szyfrowania po obu stronach",
+  ttl = "Nowe wiadomości znikają po wybranym czasie od odczytania",
+  edit = "Zmień dopełniacz lub celownik (np. po zmianie odmiany imienia przez MG)",
+  ["delete-contact"] = "Usuń kontakt z listy",
+  help = "Co daje parowanie, po co kod bezpieczeństwa, jak działają akcje kasujące",
+}
+M.MENU_TOOLTIPS = MENU_TOOLTIPS
+
 -- F-1b: menu renderowane do hosta bedacego overlayem wewnatrz roota
 -- (position:absolute w RULES; scroll wewnetrzny, cele >= 32px).
 local function renderContactMenu(c)
@@ -1118,9 +1175,8 @@ local function renderContactMenu(c)
     if item.action == "wipe" and c and c.encryptOut == false then
       -- U7a: WIPE = szyfrowana ramka — pozycja bramkowana z powodem
       title = ' title="Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"'
-    end
-    if item.action == "ttl" then
-      title = ' title="Nowe wiadomości znikają po wybranym czasie od odczytania"'
+    elseif MENU_TOOLTIPS[item.action] then
+      title = ' title="' .. MENU_TOOLTIPS[item.action] .. '"'
     end
     parts[#parts + 1] = '<button class="' .. cls .. '"' .. title
       .. ' data-menu-action="' .. item.action .. '">' .. item.label .. "</button>"
@@ -1136,12 +1192,15 @@ end
 M.closeMenu = closeMenu
 
 -- Dialog potwierdzenia pozycji niebezpiecznych: Na pewno? + Tak/Nie.
+-- Tooltipy 1:1 z dg (index.ts:4188-4189).
 local function renderConfirm(text)
   return '<div class="arkszept-confirm" data-confirm="1"><span>'
     .. tostring(text or MENU_CONFIRM_TEXT) .. "</span>"
-    .. '<button class="arkszept-confirm-yes" data-confirm="yes">'
+    .. '<button class="arkszept-confirm-yes" data-confirm="yes"'
+    .. ' title="Potwierdź akcję">'
     .. CONFIRM_YES .. "</button>"
-    .. '<button class="arkszept-confirm-no" data-confirm="no">'
+    .. '<button class="arkszept-confirm-no" data-confirm="no"'
+    .. ' title="Anuluj">'
     .. CONFIRM_NO .. "</button></div>"
 end
 M.renderConfirm = renderConfirm
@@ -1369,6 +1428,8 @@ local function onBearerPick(opt)
   if not c then return end
   c.bearer = opt == "telepatia" and "telepatia" or "szept" -- sesyjny (W3a)
   bearerMenuOpen = false
+  -- dg (index.ts:4160): status wyboru nosnika z imieniem kontaktu
+  setStatus("Nośnik dla " .. c.name .. ": " .. c.bearer)
 end
 M.onBearerPick = onBearerPick
 
@@ -1919,6 +1980,29 @@ local function closeSasView()
 end
 M.openSasView = openSasView
 M.closeSasView = closeSasView
+
+-- dg onShieldClick (index.ts:3874-3898): tarcza dziala jak przelacznik
+-- widoku SAS (B4); w stanach bez parowania/szyfrowania daje status
+-- z wyjasnieniem zamiast otwierac widok.
+local function onShieldClick(c)
+  c = c or M.activeContact
+  if not c or not c.machine then return end
+  if sasViewOpen then closeSasView() return end
+  local m = c.machine
+  local paired = m.state == "sparowany" and logic() ~= nil
+    and logic().sessionActive(m.session)
+  if paired and c.encryptOut == false then
+    setStatus("Szyfrowanie wyłączone — wiadomości wychodzą jawnie")
+    return
+  end
+  if not paired then
+    setStatus("Ta rozmowa nie jest jeszcze szyfrowana — kliknij Sparuj")
+    return
+  end
+  settingsOpen = false
+  openSasView(c)
+end
+M.onShieldClick = onShieldClick
 
 -- --- Dispatcher zdarzen historii (kliki z data-event wpisow) ---
 -- F9: msg-reveal (placeholder czasowy); F10: msg-del / del-local /

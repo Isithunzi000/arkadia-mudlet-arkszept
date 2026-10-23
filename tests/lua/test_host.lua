@@ -259,17 +259,19 @@ end
 -- --- H11: baner desync — akcja Napraw szyfrowanie ---
 local function t_banner()
   local c = wiring.find("Zenon")
-  c.machine = { state = "sparowany", session = { active = true } }
+  c.machine = { state = "sparowany", session = { active = true },
+    verified = true }
   c.desync = true
-  c.sasVerified = true
   ui.switchTo("Zenon")
   ui.closeTtlView()
   host.repaint()
   local rec = W().byName["arkszeptPanel/ban/action"]
   assert(rec and rec.visible, "przycisk akcji banera")
   local echoes = stub.echoesOf("arkszeptPanel/ban/text")
-  assert(echoes[#echoes] == "Szyfrowanie rozjechało się z rozmówcą",
-    "tekst banera, jest: " .. tostring(echoes[#echoes]))
+  assert(echoes[#echoes] == "Nie można odszyfrować wiadomości — klucze"
+      .. " obu stron się rozminęły. Kliknij „Napraw szyfrowanie”"
+      .. " i sparuj ponownie.",
+    "tekst banera desync (dg 3930-3932), jest: " .. tostring(echoes[#echoes]))
   local called = nil
   local orig = logic.doResetNotifyClick
   logic.doResetNotifyClick = function(cc) called = cc end
@@ -293,8 +295,9 @@ local function t_banner_offer()
   c.machine.pendingCount = function() return #c.machine.pending end
   host.repaint()
   local echoes = stub.echoesOf("arkszeptPanel/ban/text")
-  assert(echoes[#echoes] == "Kontakt proponuje szyfrowane połączenie",
-    "tekst oferty, jest: " .. tostring(echoes[#echoes]))
+  assert(echoes[#echoes] == "Oferta parowania od Zenon"
+      .. " — zaakceptuj, aby ustalić szyfrowane połączenie.",
+    "tekst oferty (dg 3949-3951), jest: " .. tostring(echoes[#echoes]))
   local called = nil
   local orig = logic.doAcceptClick
   logic.doAcceptClick = function(cc) called = cc end

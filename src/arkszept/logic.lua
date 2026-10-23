@@ -426,11 +426,14 @@ function M.gateForms(c, channel, context)
   return false, msg
 end
 
+-- dg pairTooltip (index.ts:4011-4021): desync > sparowany > reszta.
 function M.pairTooltip(c)
   if not c or not c.machine then return "" end
-  if c.machine.state == "sparowany" then return "Szyfrowanie aktywne" end
-  if c.machine.state == "oczekuje" then return "Oczekuje na akceptację" end
-  return "Niesparowany"
+  if c.desync then return "Wygeneruj nowe klucze i przywróć szyfrowanie" end
+  if c.machine.state == "sparowany" then
+    return "Wygeneruj nowe klucze szyfrowania (stare przestaną działać)"
+  end
+  return "Ustal szyfrowane połączenie z tym kontaktem"
 end
 
 -- Wiadomosc wyswietlana w historii / powiadomieniach wychodzacych.
