@@ -37,7 +37,7 @@ BOOTSTRAP_ORDER = [
     "crypto.aes_gcm",
     "version", "base32", "utf8", "caps", "emoji", "gmcp_objects",
     "ios", "storage", "timers", "wire", "transport", "logic", "ui",
-    "updater", "wiring",
+    "host", "updater", "wiring",
 ]
 
 

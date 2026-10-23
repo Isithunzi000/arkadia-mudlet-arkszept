@@ -21,6 +21,27 @@ local function freshState()
     sends = {},         -- {cmd=..., show=...}
     deleteLineCount = 0,
     handlers = {},      -- registerAnonymousEventHandler: event -> {fn,...}
+    -- M10b: powierzchnia widgetow (okna/label/minikonsole/cmdline)
+    widgets = {
+      created = {},     -- kolejność tworzenia: {kind=, name=, parent=, x=,y=,w=,h=}
+      byName = {},      -- name -> rekord widgetu
+      log = {},         -- pełny log wywołań API: {fn=, name=, ...}
+      styles = {},      -- setLabelStyleSheet / setCmdLineStyleSheet
+      tooltips = {},    -- setLabelToolTip
+      clicks = {},      -- setLabelClickCallback: name -> {fn=, args=}
+      bg = {},          -- setBackgroundImage: name -> path
+      echoes = {},      -- name -> {line,...} (echo/cecho/decho/echoLink)
+      links = {},       -- echoLink: name -> {{text=, fn=, hint=},...}
+      cmdtext = {},     -- tekst linii komend (symulacja getCommandLine)
+      cmdactions = {},  -- setCmdLineAction: name -> fn
+      timers = {},      -- tempTimer: {{delay=, fn=},...}
+    },
+    config = {
+      mainW = 1200, mainH = 800,           -- getMainWindowSize
+      home = "/tmp/mudlet_stub_home",      -- getMudletHomeDir
+      bgResult = true,                     -- wynik setBackgroundImage
+      sizeHint = nil,                      -- wymuszone getLabelSizeHint
+    },
   }
 end
 
@@ -255,6 +276,214 @@ function M.install()
     table.insert(state.handlers[ev], fn)
     return true
   end
+
+  -- --- M10b: powierzchnia widgetow (desktop) ---
+  -- Kontrakt Mudlet 5.0.1: createLabel/createMiniConsole/createCommandLine
+  -- z rodzicem jako pierwszym argumentem (wariant userwindow), QSS przez
+  -- setLabelStyleSheet, kliki przez setLabelClickCallback, Enter w
+  -- cmdline przez setCmdLineAction (callback dostaje tekst).
+  local W = function() return state.widgets end
+  local function logCall(fn, name, extra)
+    local rec = { fn = fn, name = name }
+    for k, v in pairs(extra or {}) do rec[k] = v end
+    table.insert(W().log, rec)
+  end
+  local function register(kind, parent, name, x, y, w, h)
+    local rec = { kind = kind, name = name, parent = parent,
+      x = x, y = y, w = w, h = h, visible = true }
+    if not W().byName[name] then
+      table.insert(W().created, rec)
+    else
+      -- ponowne uzycie slotu: zachowaj pozycje w created
+      for i, r in ipairs(W().created) do
+        if r.name == name then W().created[i] = rec break end
+      end
+    end
+    W().byName[name] = rec
+    logCall(kind, name, { parent = parent, x = x, y = y, w = w, h = h })
+    return true
+  end
+  _G.createUserWindow = function(name, x, y, w, h)
+    return register("userwindow", nil, name, x, y, w, h)
+  end
+  _G.closeUserWindow = function(name)
+    local r = W().byName[name]
+    if r then r.visible = false end
+    logCall("closeUserWindow", name)
+    return true
+  end
+  _G.createLabel = function(a1, a2, a3, a4, a5, a6, a7)
+    -- wariant z rodzicem: (parent, name, x, y, w, h, fill)
+    if type(a2) == "string" then
+      return register("label", a1, a2, a3, a4, a5, a6)
+    end
+    return register("label", nil, a1, a2, a3, a4, a5)
+  end
+  _G.createMiniConsole = function(a1, a2, a3, a4, a5, a6)
+    if type(a2) == "string" then
+      return register("miniconsole", a1, a2, a3, a4, a5, a6)
+    end
+    return register("miniconsole", nil, a1, a2, a3, a4, a5)
+  end
+  _G.createCommandLine = function(parent, name, x, y, w, h)
+    return register("cmdline", parent, name, x, y, w, h)
+  end
+  _G.setCmdLineAction = function(name, fn)
+    W().cmdactions[name] = fn
+    logCall("setCmdLineAction", name)
+    return true
+  end
+  _G.setCmdLineStyleSheet = function(name, css)
+    W().styles[name] = css
+    logCall("setCmdLineStyleSheet", name)
+    return true
+  end
+  _G.getCommandLine = function(name)
+    return W().cmdtext[name] or ""
+  end
+  _G.appendCmdLine = function(name, text)
+    W().cmdtext[name] = (W().cmdtext[name] or "") .. tostring(text or "")
+    logCall("appendCmdLine", name)
+    return true
+  end
+  _G.clearCmdLine = function(name)
+    W().cmdtext[name] = ""
+    logCall("clearCmdLine", name)
+    return true
+  end
+  _G.setLabelStyleSheet = function(name, css)
+    W().styles[name] = css
+    logCall("setLabelStyleSheet", name)
+    return true
+  end
+  _G.setLabelToolTip = function(name, text)
+    W().tooltips[name] = text
+    logCall("setLabelToolTip", name)
+    return true
+  end
+  _G.setLabelClickCallback = function(name, fn, ...)
+    W().clicks[name] = { fn = fn, args = { ... } }
+    logCall("setLabelClickCallback", name)
+    return true
+  end
+  _G.setBackgroundImage = function(name, path)
+    W().bg[name] = path
+    logCall("setBackgroundImage", name, { path = path })
+    return state.config.bgResult
+  end
+  _G.getLabelSizeHint = function(name)
+    if state.config.sizeHint then return state.config.sizeHint[1], state.config.sizeHint[2] end
+    return 0, 0
+  end
+  _G.showWindow = function(name)
+    local r = W().byName[name]
+    if r then r.visible = true end
+    logCall("showWindow", name)
+    return true
+  end
+  _G.hideWindow = function(name)
+    local r = W().byName[name]
+    if r then r.visible = false end
+    logCall("hideWindow", name)
+    return true
+  end
+  _G.moveWindow = function(name, x, y)
+    local r = W().byName[name]
+    if r then r.x, r.y = x, y end
+    logCall("moveWindow", name, { x = x, y = y })
+    return true
+  end
+  _G.resizeWindow = function(name, w, h)
+    local r = W().byName[name]
+    if r then r.w, r.h = w, h end
+    logCall("resizeWindow", name, { w = w, h = h })
+    return true
+  end
+  _G.echo = function(name, text)
+    if name then
+      W().echoes[name] = W().echoes[name] or {}
+      table.insert(W().echoes[name], tostring(text or ""))
+      logCall("echo", name)
+    end
+    return true
+  end
+  _G.cecho = _G.echo
+  _G.decho = _G.echo
+  _G.echoLink = function(name, text, fn, hint)
+    W().echoes[name] = W().echoes[name] or {}
+    table.insert(W().echoes[name], tostring(text or ""))
+    W().links[name] = W().links[name] or {}
+    table.insert(W().links[name], { text = tostring(text or ""), fn = fn, hint = hint })
+    logCall("echoLink", name)
+    return true
+  end
+  _G.clearWindow = function(name)
+    W().echoes[name] = {}
+    W().links[name] = {}
+    logCall("clearWindow", name)
+    return true
+  end
+  _G.getMainWindowSize = function()
+    return state.config.mainW, state.config.mainH
+  end
+  _G.getMudletHomeDir = function() return state.config.home end
+  _G.tempTimer = function(delay, fn)
+    table.insert(W().timers, { delay = delay, fn = fn })
+    return #W().timers
+  end
+  -- table.save/table.load: minimalna serializacja Lua (podzbior Mudleta:
+  -- tablice/stringi/liczby/booleany), wystarcza dla prefs hosta.
+  local function serialize(v, ind)
+    local t = type(v)
+    if t == "string" then return string.format("%q", v)
+    elseif t == "number" or t == "boolean" then return tostring(v)
+    elseif t == "table" then
+      local parts = {}
+      local keys = {}
+      for k in pairs(v) do keys[#keys + 1] = k end
+      table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+      for _, k in ipairs(keys) do
+        local ks
+        if type(k) == "string" and string.match(k, "^[A-Za-z_][A-Za-z0-9_]*$") then
+          ks = k .. " = "
+        else
+          ks = "[" .. serialize(k, "") .. "] = "
+        end
+        parts[#parts + 1] = ind .. "  " .. ks .. serialize(v[k], ind .. "  ") .. ","
+      end
+      return "{\n" .. table.concat(parts, "\n") .. "\n" .. ind .. "}"
+    end
+    return "nil"
+  end
+  -- lfs: Mudlet ma LuaFileSystem; stub daje minimalne mkdir (rekurencyjne),
+  -- ktorego uzywaja storage.lua i host.lua do zakladania katalogow.
+  if type(_G.lfs) ~= "table" then
+    _G.lfs = {
+      mkdir = function(path)
+        os.execute('mkdir -p "' .. tostring(path) .. '"')
+        return true
+      end,
+    }
+  end
+  _G.table = _G.table or {}
+  _G.table.save = function(path, tbl)
+    local f = io.open(path, "wb")
+    if not f then return false end
+    f:write("return " .. serialize(tbl, "") .. "\n")
+    f:close()
+    return true
+  end
+  _G.table.load = function(path)
+    local f = io.open(path, "rb")
+    if not f then return false end
+    f:close()
+    local chunk = loadfile(path)
+    if not chunk then return false end
+    local data = chunk()
+    if type(data) ~= "table" then return false end
+    -- kontrakt portu (storage.lua loadKeyedTable): table.load ZWRACA tablice
+    return data
+  end
   return M
 end
 
@@ -295,6 +524,57 @@ end
 -- emitEvent: odpal rejestry zdarzen (np. "sysUninstallPackage").
 function M.emitEvent(ev, ...)
   for _, fn in ipairs(state.handlers[ev] or {}) do fn(...) end
+end
+
+-- --- M10b: interakcje z widgetami ---
+
+-- click: symulacja lewego kliku na labelu (callback + args).
+function M.click(name)
+  local c = state.widgets.clicks[name]
+  if not c then return false end
+  c.fn(unpack(c.args))
+  return true
+end
+
+-- pressCmdLine: wpisz tekst i Enter (setCmdLineAction dostaje tekst).
+function M.pressCmdLine(name, text)
+  state.widgets.cmdtext[name] = text
+  local fn = state.widgets.cmdactions[name]
+  if not fn then return false end
+  fn(text)
+  return true
+end
+
+-- cmdText: odczyt biezacego tekstu linii komend.
+function M.cmdText(name) return state.widgets.cmdtext[name] or "" end
+
+-- runTimers: odpal zarejestrowane tempTimery (w kolejnosci, raz).
+function M.runTimers()
+  local t = state.widgets.timers
+  state.widgets.timers = {}
+  for _, timer in ipairs(t) do timer.fn() end
+end
+
+-- echoesOf: linie wrzucone do konsoli/labela (echo/cecho/decho/echoLink).
+function M.echoesOf(name) return state.widgets.echoes[name] or {} end
+
+-- linksOf: linki echoLink (text + fn) dla konsoli.
+function M.linksOf(name) return state.widgets.links[name] or {} end
+
+-- clickLink: kliknij link w konsoli po indeksie lub tekscie.
+function M.clickLink(name, which)
+  local links = state.widgets.links[name] or {}
+  local link = nil
+  if type(which) == "number" then
+    link = links[which]
+  else
+    for _, l in ipairs(links) do
+      if string.find(l.text, which, 1, true) then link = l break end
+    end
+  end
+  if not link then return false end
+  link.fn()
+  return true
 end
 
 return M

@@ -1,0 +1,352 @@
+-- Testy M10b — fizyczny binding panelu desktop (host.lua) na stubie
+-- widgetow (mudlet_stub.lua, rozszerzony o powierzchnie UI).
+-- Zachowania: leniwe tworzenie, otwarcie przez alias, lista+kontakt,
+-- kompozer (Enter przez setCmdLineAction), prefs, ikony PNG/fallback,
+-- menu z potwierdzeniami, TTL, baner, emoji, idempotentnosc/teardown.
+-- Runner: tests/lua/run.lua.
+
+local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
+stub.install()
+_G.arkszept = {}
+
+-- Czysty profil: stub home jest na dysku (/tmp), a storage czyta kontakty
+-- przy bootstrapie wiring — resztki z poprzedniego runu psułyby H2.
+os.execute('rm -rf "' .. stub.state().config.home .. '"')
+
+-- Ladowanie modulow jak wrap XML (decyzja 16): package.preload + preload
+-- Kolejnosc = BOOTSTRAP_ORDER w build_xml.py (wiring ostatni: rejestruje
+-- eventy i bootstrapuje przy loadzie, jak item XML zz_bootstrap).
+local MODULES = { "version", "base32", "utf8", "caps", "emoji",
+  "gmcp_objects", "ios", "storage", "timers", "wire", "transport",
+  "logic", "ui", "host", "updater", "wiring" }
+-- runner nie czysci package.loaded miedzy suitami — wyrzucamy moduly,
+-- zeby require wzial nasze preloady (jak test_ios/test_reactions)
+for _, name in ipairs(MODULES) do
+  package.loaded["arkszept." .. name] = nil
+end
+for _, name in ipairs(MODULES) do
+  package.preload["arkszept." .. name] = function()
+    return assert(loadfile("src/arkszept/" .. name .. ".lua"))()
+  end
+end
+local loaded = {}
+for _, name in ipairs(MODULES) do
+  local m = require("arkszept." .. name)
+  assert(m ~= nil, "modul " .. name .. " zwrocil nil")
+  if type(m) == "table" then
+    assert(not m._error,
+      "modul " .. name .. " zwrocil _error: " .. tostring(m._error))
+  end
+  loaded[name] = m
+  _G.arkszept[name] = m
+end
+local wiring = loaded.wiring
+
+local ui = loaded.ui
+local host = loaded.host
+local logic = loaded.logic
+local transport = loaded.transport
+
+local function W() return stub.state().widgets end
+local function createdNames()
+  local out = {}
+  for name in pairs(W().byName) do out[name] = true end
+  return out
+end
+
+-- --- H1: leniwe tworzenie — zero wywolan widgetow przed otwarciem ---
+local function t_lazy()
+  assert(host.attach() == true, "attach powinien sie powiesc (API jest)")
+  assert(#W().log == 0, "zero wywolan widget API przed otwarciem, jest: "
+    .. #W().log .. " (" .. tostring(W().log[1] and W().log[1].fn) .. ")")
+  assert(host.isOpen() == false, "panel zamkniety po attach")
+end
+
+-- --- H2: otwarcie przez alias tworzy okno i sekcje ---
+local function t_open()
+  stub.feedAlias("/arkszept")
+  assert(host.isOpen() == true, "panel otwarty po /arkszept")
+  local names = createdNames()
+  assert(names["arkszeptPanel"], "okno userwindow")
+  assert(names["arkszeptPanel/top/title"], "tytul")
+  assert(names["arkszeptPanel/top/menu"], "przycisk menu/pomocy")
+  assert(names["arkszeptPanel/status/text"], "wiersz statusu")
+  -- bez kontaktow: lista z onboardingiem
+  local found = false
+  for name in pairs(names) do
+    if string.find(name, "/list/empty", 1, true) then found = true end
+  end
+  assert(found, "empty state listy bez kontaktow")
+end
+
+-- --- H3: kontakt na liscie, klik = aktywacja + strefa rozmowy ---
+local function t_switch()
+  wiring.addContact("Kazik", "kazika", "kazikowi")
+  host.repaint()
+  local names = createdNames()
+  assert(names["arkszeptPanel/list/1/name"], "wiersz kontaktu")
+  assert(stub.click("arkszeptPanel/list/1/name"), "klik wiersza")
+  assert(ui.activeContact and ui.activeContact.name == "Kazik",
+    "aktywny kontakt po kliku")
+  host.repaint()
+  local n2 = createdNames()
+  assert(n2["arkszeptPanel/hist/console"], "minikonsola historii")
+  assert(n2["arkszeptPanel/composer/input"], "kompozer cmdline")
+  assert(n2["arkszeptPanel/comp/send"], "przycisk Wyslij")
+end
+
+-- --- H4: kompozer — Enter przez setCmdLineAction, nie do gry ---
+local function t_composer()
+  local got = {}
+  local orig = logic.sendText
+  logic.sendText = function(c, text) got.c, got.text = c, text end
+  local ok = stub.pressCmdLine("arkszeptPanel/composer/input", "czesc")
+  logic.sendText = orig
+  assert(ok, "akcja cmdline zarejestrowana")
+  assert(got.c == ui.activeContact and got.text == "czesc",
+    "sendText dostal (kontakt, tekst): " .. tostring(got.text))
+  assert(stub.cmdText("arkszeptPanel/composer/input") == "",
+    "kompozer wyczyszczony po wysylce")
+  assert(#stub.state().sends == 0, "tekst NIE poszedl do gry bezposrednio")
+end
+
+-- --- H5: prefs — roundtrip przez table.save/load ---
+local function t_prefs()
+  assert(type(loadPrefs) == "function" and type(savePrefs) == "function",
+    "host instaluje globalne loadPrefs/savePrefs")
+  savePrefs("test.key", true)
+  assert(loadPrefs("test.key") == true, "roundtrip bool")
+  savePrefs("test.list", { "a", "b" })
+  local l = loadPrefs("test.list")
+  assert(type(l) == "table" and l[1] == "a" and l[2] == "b", "roundtrip lista")
+  local f = io.open(stub.state().config.home .. "/arkszept/prefs.lua", "rb")
+  assert(f, "plik prefs na dysku (stub home)")
+  f:close()
+end
+
+-- --- H6: ikony — fallback glifu, potem PNG z katalogu ---
+local function t_icons()
+  -- brak katalogu ikon w stub home: glif unicode
+  host._resetIconCache()
+  host.repaint()
+  local menuEchoes = stub.echoesOf("arkszeptPanel/top/menu")
+  assert(menuEchoes[#menuEchoes] == "⋮",
+    "fallback glifu dots, jest: " .. tostring(menuEchoes[#menuEchoes]))
+  assert(not W().bg["arkszeptPanel/top/menu"], "bez PNG bez katalogu")
+  -- symulacja ekstrakcji paczki
+  local dir = stub.state().config.home .. "/arkadia_mudlet_arkszept/icons/"
+  os.execute("mkdir -p " .. dir)
+  local f = assert(io.open(dir .. "dots-dim-16.png", "wb"))
+  f:write("\137PNG\r\n\026\n") -- sygnatura PNG
+  f:close()
+  host._resetIconCache()
+  host.repaint()
+  assert(W().bg["arkszeptPanel/top/menu"] == dir .. "dots-dim-16.png",
+    "PNG z paczki po pojawieniu sie katalogu, jest: "
+    .. tostring(W().bg["arkszeptPanel/top/menu"]))
+end
+
+-- --- H7: menu ⋮ — pozycje 1:1 z MENU_ITEMS, confirm Tak/Nie ---
+local function t_menu()
+  assert(ui.activeContact, "aktywny kontakt z H3")
+  stub.click("arkszeptPanel/top/menu")
+  host.repaint()
+  local names = createdNames()
+  for _, item in ipairs(ui.MENU_ITEMS) do
+    local rec = W().byName["arkszeptPanel/menu/" .. item.action]
+    assert(rec and rec.visible, "pozycja menu widoczna: " .. item.action)
+  end
+  -- confirm: Usuń kontakt -> Na pewno? -> Nie (zostaje)
+  stub.click("arkszeptPanel/menu/delete-contact")
+  host.repaint()
+  assert(W().byName["arkszeptPanel/menu/yes"].visible, "confirm Tak")
+  stub.click("arkszeptPanel/menu/no")
+  host.repaint()
+  assert(ui.activeContact and ui.activeContact.name == "Kazik",
+    "kontakt zostaje po Nie")
+  -- confirm: Tak -> kontakt usuniety
+  stub.click("arkszeptPanel/top/menu")
+  host.repaint()
+  stub.click("arkszeptPanel/menu/delete-contact")
+  host.repaint()
+  stub.click("arkszeptPanel/menu/yes")
+  host.repaint()
+  assert(not wiring.find("Kazik"), "kontakt usuniety z listy wiring")
+  assert(ui.activeContact == nil, "brak aktywnego po usunieciu")
+end
+
+-- --- H8: formularz Dodaj kontakt — walidacja i zapis 1:1 z rp ---
+local function t_form_add()
+  -- Bez aktywnego kontaktu przycisk ⋮ otwiera Pomoc (1:1 z dg) — wejscie
+  -- do formularza to staly przycisk [+ Dodaj kontakt] w stopce listy (U1).
+  assert(stub.click("arkszeptPanel/list/add"), "stopka listy: + Dodaj kontakt")
+  host.repaint()
+  local names = createdNames()
+  assert(names["arkszeptPanel/form/name"], "pole Imię")
+  assert(names["arkszeptPanel/form/gen"], "pole Dopełniacz")
+  assert(names["arkszeptPanel/form/dat"], "pole Celownik")
+  -- Enter w polu = mirror; Zapisz czyta mirror
+  stub.pressCmdLine("arkszeptPanel/form/name", "zenon")
+  stub.pressCmdLine("arkszeptPanel/form/gen", "zenona")
+  stub.pressCmdLine("arkszeptPanel/form/dat", "zenonowi")
+  stub.click("arkszeptPanel/form/ok")
+  host.repaint()
+  local c = wiring.find("Zenon")
+  assert(c, "kontakt dodany (normalizeName zenon->Zenon)")
+  assert(c.genitive == "zenona" and c.dative == "zenonowi",
+    "formy zapisane lowercase")
+  assert(ui.activeContact == c, "przelaczenie na nowy kontakt")
+  -- walidacja: polskie znaki odrzucane
+  ui.toggleMenu() host.repaint()
+  stub.click("arkszeptPanel/menu/add")
+  host.repaint()
+  stub.pressCmdLine("arkszeptPanel/form/name", "Grzegórz")
+  stub.pressCmdLine("arkszeptPanel/form/gen", "grzegórza")
+  stub.pressCmdLine("arkszeptPanel/form/dat", "grzegórzowi")
+  stub.click("arkszeptPanel/form/ok")
+  host.repaint()
+  assert(not wiring.find("Grzegórz"), "odrzucenie polskich znakow")
+  -- dg validateFormFields: wszystkie niepoprawne pola, separator "; "
+  local msgSuffix = ": tylko litery, bez polskich znaków i spacji (a–z)"
+  assert(host._formError == "Imię" .. msgSuffix .. "; Dopełniacz" .. msgSuffix
+    .. "; Celownik" .. msgSuffix,
+    "komunikat 1:1, jest: " .. tostring(host._formError))
+  ui.cancelInline()
+end
+
+-- --- H9: formularz Edytuj kontakt — tylko formy, imie read-only ---
+local function t_form_edit()
+  local c = wiring.find("Zenon")
+  assert(c, "Zenon z H8")
+  ui.switchTo("Zenon")
+  ui.toggleMenu() host.repaint()
+  stub.click("arkszeptPanel/menu/edit")
+  host.repaint()
+  assert(createdNames()["arkszeptPanel/form/gen"], "formularz edit")
+  assert(not createdNames()["arkszeptPanel/form/name"]
+      or not W().byName["arkszeptPanel/form/name"].visible,
+    "mianownik read-only (brak pola Imię)")
+  stub.pressCmdLine("arkszeptPanel/form/gen", "ZenonaX")
+  stub.pressCmdLine("arkszeptPanel/form/dat", "ZenonowiX")
+  stub.click("arkszeptPanel/form/ok")
+  host.repaint()
+  assert(c.genitive == "zenonax" and c.dative == "zenonowix",
+    "formy zaktualizowane")
+  assert(ui.status.text == "Zapisano formy kontaktu dla Zenon",
+    "status 1:1, jest: " .. tostring(ui.status.text))
+end
+
+-- --- H10: TTL view — presety i zapis ---
+local function t_ttl()
+  ui.toggleMenu() host.repaint()
+  stub.click("arkszeptPanel/menu/ttl")
+  host.repaint()
+  local names = createdNames()
+  for _, p in ipairs(ui.TTL_PRESETS) do
+    assert(names["arkszeptPanel/ttl/" .. p], "preset " .. p)
+  end
+  stub.click("arkszeptPanel/ttl/30")
+  host.repaint()
+  local storage = loaded.storage
+  assert(storage.loadTtlSec("Zenon") == 30, "TTL zapisany")
+  assert(ui.status.text == "Znikające wiadomości: 30 sekund",
+    "status TTL 1:1, jest: " .. tostring(ui.status.text))
+  stub.click("arkszeptPanel/ttl/0")
+  host.repaint()
+  assert(storage.loadTtlSec("Zenon") == nil, "TTL wylaczone")
+end
+
+-- --- H11: baner desync — akcja Napraw szyfrowanie ---
+local function t_banner()
+  local c = wiring.find("Zenon")
+  c.machine = { state = "sparowany", session = { active = true } }
+  c.desync = true
+  c.sasVerified = true
+  ui.switchTo("Zenon")
+  ui.closeTtlView()
+  host.repaint()
+  local rec = W().byName["arkszeptPanel/ban/action"]
+  assert(rec and rec.visible, "przycisk akcji banera")
+  local echoes = stub.echoesOf("arkszeptPanel/ban/text")
+  assert(echoes[#echoes] == "Szyfrowanie rozjechało się z rozmówcą",
+    "tekst banera, jest: " .. tostring(echoes[#echoes]))
+  local called = nil
+  local orig = logic.doResetNotifyClick
+  logic.doResetNotifyClick = function(cc) called = cc end
+  stub.click("arkszeptPanel/ban/action")
+  logic.doResetNotifyClick = orig
+  assert(called == c, "klik banera -> doResetNotifyClick(kontakt)")
+  c.desync = false
+end
+
+-- --- H12: baner oferty — Akceptuj (maszyna atrapowa 1:1 z bramka) ---
+local function t_banner_offer()
+  local c = wiring.find("Zenon")
+  c.machine = {
+    state = "oczekuje",
+    pendingCount = 1,
+    pending = { [1] = { pub = { 2 } } },
+    incoming = { pub = { 1 } },
+    session = { active = false },
+  }
+  host.repaint()
+  local echoes = stub.echoesOf("arkszeptPanel/ban/text")
+  assert(echoes[#echoes] == "Kontakt proponuje szyfrowane połączenie",
+    "tekst oferty, jest: " .. tostring(echoes[#echoes]))
+  local called = nil
+  local orig = logic.doAcceptClick
+  logic.doAcceptClick = function(cc) called = cc end
+  stub.click("arkszeptPanel/ban/action")
+  logic.doAcceptClick = orig
+  assert(called == c, "Akceptuj -> doAcceptClick(kontakt)")
+end
+
+-- --- H13: emoji — picker wstawia do kompozera, NIGDY nie wysyla ---
+local function t_emoji()
+  host.repaint()
+  stub.click("arkszeptPanel/comp/emoji")
+  host.repaint()
+  -- znajdz pierwsza komorke siatki (sekcja Ostatnie pusta na starcie)
+  local cell = nil
+  for _, r in ipairs(W().created) do
+    if string.find(r.name, "/emoji/Uśmiechy/0", 1, true) then cell = r.name break end
+  end
+  assert(cell, "komorka emoji w siatce")
+  local before = #stub.state().sends
+  stub.click(cell)
+  assert(#stub.state().sends == before, "emoji NIE wysyla do gry")
+  assert(stub.cmdText("arkszeptPanel/composer/input") == "😀",
+    "emoji wstawione do kompozera")
+  local recent = loadPrefs("arkszept.emoji_recent")
+  assert(type(recent) == "table" and recent[1] == "😀",
+    "recent w prefs (klucz 1:1 z rp)")
+end
+
+-- --- H14: attach idempotentny, teardown sprzata ---
+local function t_teardown()
+  assert(host.attach() == true, "ponowny attach OK")
+  local nWin = 0
+  for _, r in ipairs(W().created) do
+    if r.name == "arkszeptPanel" then nWin = nWin + 1 end
+  end
+  assert(nWin == 1, "jedno okno mimo ponownego attach")
+  host.teardown()
+  assert(host.isOpen() == false, "zamkniete po teardown")
+  local closed = false
+  for _, l in ipairs(W().log) do
+    if l.fn == "closeUserWindow" and l.name == "arkszeptPanel" then
+      closed = true
+    end
+  end
+  assert(closed, "closeUserWindow przy teardown")
+  -- ponowne attach + open po teardown: okno tworzone od nowa
+  assert(host.attach() == true, "reattach po teardown")
+  stub.feedAlias("/arkszept")
+  assert(host.isOpen() == true, "panel otwiera sie po teardown")
+end
+
+return function()
+  t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
+  t_menu(); t_form_add(); t_form_edit(); t_ttl(); t_banner()
+  t_banner_offer(); t_emoji(); t_teardown()
+end

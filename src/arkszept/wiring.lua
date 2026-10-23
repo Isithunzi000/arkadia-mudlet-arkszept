@@ -344,14 +344,16 @@ function M.find(name)
   return nil
 end
 
--- Dodaj kontakt; zwraca istniejacy gdy juz byl.
-function M.addContact(name)
+-- Dodaj kontakt; zwraca istniejacy gdy juz byl. Formy odmiany opcjonalne
+-- (M10b: formularz Dodaj kontakt wymaga wszystkich trzech, rp
+-- confirmAddContact; ramki z drutu tworza kontakt bez form).
+function M.addContact(name, genitive, dative)
   local existing = M.find(name)
   if existing then return existing end
   local c = {
     name = name,
-    genitive = "",
-    dative = "",
+    genitive = genitive or "",
+    dative = dative or "",
     bearer = nil,
     machine = buildMachine(name),
     history = {},
@@ -364,6 +366,34 @@ function M.addContact(name)
   M.contacts[#M.contacts + 1] = c
   storage.saveContacts(M.contacts)
   return c
+end
+
+-- Usun kontakt (rp confirmDeleteContact, index.ts): snapshot maszyny z
+-- persistu, rekord z listy, zapis, przelaczenie UI na pierwszy z
+-- pozostalych albo stan pusty. Idempotentne: brak kontaktu = no-op.
+function M.deleteContact(name)
+  local idx = nil
+  for i = 1, #M.contacts do
+    if M.contacts[i].name == name then idx = i break end
+  end
+  if not idx then return false end
+  local removed = M.contacts[idx]
+  storage.saveMachineSnapshot(name, nil)
+  table.remove(M.contacts, idx)
+  storage.saveContacts(M.contacts)
+  local okU, ui = pcall(require, "arkszept.ui")
+  if okU and ui then
+    if ui.activeContact == removed then
+      if #M.contacts > 0 then
+        ui.switchTo(M.contacts[1].name)
+      else
+        ui.activeContact = nil
+      end
+    end
+    if ui.cancelInline then ui.cancelInline() end
+    if ui.renderActiveHistory then ui.renderActiveHistory() end
+  end
+  return true
 end
 
 -- --- Handlery transportu -> logika ---
@@ -562,6 +592,11 @@ function M.bootstrap()
   initEntropy()
   M.contacts = storage.loadContacts(revive)
   logic.contacts = M.contacts
+  -- M10b: ui trzyma TE SAMA tablice kontaktow (dotychczas ui.contacts
+  -- byla osobna, zawsze pusta — lista w panelu nigdy by sie nie
+  -- wypelnila; ta sama referencja = wszystkie mutacje widoczne od razu)
+  local okUB, uiB = pcall(require, "arkszept.ui")
+  if okUB and uiB then uiB.contacts = M.contacts end
   -- hook entropii dla klikow parowania w logice (cykl: logic nie moze
   -- require'owac wiring)
   logic.stirEntropy = stirEntropy

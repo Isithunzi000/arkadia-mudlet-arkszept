@@ -9,6 +9,10 @@ end
 
 local M = {}
 
+-- Forward: hook przerysowania (M10b); definicja przy adapterze panelu.
+-- Widoczny jako upvalue dla renderHistory/renderContactList ponizej.
+local notify
+
 -- --- Tokeny UI-v2 (wartosci 1:1 z rp tokens.js; kontrast >= 4.5) ---
 local ARKSZEPT_TOKENS = {
   bg = "#14161a",
@@ -487,6 +491,7 @@ local function renderHistory(c)
       parts[#parts + 1] = renderReactPicker(c, h, i)
     end
   end
+  notify("history")
   return table.concat(parts, "\n")
 end
 
@@ -643,9 +648,29 @@ local RULES = {
 }
 M.RULES = RULES
 
--- Adapter panelu (mudlet-web): podmieniany w desktopie na Geyser.
+-- Adapter panelu (mudlet-web): podmieniany w desktopie na host.lua
+-- (natywne okno; M10b). Kontrakt: { open(), close(), isOpen() }.
 local panel = { open = function() end, close = function() end,
   isOpen = function() return panel._open == true end }
+
+-- M10b: host desktopowy podpina wlasny adapter przez setter (dotychczas
+-- podmiana byla tylko zapowiedziana w komentarzu — nigdy nie powstala).
+function M.setPanelAdapter(adapter)
+  if type(adapter) == "table" and type(adapter.open) == "function"
+      and type(adapter.close) == "function"
+      and type(adapter.isOpen) == "function" then
+    panel = adapter
+  end
+end
+
+-- M10b: hook przerysowania — host natywny przemalowuje widgety po
+-- kazdej zmianie modelu. Zgloszenia: "history" / "contacts".
+-- (przypisanie do forwarda z poczatku pliku — renderHistory jest wyzej)
+notify = function(what)
+  local cb = M.onRepaint
+  if type(cb) == "function" then pcall(cb, what) end
+end
+
 local historyPane = { scrollHeight = 0, scrollTop = 0, html = "" }
 local root = { height = 0, width = 0 }
 
@@ -700,6 +725,7 @@ function togglePopup()
     scheduleInitialScroll()
   end
 end
+M.togglePopup = togglePopup
 
 -- Puste hosty nie zostawiaja szczelin po gap/padding (F12; adaptacja
 -- :empty — QSS nie zna selektora, chowa kod).
@@ -854,6 +880,7 @@ local function renderContactList()
     parts[#parts + 1] = table.concat(row)
   end
   parts[#parts + 1] = "</div>"
+  notify("contacts")
   return table.concat(parts)
 end
 M.renderContactList = renderContactList
@@ -1906,6 +1933,156 @@ function M.renderActiveHistory()
   renderContactList()
   if M.activeContact then renderHistory(M.activeContact) end
 end
+
+-- =================== M10b: kontrakt widoku dla hosta desktopowego ===================
+-- Model pozostaje wlascicielem stanu (1:1 z rp); host natywny (host.lua)
+-- jest glucha powierzchnia: czyta viewState + dane kontaktow, klikania
+-- kieruje do M.onAction / M.onComposerEvent / M.onHistoryEvent /
+-- M.onMenuAction. Zero HTML po stronie hosta.
+
+-- Pelny obraz otwartych warstw (rp: te same flagi steruja gauntletem
+-- renderHistory). Host maluje overlay wg priorytetu jak model.
+function M.viewState()
+  return {
+    menuOpen = menuOpen,
+    settingsOpen = settingsOpen,
+    ttlMenuOpen = ttlMenuOpen,
+    sasViewOpen = sasViewOpen,
+    helpOpen = helpOpen,
+    inlineMode = inlineMode,
+    bearerMenuOpen = bearerMenuOpen,
+    pickerOpen = pickerOpen,
+    emojiOpen = emojiOpen,
+    imgPathOpen = imgPathOpen,
+    reactPickerFor = reactPickerFor,
+    delConfirmEntry = delConfirmEntry,
+    mcMode = mcMode,
+    mcPicked = mcPicked,
+    mcAutoNote = mcAutoNote,
+  }
+end
+
+-- Publiczne przełączniki warstw (dotychczas lokalne handlery klikniec
+-- HTML; host natywny wywoluje je z callbackow labeli).
+function M.toggleMenu() onMenuBtn() end
+M.openSettingsView = openSettingsView
+M.closeSettingsView = closeSettingsView
+function M.setInlineMode(mode) inlineMode = mode end
+function M.cancelInline() inlineMode = nil end
+
+-- --- Formularze kontaktu 1:1 z rp (index.ts buildAddInline /
+-- buildEditInline / confirmAddContact / confirmEditContact /
+-- confirmDeleteContact). W porcie dotychczas byly martwe stubby
+-- (sam input "Imie", zero zapisu) — tu pelna walidacja i zapis.
+local NAME_RE = "^[A-Za-z]+$"
+M.NAME_RE = NAME_RE
+
+local function trimEdges(s)
+  return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function normalizeName(s)
+  local lower = string.lower(s)
+  return string.upper(string.sub(lower, 1, 1)) .. string.sub(lower, 2)
+end
+M.normalizeName = normalizeName
+
+-- rp validateFormFields: brakujace pola i niepoprawne znaki; zwrot
+-- (ok, errMsg) zamiast DOM errEl. Teksty bledow 1:1.
+function M.validateContactFields(fields)
+  local missing, invalid = {}, {}
+  for _, f in ipairs(fields) do
+    if f.value == "" then
+      missing[#missing + 1] = f.label
+    elseif not string.match(f.value, NAME_RE) then
+      invalid[#invalid + 1] = f.label
+    end
+  end
+  if #missing == 0 and #invalid == 0 then return true, nil end
+  local parts = {}
+  if #missing > 0 then parts[#parts + 1] = "Uzupełnij: " .. table.concat(missing, ", ") end
+  for _, l in ipairs(invalid) do
+    parts[#parts + 1] = l .. ": tylko litery, bez polskich znaków i spacji (a–z)"
+  end
+  return false, table.concat(parts, "; ")
+end
+
+-- rp confirmAddContact: trzy formy wymagane; istniejacy kontakt =
+-- przelaczenie zamiast duplikatu.
+function M.submitAddForm(rawName, rawGenitive, rawDative)
+  local name = trimEdges(rawName)
+  local genitive = trimEdges(rawGenitive)
+  local dative = trimEdges(rawDative)
+  local ok, err = M.validateContactFields({
+    { label = "Imię", value = name },
+    { label = "Dopełniacz", value = genitive },
+    { label = "Celownik", value = dative },
+  })
+  if not ok then return false, err end
+  local normName = normalizeName(name)
+  local lg = logic()
+  local existing = lg and lg.findContactCi and lg.findContactCi(normName) or nil
+  if not existing then
+    for _, k in ipairs(M.contacts) do
+      if k.name == normName then existing = k break end
+    end
+  end
+  if existing then
+    M.cancelInline()
+    M.switchTo(existing.name)
+    setStatus("Kontakt już jest na liście — przełączono na niego")
+    return true, nil
+  end
+  local okW, wiring = pcall(require, "arkszept.wiring")
+  if not (okW and wiring and wiring.addContact) then
+    return false, "Wewnętrzny błąd: moduł kontaktów niedostępny"
+  end
+  local c = wiring.addContact(normName, string.lower(genitive),
+    string.lower(dative))
+  M.cancelInline()
+  M.switchTo(c.name)
+  setStatus("")
+  return true, nil
+end
+
+-- rp confirmEditContact: tylko dopelniacz + celownik (mianownik
+-- read-only — maszyna v2 snapshotowana pod nazwa).
+function M.submitEditForm(c, rawGenitive, rawDative)
+  if not c then return false, "Brak aktywnego kontaktu" end
+  local genitive = trimEdges(rawGenitive)
+  local dative = trimEdges(rawDative)
+  local ok, err = M.validateContactFields({
+    { label = "Dopełniacz", value = genitive },
+    { label = "Celownik", value = dative },
+  })
+  if not ok then return false, err end
+  c.genitive = string.lower(genitive)
+  c.dative = string.lower(dative)
+  local okS, storage = pcall(require, "arkszept.storage")
+  if okS and storage and storage.saveContacts then
+    storage.saveContacts(M.contacts)
+  end
+  M.cancelInline()
+  setStatus("Zapisano formy kontaktu dla " .. c.name)
+  return true, nil
+end
+
+-- rp confirmDeleteContact: snapshot maszyny + rekord + przelaczenie
+-- na pierwszy z pozostalych; realizacja w wiring (wlasciciel listy).
+function M.deleteActiveContact()
+  local c = M.activeContact
+  if not c then return end
+  local okW, wiring = pcall(require, "arkszept.wiring")
+  if okW and wiring and wiring.deleteContact then
+    wiring.deleteContact(c.name)
+  end
+end
+
+-- Rejestry dla hosta (rp: te same zbiory steruja menu i presetami).
+M.MENU_ITEMS = MENU_ITEMS
+M.MENU_CONFIRM_TEXT = MENU_CONFIRM_TEXT
+M.SAS_CONFIRM = SAS_CONFIRM
+M.TTL_LABELS = TTL_LABELS
 
 attachFooter()
 

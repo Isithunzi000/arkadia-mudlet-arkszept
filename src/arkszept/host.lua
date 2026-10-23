@@ -1,0 +1,1476 @@
+-- arkszept/host.lua — fizyczny binding panelu desktop (M10b).
+--
+-- Model (ui.lua) jest wlascicielem stanu i zachowan 1:1 z rp; host jest
+-- glucha powierzchnia natywna: czyta ui.viewState() + dane kontaktow,
+-- klikniecia kieruje do zamknietego zbioru handlerow modelu
+-- (onAction / onComposerEvent / onHistoryEvent / toggle* / submit*Form).
+-- Zero HTML po stronie hosta.
+--
+-- Realizacja UI-D1..D12 z docs/UI-MUDLET.md:
+-- - okno natywne (createUserWindow; rownowaznik Geyser.UserWindow —
+--   surowe API, ten sam natywny efekt, prostszy kontrakt),
+-- - rozmiar startowy 45% szer. glownego okna, clamp 350-700 (UI-D1),
+-- - historia w minikonsoli, re-render ostatnich 200 wpisow (UI-D6),
+-- - tooltipy natywne (UI-D7), ikony PNG z paczki (UI-D9) z fallbackiem
+--   unicode, gdy pliki niedostepne (mudlet-web/brak ekstrakcji),
+-- - modale = overlay w oknie panelu (UI-D12),
+-- - leniwe tworzenie widgetow: ZERO wywolan API widgetow przed
+--   pierwszym otwarciem panelu (bramka: test_host).
+--
+-- Prefs (loadPrefs/savePrefs): host instaluje globalne funkcje, ktorych
+-- model oczekuje (dotychczas NIGDZIE nie zdefiniowane — autoplay/PTT/
+-- emoji-recent byly niemozliwe do utrwalenia). Plik per profil:
+-- <getMudletHomeDir()>/arkszept/prefs.lua przez table.save/table.load
+-- (ten sam kontrakt co storage.lua).
+
+local okU, ui = pcall(require, "arkszept.ui")
+if not okU then
+  return { _error = "arkszept.host: brak arkszept.ui" }
+end
+
+local M = {}
+
+-- =================== Prefs (globalne loadPrefs/savePrefs) ===================
+
+local PREFS_FILE = "prefs.lua"
+
+local function prefsPath()
+  local base = getMudletHomeDir and getMudletHomeDir() or "."
+  return base .. "/arkszept/" .. PREFS_FILE
+end
+
+local function prefsReadAll()
+  local f = io.open(prefsPath(), "rb")
+  if not f then return {} end
+  f:close()
+  local ok, data = pcall(table.load, prefsPath())
+  if not ok or type(data) ~= "table" then return {} end
+  return data
+end
+
+local function prefsWriteAll(data)
+  if lfs and lfs.mkdir then
+    pcall(lfs.mkdir, (getMudletHomeDir and getMudletHomeDir() or ".")
+      .. "/arkszept")
+  end
+  return pcall(table.save, prefsPath(), data) == true
+    or pcall(table.save, prefsPath(), data) ~= false
+end
+
+local function installPrefs()
+  if type(_G.loadPrefs) ~= "function" then
+    _G.loadPrefs = function(key) return prefsReadAll()[key] end
+  end
+  if type(_G.savePrefs) ~= "function" then
+    _G.savePrefs = function(key, value)
+      local data = prefsReadAll()
+      data[key] = value
+      return prefsWriteAll(data)
+    end
+  end
+end
+
+-- =================== Ikony (UI-D9) + fallback unicode ===================
+
+-- Glify awaryjne (kolejnosc i nazwy = ARKSZEPT_ICONS w ui.lua).
+local GLYPHS = {
+  ["lock-open"] = "🔓", ["lock-closed"] = "🔒", ["lock-slashed"] = "⦸",
+  ["shield-exclaim"] = "🛡!", ["shield-check"] = "🛡✓",
+  ["plus"] = "+", ["dots"] = "⋮", ["arrow-back"] = "←",
+  ["check"] = "✓", ["clock"] = "⏱", ["star"] = "★",
+  ["telepathy"] = "≋", ["mic"] = "🎙", ["image"] = "🖼",
+  ["gear"] = "⚙", ["file"] = "📄", ["help"] = "?",
+  ["speaker"] = "🔊", ["speaker-off"] = "🔇", ["smile"] = "☺",
+}
+
+local iconBaseCache = nil
+
+-- Katalog ikon po ekstrakcji .mpackage: Mudlet rozpakowuje pakiet do
+-- katalogu profilu; sprawdzamy obie znane lokalizacje (ostatnia miala
+-- byc potwierdzona smoke'em AppImage — fallback unicode pokrywa reszte).
+local function iconBase()
+  if iconBaseCache ~= nil then return iconBaseCache or nil end
+  local home = getMudletHomeDir and getMudletHomeDir() or "."
+  local candidates = {
+    home .. "/arkadia_mudlet_arkszept/icons/",
+    home .. "/icons/",
+  }
+  for _, dir in ipairs(candidates) do
+    local probe = io.open(dir .. "dots-dim-16.png", "rb")
+    if probe then
+      probe:close()
+      iconBaseCache = dir
+      return dir
+    end
+  end
+  iconBaseCache = false
+  return nil
+end
+
+-- Sciezka PNG ikony albo nil (fallback na glif).
+local function iconPath(name, variant, size)
+  local base = iconBase()
+  if not base then return nil end
+  local p = base .. name .. "-" .. (variant or "dim") .. "-"
+    .. tostring(size or 16) .. ".png"
+  local f = io.open(p, "rb")
+  if not f then return nil end
+  f:close()
+  return p
+end
+M._iconPath = iconPath
+
+local function glyph(name) return GLYPHS[name] or "?" end
+M._glyph = glyph
+
+-- testy/diagnostyka: ponowna detekcja katalogu ikon
+function M._resetIconCache() iconBaseCache = nil end
+
+-- =================== Tokeny / QSS ===================
+
+local TOK = ui.ARKSZEPT_TOKENS
+
+local function qssLabel(fg, bg, extra)
+  return "QLabel{ color: " .. fg .. "; background-color: " .. bg .. ";"
+    .. " border: none; " .. (extra or "") .. " }"
+end
+
+local function qssButton(fg, bg)
+  return "QLabel{ color: " .. fg .. "; background-color: " .. bg .. ";"
+    .. " border: none; padding: 2px 6px; }"
+    .. "QLabel:hover{ background-color: " .. TOK.surface2 .. "; }"
+end
+
+-- decho: fg[:bg] jako "r,g,b[:r,g,b]"
+local function rgb(hex)
+  return string.format("%d,%d,%d",
+    tonumber(string.sub(hex, 2, 3), 16),
+    tonumber(string.sub(hex, 4, 5), 16),
+    tonumber(string.sub(hex, 6, 7), 16))
+end
+
+-- =================== Stan hosta ===================
+
+local WIN = "arkszeptPanel"
+local attached = false
+local winCreated = false
+local winW, winH = 0, 0
+local filterText = ""   -- UI-D2: filtr listy (alias /arkszept szukaj)
+local pendingConfirm = nil -- akcja menu czekajaca na Tak/Nie (host-side)
+local formMirror = {}   -- mirror pol formularza (brak getCommandLine na <4.15)
+local imgPreviewPath = nil
+
+-- Rejestr zarzadzanych widgetow (reuse slotow: Mudlet nie ma deleteLabel).
+local created = {}  -- name -> true
+local zoneNames = {} -- zone -> {name,...}
+
+local function track(zone, name)
+  created[name] = true
+  zoneNames[zone] = zoneNames[zone] or {}
+  zoneNames[zone][name] = true
+end
+
+local function hideZone(zone)
+  for name in pairs(zoneNames[zone] or {}) do
+    if created[name] then hideWindow(name) end
+  end
+end
+
+local function ensureLabel(zone, name, x, y, w, h, text, css)
+  if not created[name] then
+    createLabel(WIN, name, x, y, w, h, 1)
+    created[name] = true
+  else
+    moveWindow(name, x, y)
+    resizeWindow(name, w, h)
+  end
+  track(zone, name)
+  if css then setLabelStyleSheet(name, css) end
+  if text ~= nil then echo(name, text) end
+  showWindow(name)
+  return name
+end
+
+local function ensureConsole(zone, name, x, y, w, h)
+  if not created[name] then
+    createMiniConsole(WIN, name, x, y, w, h)
+    created[name] = true
+  else
+    moveWindow(name, x, y)
+    resizeWindow(name, w, h)
+  end
+  track(zone, name)
+  showWindow(name)
+  return name
+end
+
+local function ensureCmdLine(zone, name, x, y, w, h, css)
+  if not created[name] then
+    createCommandLine(WIN, name, x, y, w, h)
+    created[name] = true
+  else
+    moveWindow(name, x, y)
+    resizeWindow(name, w, h)
+  end
+  track(zone, name)
+  if css then setCmdLineStyleSheet(name, css) end
+  showWindow(name)
+  return name
+end
+
+-- Ikona na labelu: PNG gdy dostepny, inaczej glif unicode.
+local function paintIcon(name, icon, variant, size, cssFallback)
+  local p = iconPath(icon, variant, size or 16)
+  if p then
+    setBackgroundImage(name, p)
+  else
+    echo(name, glyph(icon))
+    if cssFallback then setLabelStyleSheet(name, cssFallback) end
+  end
+end
+
+-- =================== Layout ===================
+
+local TOP_H = 30
+local BAN_H = 26
+local COMPOSER_H = 32
+local STATUS_H = 18
+local ROW_H = 34
+
+local function computeSize()
+  local mw, mh = 1000, 700
+  if getMainWindowSize then
+    local a, b = getMainWindowSize()
+    if type(a) == "number" and a > 0 then mw, mh = a, b end
+  end
+  local w = math.floor(mw * 0.45)
+  if w < 350 then w = 350 elseif w > 700 then w = 700 end
+  local h = math.floor(mh * 0.6)
+  if h < 300 then h = 300 end
+  return w, h
+end
+
+local function ensureWindow()
+  if winCreated then return end
+  winW, winH = computeSize()
+  local mw = 1000
+  if getMainWindowSize then
+    local a = getMainWindowSize()
+    if type(a) == "number" then mw = a end
+  end
+  createUserWindow(WIN, math.floor((mw - winW) / 2), 40, winW, winH)
+  created[WIN] = true
+  winCreated = true
+end
+
+local function layoutMode()
+  local w = winW > 0 and winW or select(1, computeSize())
+  -- UI-D4: preset waska|szeroka|auto przez prefs; auto = prog 640 px
+  local preset = type(loadPrefs) == "function"
+    and loadPrefs("arkszept.width_mode") or nil
+  if preset == "waska" then return "single" end
+  if preset == "szeroka" then return "two" end
+  return w >= 640 and "two" or "single"
+end
+M._layoutMode = layoutMode
+
+-- =================== Malowanie: pasek gorny ===================
+
+local function paintTopbar()
+  local zone = "top"
+  local c = ui.activeContact
+  local x = 4
+  if c then
+    local back = ensureLabel(zone, WIN .. "/top/back", x, 3, 24, 24, nil,
+      qssButton(TOK.text, TOK.bg))
+    paintIcon(back, "arrow-back", "dim", 16,
+      qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+    setLabelToolTip(back, "Wróć do listy")
+    setLabelClickCallback(back, function()
+      ui.activeContact = nil
+      M.repaint()
+    end)
+    x = x + 28
+  end
+  local title = ensureLabel(zone, WIN .. "/top/title", x, 3, winW - x - 96, 24,
+    c and c.name or "ArkSzept",
+    qssLabel(TOK.text, TOK.bg, "font-weight: bold; font-size: 14px;"))
+  local sx = winW - 92
+  local shield = ensureLabel(zone, WIN .. "/top/shield", sx, 3, 24, 24, nil,
+    qssButton(TOK.text, TOK.bg))
+  paintIcon(shield, ui.renderShield(c), c and c.machine
+    and c.machine.state == "sparowany" and not c.desync and "accent" or "dim",
+    16, qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+  setLabelToolTip(shield, "Stan szyfrowania — kliknij, aby zweryfikować")
+  setLabelClickCallback(shield, function()
+    local cc = ui.activeContact
+    if cc and cc.machine and cc.machine.state == "sparowany" then
+      ui.openSasView(cc)
+      M.repaint()
+    end
+  end)
+  local gear = ensureLabel(zone, WIN .. "/top/gear", sx + 28, 3, 24, 24, nil,
+    qssButton(TOK.text, TOK.bg))
+  paintIcon(gear, "gear", "dim", 16,
+    qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+  setLabelToolTip(gear, "Ustawienia")
+  setLabelClickCallback(gear, function()
+    local vs = ui.viewState()
+    if vs.settingsOpen then ui.closeSettingsView()
+    else ui.openSettingsView() end
+    M.repaint()
+  end)
+  local menu = ensureLabel(zone, WIN .. "/top/menu", sx + 56, 3, 24, 24, nil,
+    qssButton(TOK.text, TOK.bg))
+  paintIcon(menu, c and "dots" or "help", "dim", 16,
+    qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+  setLabelToolTip(menu, c and "Menu rozmowy" or "Pomoc")
+  setLabelClickCallback(menu, function()
+    ui.toggleMenu()
+    M.repaint()
+  end)
+end
+
+-- =================== Malowanie: baner ===================
+
+-- Mapowanie akcji banera (model zwraca strukture; rp: baner offer ma
+-- Akceptuj + Odrzuc od 4.0.2 — odrzucenie dodane w M11; tu rezerwa).
+local function paintBanner()
+  local zone = "ban"
+  hideZone(zone)
+  local c = ui.activeContact
+  local b = c and ui.renderBanner(c) or nil
+  if not b then return 0 end
+  local lbl = ensureLabel(zone, WIN .. "/ban/text", 4, TOP_H + 2,
+    winW - 160, BAN_H - 4, b.text,
+    qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
+  setLabelToolTip(lbl, b.title or b.text)
+  local actionFn = nil
+  if b.kind == "offer" then
+    actionFn = function() ui.onAction(c, "accept") end
+  elseif b.kind == "sas" then
+    actionFn = function() ui.openSasView(c) M.repaint() end
+  else -- desync / crossed
+    actionFn = function() ui.onAction(c, "reset-notify") end
+  end
+  if b.action and actionFn then
+    local btn = ensureLabel(zone, WIN .. "/ban/action", winW - 152,
+      TOP_H + 2, 148, BAN_H - 4, b.action,
+      qssButton(TOK.bg, TOK.accent))
+    setLabelClickCallback(btn, function()
+      actionFn()
+      M.repaint()
+    end)
+  end
+  return BAN_H
+end
+
+-- =================== Malowanie: lista kontaktow ===================
+
+local function contactMatches(c)
+  if filterText == "" then return true end
+  return string.find(string.lower(c.name), string.lower(filterText), 1, true)
+    ~= nil
+end
+
+local function paintList(y0, y1, x0, w)
+  local zone = "list"
+  hideZone(zone)
+  local y = y0
+  if filterText ~= "" then
+    local f = ensureLabel(zone, WIN .. "/list/filter", x0 + 4, y, w - 40, 20,
+      "Filtr: " .. filterText, qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+    local clear = ensureLabel(zone, WIN .. "/list/filterx", x0 + w - 32, y,
+      28, 20, "[×]", qssButton(TOK.text, TOK.bg))
+    setLabelToolTip(clear, "Wyczyść filtr")
+    setLabelClickCallback(clear, function()
+      M.setFilter("")
+    end)
+    y = y + 22
+  end
+  local idx = 0
+  for _, c in ipairs(ui.contacts) do
+    if contactMatches(c) then
+      idx = idx + 1
+      if y + ROW_H > y1 then break end
+      local base = WIN .. "/list/" .. idx
+      local color = ui.AVATAR_COLORS[(idx - 1) % #ui.AVATAR_COLORS + 1]
+      local av = ensureLabel(zone, base .. "/av", x0 + 4, y + 3, 26, 26,
+        string.upper(string.sub(c.name, 1, 1)),
+        qssLabel(TOK.bg, color, "font-weight: bold; text-align: center;"))
+      local paired = c.machine and c.machine.state == "sparowany"
+      local nm = ensureLabel(zone, base .. "/name", x0 + 36, y + 3,
+        w - 120, 26, c.name, qssButton(TOK.text, TOK.surface))
+      setLabelClickCallback(nm, function()
+        ui.switchTo(c.name)
+        M.repaint()
+      end)
+      local px = x0 + w - 80
+      if paired then
+        if c.bearer == "telepatia" then
+          ensureLabel(zone, base .. "/tele", px, y + 6, 60, 16, "telepatia",
+            qssLabel(TOK.accent, TOK.bg, "font-size: 10px;"))
+        elseif c.encryptOut == false then
+          local plain = ensureLabel(zone, base .. "/plain", px, y + 6, 60, 16,
+            "bez szyfr.", qssButton(TOK.textDim, TOK.bg))
+          setLabelToolTip(plain, "Wiadomości jawnie — kliknij, aby szyfrować")
+          setLabelClickCallback(plain, function()
+            ui.onEncryptCheckChange(c, true)
+            M.repaint()
+          end)
+        end
+        local mt = ensureLabel(zone, base .. "/mute", x0 + w - 20, y + 3,
+          18, 26, nil, qssButton(TOK.text, TOK.surface))
+        paintIcon(mt, c.voiceMuted and "speaker-off" or "speaker", "dim", 16,
+          qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 12px; }")
+        setLabelToolTip(mt, ui.AUTOPLAY_TIP_PREFIX .. c.name
+          .. (c.voiceMuted and " wyciszone — kliknij, aby włączyć"
+              or " — kliknij, aby wyciszyć"))
+        setLabelClickCallback(mt, function()
+          ui.onMuteToggle(c.name)
+          M.repaint()
+        end)
+      else
+        local sp = ensureLabel(zone, base .. "/sparuj", px, y + 6, 76, 18,
+          "sparuj", qssButton(TOK.bg, TOK.accent))
+        setLabelClickCallback(sp, function()
+          ui.switchTo(c.name, true)
+          M.repaint()
+        end)
+      end
+      if (c.unseenCount or 0) > 0 then
+        ensureLabel(zone, base .. "/badge", x0 + 36, y + 22, 40, 12,
+          tostring(c.unseenCount),
+          qssLabel(TOK.bg, TOK.danger, "font-size: 9px; text-align: center;"))
+      end
+      y = y + ROW_H
+    end
+  end
+  if idx == 0 then
+    ensureLabel(zone, WIN .. "/list/empty", x0 + 4, y + 8, w - 8, 40,
+      filterText ~= "" and "Brak wyników dla filtra"
+        or "Brak kontaktów — dodaj pierwszy przyciskiem „+ Dodaj kontakt”",
+      qssLabel(TOK.textDim, TOK.bg, "font-size: 12px;"))
+  end
+  -- Stopka listy 1:1 z dg (U1/U2): [+ Dodaj kontakt] + [⚙ Ustawienia]
+  -- — stale widoczna, dziala tez bez aktywnego kontaktu.
+  local fy = y1 - 28
+  local add = ensureLabel(zone, WIN .. "/list/add", x0 + 4, fy, w - 44, 24,
+    "+ Dodaj kontakt", qssButton(TOK.bg, TOK.accent))
+  setLabelToolTip(add, "Dodaj kontakt")
+  setLabelClickCallback(add, function()
+    ui.setInlineMode("add")
+    M.repaint()
+  end)
+  local gear = ensureLabel(zone, WIN .. "/list/gear", x0 + w - 36, fy, 32, 24,
+    nil, qssButton(TOK.text, TOK.surface))
+  paintIcon(gear, "gear", "dim", 16,
+    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
+  setLabelToolTip(gear, "Ustawienia")
+  setLabelClickCallback(gear, function()
+    -- W3b: gear dziala jak toggle — ponowny klik zamyka ustawienia
+    if ui.viewState().settingsOpen then
+      ui.closeSettingsView()
+    else
+      ui.openSettingsView()
+    end
+    M.repaint()
+  end)
+end
+
+-- =================== Malowanie: historia (minikonsola, UI-D6) ===================
+
+-- pairTooltip z logiki (stan maszyny decyduje o tresci); definicja nizej
+local pairTooltipOf
+
+local HISTORY_RENDER_CAP = 200
+local showAllHistoryFor = nil -- kontakt z rozwinietą pelna historia
+
+local function logicMod()
+  local ok, lg = pcall(require, "arkszept.logic")
+  return ok and lg or nil
+end
+
+local function paintHistoryEntry(c, i, h, cons)
+  local lg = logicMod()
+  local vs = ui.viewState()
+  local nowMs = lg and lg.nowMs and lg.nowMs() or 0
+  local dirBg = h.dir == "out" and TOK.surface2 or TOK.surface
+  local chan = h.channel or "szept"
+  local pad = "  "
+
+  -- F10: inline potwierdzenie usuwania w miejscu tresci (1:1 z modelem)
+  if vs.delConfirmEntry == h then
+    decho(cons, "<" .. rgb(TOK.text) .. ":" .. rgb(dirBg) .. ">" .. pad
+      .. "Usuń wiadomość? ")
+    echoLink(cons, "[Usuń u siebie]", function()
+      ui.onHistoryEvent(c, "del-local", i)
+    end, "Usuwa wiadomość tylko z Twojej historii")
+    if h.recipients then
+      if c.machine and c.machine.session and c.machine.session.active
+          and c.encryptOut then
+        echo(cons, " ")
+        echoLink(cons, "[Usuń u wszystkich odbiorców]", function()
+          ui.onHistoryEvent(c, "del-all", i)
+        end, "Usuwa wiadomość u Ciebie i u wszystkich odbiorców")
+      end
+    elseif lg and lg.canReact and true then
+      -- canDeleteRemote nie jest eksportowane — replika bramki modelu
+      local canRemote = h.counter and h.epoch and lg.epochOf
+        and h.epoch == lg.epochOf(c)
+        and c.machine and c.machine.session and c.machine.session.active
+        and c.encryptOut ~= false
+      if canRemote then
+        echo(cons, " ")
+        echoLink(cons, "[Usuń u obu stron]", function()
+          ui.onHistoryEvent(c, "del-remote", i)
+        end, "Usuwa wiadomość u Ciebie i u rozmówcy")
+      end
+    end
+    echo(cons, " ")
+    echoLink(cons, "[Anuluj]", function()
+      ui.onHistoryEvent(c, "del-cancel", i)
+    end, "Zostaw wiadomość")
+    echo(cons, "\n")
+    return
+  end
+
+  local timedHidden = h.ttlSec and h.dir == "in" and not h.revealed
+  if timedHidden then
+    -- F9: placeholder przed kliknieciem; sam nigdy nie wygasa (AFK-safe)
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad)
+    echoLink(cons, "⏱ Znikająca wiadomość — kliknij, aby odczytać", function()
+      ui.onHistoryEvent(c, "msg-reveal", i)
+    end, "Kliknij, aby odczytać")
+    echo(cons, "\n")
+    return
+  end
+
+  -- meta: nosnik telepatia / odliczanie TTL / akcje wpisu
+  local meta = ""
+  if h.bearer == "telepatia" then meta = "≋ telepatia " end
+  if h.expiresAt then
+    local s = math.max(0, math.ceil((h.expiresAt - nowMs) / 1000))
+    meta = meta .. "zniknie za " .. math.floor(s / 60) .. ":"
+      .. string.format("%02d", s % 60) .. " "
+  end
+  if meta ~= "" then
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad
+      .. meta .. "\n")
+  end
+
+  decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad
+    .. "[" .. chan .. "] ")
+  if h.image then
+    -- IoS: podglad na zadanie (UI-D10; miniatura labela ponizej historii)
+    local lbl = lg and lg.imageLabelText
+      and lg.imageLabelText(h.image.width, h.image.height, h.image.caption)
+      or "obraz"
+    echoLink(cons, "[🖼 " .. lbl .. "]", function()
+      M.previewImage(h)
+    end, "Pokaż podgląd obrazu")
+  elseif h.kind == "system" then
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">"
+      .. tostring(h.text or ""))
+  else
+    decho(cons, "<" .. rgb(TOK.text) .. ":" .. rgb(dirBg) .. ">"
+      .. tostring(h.text or ""))
+  end
+  -- akcje wpisu: usun (wlasne szyfrowane z licznikiem) + reakcja
+  if h.dir == "out" and not h.plain and h.counter then
+    echo(cons, " ")
+    echoLink(cons, "×", function()
+      ui.onHistoryEvent(c, "msg-del", i)
+    end, "Usuń wiadomość")
+  end
+  if lg and lg.canReact and lg.canReact(c, h) then
+    echo(cons, " ")
+    echoLink(cons, "☺", function()
+      ui.onHistoryEvent(c, "react-toggle", i)
+    end, "Dodaj reakcję")
+  end
+  echo(cons, "\n")
+
+  -- rzad reakcji (agregat z nog przy multicascie — C3)
+  local items = h.reactions or {}
+  if h.recipients then
+    items = {}
+    for _, l in ipairs(h.recipients) do
+      for _, r in ipairs(l.reactions or {}) do
+        items[#items + 1] = r
+      end
+    end
+  end
+  if #items > 0 then
+    local okW, wire = pcall(require, "arkszept.wire")
+    local em = okW and wire.REACTION_EMOJIS or {}
+    local bits = {}
+    for _, r in ipairs(items) do
+      bits[#bits + 1] = (em[r.emoji + 1] or "?") .. " " .. tostring(r.from)
+    end
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">    "
+      .. table.concat(bits, " · ") .. "\n")
+  end
+  -- picker reakcji otwarty dla wpisu
+  if vs.reactPickerFor == h then
+    local okW, wire = pcall(require, "arkszept.wire")
+    local em = okW and wire.REACTION_EMOJIS or {}
+    echo(cons, "    ")
+    for j = 0, #em - 1 do
+      echoLink(cons, em[j + 1], function()
+        ui.onHistoryEvent(c, "react-pick", i, { emoji = j })
+      end, "Reaguj: " .. em[j + 1])
+      echo(cons, " ")
+    end
+    echo(cons, "\n")
+  end
+  -- U3: status multicastu (zwiniety/rozwiniety)
+  if h.recipients then
+    local legs = h.recipients
+    local delivered, pending, failedL = {}, {}, {}
+    for _, l in ipairs(legs) do
+      if l.status == "delivered" then delivered[#delivered + 1] = l.name
+      elseif l.status == "pending" then pending[#pending + 1] = l.name
+      else failedL[#failedL + 1] = l.name end
+    end
+    local bits = {}
+    if #delivered > 0 then bits[#bits + 1] = "✓ dostarczono: " .. table.concat(delivered, ", ") end
+    if #pending > 0 then bits[#bits + 1] = "⏳ " .. table.concat(pending, ", ") end
+    if #failedL > 0 then bits[#bits + 1] = "✗ " .. table.concat(failedL, ", ") end
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">    "
+      .. table.concat(bits, "  ·  ") .. " ")
+    echoLink(cons, h.mcExpanded and "[zwiń]" or "[rozwiń]", function()
+      ui.onHistoryEvent(c, "mc-toggle", i)
+    end, "Rozwiń statusy per odbiorca")
+    echo(cons, "\n")
+    if h.mcExpanded then
+      for _, l in ipairs(legs) do
+        local icon = l.status == "delivered" and "✓"
+          or (l.status == "pending" and "⏳" or "✗")
+        local info = l.plain and " (jawnie)" or ""
+        if l.deleted then info = info .. " — usunięto u odbiorcy"
+        elseif l.reason then info = info .. " — " .. l.reason end
+        decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">      "
+          .. icon .. " " .. l.name .. info .. "\n")
+      end
+    end
+  end
+end
+
+local function paintHistory(c, x0, y0, w, h)
+  local zone = "hist"
+  hideZone(zone)
+  local cons = ensureConsole(zone, WIN .. "/hist/console", x0, y0, w, h)
+  clearWindow(cons)
+  local n = #c.history
+  local from = 1
+  if showAllHistoryFor ~= c and n > HISTORY_RENDER_CAP then
+    from = n - HISTORY_RENDER_CAP + 1
+    echoLink(cons, "Wczytaj starsze (" .. tostring(n - HISTORY_RENDER_CAP)
+      .. ")", function()
+        showAllHistoryFor = c
+        M.repaint()
+      end, "Pokaż pełną historię z dysku")
+    echo(cons, "\n")
+  end
+  -- empty state: onboarding dla niesparowanego z pusta historia
+  if c.machine and c.machine.state == "niesparowany" and n == 0 then
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">"
+      .. "\n  🔒 ArkSzept — szyfrowane szepty end-to-end\n"
+      .. "  Ta rozmowa nie jest jeszcze sparowana.\n\n")
+    echoLink(cons, "  [„Sparuj”]", function()
+      ui.onAction(c, "pair")
+      M.repaint()
+    end, pairTooltipOf(c))
+    echo(cons, "\n")
+    return
+  end
+  for i = from, n do
+    paintHistoryEntry(c, i, c.history[i], cons)
+  end
+end
+
+pairTooltipOf = function(c)
+  local lg = logicMod()
+  if lg and lg.pairTooltip then return lg.pairTooltip(c) end
+  return "Sparuj"
+end
+
+-- Podglad obrazu na zadanie (UI-D10): label z PNG/JPEG; WebP/AVIF bez
+-- dekodera Qt = komunikat zamiast podgladu (fallback z PORT.md V3.1,
+-- detekcja jak w ui.showImageEntry: getLabelSizeHint vs ramka).
+function M.previewImage(h)
+  if not h or not h.image or not h.image.path then return end
+  local zone = "imgprev"
+  local w, hh = 160, 120
+  local lbl = ensureLabel(zone, WIN .. "/imgprev/preview",
+    winW - w - 12, winH - COMPOSER_H - STATUS_H - hh - 12, w, hh, "",
+    qssLabel(TOK.text, TOK.bg, "border: 1px solid " .. TOK.border .. ";"))
+  setLabelToolTip(lbl, "Kliknij, aby zamknąć podgląd")
+  setLabelClickCallback(lbl, function()
+    imgPreviewPath = nil
+    hideZone("imgprev")
+  end)
+  local ok = setBackgroundImage(lbl, h.image.path)
+  if ok ~= false and getLabelSizeHint and h.image.width and h.image.height then
+    local gw, gh = getLabelSizeHint(lbl)
+    if gw ~= h.image.width or gh ~= h.image.height then ok = false end
+  end
+  if ok == false then
+    echo(lbl, " Podgląd niedostępny (brak dekodera Qt) — plik: "
+      .. tostring(h.image.path))
+  end
+  imgPreviewPath = h.image.path
+end
+
+-- =================== Malowanie: kompozer + status ===================
+
+local CMD_COMPOSER = WIN .. "/composer/input"
+local CMD_IMGPATH = WIN .. "/imgpath/input"
+local CMD_FORM_NAME = WIN .. "/form/name"
+local CMD_FORM_GEN = WIN .. "/form/gen"
+local CMD_FORM_DAT = WIN .. "/form/dat"
+local CMD_EMOJI_Q = WIN .. "/emoji/query"
+
+local function readCmd(name)
+  -- Mirror ma pierwszenstwo: setCmdLineAction czysci pole po Enterze,
+  -- wiec getCommandLine zwrociloby "" mimo wpisanej wartosci.
+  local m = formMirror[name]
+  if type(m) == "string" and m ~= "" then return m end
+  if getCommandLine then
+    local ok, t = pcall(getCommandLine, name)
+    if ok and type(t) == "string" and t ~= "" then return t end
+  end
+  return m or ""
+end
+
+local function submitComposer(text)
+  _G.composerText = text or readCmd(CMD_COMPOSER)
+  ui.onComposerInput()
+  ui.sendText()
+  clearCmdLine(CMD_COMPOSER)
+  M.repaint()
+end
+
+local function paintComposer(x0, y, w)
+  local zone = "comp"
+  hideZone(zone)
+  local c = ui.activeContact
+  if not c then return end
+  local x = x0 + 4
+  -- Do: (multicast; telepatia zawsze 1:1 — picker zablokowany, UI-v3 7.2)
+  local bearer = c.bearer or "szept"
+  local doBtn = ensureLabel(zone, WIN .. "/comp/do", x, y + 4, 34, 22, "Do:",
+    qssButton(bearer == "telepatia" and TOK.textDim or TOK.text, TOK.surface))
+  setLabelToolTip(doBtn, bearer == "telepatia"
+    and "Telepatia jest 1:1 — wybór odbiorców niedostępny"
+    or "Wybierz odbiorców (multicast)")
+  if bearer ~= "telepatia" then
+    setLabelClickCallback(doBtn, function()
+      ui.onComposerEvent("do-toggle")
+      M.repaint()
+    end)
+  end
+  x = x + 40
+  local encOn = c.encryptOut ~= false
+  local enc = ensureLabel(zone, WIN .. "/comp/enc", x, y + 4, 76, 22,
+    (encOn and "[x] " or "[ ] ") .. "Szyfruj",
+    qssButton(encOn and TOK.accent or TOK.textDim, TOK.surface))
+  setLabelToolTip(enc, "Szyfruj szepty (per rozmowa)")
+  setLabelClickCallback(enc, function()
+    ui.onEncryptCheckChange(c, not encOn)
+    M.repaint()
+  end)
+  x = x + 82
+  local bw = 26
+  local sendW = 64
+  local cmdW = w - (x - x0) - bw * 2 - sendW - 16
+  ensureCmdLine(zone, CMD_COMPOSER, x, y + 4, cmdW, 22,
+    "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
+    .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
+  if not M._composerActionSet then
+    M._composerActionSet = true
+    setCmdLineAction(CMD_COMPOSER, function(text)
+      submitComposer(type(text) == "string" and text or nil)
+    end)
+  end
+  x = x + cmdW + 4
+  local em = ensureLabel(zone, WIN .. "/comp/emoji", x, y + 4, bw, 22, nil,
+    qssButton(TOK.text, TOK.surface))
+  paintIcon(em, "smile", "dim", 16,
+    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
+  setLabelToolTip(em, "Emoji")
+  setLabelClickCallback(em, function()
+    ui.onComposerEvent("emoji-toggle")
+    M.repaint()
+  end)
+  x = x + bw + 2
+  local im = ensureLabel(zone, WIN .. "/comp/img", x, y + 4, bw, 22, nil,
+    qssButton(TOK.text, TOK.surface))
+  paintIcon(im, "image", "dim", 16,
+    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
+  setLabelToolTip(im, "Wyślij obraz (PNG/JPEG z dysku)")
+  setLabelClickCallback(im, function()
+    ui.onComposerEvent("img-pick")
+    M.repaint()
+  end)
+  x = x + bw + 4
+  local send = ensureLabel(zone, WIN .. "/comp/send", x, y + 4, sendW, 22,
+    "Wyślij", qssButton(TOK.bg, TOK.accent))
+  setLabelClickCallback(send, function() submitComposer() end)
+end
+
+local function paintStatus(y)
+  local zone = "status"
+  hideZone(zone)
+  local st = ui.status and ui.status.text or ""
+  local lbl = ensureLabel(zone, WIN .. "/status/text", 4, y, winW - 8,
+    STATUS_H - 2, st,
+    qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+  if st ~= "" then setLabelToolTip(lbl, st) end
+end
+
+-- =================== Overlaye (UI-D12: warstwy w oknie panelu) ===================
+
+local function overlayBack(zone, x0, y0, closeFn, title)
+  local back = ensureLabel(zone, WIN .. "/" .. zone .. "/back", x0 + 4, y0 + 4,
+    24, 24, nil, qssButton(TOK.text, TOK.bg))
+  paintIcon(back, "arrow-back", "dim", 16,
+    qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+  setLabelToolTip(back, "Wróć")
+  setLabelClickCallback(back, function() closeFn() M.repaint() end)
+  ensureLabel(zone, WIN .. "/" .. zone .. "/title", x0 + 34, y0 + 4,
+    winW - 60, 24, title, qssLabel(TOK.text, TOK.bg, "font-weight: bold;"))
+end
+
+-- --- Menu rozmowy (⋮) + potwierdzenia (host-side Tak/Nie) ---
+
+local function execMenuAction(c, action)
+  local lg = logicMod()
+  if action == "pair" then ui.onAction(c, "pair")
+  elseif action == "sas" then ui.openSasView(c)
+  elseif action == "wipe" then
+    if lg and lg.doWipeHistory then lg.doWipeHistory(c) end
+  elseif action == "unpair" then ui.onAction(c, "unpair")
+  elseif action == "reset-notify" then ui.onAction(c, "reset-notify")
+  elseif action == "ttl" then ui.openTtlView()
+  elseif action == "edit" then ui.setInlineMode("edit")
+  elseif action == "bearer" then ui.toggleBearerMenu()
+  elseif action == "add" then ui.setInlineMode("add")
+  elseif action == "delete-contact" then ui.deleteActiveContact()
+  elseif action == "help" then ui.openHelp()
+  end
+end
+
+local function paintMenu(x0, y0, w, h)
+  local zone = "menu"
+  hideZone(zone)
+  local c = ui.activeContact
+  local y = y0 + 4
+  if pendingConfirm then
+    ensureLabel(zone, WIN .. "/menu/confirm", x0 + 8, y, w - 16, 22,
+      ui.MENU_CONFIRM_TEXT, qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
+    local yes = ensureLabel(zone, WIN .. "/menu/yes", x0 + 8, y + 26, 70, 22,
+      "Tak", qssButton(TOK.bg, TOK.danger))
+    setLabelClickCallback(yes, function()
+      local action = pendingConfirm
+      pendingConfirm = nil
+      if action == "cancel-inline" then
+        ui.cancelInline()
+      elseif c then
+        execMenuAction(c, action)
+      end
+      ui.closeMenu()
+      M.repaint()
+    end)
+    local no = ensureLabel(zone, WIN .. "/menu/no", x0 + 84, y + 26, 70, 22,
+      "Nie", qssButton(TOK.text, TOK.surface2))
+    setLabelClickCallback(no, function()
+      pendingConfirm = nil
+      M.repaint()
+    end)
+    return
+  end
+  for _, item in ipairs(ui.MENU_ITEMS) do
+    if y + 28 > y0 + h then break end
+    local name = WIN .. "/menu/" .. item.action
+    local danger = item.confirm == true
+    local btn = ensureLabel(zone, name, x0 + 8, y, w - 16, 26, item.label,
+      qssButton(danger and TOK.danger or TOK.text, TOK.surface))
+    if item.action == "wipe" and c and c.encryptOut == false then
+      setLabelToolTip(btn, "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”")
+    elseif item.action == "ttl" then
+      setLabelToolTip(btn, "Nowe wiadomości znikają po wybranym czasie od odczytania")
+    end
+    setLabelClickCallback(btn, function()
+      if item.confirm then
+        pendingConfirm = item.action
+      else
+        execMenuAction(c, item.action)
+        ui.closeMenu()
+      end
+      M.repaint()
+    end)
+    y = y + 30
+  end
+end
+
+-- --- Menu nosnika (sesyjne, W3a) ---
+
+local function paintBearerMenu(x0, y0, w)
+  local zone = "bearer"
+  hideZone(zone)
+  local c = ui.activeContact
+  if not c then return end
+  local eff = c.bearer or "szept"
+  local y = y0 + 4
+  for _, opt in ipairs({ "telepatia", "szept" }) do
+    local label = opt == "telepatia" and "Telepatia" or "Szept"
+    local btn = ensureLabel(zone, WIN .. "/bearer/" .. opt, x0 + 8, y,
+      w - 16, 26, (eff == opt and "● " or "○ ") .. label,
+      qssButton(TOK.text, TOK.surface))
+    setLabelToolTip(btn, opt == "telepatia" and "Pomysł do — 1:1, sesyjny"
+      or "Szept — domyślnie")
+    setLabelClickCallback(btn, function()
+      ui.onBearerPick(opt)
+      M.repaint()
+    end)
+    y = y + 30
+  end
+end
+
+-- --- Podglad TTL (F9) ---
+
+local function paintTtlView(x0, y0, w)
+  local zone = "ttl"
+  hideZone(zone)
+  local c = ui.activeContact
+  if not c then return end
+  overlayBack(zone, x0, y0, function() ui.closeTtlView() end,
+    "Znikające wiadomości")
+  local lg = logicMod()
+  local current = lg and lg.loadTtlSec and lg.loadTtlSec(c.name) or 0
+  if not current then current = 0 end
+  ensureLabel(zone, WIN .. "/ttl/cap", x0 + 8, y0 + 34, w - 16, 20,
+    "Nowe wiadomości znikają po wybranym czasie od odczytania.",
+    qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+  local y = y0 + 58
+  for _, preset in ipairs(ui.TTL_PRESETS) do
+    local lbl = ui.TTL_LABELS[preset]
+    local cur = current == preset
+    local btn = ensureLabel(zone, WIN .. "/ttl/" .. preset, x0 + 8, y,
+      w - 16, 26, (cur and "● " or "○ ") .. lbl,
+      qssButton(cur and TOK.accent or TOK.text, TOK.surface))
+    setLabelToolTip(btn, preset == 0 and "Wiadomości nie znikają"
+      or "Nowe wiadomości znikają po czasie: " .. string.lower(lbl))
+    setLabelClickCallback(btn, function()
+      ui.onTtlPresetClick(c, preset)
+      M.repaint()
+    end)
+    y = y + 30
+  end
+end
+
+-- --- Ustawienia (W3b/U2) ---
+
+local function paintSettingsView(x0, y0, w)
+  local zone = "settings"
+  hideZone(zone)
+  overlayBack(zone, x0, y0, function()
+    ui.closeSettingsView()
+  end, "Ustawienia")
+  local on = ui.loadVoiceAutoplay()
+  local cb = ensureLabel(zone, WIN .. "/settings/autoplay", x0 + 8, y0 + 38,
+    w - 16, 24, (on and "[x] " or "[ ] ") .. "Automatyczne odtwarzanie",
+    qssButton(on and TOK.accent or TOK.text, TOK.surface))
+  setLabelToolTip(cb, "Automatyczne odtwarzanie przychodzących wiadomości głosowych")
+  setLabelClickCallback(cb, function()
+    ui.onVoiceAutoplayChange(not on)
+    M.repaint()
+  end)
+  ensureLabel(zone, WIN .. "/settings/bindh", x0 + 8, y0 + 70, w - 16, 20,
+    "Bind nagrywania", qssLabel(TOK.text, TOK.bg, "font-weight: bold;"))
+  ensureLabel(zone, WIN .. "/settings/bind", x0 + 8, y0 + 92, w - 16, 40,
+    "„" .. ui.VOICE_BIND_HELP .. "”",
+    qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+end
+
+-- --- Pomoc ---
+
+local function paintHelpView(x0, y0, w)
+  local zone = "help"
+  hideZone(zone)
+  overlayBack(zone, x0, y0, function() ui.closeHelp() end, "Pomoc")
+  ensureLabel(zone, WIN .. "/help/text", x0 + 8, y0 + 38, w - 16, 60,
+    "ArkSzept szyfruje treść od Ciebie do rozmówcy. "
+      .. "Serwer gry przenosi tylko zaszyfrowaną ramkę.",
+    qssLabel(TOK.text, TOK.bg, "font-size: 12px;"))
+end
+
+-- --- SAS (weryfikacja odcisku) ---
+
+local function paintSasView(x0, y0, w)
+  local zone = "sas"
+  hideZone(zone)
+  local c = ui.activeContact
+  overlayBack(zone, x0, y0, function() ui.closeSasView() end, "Weryfikacja")
+  local fp = c and c.machine and c.machine.fp8 or "........"
+  ensureLabel(zone, WIN .. "/sas/fp", x0 + 8, y0 + 44, w - 16, 40,
+    "Kod bezpieczeństwa: " .. fp,
+    qssLabel(TOK.text, TOK.bg, "font-family: monospace; font-size: 16px;"))
+  local btn = ensureLabel(zone, WIN .. "/sas/ok", x0 + 8, y0 + 92, 180, 26,
+    ui.SAS_CONFIRM, qssButton(TOK.bg, TOK.ok))
+  setLabelClickCallback(btn, function()
+    if c then ui.onAction(c, "confirm-sas") end
+    ui.closeSasView()
+    M.repaint()
+  end)
+end
+
+-- --- Formularze kontaktu (add/edit; pola przez cmdline + mirror) ---
+-- Brak zdarzen klawiatury dla cmdline (UI-MUDLET §4): tekst pola trafia
+-- do mirrora na Enter w tym polu; [Dodaj]/[Zapisz] czyta mirror
+-- (albo getCommandLine na 4.15+). To odchylenie platformowe udokumentowane
+-- w UI-MUDLET (brak sysCommandLineEvent), zachowanie zapisu 1:1.
+
+local function paintForm(x0, y0, w, mode)
+  local zone = "form"
+  hideZone(zone)
+  local c = ui.activeContact
+  local isEdit = mode == "edit"
+  -- Dirty guard (rp showInlineGuard, UI-v3 §12): wyjscie z niezapisanego
+  -- formularza wymaga potwierdzenia — renderowane w warstwie formularza
+  if pendingConfirm == "cancel-inline" then
+    overlayBack(zone, x0, y0, function()
+      pendingConfirm = nil
+    end, isEdit and "Edycja kontaktu" or "Dodaj kontakt")
+    ensureLabel(zone, WIN .. "/form/confirm", x0 + 8, y0 + 40, w - 16, 22,
+      ui.MENU_CONFIRM_TEXT, qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
+    local yes = ensureLabel(zone, WIN .. "/form/yes", x0 + 8, y0 + 66, 70, 22,
+      "Tak", qssButton(TOK.bg, TOK.danger))
+    setLabelClickCallback(yes, function()
+      pendingConfirm = nil
+      formMirror = {}
+      M._formError = nil
+      ui.cancelInline()
+      M.repaint()
+    end)
+    local no = ensureLabel(zone, WIN .. "/form/no", x0 + 84, y0 + 66, 70, 22,
+      "Nie", qssButton(TOK.text, TOK.surface2))
+    setLabelClickCallback(no, function()
+      pendingConfirm = nil
+      M.repaint()
+    end)
+    return
+  end
+  overlayBack(zone, x0, y0, function()
+    local dirty = (formMirror[CMD_FORM_NAME] or "") ~= ""
+      or (formMirror[CMD_FORM_GEN] or "") ~= ""
+      or (formMirror[CMD_FORM_DAT] or "") ~= ""
+    if dirty then
+      pendingConfirm = "cancel-inline"
+      M.repaint()
+    else
+      ui.cancelInline()
+      M.repaint()
+    end
+  end, isEdit and ("Edycja: " .. (c and c.name or "") .. " (imię bez zmian)")
+    or "Dodaj kontakt")
+  local y = y0 + 40
+  local css = "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
+    .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }"
+  local fields
+  if isEdit then
+    fields = {
+      { key = CMD_FORM_GEN, ph = "Dopełniacz (kogo? czego?)", val = c and c.genitive or "" },
+      { key = CMD_FORM_DAT, ph = "Celownik (komu? czemu?)", val = c and c.dative or "" },
+    }
+  else
+    fields = {
+      { key = CMD_FORM_NAME, ph = "Imię", val = "" },
+      { key = CMD_FORM_GEN, ph = "Dopełniacz (kogo? czego?)", val = "" },
+      { key = CMD_FORM_DAT, ph = "Celownik (komu? czemu?)", val = "" },
+    }
+  end
+  for _, f in ipairs(fields) do
+    ensureLabel(zone, f.key .. "/lbl", x0 + 8, y, w - 16, 16, f.ph,
+      qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+    ensureCmdLine(zone, f.key, x0 + 8, y + 16, w - 16, 22, css)
+    if not created[f.key .. "/act"] then
+      created[f.key .. "/act"] = true
+      setCmdLineAction(f.key, function(text)
+        formMirror[f.key] = type(text) == "string" and text or ""
+        clearCmdLine(f.key)
+      end)
+    end
+    y = y + 44
+  end
+  local okBtn = ensureLabel(zone, WIN .. "/form/ok", x0 + 8, y + 4, 90, 24,
+    isEdit and "Zapisz" or "Dodaj", qssButton(TOK.bg, TOK.accent))
+  setLabelClickCallback(okBtn, function()
+    local okR, err
+    if isEdit then
+      okR, err = ui.submitEditForm(c, readCmd(CMD_FORM_GEN), readCmd(CMD_FORM_DAT))
+    else
+      okR, err = ui.submitAddForm(readCmd(CMD_FORM_NAME), readCmd(CMD_FORM_GEN),
+        readCmd(CMD_FORM_DAT))
+    end
+    if okR then
+      formMirror = {}
+    end
+    M._formError = okR and nil or err
+    M.repaint()
+  end)
+  local cancel = ensureLabel(zone, WIN .. "/form/cancel", x0 + 104, y + 4, 90,
+    24, "Anuluj", qssButton(TOK.text, TOK.surface2))
+  setLabelClickCallback(cancel, function()
+    formMirror = {}
+    M._formError = nil
+    ui.cancelInline()
+    M.repaint()
+  end)
+  if M._formError then
+    ensureLabel(zone, WIN .. "/form/err", x0 + 8, y + 34, w - 16, 34,
+      M._formError, qssLabel(TOK.danger, TOK.bg, "font-size: 11px;"))
+  end
+end
+
+-- --- Panel emoji (U7c) ---
+
+local function paintEmojiPanel(x0, y0, w, h)
+  local zone = "emoji"
+  hideZone(zone)
+  ensureCmdLine(zone, CMD_EMOJI_Q, x0 + 4, y0 + 4, w - 8, 20,
+    "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
+    .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
+  if not created[CMD_EMOJI_Q .. "/act"] then
+    created[CMD_EMOJI_Q .. "/act"] = true
+    setCmdLineAction(CMD_EMOJI_Q, function(text)
+      ui.onComposerEvent("emoji-search", { q = type(text) == "string" and text or "" })
+      M.repaint()
+    end)
+  end
+  local query = ""
+  do
+    local okE, emoji = pcall(require, "arkszept.emoji")
+    if not okE then return end
+    local q = string.lower(string.gsub(readCmd(CMD_EMOJI_Q), "^%s*(.-)%s*$", "%1"))
+    query = q
+    local y = y0 + 28
+    local colW = 26
+    local perRow = math.max(1, math.floor((w - 8) / colW))
+    local function grid(items, label)
+      if y + 20 > y0 + h then return end
+      ensureLabel(zone, WIN .. "/emoji/h/" .. label, x0 + 4, y, w - 8, 16,
+        label, qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+      y = y + 18
+      local col = 0
+      for _, it in ipairs(items) do
+        if y + colW > y0 + h then return end
+        local ch = type(it) == "table" and it.ch or it
+        local tip = type(it) == "table" and it.name or it
+        local cell = ensureLabel(zone,
+          WIN .. "/emoji/" .. label .. "/" .. col, x0 + 4 + col * colW, y,
+          colW, colW, ch, qssButton(TOK.text, TOK.bg)
+          .. " QLabel{ font-size: 14px; }")
+        setLabelToolTip(cell, tip)
+        setLabelClickCallback(cell, function()
+          ui.onComposerEvent("emoji-pick", { ch = ch })
+          if appendCmdLine then appendCmdLine(CMD_COMPOSER, ch) end
+          M.repaint()
+        end)
+        col = col + 1
+        if col >= perRow then col = 0 y = y + colW end
+      end
+      if col > 0 then y = y + colW end
+    end
+    if q == "" then
+      local recent = type(loadPrefs) == "function"
+        and loadPrefs("arkszept.emoji_recent") or nil
+      if type(recent) == "table" and #recent > 0 then
+        grid(recent, "Ostatnie")
+      end
+    end
+    for _, sec in ipairs(emoji.EMOJI_SECTIONS) do
+      local items = sec.items
+      if q ~= "" then
+        items = {}
+        for _, it in ipairs(sec.items) do
+          if string.find(string.lower(it.name), q, 1, true) then
+            items[#items + 1] = it
+          end
+        end
+      end
+      if #items > 0 then grid(items, sec.name) end
+    end
+  end
+end
+
+-- --- Picker odbiorcow multicast (U3) ---
+
+local function paintMcPicker(x0, y0, w, h)
+  local zone = "mc"
+  hideZone(zone)
+  local vs = ui.viewState()
+  local y = y0 + 4
+  local function radio(mode, label)
+    local btn = ensureLabel(zone, WIN .. "/mc/" .. mode, x0 + 8, y, w / 2 - 12,
+      22, (vs.mcMode == mode and "● " or "○ ") .. label,
+      qssButton(TOK.text, TOK.surface))
+    setLabelClickCallback(btn, function()
+      ui.onComposerEvent(mode == "current" and "mc-radio-current"
+        or "mc-radio-picked")
+      M.repaint()
+    end)
+  end
+  radio("current", "Bieżący")
+  radio("picked", "Wybrani")
+  y = y + 26
+  if vs.mcMode == "picked" then
+    for _, k in ipairs(ui.contacts) do
+      if k.machine and k.machine.state == "sparowany" then
+        if y + 22 > y0 + h then break end
+        local checked = vs.mcPicked and vs.mcPicked[k.name] == true
+        local row = ensureLabel(zone, WIN .. "/mc/pick/" .. k.name, x0 + 16, y,
+          w - 24, 20, (checked and "[x] " or "[ ] ") .. k.name,
+          qssButton(checked and TOK.accent or TOK.text, TOK.surface))
+        setLabelClickCallback(row, function()
+          ui.onComposerEvent("mc-pick", { name = k.name, checked = not checked })
+          M.repaint()
+        end)
+        y = y + 22
+      end
+    end
+    if y + 24 <= y0 + h then
+      local team = ensureLabel(zone, WIN .. "/mc/team", x0 + 16, y, 90, 20,
+        "Drużyna", qssButton(TOK.text, TOK.surface2))
+      setLabelClickCallback(team, function()
+        ui.onComposerEvent("pick-team")
+        M.repaint()
+      end)
+      local loc = ensureLabel(zone, WIN .. "/mc/loc", x0 + 112, y, 90, 20,
+        "Lokacja", qssButton(TOK.text, TOK.surface2))
+      setLabelClickCallback(loc, function()
+        ui.onComposerEvent("pick-location")
+        M.repaint()
+      end)
+      y = y + 24
+    end
+  end
+  if vs.mcAutoNote then
+    ensureLabel(zone, WIN .. "/mc/note", x0 + 16, y, w - 24, 30,
+      vs.mcAutoNote, qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+  end
+end
+
+-- --- Wiersz sciezki obrazu (IoS) ---
+
+local function paintImgPath(x0, y0, w)
+  local zone = "imgp"
+  hideZone(zone)
+  ensureCmdLine(zone, CMD_IMGPATH, x0 + 4, y0 + 4, w - 120, 20,
+    "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
+    .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
+  if not created[CMD_IMGPATH .. "/act"] then
+    created[CMD_IMGPATH .. "/act"] = true
+    setCmdLineAction(CMD_IMGPATH, function(text)
+      ui.onComposerEvent("img-path", { text = type(text) == "string" and text or "" })
+      ui.onComposerEvent("img-send")
+      M.repaint()
+    end)
+  end
+  local send = ensureLabel(zone, WIN .. "/imgp/send", x0 + w - 112, y0 + 4,
+    52, 20, "Wyślij", qssButton(TOK.bg, TOK.accent))
+  setLabelClickCallback(send, function()
+    ui.onComposerEvent("img-path", { text = readCmd(CMD_IMGPATH) })
+    ui.onComposerEvent("img-send")
+    M.repaint()
+  end)
+  local cancel = ensureLabel(zone, WIN .. "/imgp/x", x0 + w - 56, y0 + 4,
+    24, 20, "×", qssButton(TOK.text, TOK.surface2))
+  setLabelClickCallback(cancel, function()
+    ui.onComposerEvent("img-pick") -- toggle zamyka
+    M.repaint()
+  end)
+end
+
+-- =================== Orchestrator ===================
+
+function M.repaint()
+  if not winCreated or not M.isOpen() then return end
+  local vs = ui.viewState()
+  paintTopbar()
+  local banH = paintBanner()
+  local contentY = TOP_H + banH
+  local contentBottom = winH - STATUS_H
+  local c = ui.activeContact
+  local mode = layoutMode()
+  hideZone("imgprev")
+  if c and (vs.imgPathOpen) then
+    contentBottom = contentBottom - 28
+  end
+  if mode == "two" then
+    local listW = math.floor(winW * 0.38)
+    paintList(contentY, contentBottom, 0, listW)
+    if c then
+      paintConv(listW + 4, contentY, winW - listW - 4,
+        contentBottom - contentY, vs)
+    else
+      hideZone("hist"); hideZone("comp")
+      hideConvOverlays()
+      paintOverlay(listW + 4, contentY, winW - listW - 4,
+        contentBottom - contentY, vs)
+    end
+  else
+    if c then
+      hideZone("list")
+      paintConv(0, contentY, winW, contentBottom - contentY, vs)
+    else
+      hideConvOverlays()
+      if paintOverlay(0, contentY, winW, contentBottom - contentY, vs) then
+        hideZone("list")
+      else
+        paintList(contentY, contentBottom, 0, winW)
+      end
+      hideZone("hist"); hideZone("comp")
+    end
+  end
+  paintStatus(winH - STATUS_H)
+end
+
+function hideConvOverlays()
+  for _, z in ipairs({ "menu", "bearer", "ttl", "settings", "help", "sas",
+    "form", "emoji", "mc", "imgp" }) do
+    hideZone(z)
+  end
+end
+
+-- Wybor i malowanie overlayu (wspoldzielone przez strefe rozmowy i sciezke
+-- bez aktywnego kontaktu — menu/formularz Dodaj dzialaja tez przy pustej
+-- liscie, jak w dg). Zwraca nazwe overlayu lub nil.
+function paintOverlay(x0, y0, w, h, vs)
+  local overlay = nil
+  if vs.inlineMode then overlay = "form"
+  elseif vs.helpOpen then overlay = "help"
+  elseif vs.sasViewOpen then overlay = "sas"
+  elseif vs.settingsOpen then overlay = "settings"
+  elseif vs.ttlMenuOpen then overlay = "ttl"
+  elseif vs.menuOpen then overlay = "menu"
+  elseif vs.bearerMenuOpen then overlay = "bearer"
+  elseif vs.emojiOpen then overlay = "emoji"
+  elseif vs.pickerOpen then overlay = "mc" end
+  if overlay == "form" then paintForm(x0, y0, w, vs.inlineMode)
+  elseif overlay == "help" then paintHelpView(x0, y0, w)
+  elseif overlay == "sas" then paintSasView(x0, y0, w)
+  elseif overlay == "settings" then paintSettingsView(x0, y0, w)
+  elseif overlay == "ttl" then paintTtlView(x0, y0, w)
+  elseif overlay == "menu" then paintMenu(x0, y0, w, h)
+  elseif overlay == "bearer" then paintBearerMenu(x0, y0, w)
+  elseif overlay == "emoji" then paintEmojiPanel(x0, y0, w, h)
+  elseif overlay == "mc" then paintMcPicker(x0, y0, w, h) end
+  return overlay
+end
+
+function paintConv(x0, y0, w, h, vs)
+  local c = ui.activeContact
+  if not c then return end
+  local compH = COMPOSER_H
+  hideConvOverlays()
+  local overlay = paintOverlay(x0, y0, w, h - compH, vs)
+  if overlay == nil then
+    paintHistory(c, x0 + 4, y0 + 2, w - 8, h - compH - 4)
+  else
+    hideZone("hist")
+  end
+  if vs.imgPathOpen then
+    paintImgPath(x0, y0 + h - compH - 28, w)
+  else
+    hideZone("imgp")
+  end
+  paintComposer(x0, y0 + h - compH, w)
+end
+
+-- =================== Cykl zycia ===================
+
+local openState = false
+
+function M.isOpen() return openState end
+
+function M.open()
+  if not attached then return end
+  ensureWindow()
+  openState = true
+  showWindow(WIN)
+  M.repaint()
+end
+
+function M.close()
+  openState = false
+  if winCreated then hideWindow(WIN) end
+end
+
+local function hasWidgetApi()
+  return type(createUserWindow) == "function"
+    and type(createLabel) == "function"
+    and type(createMiniConsole) == "function"
+    and type(createCommandLine) == "function"
+end
+M._hasWidgetApi = hasWidgetApi
+
+function M.attach()
+  if attached then return true end
+  if not hasWidgetApi() then return false end
+  installPrefs()
+  ui.setPanelAdapter({
+    open = function() M.open() end,
+    close = function() M.close() end,
+    isOpen = function() return M.isOpen() end,
+  })
+  ui.onRepaint = function() M.repaint() end
+  ui.onImageSendStatus = function() M.repaint() end
+  local okT, transport = pcall(require, "arkszept.transport")
+  if okT and transport and transport.handlers then
+    transport.handlers.panel = function() ui.togglePopup() end
+  end
+  if registerAnonymousEventHandler then
+    -- UI-D4: przelaczenie layoutu na zdarzeniu resize okna glownego
+    registerAnonymousEventHandler("sysWindowResizeEvent", function()
+      if winCreated and openState then M.repaint() end
+    end)
+  end
+  attached = true
+  return true
+end
+
+-- A5: teardown przy uninstall paczki (wiring: sysUninstallPackage).
+function M.teardown()
+  if winCreated then
+    pcall(closeUserWindow, WIN)
+  end
+  openState = false
+  winCreated = false
+  created = {}
+  zoneNames = {}
+  M._composerActionSet = nil
+  attached = false
+end
+
+-- Filtr listy (UI-D2): ustawiany aliasem /arkszept szukaj (M12); host
+-- dostarcza punkt wejscia i przycisk [x] w panelu.
+function M.setFilter(text)
+  filterText = tostring(text or "")
+  if openState then M.repaint() end
+end
+function M.getFilter() return filterText end
+
+-- Preset szerokosci (UI-D4): "waska" | "szeroka" | "auto" (alias w M10c).
+function M.setWidthMode(mode)
+  if type(savePrefs) == "function" then
+    savePrefs("arkszept.width_mode", mode ~= "auto" and mode or nil)
+  end
+  if openState then M.repaint() end
+end
+
+M._WIN = WIN
+
+return M
