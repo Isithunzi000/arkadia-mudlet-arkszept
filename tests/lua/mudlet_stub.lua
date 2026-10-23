@@ -557,16 +557,19 @@ function M.install()
     f:close()
     return true
   end
-  _G.table.load = function(path)
+  _G.table.load = function(path, loadinto)
     local f = io.open(path, "rb")
-    if not f then return false end
+    if not f then return nil end
     f:close()
     local chunk = loadfile(path)
-    if not chunk then return false end
+    if not chunk then error("niepoprawny plik tabeli") end
     local data = chunk()
-    if type(data) ~= "table" then return false end
-    -- kontrakt portu (storage.lua loadKeyedTable): table.load ZWRACA tablice
-    return data
+    if type(data) ~= "table" then return nil end
+    -- Mudlet 5.0.1: table.load NIE zwraca danych; deserializuje do
+    -- loadinto albo _G (Other.lua table.unpickle).
+    local target = type(loadinto) == "table" and loadinto or _G
+    for k, v in pairs(data) do target[k] = v end
+    return nil
   end
   return M
 end

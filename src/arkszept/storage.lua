@@ -31,6 +31,18 @@ local function ensureDir()
   end
 end
 
+-- Mudlet 5.0.1 table.load(path, target) nie zwraca danych — wypelnia
+-- target przez table.unpickle. Wspolny loader pilnuje tego kontraktu.
+local function loadTable(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  f:close()
+  local data = {}
+  local ok = pcall(table.load, path, data)
+  if not ok then return nil end
+  return data
+end
+
 -- --- Znikajace wiadomosci (F9): preset TTL per kontakt ---
 -- Osobny plik (jak LS w rp — poza rekordem kontaktu). Klucz wg wzorca
 -- rp: "<nazwa>.disappearing" (lowercase). Brak wpisu = wylaczone
@@ -39,12 +51,7 @@ end
 local TTL_PRESET_VALUES = { [30] = true, [120] = true, [600] = true, [3600] = true }
 
 local function loadTtlTable()
-  local f = io.open(ttlPath(), "rb")
-  if not f then return nil end
-  f:close()
-  local ok, data = pcall(table.load, ttlPath())
-  if not ok or type(data) ~= "table" then return nil end
-  return data
+  return loadTable(ttlPath())
 end
 
 function M.loadTtlSec(contactName)
@@ -104,12 +111,7 @@ local function machinesPath() return dataDir() .. "/" .. MACHINES_FILE_NAME end
 local function entropyPath() return dataDir() .. "/" .. ENTROPY_FILE_NAME end
 
 local function loadKeyedTable(path)
-  local f = io.open(path, "rb")
-  if not f then return nil end
-  f:close()
-  local ok, data = pcall(table.load, path)
-  if not ok or type(data) ~= "table" then return nil end
-  return data
+  return loadTable(path)
 end
 
 function M.loadMachineSnapshot(contactName)
@@ -180,12 +182,7 @@ end
 -- zepsute pola; genitive/dative puste gdy brak; machine odtwarzana
 -- przez wire.lua (nowy ContactMachine2 + przywrocenie stanu).
 function M.loadContacts(revive)
-  local path = dataPath()
-  local f = io.open(path, "rb")
-  if not f then return {} end
-  f:close()
-  local ok, data = pcall(table.load, path)
-  if not ok or type(data) ~= "table" then return {} end
+  local data = loadTable(dataPath()) or {}
   local out = {}
   for i = 1, #data do
     local raw = data[i]

@@ -43,8 +43,9 @@ local function prefsReadAll()
   local f = io.open(prefsPath(), "rb")
   if not f then return {} end
   f:close()
-  local ok, data = pcall(table.load, prefsPath())
-  if not ok or type(data) ~= "table" then return {} end
+  local data = {}
+  local ok = pcall(table.load, prefsPath(), data)
+  if not ok then return {} end
   return data
 end
 

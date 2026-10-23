@@ -55,8 +55,12 @@ local function legacyPkgs()
 end
 
 local function cacheRead()
-  local ok, t = pcall(table.load, UPDATE_CACHE_PATH)
-  if ok and type(t) == "table" then return t end
+  local f = io.open(UPDATE_CACHE_PATH, "rb")
+  if not f then return {} end
+  f:close()
+  local t = {}
+  local ok = pcall(table.load, UPDATE_CACHE_PATH, t)
+  if ok then return t end
   return {}
 end
 
