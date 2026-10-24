@@ -12,10 +12,14 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -25,6 +29,17 @@ extern "C" {
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+#endif
 
 using Bytes = std::vector<uint8_t>;
 using Packets = std::vector<Bytes>;
@@ -53,16 +68,72 @@ static Bytes readFile(const std::string& path) {
     return data;
 }
 
+static std::atomic<uint64_t> temporaryCounter{0};
+
+static uint64_t processId() {
+#ifdef _WIN32
+    return static_cast<uint64_t>(GetCurrentProcessId());
+#else
+    return static_cast<uint64_t>(getpid());
+#endif
+}
+
+static std::string temporaryPath(const std::string& path) {
+    auto tick = std::chrono::steady_clock::now().time_since_epoch().count();
+    return path + ".tmp-" + std::to_string(processId()) + "-" +
+           std::to_string(tick) + "-" + std::to_string(++temporaryCounter);
+}
+
+static void removeFileNoThrow(const std::string& path) {
+    std::error_code error;
+    std::filesystem::remove(path, error);
+}
+
+static void commitTemporary(const std::string& temporary, const std::string& path) {
+#ifdef _WIN32
+    if (!MoveFileExA(temporary.c_str(), path.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        removeFileNoThrow(temporary);
+        throw Failure("IO", "nie mozna atomowo opublikowac wyjscia", 6);
+    }
+#else
+    if (std::rename(temporary.c_str(), path.c_str()) != 0) {
+        removeFileNoThrow(temporary);
+        throw Failure("IO", "nie mozna atomowo opublikowac wyjscia", 6);
+    }
+#endif
+}
+
 static void writeFile(const std::string& path, const Bytes& data) {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    require(out.good(), "nie mozna otworzyc wyjscia", "IO", 6);
-    if (!data.empty()) out.write(reinterpret_cast<const char*>(data.data()), data.size());
-    out.close();
-    require(out.good(), "nie mozna zapisac wyjscia", "IO", 6);
+    require(!path.empty(), "pusta sciezka wyjscia", "ARGUMENT", 2);
+    std::string temporary = temporaryPath(path);
+    try {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        require(out.good(), "nie mozna otworzyc wyjscia", "IO", 6);
+        if (!data.empty()) {
+            out.write(reinterpret_cast<const char*>(data.data()),
+                      static_cast<std::streamsize>(data.size()));
+        }
+        out.flush();
+        require(out.good(), "nie mozna zapisac wyjscia", "IO", 6);
+        out.close();
+        require(out.good(), "nie mozna zamknac wyjscia", "IO", 6);
+#ifndef _WIN32
+        chmod(temporary.c_str(), 0600);
+#endif
+        commitTemporary(temporary, path);
+    } catch (...) {
+        removeFileNoThrow(temporary);
+        throw;
+    }
 }
 
 static void writeFile(const std::string& path, const uint8_t* data, size_t size) {
     writeFile(path, Bytes(data, data + size));
+}
+
+static void writeTextFile(const std::string& path, const std::string& text) {
+    writeFile(path, reinterpret_cast<const uint8_t*>(text.data()), text.size());
 }
 
 static std::string jsonEscape(const std::string& value) {
@@ -74,9 +145,31 @@ static std::string jsonEscape(const std::string& value) {
     return out;
 }
 
+static std::string resultPath;
+
+static void emitResult(const std::string& json) {
+    if (!resultPath.empty()) {
+        try {
+            writeTextFile(resultPath, json);
+        } catch (const std::exception& error) {
+            std::cerr << "nie mozna zapisac pliku wyniku: " << error.what() << "\n";
+        }
+    }
+    std::cout << json;
+}
+
 static void success(const std::string& operation, const std::string& data = "{}") {
-    std::cout << "{\"ok\":true,\"protocol\":1,\"operation\":\""
-              << jsonEscape(operation) << "\",\"data\":" << data << "}\n";
+    emitResult("{\"ok\":true,\"protocol\":1,\"operation\":\"" +
+               jsonEscape(operation) + "\",\"data\":" + data + "}\n");
+}
+
+static void failureResult(const Failure& error) {
+    bool retryable = error.code == "BUSY" || error.code == "TIMEOUT" ||
+                     error.code == "DEVICE";
+    emitResult("{\"ok\":false,\"protocol\":1,\"error\":{\"code\":\"" +
+               jsonEscape(error.code) + "\",\"message\":\"" +
+               jsonEscape(error.what()) + "\",\"retryable\":" +
+               (retryable ? "true" : "false") + "}}\n");
 }
 
 struct Pcm {
@@ -106,19 +199,29 @@ static Pcm decodeAudio(const std::string& path, uint32_t rate) {
 
 static void writeWav(const std::string& path, uint32_t rate,
                      const std::vector<int16_t>& samples) {
-    ma_encoder_config config = ma_encoder_config_init(
-        ma_encoding_format_wav, ma_format_s16, 1, rate);
-    ma_encoder encoder;
-    ma_result result = ma_encoder_init_file(path.c_str(), &config, &encoder);
-    require(result == MA_SUCCESS, "nie mozna utworzyc WAV", "IO", 6);
-    ma_uint64 written = 0;
-    if (!samples.empty()) {
-        result = ma_encoder_write_pcm_frames(&encoder, samples.data(),
-                                             samples.size(), &written);
+    std::string temporary = temporaryPath(path);
+    try {
+        ma_encoder_config config = ma_encoder_config_init(
+            ma_encoding_format_wav, ma_format_s16, 1, rate);
+        ma_encoder encoder;
+        ma_result result = ma_encoder_init_file(temporary.c_str(), &config, &encoder);
+        require(result == MA_SUCCESS, "nie mozna utworzyc WAV", "IO", 6);
+        ma_uint64 written = 0;
+        if (!samples.empty()) {
+            result = ma_encoder_write_pcm_frames(&encoder, samples.data(),
+                                                 samples.size(), &written);
+        }
+        ma_encoder_uninit(&encoder);
+        require(result == MA_SUCCESS && written == samples.size(),
+                "nie mozna zapisac WAV", "IO", 6);
+#ifndef _WIN32
+        chmod(temporary.c_str(), 0600);
+#endif
+        commitTemporary(temporary, path);
+    } catch (...) {
+        removeFileNoThrow(temporary);
+        throw;
     }
-    ma_encoder_uninit(&encoder);
-    require(result == MA_SUCCESS && written == samples.size(),
-            "nie mozna zapisac WAV", "IO", 6);
 }
 
 static void synthesize(const std::string& path, double seconds, uint32_t rate) {
@@ -684,8 +787,17 @@ static Arguments parseArguments(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string value = argv[i];
         if (value.rfind("--", 0) == 0) {
-            require(i + 1 < argc, "brak wartosci opcji " + value, "ARGUMENT", 2);
-            parsed.options[value] = argv[++i];
+            require(!parsed.options.count(value), "powtorzona opcja " + value,
+                    "ARGUMENT", 2);
+            if (value == "--ptt" || value == "--watch-focus") {
+                parsed.options[value] = "true";
+            } else {
+                require(i + 1 < argc, "brak wartosci opcji " + value, "ARGUMENT", 2);
+                std::string optionValue = argv[++i];
+                require(optionValue.rfind("--", 0) != 0,
+                        "brak wartosci opcji " + value, "ARGUMENT", 2);
+                parsed.options[value] = optionValue;
+            }
         } else {
             parsed.positional.push_back(value);
         }
@@ -710,6 +822,8 @@ static double number(const Arguments& args, const std::string& name) {
             "nieprawidlowa liczba " + name, "ARGUMENT", 2);
     return result;
 }
+
+#include "production_record.h"
 
 static void probe() {
     std::string data = std::string("{\"os\":\"linux\",\"arch\":\"x86_64\",\"helper\":\"ha0\",") +
@@ -794,11 +908,24 @@ static void imageCommand(const Arguments& args) {
 }
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    char module[32768];
+    DWORD length = GetModuleFileNameA(nullptr, module, sizeof(module));
+    executablePath = length ? std::string(module, length) : std::filesystem::absolute(argv[0]).string();
+#else
+    char module[4096];
+    ssize_t length = readlink("/proc/self/exe", module, sizeof(module) - 1);
+    if (length > 0) executablePath.assign(module, static_cast<size_t>(length));
+    else executablePath = std::filesystem::absolute(argv[0]).string();
+#endif
     try {
         Arguments args = parseArguments(argc, argv);
+        auto result = args.options.find("--result");
+        if (result != args.options.end()) resultPath = result->second;
         require(!args.positional.empty(), "brak operacji", "ARGUMENT", 2);
         const std::string& command = args.positional[0];
         if (command == "probe") probe();
+        else if (command == "record") recordCommand(args);
         else if (command == "synthesize") {
             synthesize(required(args, "--output"), number(args, "--seconds"),
                        static_cast<uint32_t>(number(args, "--sample-rate")));
@@ -811,14 +938,11 @@ int main(int argc, char** argv) {
         else throw Failure("UNSUPPORTED", "nieznana operacja", 3);
         return 0;
     } catch (const Failure& error) {
-        std::cout << "{\"ok\":false,\"protocol\":1,\"error\":{\"code\":\""
-                  << jsonEscape(error.code) << "\",\"message\":\""
-                  << jsonEscape(error.what()) << "\",\"retryable\":false}}\n";
+        failureResult(error);
         return error.status;
     } catch (const std::exception& error) {
-        std::cout << "{\"ok\":false,\"protocol\":1,\"error\":{\"code\":\"INTERNAL\","
-                     "\"message\":\"" << jsonEscape(error.what())
-                  << "\",\"retryable\":false}}\n";
+        Failure internal("INTERNAL", error.what(), 8);
+        failureResult(internal);
         return 8;
     }
 }

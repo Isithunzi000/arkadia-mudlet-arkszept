@@ -1979,3 +1979,38 @@ Macierz oznacza PLAT-002 jako GOTOWE wyłącznie w zakresie spike'a HA0. Kodeki
 są CZĘŚCIOWE do podpięcia produkcyjnego helpera. PLAT-003 pozostaje BRAK.
 Wersja pozostaje 1.1.1, caps `0x12`; nie ma release'u ani reklamowania VoS,
 AVIF/diet w Mudlecie. F3 wymaga osobnego zielonego światła.
+
+
+## §45 — FALA 3A: wspólny protokół i sesje rekordera (2026-10-24)
+
+Zakres etapu: `--result` z atomowym JSON, atomizacja dotychczasowych plików
+wyjściowych, stabilne błędy, `record start/status/stop`, jeden odłączony proces
+rekordera, stan z PID/czasem monotonicznym/limitem/próbkami/wynikiem, twardy
+limit, idempotentny stop oraz SHA-256 zamkniętego WAV. Nie obejmuje jeszcze
+pełnego `audio play`, schowka, adapterów PTT/focus ani macierzy buildów.
+
+RED lokalny na niezmienionej binarce F2, przed implementacją: nowy zestaw
+`helper/ha0/test_production.py` zakończył się 0 pass / 5 fail. Wszystkie testy
+trafiono w jeden commit z implementacją. CI nie było używane jako dowód RED.
+
+GREEN etapu: 5/5. Testy potwierdzają zgodność stdout i `--result`, brak plików
+tymczasowych, stabilny `UNSUPPORTED`, limit 180 ms z WAV mono 8 kHz i co najmniej
+1440 próbkami, zakończenie procesu, drugi start jako exit 7/`BUSY`, identyczne
+dane dwóch stopów, zgodność SHA-256 oraz odrzucenie niebezpiecznego ID sesji i
+brak wyjścia po uszkodzonym wejściu. Deterministyczne źródło ciszy jest dostępne
+wyłącznie przy `ARKSZEPT_TEST_HOOKS=ON`; osobny build Release z `OFF` nie zawiera
+symbolu ani zmiennej testowego źródła. To nie jest dowód fizycznego mikrofonu.
+
+Pełne GREEN przed commitem F3A:
+
+- produkcyjny CLI: 5/5; dotychczasowy natywny HA0: 7/7;
+- port Lua 5.1.5: 31 passed / 0 failed; fixtures 249/249;
+- port Node: 40 passed / 0 failed; port Python: 12 tests OK;
+- build i walidacja XML OK; hygiene OK (301 plików);
+- harness: 86 plików passed, 1 skipped; 555 passed, 3 skipped, 0 failed;
+  kontrole negatywne 10/10; walidatory ZIP 3/3 dla ArkSzept v4.0.15,
+  Truwer v1.0.11 i Truwer-ext v1.0.10.
+
+F3A nie zamyka HA1 ani PLAT-003. Nie zmienia integracji z Mudletem, wersji 1.1.1
+ani caps `0x12`; nie ma release'u. Kolejne etapy F3 pozostają w tym samym
+zielonym świetle fali, F4 nadal wymaga osobnego zielonego światła.

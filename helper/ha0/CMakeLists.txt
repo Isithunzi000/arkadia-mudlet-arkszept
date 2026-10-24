@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(ARKSZEPT_TEST_HOOKS "Deterministyczne zrodla testowe; nigdy w artefaktach" OFF)
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
 pkg_check_modules(AVIF REQUIRED IMPORTED_TARGET libavif)
@@ -35,6 +37,9 @@ add_executable(arkszept-audio arkszept_audio.cpp)
 target_include_directories(arkszept-audio PRIVATE
   "${CODEC2_ROOT}/src" "${MINIAUDIO_ROOT}" "${OPUS_ROOT}/include")
 target_compile_definitions(arkszept-audio PRIVATE ARKSZEPT_CODEC2_VERSION="1.2.0")
+if(ARKSZEPT_TEST_HOOKS)
+  target_compile_definitions(arkszept-audio PRIVATE ARKSZEPT_TEST_HOOKS=1)
+endif()
 target_link_libraries(arkszept-audio PRIVATE
   "${CODEC2_LIBRARY}"
   "${OPUS_LIBRARY}"
