@@ -126,8 +126,13 @@ codec 5 i 700C nie są operacjami produkcyjnej drabinki.
 ### `audio play`
 
 ```text
-arkszept-audio audio play --session ID --input WAV --result PLIK
+arkszept-audio audio play --session ID --input WAV [--dir KATALOG] --result PLIK
+arkszept-audio audio stop --session ID --dir KATALOG --reason REASON --result PLIK
 ```
+
+`audio play` zapisuje atomowy stan `audio-ID.state.json` w katalogu sesji
+(domyślnie obok WAV), a `audio stop` jest idempotentny. Stan i wynik zawierają
+PID, sesję, pozycję oraz powód `completed` albo jawnego anulowania.
 
 Domyślne odtwarzanie w desktopowym Mudlecie używa `playSoundFile`, a koniec
 kolejki wyznacza `sysMediaFinished`. `audio play` jest kontraktem spike'u,

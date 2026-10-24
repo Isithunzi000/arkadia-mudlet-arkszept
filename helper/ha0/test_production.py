@@ -39,10 +39,23 @@ class TestProductionCLI(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.sessions = set()
         self.pids = set()
+        self.play_processes = []
         self.env = os.environ.copy()
         self.env["ARKSZEPT_TEST_CAPTURE"] = "silence"
+        self.env["ARKSZEPT_TEST_PLAYBACK"] = "clock"
 
     def tearDown(self):
+        for process in self.play_processes:
+            if process.poll() is None:
+                process.kill()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.fail("proces odtwarzania nie zakonczyl sie po kill")
+            if process.stdout:
+                process.stdout.close()
+            if process.stderr:
+                process.stderr.close()
         for session in sorted(self.sessions):
             subprocess.run(
                 [str(BIN), "record", "stop", "--session", session,
@@ -182,6 +195,107 @@ class TestProductionCLI(unittest.TestCase):
                      "--input", self.dir / "missing.wav", "--output", output,
                      expected=6, result=self.dir / "invalid-input.json")
         self.assertFalse(output.exists())
+        self.assert_no_temps()
+
+    def test_06_zwykle_audio_decode_webm_do_8khz_z_hash(self):
+        output = self.dir / "decoded-webm.wav"
+        response = self.run_cli(
+            "audio", "decode", "--input", ROOT / "tests/vectors/ha0/sine_opus.webm",
+            "--output", output, "--sample-rate", 8000, "--channels", 1,
+            result=self.dir / "decode-webm.json")
+        data = response["data"]
+        self.assertEqual(data["sourceSampleRate"], 48000)
+        self.assertEqual(data["sourceChannels"], 1)
+        self.assertEqual(data["sampleRate"], 8000)
+        self.assertEqual(data["channels"], 1)
+        self.assertGreaterEqual(data["outputDurationMs"], 400)
+        self.assertLessEqual(data["outputDurationMs"], 600)
+        self.assertEqual(data["outputSha256"], sha256(output))
+        with wave.open(str(output), "rb") as wav:
+            self.assertEqual(wav.getframerate(), 8000)
+            self.assertEqual(wav.getnchannels(), 1)
+            self.assertGreater(wav.getnframes(), 3200)
+
+    def wait_for_playing(self, session):
+        state = self.dir / ("audio-" + session + ".state.json")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if state.exists():
+                data = json.loads(state.read_text())
+                if data.get("status") == "playing":
+                    return data
+            time.sleep(0.02)
+        self.fail("brak stanu playing: " + session)
+
+    def start_playback(self, session, source):
+        result = self.dir / (session + "-play.json")
+        process = subprocess.Popen(
+            [str(BIN), "audio", "play", "--session", session,
+             "--input", str(source), "--dir", str(self.dir),
+             "--result", str(result)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
+        self.play_processes.append(process)
+        self.wait_for_playing(session)
+        return process, result
+
+    def test_07_audio_play_stop_jest_idempotentny_i_konczy_proces(self):
+        source = self.dir / "play.wav"
+        self.run_cli("synthesize", "--output", source, "--seconds", "0.4",
+                     "--sample-rate", 8000)
+        process, result = self.start_playback("preview", source)
+        duplicate = self.run_cli(
+            "audio", "play", "--session", "preview", "--input", source,
+            "--dir", self.dir, expected=7,
+            result=self.dir / "preview-busy.json")
+        self.assertEqual(duplicate["error"]["code"], "BUSY")
+        stopped = self.run_cli(
+            "audio", "stop", "--session", "preview", "--dir", self.dir,
+            "--reason", "preview-cancel",
+            result=self.dir / "preview-stop.json")
+        repeated = self.run_cli(
+            "audio", "stop", "--session", "preview", "--dir", self.dir,
+            "--reason", "repeated", result=self.dir / "preview-stop-2.json")
+        self.assertEqual(stopped["data"], repeated["data"])
+        self.assertEqual(stopped["data"]["reason"], "preview-cancel")
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertEqual(json.loads(result.read_text())["data"], stopped["data"])
+        self.assertFalse(process.poll() is None)
+
+    def test_08_audio_play_konczy_sie_po_utworze_nie_timeout(self):
+        source = self.dir / "short.wav"
+        self.run_cli("synthesize", "--output", source, "--seconds", "0.12",
+                     "--sample-rate", 8000)
+        process, result = self.start_playback("finished", source)
+        self.assertEqual(process.wait(timeout=5), 0)
+        response = json.loads(result.read_text())
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["data"]["status"], "stopped")
+        self.assertEqual(response["data"]["reason"], "completed")
+
+    def test_09_obraz_ma_hash_i_scisla_walidacje_parametrow(self):
+        decoded = self.dir / "canonical.png"
+        response = self.run_cli(
+            "image", "decode", "--input", ROOT / "tests/vectors/ha0/image_rgba.png",
+            "--output", decoded, result=self.dir / "image-decode.json")
+        self.assertEqual(response["data"]["outputSha256"], sha256(decoded))
+        for name, extra in [
+                ("dimension", ["--max-dim", "0"]),
+                ("gray", ["--max-dim", "128", "--gray", "maybe"])]:
+            output = self.dir / (name + ".webp")
+            args = ["image", "encode", "--input", decoded,
+                    "--format", "webp", "--quality", "80", "--output", output]
+            if name == "dimension":
+                args += ["--gray", "false"]
+            args += extra
+            self.run_cli(*args, expected=2,
+                         result=self.dir / (name + "-error.json"))
+            self.assertFalse(output.exists())
+        encoded = self.dir / "valid.webp"
+        response = self.run_cli(
+            "image", "encode", "--input", decoded, "--format", "webp",
+            "--max-dim", 128, "--quality", 80, "--gray", "false",
+            "--output", encoded, result=self.dir / "image-encode.json")
+        self.assertEqual(response["data"]["outputSha256"], sha256(encoded))
         self.assert_no_temps()
 
 

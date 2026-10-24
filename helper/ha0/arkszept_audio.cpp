@@ -824,6 +824,7 @@ static double number(const Arguments& args, const std::string& name) {
 }
 
 #include "production_record.h"
+#include "production_playback.h"
 
 static void probe() {
     std::string data = std::string("{\"os\":\"linux\",\"arch\":\"x86_64\",\"helper\":\"ha0\",") +
@@ -835,13 +836,58 @@ static void probe() {
     success("probe", data);
 }
 
+static Pcm resamplePcm(const Pcm& source, uint32_t targetRate) {
+    require(source.rate > 0 && !source.samples.empty(), "puste audio");
+    if (source.rate == targetRate) return source;
+    Pcm output;
+    output.rate = targetRate;
+    size_t frames = static_cast<size_t>(
+        static_cast<uint64_t>(source.samples.size()) * targetRate / source.rate);
+    require(frames > 0, "audio krotsze niz ramka wyjscia");
+    output.samples.resize(frames);
+    for (size_t i = 0; i < frames; ++i) {
+        double position = static_cast<double>(i) * source.rate / targetRate;
+        size_t left = std::min(static_cast<size_t>(position), source.samples.size() - 1);
+        size_t right = std::min(left + 1, source.samples.size() - 1);
+        double fraction = position - left;
+        output.samples[i] = static_cast<int16_t>(std::lround(
+            source.samples[left] * (1.0 - fraction) + source.samples[right] * fraction));
+    }
+    return output;
+}
+
+static void sourceAudioInfo(const std::string& path, uint32_t& rate, uint32_t& channels) {
+    ma_decoder_config config = ma_decoder_config_init(ma_format_s16, 0, 0);
+    ma_decoder decoder;
+    ma_result status = ma_decoder_init_file(path.c_str(), &config, &decoder);
+    require(status == MA_SUCCESS, "nie mozna zdekodowac audio", "INVALID_DATA", 6);
+    ma_format format;
+    ma_uint32 sourceChannels = 0;
+    ma_uint32 sourceRate = 0;
+    status = ma_decoder_get_data_format(&decoder, &format, &sourceChannels, &sourceRate, nullptr, 0);
+    ma_decoder_uninit(&decoder);
+    require(status == MA_SUCCESS && sourceChannels > 0 && sourceRate > 0,
+            "nie mozna odczytac formatu audio", "INVALID_DATA", 6);
+    rate = sourceRate;
+    channels = sourceChannels;
+}
+
+static std::string outputData(const std::string& output, const std::string& prefix = "") {
+    std::string data = prefix;
+    if (!data.empty()) data += ",";
+    return "{" + data + "\"output\":\"" + jsonEscape(output) +
+           "\",\"outputSha256\":\"" + sha256(readFile(output)) + "\"}";
+}
+
 static void audioCommand(const Arguments& args) {
-    require(args.positional.size() == 2, "audio encode|decode", "ARGUMENT", 2);
+    require(args.positional.size() == 2, "audio encode|decode|play|stop", "ARGUMENT", 2);
     std::string action = args.positional[1];
-    std::string codec = required(args, "--codec");
+    if (action == "play") { audioPlay(args); return; }
+    if (action == "stop") { audioStop(args); return; }
     std::string input = required(args, "--input");
     std::string output = required(args, "--output");
     if (action == "encode") {
+        std::string codec = required(args, "--codec");
         if (codec.rfind("c2-", 0) == 0) {
             writeFile(output, codec2Encode(codec, decodeAudio(input, 8000)));
         } else if (codec == "opus") {
@@ -853,10 +899,39 @@ static void audioCommand(const Arguments& args) {
         } else {
             throw Failure("UNSUPPORTED", "nieobslugiwany kodek", 3);
         }
-        success("audio encode");
+        success("audio encode", outputData(output));
         return;
     }
     if (action == "decode") {
+        if (!args.options.count("--codec")) {
+            uint32_t rate = static_cast<uint32_t>(number(args, "--sample-rate"));
+            uint32_t channels = static_cast<uint32_t>(number(args, "--channels"));
+            require(rate == 8000 && channels == 1,
+                    "produkcyjny decode wymaga mono 8 kHz", "ARGUMENT", 2);
+            Bytes signature = readFile(input);
+            require(!signature.empty(), "puste audio");
+            bool webm = signature.size() >= 4 && signature[0] == 0x1a &&
+                        signature[1] == 0x45 && signature[2] == 0xdf && signature[3] == 0xa3;
+            Pcm pcm;
+            uint32_t sourceRate = 48000;
+            uint32_t sourceChannels = 1;
+            if (webm) {
+                pcm = resamplePcm(opusDecode(demuxWebM(signature)), rate);
+            } else {
+                sourceAudioInfo(input, sourceRate, sourceChannels);
+                pcm = decodeAudio(input, rate);
+            }
+            writeWav(output, pcm.rate, pcm.samples);
+            uint64_t duration = static_cast<uint64_t>(pcm.samples.size()) * 1000 / pcm.rate;
+            std::string prefix = "\"sourceSampleRate\":" + std::to_string(sourceRate) +
+                ",\"sourceChannels\":" + std::to_string(sourceChannels) +
+                ",\"sampleRate\":" + std::to_string(rate) +
+                ",\"channels\":1,\"sourceDurationMs\":" + std::to_string(duration) +
+                ",\"outputDurationMs\":" + std::to_string(duration);
+            success("audio decode", outputData(output, prefix));
+            return;
+        }
+        std::string codec = required(args, "--codec");
         if (codec.rfind("c2-", 0) == 0) {
             Pcm pcm = codec2Decode(codec, readFile(input));
             writeWav(output, pcm.rate, pcm.samples);
@@ -872,7 +947,7 @@ static void audioCommand(const Arguments& args) {
         } else {
             throw Failure("UNSUPPORTED", "nieobslugiwany kodek", 3);
         }
-        success("audio decode");
+        success("audio decode", outputData(output));
         return;
     }
     throw Failure("ARGUMENT", "nieznana operacja audio", 2);
@@ -886,22 +961,31 @@ static void imageCommand(const Arguments& args) {
     if (action == "decode") {
         Image image = decodeImage(input);
         writePng(output, image);
-        success("image decode", "{\"width\":" + std::to_string(image.width) +
-                ",\"height\":" + std::to_string(image.height) + "}");
+        success("image decode", outputData(output,
+                "\"width\":" + std::to_string(image.width) +
+                ",\"height\":" + std::to_string(image.height)));
         return;
     }
     if (action == "encode") {
         Image image = decodeImage(input);
         std::string format = required(args, "--format");
-        bool gray = required(args, "--gray") == "true";
-        uint32_t maxDim = static_cast<uint32_t>(number(args, "--max-dim"));
+        std::string grayValue = required(args, "--gray");
+        require(grayValue == "true" || grayValue == "false",
+                "gray musi byc true albo false", "ARGUMENT", 2);
+        bool gray = grayValue == "true";
+        double rawMaxDim = number(args, "--max-dim");
+        require(rawMaxDim >= 1 && rawMaxDim <= 16384 && std::floor(rawMaxDim) == rawMaxDim,
+                "max-dim musi byc liczba calkowita 1..16384", "ARGUMENT", 2);
+        uint32_t maxDim = static_cast<uint32_t>(rawMaxDim);
         double quality = number(args, "--quality");
         require(quality >= 0 && quality <= 100, "quality poza zakresem", "ARGUMENT", 2);
         normalizeImage(image, gray, maxDim);
         if (format == "webp") writeFile(output, encodeWebP(image, quality));
         else if (format == "avif") writeFile(output, encodeAvif(image, quality));
         else throw Failure("UNSUPPORTED", "nieobslugiwany format obrazu", 3);
-        success("image encode");
+        success("image encode", outputData(output,
+                "\"width\":" + std::to_string(image.width) +
+                ",\"height\":" + std::to_string(image.height)));
         return;
     }
     throw Failure("ARGUMENT", "nieznana operacja image", 2);

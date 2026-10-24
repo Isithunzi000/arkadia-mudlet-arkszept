@@ -2014,3 +2014,36 @@ Pełne GREEN przed commitem F3A:
 F3A nie zamyka HA1 ani PLAT-003. Nie zmienia integracji z Mudletem, wersji 1.1.1
 ani caps `0x12`; nie ma release'u. Kolejne etapy F3 pozostają w tym samym
 zielonym świetle fali, F4 nadal wymaga osobnego zielonego światła.
+
+
+## §46 — FALA 3B: produkcyjne media i odtwarzanie (2026-10-24)
+
+Zakres etapu: zwykłe `audio decode` bez `--codec`, w tym WebM/Opus do WAV mono
+8 kHz, metadane źródła/wyjścia i SHA-256 artefaktów, `audio play` ze stanem sesji,
+`audio stop`, naturalny koniec utworu, anulowanie oraz ścisła walidacja parametrów
+obrazu. Dodano `audio-stop` do kontraktu; integracja z Mudletem pozostaje w F4+.
+
+RED lokalny na zielonym F3A: 5 pass / 4 fail. Brakowało zwykłego decode,
+odtwarzania i jego stanu, hashy obrazu oraz ścisłego `--gray`/`--max-dim`.
+Implementacja i testy trafiają w jednym commicie. Pierwszy build implementacji
+wykrył też własny błąd envelope JSON; poprawiono go przed jakimkolwiek commitem,
+bez osłabiania testów.
+
+GREEN: 9/9 produkcyjnego CLI i 7/7 natywnego HA0. WebM golden daje 8 kHz mono,
+400–600 ms i zgodny SHA-256. Odtwarzanie ma drugi start jako exit 7/`BUSY`,
+idempotentny stop, powód `preview-cancel`, naturalny `completed` i brak procesu
+po zakończeniu. Testowe taktowanie odtwarzania jest wyłącznie w buildzie z
+`ARKSZEPT_TEST_HOOKS=ON`; fizyczny odsłuch pozostaje w F9.
+
+Pełne GREEN przed commitem F3B:
+
+- produkcyjny CLI 9/9, natywny HA0 7/7;
+- port Lua 5.1.5: 31/31; fixtures 249/249; Node 40/40; Python 12/12;
+- build/walidacja XML OK; hygiene OK (302 pliki);
+- harness: 86 plików passed, 1 skipped; 555 passed, 3 skipped, 0 failed;
+  kontrole negatywne 10/10. Walidatory ZIP pozostają zielone z F3A, bo F3B nie
+  zmienia żadnego artefaktu ani silnika tych paczek.
+
+F3B nie zamyka HA1 ani PLAT-003. Brak zmiany wersji 1.1.1, caps `0x12`, loadera,
+paczki i release'u. Pozostają adaptery OS, schowek, negatywy procesów i macierz
+buildów F3C.
