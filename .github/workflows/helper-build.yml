@@ -41,7 +41,7 @@ jobs:
 
       - name: Zaleznosci systemowe macOS
         if: runner.os == 'macOS'
-        run: brew install pkg-config libwebp libavif libpng
+        run: brew install pkg-config webp libavif libpng
 
       - name: Zaleznosci systemowe Windows
         if: runner.os == 'Windows'
@@ -69,8 +69,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $deps = python helper/ha0/fetch_deps.py --dir "$env:RUNNER_TEMP/arkszept-deps" `
-            --cmake-arg "-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
-            --cmake-arg '-DVCPKG_TARGET_TRIPLET=x64-windows'
+            --cmake-arg="-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
+            --cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-windows'
           if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie zbudowac zaleznosci' }
           $args = @('-S', 'helper/ha0', '-B', 'helper/ha0/build-ci',
             '-DCMAKE_BUILD_TYPE=Release', '-DARKSZEPT_TEST_HOOKS=OFF',

@@ -2110,3 +2110,24 @@ F3 nie zmienia wersji 1.1.1 ani caps `0x12`. PLAT-001 i PLAT-003 są GOTOWE;
 adaptery UI i platformy pozostają CZĘŚCIOWE tam, gdzie wymagana jest integracja
 F4–F7, fizyczne urządzenie F9 albo paczka/release F10. Nie reklamowano
 loadera, fizycznego nagrania, odsłuchu ani pełnego VoS/IoS w Mudlecie.
+
+
+## §50 — FALA 3F: naprawa pierwszej macierzy CI (2026-10-24)
+
+Pierwszy rzeczywisty Helper build `40111095214` na F3E zakończył się: Linux
+x86_64 SUCCESS, macOS arm64 i x86_64 FAILURE w kroku zależności, Windows
+x86_64 FAILURE w kroku buildu. To była weryfikacja opublikowanej macierzy, nie
+lokalny dowód RED. Logi wykazały dwa niezależne błędy konfiguracji CI:
+
+- Homebrew nie ma formuły `libwebp`; poprawna nazwa to `webp`. Oba joby macOS
+  zatrzymały się przed konfiguracją CMake, więc nie był to błąd kodu C++.
+- vcpkg na Windows zakończył instalację powodzeniem, ale `argparse` odrzucił
+  `--cmake-arg` z wartością `-D…` przekazaną jako osobny argument: exit 2,
+  `expected one argument`. Ten sam błąd odtworzono lokalnie przed poprawką.
+
+Dla Homebrew dodano strażnik nazwy formuły. RED lokalny na starym workflow:
+2 pass / 1 fail; po zmianie `libwebp` → `webp` GREEN 3/3. Dla Windows dodano
+strażnik wymagający formy `--cmake-arg=-D…`. RED lokalny na starym workflow:
+2 pass / 1 fail; po zmianie obu wywołań GREEN 3/3. Parsowanie formy z `=` oraz
+składnia YAML przechodzą lokalnie. Oba testy i obie poprawki trafiają w jeden
+commit F3F; nie zmieniono kodu helpera, caps, wersji ani zakresu F4+.

@@ -34,6 +34,11 @@ test('F3: macierz buduje cztery artefakty bez release', () => {
     assert.ok(workflow.includes(`artifact: ${id}`), `brak ${id}`);
   }
   assert.doesNotMatch(workflow, /gh release|softprops\/action-gh-release/);
+  assert.match(workflow, /brew install pkg-config webp libavif libpng/);
+  assert.doesNotMatch(workflow, /brew install[^\n]*libwebp/);
+  assert.match(workflow, /--cmake-arg="-DCMAKE_TOOLCHAIN_FILE=\$toolchain"/);
+  assert.match(workflow, /--cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-windows'/);
+  assert.doesNotMatch(workflow, /--cmake-arg\s+["']-D/);
   const uses = [...workflow.matchAll(/uses:\s*([^\s]+)/g)].map(match => match[1]);
   assert.ok(uses.length >= 2);
   for (const action of uses) {
