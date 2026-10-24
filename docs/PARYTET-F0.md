@@ -1,0 +1,189 @@
+# FALA 0 — macierz parzystości ArkSzept `dg` 4.0.15 ↔ Mudlet
+
+Data audytu: 2026-10-24. Dokument wykonawczy dla fal F1–F10; nie jest
+deklaracją, że opisane funkcje już działają. Bieżący port 1.1.1 jest bazą
+stabilizacyjną, nie ukończonym portem 1:1.
+
+Ground truth: `Isithunzi000/arkadia-dargoth-arkszept` v4.0.15, commit
+`6050cd8a2c1e26746c532155aaa241a5205ddb35`. Podstawa audytu: `index.ts`,
+`vos.js`, `ios.js`, `webm.js`, `docs/ARKSZEPT-v1.md`, testy jednostkowe
+silnika i scenariusze WWW z `Isithunzi000/arkadia-dargoth-testy`.
+Kontrakt natywnego procesu i IO: `docs/HELPER-AUDIO.md`.
+
+Macierz zawiera 105 pozycji: 18 CORE, 18 UI, 35 VoS, 22 IoS i 12 PLAT.
+Statusy: **GOTOWE** — funkcja ma zielone dowody portu; **CZĘŚCIOWE** —
+istnieje fragment, ale nie pełne zachowanie; **BRAK** — brak produkcyjnej
+implementacji; **BŁĄD** — istniejące zachowanie przeczy ground truth.
+Pozycje GOTOWE pozostają objęte regresją; pozostałe mają przypisaną falę.
+
+## 1. Caps i definicja ukończenia
+
+- caps bieżący: `0x12` — reakcje i zadeklarowany podstawowy IoS;
+- caps docelowy po rzeczywistym ukończeniu funkcji: `0x37` — bity 0, 1, 2,
+  4 i 5; bit 3 legacy Opus/WebM musi pozostać zerem;
+- `0x3f` jest wartością akceptowaną przez parser, nie docelowym OUR_CAPS;
+- bit 0: VoS; bit 1: IoS; bit 2: AVIF; bit 4: reakcje; bit 5: Opus-diet;
+- zmiana stałej nie jest dowodem funkcji. Przed F8 wymagane są testy każdego
+  bitu, cross-client i negatywne kontrole caps. Port nie może reklamować
+  niedziałającej funkcji.
+
+Port jest ukończony dopiero po przejściu wszystkich pozycji, pełnych bramek,
+testów dwóch natywnych instancji, restartu, cross-client z `dg`/WWW i żywej
+Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
+
+## 2. Rdzeń, protokół i transport
+
+| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+|---|---|---|---|
+| CORE-001 | Wersja protokołu v1, armor i chunk 3736 B bez zmian | GOTOWE | regresja wire i wektory |
+| CORE-002 | Kontakty, klucze, maszyna stanu i revive po restarcie | GOTOWE | testy storage + natywny restart |
+| CORE-003 | Sesje, ratchet v2, grace i odtworzenie po reloadzie | GOTOWE | wektory + restart sesji |
+| CORE-004 | Parowanie, odparowanie i odmowa | GOTOWE | scenariusze kontaktów |
+| CORE-005 | Szyfrowane i jawne szepty, echo i pending | GOTOWE | testy transport/logic |
+| CORE-006 | Multicast szeregowo, status per noga i anulowanie | GOTOWE | testy multicast |
+| CORE-007 | Telepatia jako nośnik wiadomości | GOTOWE | limity i cross-client |
+| CORE-008 | GMCP Objects.Nums/Data, drużyna i lokacja | GOTOWE | testy gmcp_objects |
+| CORE-009 | Reassembler, timeout, duplikaty i uszkodzone fragmenty | GOTOWE | regresja wire + F9 E2E |
+| CORE-010 | TTL zwykłych wiadomości i obrazów | GOTOWE | regresja TTL, rozszerzenie IoS w F7 |
+| CORE-011 | Usuwanie pojedynczej wiadomości i multicastu | GOTOWE | testy delete |
+| CORE-012 | Reakcje, agregat nóg i optimistic toggle | GOTOWE | testy reactions |
+| CORE-013 | Emoji, recent i escape z pól | GOTOWE | testy emoji/UI |
+| CORE-014 | CSPRNG, `/dev/urandom`, fallback EntropyPool2 i 64 zdarzenia | GOTOWE | first-run + wektory |
+| CORE-015 | Natychmiastowy zapis historii po każdej mutacji | GOTOWE | H16 + natywny restart |
+| CORE-016 | Dziewięć triggerów i alias `/arkszept` | GOTOWE | transport + natywne E2E |
+| CORE-017 | zero auto-retry po błędzie wysyłki | CZĘŚCIOWE | dopięcie VoS/IoS bez retry, F5/F7 |
+| CORE-018 | Cooldown startuje dopiero po pierwszej udanej nodze | CZĘŚCIOWE | wspólny kontrakt VoS/IoS, F5/F7 |
+
+## 3. UI, ustawienia, historia i restart
+
+| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+|---|---|---|---|
+| UI-001 | Panel kontaktów i historia aktywnego kontaktu | GOTOWE | natywne E2E + restart |
+| UI-002 | Kompozytor, licznik i limity linii | GOTOWE | testy UI/transport |
+| UI-003 | Picker multicastu, drużyna/lokacja i notka zerowa | GOTOWE | testy UI multicast |
+| UI-004 | Reakcje, emoji, mute kontaktu i potwierdzenia | GOTOWE | testy UI |
+| UI-005 | Ustawienia: motyw, szerokość, panel i TTL | GOTOWE | natywny restart ustawień |
+| UI-006 | Kontakt, sesja i pełna historia po restarcie | GOTOWE | 8 wpisów w teście restartu |
+| UI-007 | Odzyskanie ustawień głosu i obrazu | CZĘŚCIOWE | autoplay/mute/PTT/szarość, F5–F7/F9 |
+| UI-008 | Podgląd mediów zamiast konkurencyjnych widoków | BRAK | wspólny stan preview, F5/F7 |
+| UI-009 | Obsługa pliku przez wybór i `sysDropEvent` | CZĘŚCIOWE | audio + obraz + błędy, F5/F7 |
+| UI-010 | Wklejanie binarne audio/obrazu | BRAK | natywny adapter schowka, F3/F5/F7 |
+| UI-011 | Komunikaty o braku helpera, uprawnień i nieobsługiwanym formacie | BRAK | testy degradacji, F4/F9 |
+| UI-012 | Żaden stub nie może wyglądać na ukończoną funkcję | BŁĄD | aktywne kontrolki dopiero z backendem, F5–F7 |
+| UI-013 | Odinstalowanie zamyka timery, procesy i preview | CZĘŚCIOWE | teardown helpera i mediów, F4/F9 |
+| UI-014 | Zmiana kontaktu anuluje niedoszły podgląd bez wysyłki | BRAK | VoS/IoS, F5/F7 |
+| UI-015 | Błąd wejścia nie zmienia historii ani cooldownu | CZĘŚCIOWE | negatywy audio/obrazu, F5/F7 |
+| UI-016 | WIPE czyści dane sesji i media zgodnie z zakresem | CZĘŚCIOWE | głos natychmiast, obrazy/TTL, F6/F7 |
+| UI-017 | Interfejs pozostaje responsywny podczas codeców | BRAK | proces asynchroniczny + timeout, F3/F9 |
+| UI-018 | Restart nie pozostawia rekordera ani procesu potomnego | BRAK | cleanup + natywny restart, F4/F9 |
+
+## 4. VoS — głos
+
+Norma: `vos.js`, `webm.js`, ścieżki VoS w `index.ts` i `docs/ARKSZEPT-v1.md`.
+Produkcyjne moduły `src/arkszept/vos.lua` i `webm.lua` jeszcze nie istnieją;
+obecna ścieżka odbiorcza `wiring.lua` jedynie pomija poprawną ramkę głosu.
+Wektory i vendored JS nie są działającym backendem Mudleta.
+
+| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+|---|---|---|---|
+| VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | CZĘŚCIOWE | pełny port `vos.js`, F1 |
+| VOS-002 | Codec2 3200 jako codec 0 | BRAK | golden + determinizm, F1/F3 |
+| VOS-003 | Codec2 2400 jako codec 1 | BRAK | golden + determinizm, F1/F3 |
+| VOS-004 | Codec2 1300 jako codec 2 | BRAK | golden + determinizm, F1/F3 |
+| VOS-005 | Codec2 700C codec 3 reserved, poza drabinką | BRAK | negatywny guard, F1 |
+| VOS-006 | Legacy codec 4 usunięty i odrzucany | CZĘŚCIOWE | parser + guard, F1 |
+| VOS-007 | codec 5 reserved i odrzucany | CZĘŚCIOWE | parser + guard, F1 |
+| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | BRAK | diet + WebM + golden, F1/F3 |
+| VOS-009 | WebM vint, mux/demux, pack/unpack diet i złe dane | BRAK | pełny port testów `webm.js`, F1 |
+| VOS-010 | Downmix mono i resampling do 8 kHz | BRAK | wektory PCM, F1/F3 |
+| VOS-011 | Trim ciszy z histerezą 150 ms i odrzucenie samej ciszy | BRAK | testy DSP, F1/F5 |
+| VOS-012 | Cap 30 s solo i 10 s multicast, także dla pliku | BRAK | granice 30 s/10 s, F1/F5 |
+| VOS-013 | Tier N=1→6 linii, N=2→3, N=3→2, N≥4→1 | CZĘŚCIOWE | pełne granice i 20 s per tier, F1 |
+| VOS-014 | Budżet `L * 2335 - 30` i caption w budżecie | CZĘŚCIOWE | wspólne wektory z `dg`, F1 |
+| VOS-015 | Multicast najwyżej dwa warianty kodeka | BRAK | N=2/N=6 + over-cap, F1/F5 |
+| VOS-016 | telepatia głosu dozwolona, maksymalnie 2 linie | BRAK | E2E telepatii, F5/F9 |
+| VOS-017 | Nagrywanie mikrofonem z limitem i wskaźnikiem czasu | BRAK | miniaudio + natywne E2E, F3/F5 |
+| VOS-018 | PTT: keydown start, puszczenie klawisza lub modyfikatora stop | BRAK | key release helpera, F3/F5 |
+| VOS-019 | Powtórzone keydown ignorowane; blur kończy nagrywanie | BRAK | negatywy PTT/focus, F5/F9 |
+| VOS-020 | Mysz jako toggle niezależnie od PTT | BRAK | natywne UI, F5 |
+| VOS-021 | Plik audio: decode dowolnego wspieranego wejścia, trim i cap | BRAK | WAV i formaty wejściowe, F3/F5 |
+| VOS-022 | Kandydat Opus tylko do 2600 ms; błąd Opus daje Codec2 | BRAK | fallback bez auto-retry wire, F1/F5 |
+| VOS-023 | Obowiązkowy podgląd przed wysłaniem | BRAK | brak wysyłki bez akceptacji, F5 |
+| VOS-024 | odsłuch zdekodowanego wariantu, nie surowego PCM | BRAK | każdy codec + multicast, F5 |
+| VOS-025 | Podgląd caption przelicza kodek, odbiorców i linie na żywo | BRAK | testy UI + planu, F5 |
+| VOS-026 | Cooldown 120 s wspólny dla mic/file, start po udanej nodze | BRAK | persist + clamp + negatywy, F5 |
+| VOS-027 | Odbiór tworzy wpis z bitstreamem i dekoduje codec 0/1/2/6 | BRAK | obecnie ramka jest połykana; F6 |
+| VOS-028 | autoplay domyślnie ON; obecny loader daje OFF — stan niezgodny | BŁĄD | RED→GREEN loadera, F6 |
+| VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | CZĘŚCIOWE | mute + ręczne play, F6/F9 |
+| VOS-030 | Sekwencyjna kolejka odtwarzania, cap 4 z grającym wpisem | BRAK | `sysMediaFinished`, F6 |
+| VOS-031 | ręczny replay omija cap, mute i autoplay | BRAK | replay po odrzuceniu auto, F6 |
+| VOS-032 | Zmiana kontaktu, WIPE i teardown przerywają właściwe odtwarzanie | BRAK | abort/purge, F6/F9 |
+| VOS-033 | Wpisy i bitstreamy głosu są RAM-only; nie wolno ich persistować | BRAK | reload kasuje głos, zwykła historia zostaje, F6/F9 |
+| VOS-034 | TTL nigdy nie usuwa głosu; WIPE czyści wpisy i bitstreamy natychmiast | BRAK | TTL/WIPE/reload, F6 |
+| VOS-035 | Replay dostępny dowolnie w ramach bieżącej sesji | BRAK | wielokrotny replay, F6 |
+
+## 5. IoS — obrazy
+
+Norma: `ios.js`, ścieżki IoS w `index.ts`, spec i scenariusze WWW.
+Normatywny pipeline to zawsze **decode → re-encode → preview**, również dla
+wejściowych PNG/JPEG. Obecne bezpośrednie wysłanie PNG/JPEG jest bazą
+transportową, nie pełnym portem IoS.
+
+| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+|---|---|---|---|
+| IOS-001 | IoS zawsze 1-do-1; picker multicastu ignorowany z notką | BŁĄD | guard + notka + E2E, F7 |
+| IOS-002 | Telepatia obrazu dozwolona, maksymalnie 2 linie | CZĘŚCIOWE | limit i cross-client, F7/F9 |
+| IOS-003 | Maksymalnie 6 linii na szepcie | CZĘŚCIOWE | pełna drabinka i granice, F7 |
+| IOS-004 | Caption maksymalnie 100 B UTF-8, blokada na żywo | CZĘŚCIOWE | granica bajtowa w preview, F7 |
+| IOS-005 | Cooldown 120 s, persist, clamp i start po udanej nodze | CZĘŚCIOWE | negatywy + restart, F7/F9 |
+| IOS-006 | `IMAGE_MAX_DIM = 1024` | CZĘŚCIOWE | decode/re-encode wymuszające limit, F7 |
+| IOS-007 | Format według caps odbiorcy: bit2=1 AVIF, bit2=0 WebP | BRAK | wybór per peer, F7/F8 |
+| IOS-008 | AVIF color/gray: pełna drabinka 10 presetów | BRAK | golden AVIF + determinizm, F3/F7 |
+| IOS-009 | WebP color/gray: pełna drabinka 6 presetów | BRAK | wszystkie presety, F3/F7 |
+| IOS-010 | Decode → re-encode → preview także dla PNG/JPEG | BRAK | test porównujący pipeline, F7 |
+| IOS-011 | EXIF strip przez ponowne kodowanie | BRAK | wejście z EXIF, brak metadanych na wyjściu, F7 |
+| IOS-012 | GIF i animowany AVIF zakazane | BRAK | negatywne wejścia, F7 |
+| IOS-013 | Podgląd po kompresji: jakość, wymiary, linie i ETA | BRAK | testy preview, F7 |
+| IOS-014 | skala szarości z ponownym przejściem drabinki i persistem | BRAK | re-encode + restart ustawienia, F7/F9 |
+| IOS-015 | Podgląd używa dokładnie wysyłanych bajtów | BRAK | hash preview == hash wire, F7 |
+| IOS-016 | Miniatura w historii i overlay zoomu | CZĘŚCIOWE | inline + zoom + fallback, F7 |
+| IOS-017 | Odbiór AVIF/WebP bez zależności od zachowania Qt | BRAK | helper decode + natywne E2E, F3/F7 |
+| IOS-018 | TTL obejmuje obrazy, wpis i zapisane bajty | CZĘŚCIOWE | TTL storage + UI, F7 |
+| IOS-019 | Błąd kodowania lub zbyt duży obraz blokuje wysyłkę | CZĘŚCIOWE | brak ramki/cooldownu, F7 |
+| IOS-020 | Schowek obrazu przechodzi ten sam pipeline co plik | BRAK | clipboard → decode/re-encode, F7 |
+| IOS-021 | Zmiana caption/odbiorcy przelicza format, budżet i preset | BRAK | test live preview, F7 |
+| IOS-022 | Anulowanie zwalnia bajty i nie zostawia procesu | BRAK | cleanup + negatywy, F7/F9 |
+
+## 6. Helper, platforma, dystrybucja i końcowe dowody
+
+| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+|---|---|---|---|
+| PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | BRAK | kontrakt i probe, F2/F3 |
+| PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | BRAK | build + golden na Linux, F2 |
+| PLAT-003 | Produkcyjny helper: miniaudio, codec2, libopus, libwebp, libdav1d | BRAK | pełne komendy i testy, F3 |
+| PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | BRAK | artefakty per OS/arch, F3/F10 |
+| PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | BRAK | adaptery OS + negatywy, F3/F9 |
+| PLAT-006 | Loader wykrywa OS/arch, wersję i możliwości bez shell injection | BRAK | probe + błędy + timeout, F4 |
+| PLAT-007 | Dynamiczne caps wynikają z realnych możliwości | BRAK | helper/caps matrix, F4/F8 |
+| PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | BRAK | inspekcja paczki i notices, F4/F10 |
+| PLAT-009 | Brak helpera daje jasną degradację i nie reklamuje VoS/AVIF/diet | CZĘŚCIOWE | negatywy bez binariów, F4/F8 |
+| PLAT-010 | Cross-client Mudlet ↔ `dg`/WWW: głos, AVIF, WebP i reakcje | BRAK | wspólne wektory + harness, F8 |
+| PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | pełny E2E po F9; obecny restart obejmuje bazę |
+| PLAT-012 | Żywa Arkadia, pełne bramki, wersja i GitHub Release jako jedno | BRAK | F9/F10 |
+
+## 7. Zamrożona kolejność wykonania
+
+1. **F1** — czysta logika `vos.lua`/`webm.lua`, wspólne wektory, brak IO.
+2. **F2** — HA0: spike natywnego toolchainu i formatów.
+3. **F3** — produkcyjny helper i adaptery OS.
+4. **F4** — loader, pakiet, procesy, cleanup i degradacja.
+5. **F5** — nadawanie VoS: mic, plik, PTT, podgląd i cooldown.
+6. **F6** — odbiór VoS: wpisy RAM-only, autoplay ON, kolejka i replay.
+7. **F7** — pełny IoS: decode/re-encode, AVIF/WebP, preview, gray i TTL.
+8. **F8** — caps `0x37` dopiero po funkcjach oraz cross-client.
+9. **F9** — natywne E2E, restart i żywa Arkadia.
+10. **F10** — wersja, paczka, release i raport zamknięcia.
+
+Każda fala zaczyna się od lokalnego RED na starym kodzie, a kończy pełnym
+lokalnym GREEN przed pushem. Test i implementacja trafiają w jednym commicie;
+kolejna fala wymaga osobnego zielonego światła użytkownika.

@@ -1817,3 +1817,59 @@ działający panel. Wszystkie asercje restartu zakończyły się PASS.
 
 Release 1.1.1 wymaga ponownie pełnych bramek: Lua 28/28, Node 24 31/31,
 Python 12/12, poprawnego XML, higieny oraz dwóch identycznych buildów pakietu.
+
+## §42 — FALA 0: audyt parzystości i kontrakt helpera (2026-10-24)
+
+Baza: port `5bf89fdf52e4889f4e301fa78bb682beeb3cea56`, harness
+`e4e9ee2854bcb9e779d1fefb80a06fd102b09b5f`; ground truth
+`arkadia-dargoth-arkszept` v4.0.15 @
+`6050cd8a2c1e26746c532155aaa241a5205ddb35`. Przed audytem porównano
+rekursywne drzewa GitHub z lustrami: port 268/268 plików zgodnych, harness
+865/865; lokalne dodatki portu to wyłącznie build/cache. Testy i Validate XML
+dla HEAD portu oraz Testy pluginow Dargoth dla HEAD harnessu były zielone.
+Starszego zielonego runu E2E WWW nie przypisano do nowszego HEAD.
+
+RED lokalny, nigdy przez CI: nowy `tests/node/parity_f0.test.mjs` na starym
+drzewie zakończył się 0 pass / 6 fail. Pierwsze błędy: brak
+`docs/PARYTET-F0.md` i `docs/HELPER-AUDIO.md`. Dopiero po tym wyniku powstały
+dokumenty i korekty opisów README/PLAN.
+
+GREEN docelowy strażnika: 6/6. Macierz zawiera 105 unikalnych identyfikatorów
+CORE/UI/VOS/IOS/PLAT, status każdej pozycji i falę domknięcia. Zamraża caps
+bieżący `0x12`, docelowy `0x37`, bit 3 legacy wyłączony oraz `0x3f` wyłącznie
+jako wartość akceptowaną przez parser. Rozdziela trwałą zwykłą historię od
+efemerycznych wpisów i bitstreamów głosu RAM-only.
+
+Audyt wykazał m.in. połykanie poprawnych ramek VoS przez obecny wiring, stubu
+kontrolek zamiast nagrywania/podglądu, autoplay domyślnie OFF zamiast ON, brak
+kolejki cap 4 i replay, brak pełnego PTT/key-release, schowka binarnego,
+decode/re-encode wszystkich wejść IoS, drabinek AVIF/WebP, skali szarości i
+overlay. Żadnej z tych funkcji nie naprawiano w F0; każda ma osobną falę.
+
+`docs/HELPER-AUDIO.md` definiuje jeden CLI `arkszept-audio`, komendy probe,
+record, audio, image i clipboard, cztery cele OS/arch, atomowe wyniki JSON,
+kody błędów, timeout, cleanup, brak auto-retry, caps z realnych możliwości oraz
+licencje i ofertę źródeł LGPL. Jest to kontrakt do F2–F4, nie deklaracja
+istniejącego helpera.
+
+Pełne GREEN przed commitem F0:
+
+- port Lua: 28 passed / 0 failed; fixtures 249 stanowisk, 9 plików;
+- port Node 24: 37 passed / 0 failed, w tym nowy strażnik F0 6/6;
+- port Python: 12 tests OK; XML build + walidacja OK;
+- ikony 120 plików + manifest + zip, deterministyczny re-render OK;
+- hygiene OK (271 plików), metadata OK, PIN OK (5 plików);
+- dwa buildy `.mpackage` identyczne, SHA-256
+  `8cd3d65dc669aab3c3efb624ae3e0a031587c1cb82473476fea7b8fdd9e8e642`;
+- harness Node 20: 86 plików passed, 1 skipped; 555 passed, 3 skipped,
+  0 failed; kontrole negatywne 10/10 mutantów wykrytych;
+- walidatory ZIP 3/3: ArkSzept v4.0.15, Truwer v1.0.11,
+  Truwer-ext v1.0.10.
+
+Pierwsze wywołanie walidatora ArkSzept ZIP bez wymaganego argumentu zwróciło
+komunikat użycia i przerwało łańcuch po zielonej suita oraz negatywach.
+Powtórzono wyłącznie walidatory z trzema jawnymi ścieżkami artefaktów;
+wszystkie zakończyły się OK. Nie był to błąd produktu ani testu.
+
+F0 nie zmienia `src`, caps, wersji ani assetów release 1.1.1. Test strażnika,
+macierz, kontrakt i korekty dokumentacji stanowią jeden commit.

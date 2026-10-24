@@ -1,17 +1,18 @@
-# ArkSzept Mudlet — plan portu 1:1
+# ArkSzept Mudlet — pierwotny plan portu 1:1
 
-Wersja dokumentu: 1.0 (2026-10-04). Plan wdrożeniowy portu pluginu
-ArkSzept (źródło: `arkadia-dargoth-arkszept` v4.0.15, ground truth @
-`6050cd8a`) na klienta **Mudlet desktop** (Windows / macOS / Linux) oraz
-**mudlet-web**, jako paczka `.mpackage` (Lua 5.1 + Geyser).
+Wersja dokumentu: 1.0 (2026-10-04). To **dokument historyczny**: zachowuje
+pierwotne fale M0–M10 i założenia projektowe, ale nie opisuje aktualnego stanu
+wydania ani kolejności prac po 1.1.1. Wiążącym audytem ground truth
+`arkadia-dargoth-arkszept` v4.0.15 @
+`6050cd8a2c1e26746c532155aaa241a5205ddb35` jest od FALI 0 dokument
+`docs/PARYTET-F0.md`; kontrakt procesów i multimediów zamraża
+`docs/HELPER-AUDIO.md`. Bieżące fale F1–F10 oraz kryteria ukończenia pochodzą
+z tych dwóch dokumentów. Historyczne analizy platform pozostają w
+`docs/PORT.md`, a dawne harmonogramy poniżej nie są deklaracją wykonanej pracy.
 
-Dokument jest źródłem prawdy o falach, testach i zasadach tego repo.
-Analiza platform (udowodniona w źródłach klientów) żyje w
-`docs/PORT.md` — ten dokument jej nie powiela, tylko z niej wynika.
-Kompletność: każda funkcja pluginu v4.0.15 ma przypisaną falę, źródło
-testów i kryterium done; każde wymaganie protokołu ma punkt
-weryfikacji. Plan jest idempotentny (sekcja 10), deterministyczny
-(sekcja 11) i bezpieczny (sekcja 9, 12).
+Pierwotny plan obejmował **Mudlet desktop** (Windows / macOS / Linux) oraz
+**mudlet-web**, jako paczkę `.mpackage` (Lua 5.1 + Geyser). Jego zasady
+bezpieczeństwa, determinizmu, higieny i lokalnego RED→GREEN pozostają ważne.
 
 ## 1. Cel i zakres
 

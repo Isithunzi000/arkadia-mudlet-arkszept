@@ -1,8 +1,11 @@
 # arkadia-mudlet-arkszept
 
 ArkSzept — szeptnik szyfrowany end-to-end (X25519 + ratchet v2) dla klienta
-Mudlet, w pełni interoperacyjny z klientami Dargoth i WWW na Arkadii
-MUD (arkadia.rpg.pl). Port 1:1 pluginu `arkadia-dargoth-arkszept` v4.0.15.
+Mudlet na Arkadii MUD (arkadia.rpg.pl). Wydanie 1.1.1 nie jest jeszcze pełnym portem 1:1
+pluginu `arkadia-dargoth-arkszept` v4.0.15: tekst, kontakty,
+sesje, multicast i reakcje mają bazę testową, natomiast VoS oraz pełny pipeline
+IoS pozostają w realizacji. Wiążący audyt i plan domknięcia:
+`docs/PARYTET-F0.md`; kontrakt helpera: `docs/HELPER-AUDIO.md`.
 
 Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD
 (arkadia.rpg.pl).
@@ -23,9 +26,9 @@ Opis identyczny z polem `description` w `config.lua` paczki (to samo
 - Reakcje emoji, multicast do drużyny/obecnych (celowanie z GMCP).
 - Obrazki (IoS): odbiór PNG/JPEG/WebP (zależnie od buildu Qt), nadawanie
   PNG/JPEG z dysku.
-- Wiadomości głosowe (VoS): wymagają helpera audio (faza HA) — bez niego
-  klient deklaruje caps bez bitu głosu (zgodnie z protokołem, pełnoprawny
-  uczestnik rozmów tekstowych i obrazkowych).
+- Wiadomości głosowe (VoS): obecne wydanie nie ma produkcyjnego nagrywania,
+  podglądu, dekodowania ani kolejki odtwarzania; caps pozostaje bez bitu głosu.
+  Zakres docelowy i fale F1–F6 opisuje `docs/PARYTET-F0.md`.
 
 ## Instalacja
 
