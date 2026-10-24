@@ -38,6 +38,23 @@ class TestFetchDeps(unittest.TestCase):
         run.assert_called_once_with(
             ["cmake", "--version"], check=True, stdout=fetch_deps.sys.stderr)
 
+    def test_codec2_msvc_nie_dostaje_flag_gcc(self):
+        with tempfile.TemporaryDirectory(prefix="arkszept-codec2-test-") as tmp:
+            source = Path(tmp)
+            cmake = source / "CMakeLists.txt"
+            cmake.write_text(
+                'set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wno-strict-overflow")\n'
+                'set(CMAKE_C_FLAGS_RELEASE "-O3")\n')
+
+            fetch_deps.prepare_codec2_source(source, msvc=True)
+            patched = cmake.read_text()
+            fetch_deps.prepare_codec2_source(source, msvc=True)
+
+            self.assertEqual(patched, cmake.read_text())
+            self.assertIn("if(NOT MSVC)", patched)
+            self.assertIn('set(CMAKE_C_FLAGS_RELEASE "/O2")', patched)
+            self.assertNotIn('\nset(CMAKE_C_FLAGS_RELEASE "-O3")', patched)
+
 
 if __name__ == "__main__":
     unittest.main()

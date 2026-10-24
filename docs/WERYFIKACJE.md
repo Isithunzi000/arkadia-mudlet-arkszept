@@ -2156,10 +2156,29 @@ Diagnostyczny build po F3G ujawnił rzeczywisty błąd: `cl.exe` zwracał `D8021
 dla `/Wno-strict-overflow`. Pinowany Codec2 przekazuje flagi GCC również do
 MSVC; wcześniejsze kontrolne kompilacje `stdlib.h`, `string.h` i funkcji
 matematycznych padały z tego samego powodu. Nie zmieniono źródła ani pinu
-zależności. Workflow Windows przekazuje teraz `-DCMAKE_C_FLAGS=/O2` do Codec2
-i Opus, zastępując nieprzenośny zestaw flag wyłącznie na tej platformie.
+zależności. Workflow Windows przekazał `-DCMAKE_C_FLAGS=/O2` do Codec2 i Opus,
+ale następny build wykazał, że upstream dopisuje flagi GCC po tej wartości.
+Była to niewystarczająca pierwsza korekta; właściwą osłonę dodano w F3I.
 
 RED lokalny strażnika przed zmianą workflow: 2 pass / 1 fail. GREEN po dodaniu
 argumentu: 3/3 i poprawna składnia YAML. Test i konfiguracja trafiają w jeden
 commit F3H. Pozostałe platformy nie otrzymują tego nadpisania; zakres kodu
 helpera, caps, wersja i granica F4 pozostają bez zmian.
+
+
+## §53 — FALA 3I: idempotentny patch Codec2 dla MSVC (2026-10-24)
+
+Build F3H nadal zwracał `D8021`; pełna linia `/O2 -Wall
+-Wno-strict-overflow-O3` udowodniła, że sama wartość `CMAKE_C_FLAGS` z CLI nie
+wystarcza. `fetch_deps.py` wykonuje teraz wyłącznie na Windows idempotentny
+patch rozpakowanego pinowanego Codec2: `-Wall -Wno-strict-overflow` jest pod
+`if(NOT MSVC)`, a Release dla MSVC otrzymuje `/O2` zamiast `-O3`. Archiwum,
+commit i SHA-256 zależności pozostają niezmienione; Linux i macOS nie są
+modyfikowane.
+
+RED lokalny: 2 pass / 1 error, brak `prepare_codec2_source`. GREEN: 3/3,
+powtórne wykonanie patcha nie zmienia pliku, a rzeczywisty pinowany
+`CMakeLists.txt` przechodzi patch na kopii roboczej. Pierwsza wersja asercji
+testowej błędnie zakazywała także gałęzi `-O3` dla nie-MSVC; poprawiono ją tak,
+by zakazywała wyłącznie nieosłoniętej linii, bez złagodzenia wymagania dla
+MSVC. Test i implementacja trafiają w jeden commit F3I.

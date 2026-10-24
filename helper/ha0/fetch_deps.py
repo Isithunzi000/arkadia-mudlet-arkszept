@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -51,6 +52,39 @@ def built_library(build, names):
     return candidates[0].resolve()
 
 
+def prepare_codec2_source(source, msvc=None):
+    """Oslania flagi GCC w pinowanym Codec2; patch jest idempotentny."""
+    if msvc is None:
+        msvc = os.name == "nt"
+    if not msvc:
+        return
+    path = source / "CMakeLists.txt"
+    text = path.read_text()
+    replacements = [
+        (
+            'set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wno-strict-overflow")',
+            'if(NOT MSVC)\n'
+            '    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wno-strict-overflow")\n'
+            'endif()',
+        ),
+        (
+            'set(CMAKE_C_FLAGS_RELEASE "-O3")',
+            'if(MSVC)\n'
+            '    set(CMAKE_C_FLAGS_RELEASE "/O2")\n'
+            'else()\n'
+            '    set(CMAKE_C_FLAGS_RELEASE "-O3")\n'
+            'endif()',
+        ),
+    ]
+    for old, new in replacements:
+        if new in text:
+            continue
+        if text.count(old) != 1:
+            raise RuntimeError("nieoczekiwany CMakeLists Codec2: " + old)
+        text = text.replace(old, new)
+    path.write_text(text)
+
+
 def run_cmake(args):
     """Zostawia stdout dla zmiennych; logi buildu sa zawsze widoczne na stderr."""
     subprocess.run(args, check=True, stdout=sys.stderr)
@@ -74,6 +108,7 @@ def main():
     if not source.exists():
         with tarfile.open(archive) as tar:
             tar.extractall(root, filter="data")
+    prepare_codec2_source(source)
     build = root / "codec2-build"
     prepare_build(build, source)
     run_cmake(["cmake", "-S", str(source), "-B", str(build),
