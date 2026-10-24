@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("fetch_deps", HERE / "fetch_deps.py")
@@ -29,6 +30,13 @@ class TestFetchDeps(unittest.TestCase):
             fetch_deps.prepare_build(build, source)
 
             self.assertFalse(build.exists())
+
+    @mock.patch.object(fetch_deps.subprocess, "run")
+    def test_logi_cmake_nie_zanieczyszczaja_stdout_zmiennych(self, run):
+        fetch_deps.run_cmake(["cmake", "--version"])
+
+        run.assert_called_once_with(
+            ["cmake", "--version"], check=True, stdout=fetch_deps.sys.stderr)
 
 
 if __name__ == "__main__":

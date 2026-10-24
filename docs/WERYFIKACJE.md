@@ -2131,3 +2131,20 @@ strażnik wymagający formy `--cmake-arg=-D…`. RED lokalny na starym workflow:
 2 pass / 1 fail; po zmianie obu wywołań GREEN 3/3. Parsowanie formy z `=` oraz
 składnia YAML przechodzą lokalnie. Oba testy i obie poprawki trafiają w jeden
 commit F3F; nie zmieniono kodu helpera, caps, wersji ani zakresu F4+.
+
+
+## §51 — FALA 3G: widoczne logi zależności Windows (2026-10-24)
+
+Po F3F Helper build `40112506732` potwierdził SUCCESS i artefakty dla Linux
+x86_64, macOS arm64 oraz macOS x86_64. Tests i Validate XML również zakończyły
+się powodzeniem. Windows przeszedł instalację vcpkg i poprawione parsowanie
+argumentów, ale zatrzymał się na buildzie Codec2. Właściwy komunikat MSVC nie
+był widoczny: PowerShell przechwycił do `$deps` także stdout procesów CMake
+uruchamianych przez `fetch_deps.py`.
+
+RED lokalny nowego testu kanału wyjścia: 1 pass / 1 error, brak `run_cmake`.
+Implementacja kieruje stdout wszystkich czterech wywołań CMake na stderr;
+stdout pozostaje wyłącznie maszynową listą `NAZWA=wartość`. GREEN: 2/2 oraz
+rzeczywisty `cmake --version` z pustym stdout i logiem na stderr. Test i fix
+trafiają w jeden commit. F3G nie twierdzi, że naprawia jeszcze niezdiagnozowany
+błąd kompilacji Codec2 — udostępnia jego pełny dowód w następnym buildzie.

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
 
@@ -50,6 +51,11 @@ def built_library(build, names):
     return candidates[0].resolve()
 
 
+def run_cmake(args):
+    """Zostawia stdout dla zmiennych; logi buildu sa zawsze widoczne na stderr."""
+    subprocess.run(args, check=True, stdout=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", type=Path,
@@ -70,11 +76,11 @@ def main():
             tar.extractall(root, filter="data")
     build = root / "codec2-build"
     prepare_build(build, source)
-    subprocess.run(["cmake", "-S", str(source), "-B", str(build),
-                    "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF",
-                    *cmake_args], check=True)
-    subprocess.run(["cmake", "--build", str(build), "--target", "codec2",
-                    "--config", "Release", "--parallel", "2"], check=True)
+    run_cmake(["cmake", "-S", str(source), "-B", str(build),
+               "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF",
+               *cmake_args])
+    run_cmake(["cmake", "--build", str(build), "--target", "codec2",
+               "--config", "Release", "--parallel", "2"])
 
     opus = DEPS["opus"]
     opus_archive = root / "opus.tar.gz"
@@ -85,12 +91,12 @@ def main():
             tar.extractall(root, filter="data")
     opus_build = root / "opus-build"
     prepare_build(opus_build, opus_source)
-    subprocess.run(["cmake", "-S", str(opus_source), "-B", str(opus_build),
-                    "-DCMAKE_BUILD_TYPE=Release", "-DOPUS_BUILD_SHARED_LIBRARY=OFF",
-                    "-DOPUS_BUILD_PROGRAMS=OFF", "-DOPUS_BUILD_TESTING=OFF",
-                    *cmake_args], check=True)
-    subprocess.run(["cmake", "--build", str(opus_build), "--target", "opus",
-                    "--config", "Release", "--parallel", "2"], check=True)
+    run_cmake(["cmake", "-S", str(opus_source), "-B", str(opus_build),
+               "-DCMAKE_BUILD_TYPE=Release", "-DOPUS_BUILD_SHARED_LIBRARY=OFF",
+               "-DOPUS_BUILD_PROGRAMS=OFF", "-DOPUS_BUILD_TESTING=OFF",
+               *cmake_args])
+    run_cmake(["cmake", "--build", str(opus_build), "--target", "opus",
+               "--config", "Release", "--parallel", "2"])
 
     mini = DEPS["miniaudio"]
     mini_dir = root / "miniaudio"
