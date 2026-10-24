@@ -38,6 +38,7 @@ test('F3: macierz buduje cztery artefakty bez release', () => {
   assert.doesNotMatch(workflow, /brew install[^\n]*libwebp/);
   assert.match(workflow, /--cmake-arg="-DCMAKE_TOOLCHAIN_FILE=\$toolchain"/);
   assert.match(workflow, /--cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-windows'/);
+  assert.match(workflow, /--cmake-arg='-DCMAKE_C_FLAGS=\/O2'/);
   assert.doesNotMatch(workflow, /--cmake-arg\s+["']-D/);
   const uses = [...workflow.matchAll(/uses:\s*([^\s]+)/g)].map(match => match[1]);
   assert.ok(uses.length >= 2);

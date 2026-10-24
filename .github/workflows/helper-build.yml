@@ -70,7 +70,8 @@ jobs:
           $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $deps = python helper/ha0/fetch_deps.py --dir "$env:RUNNER_TEMP/arkszept-deps" `
             --cmake-arg="-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
-            --cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-windows'
+            --cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-windows' `
+            --cmake-arg='-DCMAKE_C_FLAGS=/O2'
           if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie zbudowac zaleznosci' }
           $args = @('-S', 'helper/ha0', '-B', 'helper/ha0/build-ci',
             '-DCMAKE_BUILD_TYPE=Release', '-DARKSZEPT_TEST_HOOKS=OFF',

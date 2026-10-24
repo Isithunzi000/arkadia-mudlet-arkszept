@@ -2148,3 +2148,18 @@ stdout pozostaje wyłącznie maszynową listą `NAZWA=wartość`. GREEN: 2/2 ora
 rzeczywisty `cmake --version` z pustym stdout i logiem na stderr. Test i fix
 trafiają w jeden commit. F3G nie twierdzi, że naprawia jeszcze niezdiagnozowany
 błąd kompilacji Codec2 — udostępnia jego pełny dowód w następnym buildzie.
+
+
+## §52 — FALA 3H: flagi C Codec2 pod MSVC (2026-10-24)
+
+Diagnostyczny build po F3G ujawnił rzeczywisty błąd: `cl.exe` zwracał `D8021`
+dla `/Wno-strict-overflow`. Pinowany Codec2 przekazuje flagi GCC również do
+MSVC; wcześniejsze kontrolne kompilacje `stdlib.h`, `string.h` i funkcji
+matematycznych padały z tego samego powodu. Nie zmieniono źródła ani pinu
+zależności. Workflow Windows przekazuje teraz `-DCMAKE_C_FLAGS=/O2` do Codec2
+i Opus, zastępując nieprzenośny zestaw flag wyłącznie na tej platformie.
+
+RED lokalny strażnika przed zmianą workflow: 2 pass / 1 fail. GREEN po dodaniu
+argumentu: 3/3 i poprawna składnia YAML. Test i konfiguracja trafiają w jeden
+commit F3H. Pozostałe platformy nie otrzymują tego nadpisania; zakres kodu
+helpera, caps, wersja i granica F4 pozostają bez zmian.
