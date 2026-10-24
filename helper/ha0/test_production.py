@@ -69,7 +69,8 @@ class TestProductionCLI(unittest.TestCase):
                              "osierocony proces rekordera: %d" % pid)
         self.tmp.cleanup()
 
-    def run_cli(self, *args, expected=0, result=None, timeout=20):
+    def run_cli(self, *args, expected=0, result=None, timeout=20,
+                result_optional=False):
         command = [str(BIN), *map(str, args)]
         if result is not None:
             command += ["--result", str(result)]
@@ -87,17 +88,19 @@ class TestProductionCLI(unittest.TestCase):
             self.assertIn("code", stdout_result["error"])
             self.assertIn("message", stdout_result["error"])
             self.assertIn("retryable", stdout_result["error"])
-        if result is not None:
+        if result is not None and not result_optional:
             self.assertTrue(Path(result).is_file(), "brak --result")
             file_result = json.loads(Path(result).read_text())
             self.assertEqual(file_result, stdout_result)
+        elif result is not None:
+            self.assertFalse(Path(result).exists())
         return stdout_result
 
-    def start_record(self, session, max_ms=5000):
+    def start_record(self, session, max_ms=5000, extra=()):
         result = self.dir / (session + "-start.json")
         response = self.run_cli(
             "record", "start", "--session", session, "--dir", self.dir,
-            "--max-ms", max_ms, "--bind", "F2", result=result)
+            "--max-ms", max_ms, "--bind", "F2", *extra, result=result)
         self.sessions.add(session)
         data = response["data"]
         self.assertEqual(data["session"], session)
@@ -297,6 +300,176 @@ class TestProductionCLI(unittest.TestCase):
             "--output", encoded, result=self.dir / "image-encode.json")
         self.assertEqual(response["data"]["outputSha256"], sha256(encoded))
         self.assert_no_temps()
+
+    def test_10_zajety_mikrofon_i_brak_uprawnien_bez_osierocenia(self):
+        for fault, expected, code in [
+                ("busy", 7, "BUSY"), ("permission", 4, "PERMISSION")]:
+            session = "fault-" + fault
+            self.sessions.add(session)
+            self.env["ARKSZEPT_TEST_RECORD_FAULT"] = fault
+            response = self.run_cli(
+                "record", "start", "--session", session, "--dir", self.dir,
+                "--max-ms", 1000, "--bind", "F2", expected=expected,
+                result=self.dir / (session + ".json"))
+            self.assertEqual(response["error"]["code"], code)
+            state = self.dir / ("record-" + session + ".state.json")
+            if state.exists():
+                data = json.loads(state.read_text())
+                self.assertEqual(data["status"], "failed")
+                self.pids.add(data["pid"])
+            self.assertFalse((self.dir / ("record-" + session + ".wav")).exists())
+        self.env.pop("ARKSZEPT_TEST_RECORD_FAULT")
+
+    def test_11_timeout_startu_niszczy_proces(self):
+        session = "start-timeout"
+        self.sessions.add(session)
+        self.env["ARKSZEPT_TEST_RECORD_FAULT"] = "start-hang"
+        begin = time.monotonic()
+        response = self.run_cli(
+            "record", "start", "--session", session, "--dir", self.dir,
+            "--max-ms", 1000, "--bind", "F2", expected=5, timeout=10,
+            result=self.dir / "start-timeout.json")
+        self.assertLess(time.monotonic() - begin, 8)
+        self.assertEqual(response["error"]["code"], "TIMEOUT")
+        state = json.loads((self.dir / "record-start-timeout.state.json").read_text())
+        self.pids.add(state["pid"])
+        deadline = time.monotonic() + 3
+        while process_alive(state["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(process_alive(state["pid"]))
+        self.env.pop("ARKSZEPT_TEST_RECORD_FAULT")
+
+    def test_12_zabity_rekorder_daje_jeden_blad_i_brak_procesu(self):
+        started = self.start_record("killed")
+        os.kill(started["pid"], 9)
+        deadline = time.monotonic() + 3
+        while process_alive(started["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(process_alive(started["pid"]))
+        response = self.run_cli(
+            "record", "status", "--session", "killed", "--dir", self.dir,
+            expected=8, result=self.dir / "killed-status.json")
+        self.assertEqual(response["error"]["code"], "INTERNAL")
+        self.assertFalse((self.dir / "record-killed.wav").exists())
+
+    def test_13_uszkodzony_stan_jest_invalid_data(self):
+        started = self.start_record("corrupt")
+        self.stop_record("corrupt")
+        Path(started["state"]).write_text("{niekompletny-json")
+        for action in ["status", "stop"]:
+            args = ["record", action, "--session", "corrupt", "--dir", self.dir]
+            if action == "stop":
+                args += ["--reason", "after-corrupt"]
+            response = self.run_cli(*args, expected=6,
+                                    result=self.dir / ("corrupt-" + action + ".json"))
+            self.assertEqual(response["error"]["code"], "INVALID_DATA")
+
+    def test_14_uninstall_i_pozny_wynik_nie_nadpisuje_sesji(self):
+        started = self.start_record("uninstall")
+        stopped = self.stop_record("uninstall", "uninstall")
+        result = Path(started["result"])
+        first = result.read_bytes()
+        time.sleep(0.15)
+        self.assertEqual(result.read_bytes(), first)
+        status = self.run_cli(
+            "record", "status", "--session", "uninstall", "--dir", self.dir,
+            result=self.dir / "uninstall-status.json")
+        self.assertEqual(status["data"], stopped["data"])
+        self.assertEqual(status["data"]["reason"], "uninstall")
+
+    def test_15_brak_helpera_i_zly_json_sa_odrzucane_przez_spawn(self):
+        with self.assertRaises(FileNotFoundError):
+            subprocess.run([str(self.dir / "missing-helper"), "probe"],
+                           capture_output=True, timeout=2)
+        fake = self.dir / "fake-helper"
+        fake.write_text("#!/usr/bin/env python3\nprint('to-nie-jest-json')\n")
+        fake.chmod(0o700)
+        proc = subprocess.run([str(fake), "probe"], capture_output=True, timeout=2)
+        self.assertEqual(proc.returncode, 0)
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(proc.stdout)
+
+    def test_16_niezapisywalny_result_jest_bledem_operacji(self):
+        response = self.run_cli(
+            "probe", expected=6, result_optional=True,
+            result=self.dir / "missing-parent" / "result.json")
+        self.assertEqual(response["error"]["code"], "IO")
+
+    def wait_for_record_stop(self, session):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            status = self.run_cli(
+                "record", "status", "--session", session, "--dir", self.dir,
+                result=self.dir / (session + "-poll.json"))["data"]
+            if status["status"] == "stopped":
+                return status
+            time.sleep(0.03)
+        self.fail("rekorder nie zakonczyl sie automatycznie: " + session)
+
+    def test_17_ptt_puszczenie_dowolnego_skladnika_konczy(self):
+        self.env["ARKSZEPT_TEST_PLATFORM"] = "release-after-120"
+        started = self.start_record("ptt-release", extra=("--ptt",))
+        stopped = self.wait_for_record_stop("ptt-release")
+        self.assertEqual(stopped["reason"], "ptt-release")
+        deadline = time.monotonic() + 3
+        while process_alive(started["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(process_alive(started["pid"]))
+
+    def test_18_watch_focus_konczy_bez_zdarzenia_lua(self):
+        self.env["ARKSZEPT_TEST_PLATFORM"] = "focus-after-120"
+        started = self.start_record("focus-loss", extra=("--watch-focus",))
+        stopped = self.wait_for_record_stop("focus-loss")
+        self.assertEqual(stopped["reason"], "focus-lost")
+        deadline = time.monotonic() + 3
+        while process_alive(started["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(process_alive(started["pid"]))
+
+    def test_19_schowek_obrazu_przechodzi_wspolny_pipeline(self):
+        source = ROOT / "tests/vectors/ha0/image_rgba.png"
+        self.env["ARKSZEPT_TEST_CLIPBOARD_IMAGE"] = str(source)
+        output = self.dir / "clipboard-image.png"
+        response = self.run_cli(
+            "clipboard", "read", "--kind", "image", "--output", output,
+            result=self.dir / "clipboard-image.json")
+        self.assertEqual(response["data"]["outputSha256"], sha256(output))
+        self.assertEqual(output.read_bytes(), source.read_bytes())
+        decoded = self.dir / "clipboard-decoded.png"
+        self.run_cli("image", "decode", "--input", output, "--output", decoded,
+                     result=self.dir / "clipboard-decoded.json")
+        self.assertTrue(decoded.is_file())
+
+    def test_20_schowek_audio_i_negatywy_formatu(self):
+        source = ROOT / "tests/vectors/ha0/sine_opus.webm"
+        self.env["ARKSZEPT_TEST_CLIPBOARD_AUDIO"] = str(source)
+        output = self.dir / "clipboard-audio.webm"
+        self.run_cli("clipboard", "read", "--kind", "audio", "--output", output,
+                     result=self.dir / "clipboard-audio.json")
+        self.assertEqual(output.read_bytes(), source.read_bytes())
+        decoded = self.dir / "clipboard-audio.wav"
+        self.run_cli("audio", "decode", "--input", output, "--output", decoded,
+                     "--sample-rate", 8000, "--channels", 1,
+                     result=self.dir / "clipboard-audio-wav.json")
+        self.assertTrue(decoded.is_file())
+        for kind in ["text", "image"]:
+            rejected = self.dir / ("clipboard-" + kind + ".bin")
+            self.env.pop("ARKSZEPT_TEST_CLIPBOARD_IMAGE", None)
+            response = self.run_cli(
+                "clipboard", "read", "--kind", kind, "--output", rejected,
+                expected=3, result=self.dir / ("clipboard-" + kind + "-error.json"))
+            self.assertEqual(response["error"]["code"], "UNSUPPORTED")
+            self.assertFalse(rejected.exists())
+
+    def test_21_probe_raportuje_rzeczywisty_zakres_produkcyjny(self):
+        response = self.run_cli("probe", result=self.dir / "probe-f3.json")
+        capabilities = response["data"]["capabilities"]
+        for name in ["captureApi", "codec2", "opus", "webm", "diet", "webp",
+                     "avif", "audioDecode", "playback", "clipboard", "ptt", "focus"]:
+            self.assertIn(name, capabilities)
+            self.assertIsInstance(capabilities[name], bool)
+        self.assertEqual(response["data"]["os"], "linux")
+        self.assertEqual(response["data"]["arch"], "x86_64")
 
 
 if __name__ == "__main__":

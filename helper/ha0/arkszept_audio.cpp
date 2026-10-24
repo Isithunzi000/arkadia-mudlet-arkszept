@@ -24,6 +24,7 @@ extern "C" {
 #include <functional>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -147,11 +148,12 @@ static std::string jsonEscape(const std::string& value) {
 
 static std::string resultPath;
 
-static void emitResult(const std::string& json) {
+static void emitResult(const std::string& json, bool strict = false) {
     if (!resultPath.empty()) {
         try {
             writeTextFile(resultPath, json);
         } catch (const std::exception& error) {
+            if (strict) throw Failure("IO", "nie mozna zapisac pliku wyniku", 6);
             std::cerr << "nie mozna zapisac pliku wyniku: " << error.what() << "\n";
         }
     }
@@ -160,7 +162,7 @@ static void emitResult(const std::string& json) {
 
 static void success(const std::string& operation, const std::string& data = "{}") {
     emitResult("{\"ok\":true,\"protocol\":1,\"operation\":\"" +
-               jsonEscape(operation) + "\",\"data\":" + data + "}\n");
+               jsonEscape(operation) + "\",\"data\":" + data + "}\n", true);
 }
 
 static void failureResult(const Failure& error) {
@@ -641,9 +643,21 @@ static void writePng(const std::string& path, const Image& image) {
     output.height = image.height;
     output.format = PNG_FORMAT_RGBA;
     require(image.rgba.size() == PNG_IMAGE_SIZE(output), "PNG: nieprawidlowy bufor", "INTERNAL", 8);
-    require(png_image_write_to_file(&output, path.c_str(), 0, image.rgba.data(), 0, nullptr) != 0,
-            "nie mozna zapisac PNG", "IO", 6);
-    png_image_free(&output);
+    std::string temporary = temporaryPath(path);
+    try {
+        require(png_image_write_to_file(&output, temporary.c_str(), 0,
+                                        image.rgba.data(), 0, nullptr) != 0,
+                "nie mozna zapisac PNG", "IO", 6);
+        png_image_free(&output);
+#ifndef _WIN32
+        chmod(temporary.c_str(), 0600);
+#endif
+        commitTemporary(temporary, path);
+    } catch (...) {
+        png_image_free(&output);
+        removeFileNoThrow(temporary);
+        throw;
+    }
 }
 
 static Image decodeWebP(const Bytes& data) {
@@ -823,16 +837,37 @@ static double number(const Arguments& args, const std::string& name) {
     return result;
 }
 
+#include "platform_adapters.h"
 #include "production_record.h"
 #include "production_playback.h"
 
+static bool clipboardAvailable();
+
 static void probe() {
-    std::string data = std::string("{\"os\":\"linux\",\"arch\":\"x86_64\",\"helper\":\"ha0\",") +
-        "\"dependencies\":{\"codec2\":\"" + ARKSZEPT_CODEC2_VERSION +
+#if defined(_WIN32)
+    std::string os = "windows";
+#elif defined(__APPLE__)
+    std::string os = "macos";
+#else
+    std::string os = "linux";
+#endif
+#if defined(__x86_64__) || defined(_M_X64)
+    std::string arch = "x86_64";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    std::string arch = "arm64";
+#else
+    std::string arch = "unknown";
+#endif
+    bool input = platformInputAvailable();
+    auto boolean = [](bool value) { return value ? "true" : "false"; };
+    std::string data = std::string("{\"os\":\"") + os + "\",\"arch\":\"" + arch +
+        "\",\"helper\":\"f3\",\"dependencies\":{\"codec2\":\"" + ARKSZEPT_CODEC2_VERSION +
         "\",\"miniaudio\":\"0.11.23\",\"opus\":\"" + opus_get_version_string() +
         "\",\"libavif\":\"" + avifVersion() + "\"}," +
         "\"capabilities\":{\"captureApi\":true,\"codec2\":true,\"opus\":true,"
-        "\"webm\":true,\"diet\":true,\"webp\":true,\"avif\":true}}";
+        "\"webm\":true,\"diet\":true,\"webp\":true,\"avif\":true,"
+        "\"audioDecode\":true,\"playback\":true,\"clipboard\":" + boolean(clipboardAvailable()) +
+        ",\"ptt\":" + boolean(input) + ",\"focus\":" + boolean(input) + "}}";
     success("probe", data);
 }
 
@@ -878,6 +913,8 @@ static std::string outputData(const std::string& output, const std::string& pref
     return "{" + data + "\"output\":\"" + jsonEscape(output) +
            "\",\"outputSha256\":\"" + sha256(readFile(output)) + "\"}";
 }
+
+#include "platform_clipboard.h"
 
 static void audioCommand(const Arguments& args) {
     require(args.positional.size() == 2, "audio encode|decode|play|stop", "ARGUMENT", 2);
@@ -1019,6 +1056,7 @@ int main(int argc, char** argv) {
             success("capture");
         } else if (command == "audio") audioCommand(args);
         else if (command == "image") imageCommand(args);
+        else if (command == "clipboard") clipboardCommand(args);
         else throw Failure("UNSUPPORTED", "nieznana operacja", 3);
         return 0;
     } catch (const Failure& error) {

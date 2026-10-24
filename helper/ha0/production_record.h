@@ -117,6 +117,19 @@ static std::string readState(const RecordPaths& paths) {
     }
 }
 
+static void validateRecordState(const std::string& raw, const std::string& session) {
+    std::string trimmed = raw;
+    while (!trimmed.empty() && (trimmed.back() == '\n' || trimmed.back() == '\r')) trimmed.pop_back();
+    std::string status = stateString(trimmed, "status");
+    bool known = status == "starting" || status == "recording" ||
+                 status == "stopped" || status == "failed";
+    require(trimmed.size() >= 2 && trimmed.front() == '{' && trimmed.back() == '}' &&
+            trimmed.find("\"protocol\":1") != std::string::npos &&
+            stateString(trimmed, "session") == session && known &&
+            stateNumber(trimmed, "pid") > 0,
+            "uszkodzony stan sesji", "INVALID_DATA", 6);
+}
+
 static bool processAlive(uint64_t pid) {
     if (!pid) return false;
 #ifdef _WIN32
@@ -259,8 +272,27 @@ static bool syntheticCaptureEnabled() {
 #endif
 }
 
+static std::string testRecordFault() {
+#ifdef ARKSZEPT_TEST_HOOKS
+    const char* value = std::getenv("ARKSZEPT_TEST_RECORD_FAULT");
+    return value ? value : "";
+#else
+    return "";
+#endif
+}
+
 static void runRecorder(const Arguments& args, const RecordPaths& paths,
                         uint64_t maxMs, int64_t started) {
+#ifdef ARKSZEPT_TEST_HOOKS
+    std::string fault = testRecordFault();
+    if (fault == "busy") throw Failure("BUSY", "mikrofon jest zajety", 7);
+    if (fault == "permission") throw Failure("PERMISSION", "brak uprawnien do mikrofonu", 4);
+    if (fault == "start-hang") {
+        std::this_thread::sleep_for(std::chrono::seconds(60));
+        throw Failure("INTERNAL", "testowy hang rekordera", 8);
+    }
+#endif
+    auto monitor = std::make_unique<PlatformMonitor>(args);
     Capture capture{{}, {}, static_cast<size_t>(maxMs * 8)};
     ma_device device;
     bool deviceInitialized = false;
@@ -286,6 +318,8 @@ static void runRecorder(const Arguments& args, const RecordPaths& paths,
     int64_t lastUpdate = 0;
     try {
         while (true) {
+            reason = monitor->poll();
+            if (!reason.empty()) break;
             if (std::filesystem::exists(paths.stop)) {
                 Bytes bytes = readFile(paths.stop);
                 reason.assign(bytes.begin(), bytes.end());
@@ -395,6 +429,7 @@ static void recordStatus(const Arguments& args) {
     RecordPaths paths = recordPaths(required(args, "--session"), required(args, "--dir"));
     std::string state = readState(paths);
     require(!state.empty(), "sesja nagrywania nie istnieje", "INVALID_DATA", 6);
+    validateRecordState(state, paths.session);
     std::string status = stateString(state, "status");
     if (status == "failed") throwStateFailure(state);
     if ((status == "starting" || status == "recording") &&
@@ -412,6 +447,7 @@ static void recordStop(const Arguments& args) {
     require(!reason.empty() && reason.size() <= 64, "nieprawidlowy powod stop", "ARGUMENT", 2);
     std::string state = readState(paths);
     require(!state.empty(), "sesja nagrywania nie istnieje", "INVALID_DATA", 6);
+    validateRecordState(state, paths.session);
     std::string status = stateString(state, "status");
     if (status == "failed") throwStateFailure(state);
     if (status != "stopped") {
