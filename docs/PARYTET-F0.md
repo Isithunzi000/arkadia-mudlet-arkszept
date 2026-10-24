@@ -33,7 +33,7 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 
 ## 2. Rdzeń, protokół i transport
 
-| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
 |---|---|---|---|
 | CORE-001 | Wersja protokołu v1, armor i chunk 3736 B bez zmian | GOTOWE | regresja wire i wektory |
 | CORE-002 | Kontakty, klucze, maszyna stanu i revive po restarcie | GOTOWE | testy storage + natywny restart |
@@ -56,7 +56,7 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 
 ## 3. UI, ustawienia, historia i restart
 
-| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
 |---|---|---|---|
 | UI-001 | Panel kontaktów i historia aktywnego kontaktu | GOTOWE | natywne E2E + restart |
 | UI-002 | Kompozytor, licznik i limity linii | GOTOWE | testy UI/transport |
@@ -82,20 +82,22 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 Norma: `vos.js`, `webm.js`, ścieżki VoS w `index.ts` i `docs/ARKSZEPT-v1.md`.
 Po F1 produkcyjne moduły `src/arkszept/vos.lua` i `webm.lua` zawierają czystą
 logikę oraz przechodzą wspólne wektory z `dg`; nie wykonują IO. Ścieżka
-odbiorcza `wiring.lua` nadal jedynie pomija poprawną ramkę głosu, a rzeczywiste
-kodeki, mikrofon, helper, UI i transport pozostają w kolejnych falach.
+odbiorcza `wiring.lua` nadal jedynie pomija poprawną ramkę głosu, a mikrofon,
+produkcyjny helper, UI i transport pozostają w kolejnych falach. Po F2 natywny
+HA0 potwierdza na Linux rzeczywiste kodeki Codec2/Opus oraz formaty WebM/diet;
+nie jest to jeszcze podpięcie ich do pluginu.
 
-| ID | Funkcja ground truth | Stan po F1 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
 |---|---|---|---|
 | VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | GOTOWE | pełny port `vos.js`, F1 |
-| VOS-002 | Codec2 3200 jako codec 0 | BRAK | golden + determinizm, F2/F3 |
-| VOS-003 | Codec2 2400 jako codec 1 | BRAK | golden + determinizm, F2/F3 |
-| VOS-004 | Codec2 1300 jako codec 2 | BRAK | golden + determinizm, F2/F3 |
+| VOS-002 | Codec2 3200 jako codec 0 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
+| VOS-003 | Codec2 2400 jako codec 1 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
+| VOS-004 | Codec2 1300 jako codec 2 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
 | VOS-005 | Codec2 700C codec 3 reserved, poza drabinką | GOTOWE | negatywny guard, F1 |
 | VOS-006 | Legacy codec 4 usunięty i odrzucany | GOTOWE | parser + guard, F1 |
 | VOS-007 | codec 5 reserved i odrzucany | GOTOWE | parser + guard, F1 |
-| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | CZĘŚCIOWE | logika i diet F1; kodek + golden F3 |
-| VOS-009 | WebM vint, mux/demux, pack/unpack diet i złe dane | GOTOWE | pełny port testów `webm.js`, F1 |
+| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | CZĘŚCIOWE | logika F1 + natywny Opus/diet F2; helper produkcyjny F3 |
+| VOS-009 | WebM vint, mux/demux, pack/unpack diet i złe dane | GOTOWE | pełny port F1 + natywne goldeny i negatywy F2 |
 | VOS-010 | Downmix mono i resampling do 8 kHz | GOTOWE | wektory PCM, F1 |
 | VOS-011 | Trim ciszy z histerezą 150 ms i odrzucenie samej ciszy | GOTOWE | testy DSP, F1; podpięcie F5 |
 | VOS-012 | Cap 30 s solo i 10 s multicast, także dla pliku | GOTOWE | granice 30 s/10 s, F1; plik F5 |
@@ -129,8 +131,10 @@ Norma: `ios.js`, ścieżki IoS w `index.ts`, spec i scenariusze WWW.
 Normatywny pipeline to zawsze **decode → re-encode → preview**, również dla
 wejściowych PNG/JPEG. Obecne bezpośrednie wysłanie PNG/JPEG jest bazą
 transportową, nie pełnym portem IoS.
+F2 dodaje natywny, deterministyczny round-trip WebP/AVIF oraz decode do PNG.
+Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 
-| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
 |---|---|---|---|
 | IOS-001 | IoS zawsze 1-do-1; picker multicastu ignorowany z notką | BŁĄD | guard + notka + E2E, F7 |
 | IOS-002 | Telepatia obrazu dozwolona, maksymalnie 2 linie | CZĘŚCIOWE | limit i cross-client, F7/F9 |
@@ -148,7 +152,7 @@ transportową, nie pełnym portem IoS.
 | IOS-014 | skala szarości z ponownym przejściem drabinki i persistem | BRAK | re-encode + restart ustawienia, F7/F9 |
 | IOS-015 | Podgląd używa dokładnie wysyłanych bajtów | BRAK | hash preview == hash wire, F7 |
 | IOS-016 | Miniatura w historii i overlay zoomu | CZĘŚCIOWE | inline + zoom + fallback, F7 |
-| IOS-017 | Odbiór AVIF/WebP bez zależności od zachowania Qt | BRAK | helper decode + natywne E2E, F3/F7 |
+| IOS-017 | Odbiór AVIF/WebP bez zależności od zachowania Qt | CZĘŚCIOWE | natywny decode F2; produkcyjny helper i E2E F3/F7 |
 | IOS-018 | TTL obejmuje obrazy, wpis i zapisane bajty | CZĘŚCIOWE | TTL storage + UI, F7 |
 | IOS-019 | Błąd kodowania lub zbyt duży obraz blokuje wysyłkę | CZĘŚCIOWE | brak ramki/cooldownu, F7 |
 | IOS-020 | Schowek obrazu przechodzi ten sam pipeline co plik | BRAK | clipboard → decode/re-encode, F7 |
@@ -157,10 +161,10 @@ transportową, nie pełnym portem IoS.
 
 ## 6. Helper, platforma, dystrybucja i końcowe dowody
 
-| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
 |---|---|---|---|
-| PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | BRAK | kontrakt i probe, F2/F3 |
-| PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | BRAK | build + golden na Linux, F2 |
+| PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | CZĘŚCIOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
+| PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | GOTOWE | build + golden F2; capture miniaudio bez fizycznego urządzenia, odsłuch ownera F9 |
 | PLAT-003 | Produkcyjny helper: miniaudio, codec2, libopus, libwebp, libdav1d | BRAK | pełne komendy i testy, F3 |
 | PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | BRAK | artefakty per OS/arch, F3/F10 |
 | PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | BRAK | adaptery OS + negatywy, F3/F9 |

@@ -745,10 +745,11 @@ Decyzja z docs/PORT.md §7: **opcja B** — jeden CLI `arkszept-audio`
 ~3–6 MB per OS). Alternatywa A (gotowe c2enc/c2dec/opusenc/opusdec +
 ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 
-- **HA0 — spike (Linux, ręczny):** record 5 s → encode codec2 1300 →
-  decode → WAV odtworzony przez `playSoundFile` w Mudlecie. Kryterium:
-  plik WAV brzmi (owner odsłuch) + round-trip deterministyczny bajtowo
-  na wektorach `wasm_*.c2` z rp.
+- **HA0 — spike (Linux):** jeden natywny CLI, capture WAV przez miniaudio,
+  syntetyczny WAV 5 s, Codec2 3200/2400/1300, Opus, WebM/diet oraz WebP/AVIF.
+  Kryterium: wspólne goldeny z `dg`, determinizm i negatywy uszkodzonych danych
+  zgodnie z `docs/HELPER-AUDIO.md` §6. Fizyczny mikrofon i odsłuch ownera
+  pozostają dowodem F9; integracja z Mudletem należy do kolejnych fal.
 - **HA1 — spec + repo helpera:** interfejs CLI zamarznięty przed kodem:
   `record start|stop` (plik-flagowy stop, output wav 8 kHz mono int16),
   `encode c2|opus` (in wav → out bin), `decode c2|opus|webm|diet` (in bin
@@ -995,7 +996,9 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     deterministyczne XML+mpackage, metadata/hygiene/PIN/ikony OK;
     WERYFIKACJE §40)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
-- [ ] HA0 spike audio (zielone światło: __)
+- [x] HA0 spike audio (zielone światło: 2026-10-24; F2: natywny
+    Linux CLI, 7/7 goldenów i 3/3 strażników; capture miniaudio w backendzie
+    bez urządzenia, bez twierdzenia o fizycznym mic/odsłuchu; WERYFIKACJE §44)
 - [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)
 - [ ] HA2 integracja paczki (zielone światło: __)
 

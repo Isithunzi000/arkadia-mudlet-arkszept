@@ -1,0 +1,824 @@
+// ArkSzept HA0: natywny spike multimedialny, bez integracji z pluginem.
+#define MINIAUDIO_IMPLEMENTATION
+#include "miniaudio.h"
+
+extern "C" {
+#include "codec2.h"
+#include <opus.h>
+#include <webp/decode.h>
+#include <webp/encode.h>
+#include <avif/avif.h>
+#include <png.h>
+}
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+using Bytes = std::vector<uint8_t>;
+using Packets = std::vector<Bytes>;
+
+struct Failure : std::runtime_error {
+    std::string code;
+    int status;
+    Failure(std::string c, const std::string& message, int s = 6)
+        : std::runtime_error(message), code(std::move(c)), status(s) {}
+};
+
+static void require(bool condition, const std::string& message,
+                    const std::string& code = "INVALID_DATA", int status = 6) {
+    if (!condition) throw Failure(code, message, status);
+}
+
+static Bytes readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    require(in.good(), "nie mozna otworzyc wejscia", "IO", 6);
+    auto size = in.tellg();
+    require(size >= 0, "nie mozna ustalic rozmiaru wejscia", "IO", 6);
+    Bytes data(static_cast<size_t>(size));
+    in.seekg(0);
+    if (!data.empty()) in.read(reinterpret_cast<char*>(data.data()), size);
+    require(in.good() || in.eof(), "nie mozna odczytac wejscia", "IO", 6);
+    return data;
+}
+
+static void writeFile(const std::string& path, const Bytes& data) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    require(out.good(), "nie mozna otworzyc wyjscia", "IO", 6);
+    if (!data.empty()) out.write(reinterpret_cast<const char*>(data.data()), data.size());
+    out.close();
+    require(out.good(), "nie mozna zapisac wyjscia", "IO", 6);
+}
+
+static void writeFile(const std::string& path, const uint8_t* data, size_t size) {
+    writeFile(path, Bytes(data, data + size));
+}
+
+static std::string jsonEscape(const std::string& value) {
+    std::string out;
+    for (unsigned char c : value) {
+        if (c == '\\' || c == '"') { out += '\\'; out += c; }
+        else if (c >= 0x20 && c < 0x7f) out += c;
+    }
+    return out;
+}
+
+static void success(const std::string& operation, const std::string& data = "{}") {
+    std::cout << "{\"ok\":true,\"protocol\":1,\"operation\":\""
+              << jsonEscape(operation) << "\",\"data\":" << data << "}\n";
+}
+
+struct Pcm {
+    uint32_t rate = 0;
+    std::vector<int16_t> samples;
+};
+
+static Pcm decodeAudio(const std::string& path, uint32_t rate) {
+    ma_decoder_config config = ma_decoder_config_init(ma_format_s16, 1, rate);
+    ma_decoder decoder;
+    ma_result result = ma_decoder_init_file(path.c_str(), &config, &decoder);
+    require(result == MA_SUCCESS, "nie mozna zdekodowac audio", "INVALID_DATA", 6);
+    Pcm pcm;
+    pcm.rate = rate;
+    int16_t buffer[4096];
+    for (;;) {
+        ma_uint64 frames = 0;
+        result = ma_decoder_read_pcm_frames(&decoder, buffer, 4096, &frames);
+        pcm.samples.insert(pcm.samples.end(), buffer, buffer + frames);
+        if (result == MA_AT_END) break;
+        require(result == MA_SUCCESS, "blad odczytu audio", "INVALID_DATA", 6);
+    }
+    ma_decoder_uninit(&decoder);
+    require(!pcm.samples.empty(), "puste audio");
+    return pcm;
+}
+
+static void writeWav(const std::string& path, uint32_t rate,
+                     const std::vector<int16_t>& samples) {
+    ma_encoder_config config = ma_encoder_config_init(
+        ma_encoding_format_wav, ma_format_s16, 1, rate);
+    ma_encoder encoder;
+    ma_result result = ma_encoder_init_file(path.c_str(), &config, &encoder);
+    require(result == MA_SUCCESS, "nie mozna utworzyc WAV", "IO", 6);
+    ma_uint64 written = 0;
+    if (!samples.empty()) {
+        result = ma_encoder_write_pcm_frames(&encoder, samples.data(),
+                                             samples.size(), &written);
+    }
+    ma_encoder_uninit(&encoder);
+    require(result == MA_SUCCESS && written == samples.size(),
+            "nie mozna zapisac WAV", "IO", 6);
+}
+
+static void synthesize(const std::string& path, double seconds, uint32_t rate) {
+    require(seconds > 0 && seconds <= 30 && rate == 8000,
+            "synthesize: wymagane 0 < seconds <= 30 i 8 kHz", "ARGUMENT", 2);
+    std::vector<int16_t> samples(static_cast<size_t>(seconds * rate + 0.5));
+    for (size_t i = 0; i < samples.size(); ++i) {
+        double value = 9000.0 * std::sin(2.0 * 3.14159265358979323846 * 440.0 * i / rate)
+                     + 5000.0 * std::sin(2.0 * 3.14159265358979323846 * 880.0 * i / rate);
+        samples[i] = static_cast<int16_t>(std::llround(value));
+    }
+    writeWav(path, rate, samples);
+}
+
+struct Capture {
+    std::mutex mutex;
+    std::vector<int16_t> samples;
+    size_t limit;
+};
+
+static void captureCallback(ma_device* device, void*, const void* input,
+                            ma_uint32 frames) {
+    auto* capture = static_cast<Capture*>(device->pUserData);
+    std::lock_guard<std::mutex> lock(capture->mutex);
+    size_t remaining = capture->limit > capture->samples.size()
+        ? capture->limit - capture->samples.size() : 0;
+    size_t count = std::min<size_t>(frames, remaining);
+    const auto* pcm = static_cast<const int16_t*>(input);
+    capture->samples.insert(capture->samples.end(), pcm, pcm + count);
+}
+
+static void capture(const std::string& path, double seconds) {
+    require(seconds > 0 && seconds <= 30, "capture: nieprawidlowy czas", "ARGUMENT", 2);
+    Capture state{{}, {}, static_cast<size_t>(seconds * 8000)};
+    ma_device_config config = ma_device_config_init(ma_device_type_capture);
+    config.capture.format = ma_format_s16;
+    config.capture.channels = 1;
+    config.sampleRate = 8000;
+    config.dataCallback = captureCallback;
+    config.pUserData = &state;
+    ma_device device;
+    ma_result result = ma_device_init(nullptr, &config, &device);
+    require(result == MA_SUCCESS, "mikrofon niedostepny", "DEVICE", 4);
+    result = ma_device_start(&device);
+    if (result != MA_SUCCESS) {
+        ma_device_uninit(&device);
+        throw Failure("DEVICE", "nie mozna uruchomic mikrofonu", 4);
+    }
+    while (ma_device_is_started(&device)) {
+        {
+            std::lock_guard<std::mutex> lock(state.mutex);
+            if (state.samples.size() >= state.limit) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ma_device_uninit(&device);
+    require(state.samples.size() == state.limit, "capture: niepelne dane", "DEVICE", 4);
+    writeWav(path, 8000, state.samples);
+}
+
+static int codec2Mode(const std::string& codec) {
+    if (codec == "c2-3200") return CODEC2_MODE_3200;
+    if (codec == "c2-2400") return CODEC2_MODE_2400;
+    if (codec == "c2-1300") return CODEC2_MODE_1300;
+    throw Failure("UNSUPPORTED", "nieobslugiwany codec2", 3);
+}
+
+static Bytes codec2Encode(const std::string& codec, const Pcm& pcm) {
+    require(pcm.rate == 8000, "codec2 wymaga PCM 8 kHz");
+    CODEC2* state = codec2_create(codec2Mode(codec));
+    require(state != nullptr, "codec2_create nie powiodl sie", "INTERNAL", 8);
+    int spf = codec2_samples_per_frame(state);
+    int bpf = codec2_bytes_per_frame(state);
+    size_t frames = pcm.samples.size() / spf;
+    require(frames > 0, "audio krotsze niz ramka codec2");
+    Bytes output(frames * bpf);
+    for (size_t frame = 0; frame < frames; ++frame) {
+        codec2_encode(state, output.data() + frame * bpf,
+                      const_cast<int16_t*>(pcm.samples.data() + frame * spf));
+    }
+    codec2_destroy(state);
+    return output;
+}
+
+static Pcm codec2Decode(const std::string& codec, const Bytes& input) {
+    CODEC2* state = codec2_create(codec2Mode(codec));
+    require(state != nullptr, "codec2_create nie powiodl sie", "INTERNAL", 8);
+    int spf = codec2_samples_per_frame(state);
+    int bpf = codec2_bytes_per_frame(state);
+    require(!input.empty() && input.size() % bpf == 0,
+            "niepelna ramka codec2");
+    Pcm pcm;
+    pcm.rate = 8000;
+    pcm.samples.resize(input.size() / bpf * spf);
+    for (size_t off = 0, frame = 0; off < input.size(); off += bpf, ++frame) {
+        codec2_decode_ber(state, pcm.samples.data() + frame * spf,
+                          const_cast<uint8_t*>(input.data() + off), 0.0f);
+    }
+    codec2_destroy(state);
+    return pcm;
+}
+
+static Packets opusEncode(const Pcm& pcm) {
+    require(pcm.rate == 48000, "Opus wymaga PCM 48 kHz");
+    int error = OPUS_OK;
+    OpusEncoder* encoder = opus_encoder_create(48000, 1, OPUS_APPLICATION_VOIP, &error);
+    require(encoder && error == OPUS_OK, "opus_encoder_create nie powiodl sie", "INTERNAL", 8);
+    require(opus_encoder_ctl(encoder, OPUS_SET_BITRATE(6000)) == OPUS_OK &&
+            opus_encoder_ctl(encoder, OPUS_SET_VBR(1)) == OPUS_OK,
+            "konfiguracja Opus nie powiodla sie", "INTERNAL", 8);
+    size_t frames = pcm.samples.size() / 960;
+    require(frames > 0, "audio krotsze niz 20 ms");
+    Packets packets;
+    for (size_t frame = 0; frame < frames; ++frame) {
+        Bytes packet(4000);
+        int size = opus_encode(encoder, pcm.samples.data() + frame * 960, 960,
+                               packet.data(), packet.size());
+        if (size <= 0) {
+            opus_encoder_destroy(encoder);
+            throw Failure("INTERNAL", "opus_encode nie powiodl sie", 8);
+        }
+        packet.resize(size);
+        packets.push_back(std::move(packet));
+    }
+    opus_encoder_destroy(encoder);
+    return packets;
+}
+
+static Pcm opusDecode(const Packets& packets) {
+    require(!packets.empty(), "brak pakietow Opus");
+    int error = OPUS_OK;
+    OpusDecoder* decoder = opus_decoder_create(48000, 1, &error);
+    require(decoder && error == OPUS_OK, "opus_decoder_create nie powiodl sie", "INTERNAL", 8);
+    Pcm pcm;
+    pcm.rate = 48000;
+    for (const Bytes& packet : packets) {
+        require(!packet.empty() && packet.size() <= 0x7fffffff, "nieprawidlowy pakiet Opus");
+        opus_int32 decoded[5760];
+        int count = opus_decode24(decoder, packet.data(), static_cast<opus_int32>(packet.size()),
+                                  decoded, 5760, 0);
+        if (count <= 0) {
+            opus_decoder_destroy(decoder);
+            throw Failure("INVALID_DATA", "uszkodzony pakiet Opus", 6);
+        }
+        for (int i = 0; i < count; ++i) {
+            opus_int32 value = decoded[i];
+            value = std::max<opus_int32>(-0x007fff00, std::min<opus_int32>(0x007fff00, value));
+            pcm.samples.push_back(static_cast<int16_t>((value + 128) >> 8));
+        }
+    }
+    opus_decoder_destroy(decoder);
+    return pcm;
+}
+
+static Bytes packDiet(const Packets& packets) {
+    require(!packets.empty() && packets.size() <= 0xffff, "diet: liczba pakietow poza zakresem");
+    size_t total = 2 + packets.size() * 2;
+    for (const Bytes& packet : packets) {
+        require(!packet.empty() && packet.size() <= 0xffff, "diet: rozmiar pakietu poza zakresem");
+        total += packet.size();
+    }
+    Bytes output;
+    output.reserve(total);
+    output.push_back(packets.size() & 0xff);
+    output.push_back((packets.size() >> 8) & 0xff);
+    for (const Bytes& packet : packets) {
+        output.push_back(packet.size() & 0xff);
+        output.push_back((packet.size() >> 8) & 0xff);
+        output.insert(output.end(), packet.begin(), packet.end());
+    }
+    return output;
+}
+
+static Packets unpackDiet(const Bytes& input) {
+    require(input.size() >= 5, "diet: za krotkie dane");
+    size_t count = input[0] | (static_cast<size_t>(input[1]) << 8);
+    require(count > 0, "diet: pusta lista");
+    Packets packets;
+    size_t off = 2;
+    for (size_t i = 0; i < count; ++i) {
+        require(off + 2 <= input.size(), "diet: obciety rozmiar");
+        size_t size = input[off] | (static_cast<size_t>(input[off + 1]) << 8);
+        off += 2;
+        require(size > 0 && off + size <= input.size(), "diet: obciety pakiet");
+        packets.emplace_back(input.begin() + off, input.begin() + off + size);
+        off += size;
+    }
+    require(off == input.size(), "diet: dodatkowe bajty");
+    return packets;
+}
+
+static void append(Bytes& out, const Bytes& part) {
+    out.insert(out.end(), part.begin(), part.end());
+}
+
+static void writeId(Bytes& out, uint32_t id) {
+    Bytes bytes;
+    while (id > 0) {
+        bytes.insert(bytes.begin(), id & 0xff);
+        id >>= 8;
+    }
+    append(out, bytes);
+}
+
+static void writeVint(Bytes& out, uint64_t value) {
+    require(value > 0, "writeVint: rozmiar musi byc > 0", "INTERNAL", 8);
+    int width = 8;
+    for (int w = 1; w <= 7; ++w) {
+        if (value < ((uint64_t(1) << (7 * w)) - 1)) { width = w; break; }
+    }
+    uint64_t marked = (uint64_t(1) << (7 * width)) + value;
+    for (int i = width - 1; i >= 0; --i) {
+        out.push_back((marked >> (8 * i)) & 0xff);
+    }
+}
+
+static Bytes element(uint32_t id, const Bytes& payload) {
+    Bytes out;
+    writeId(out, id);
+    writeVint(out, payload.size());
+    append(out, payload);
+    return out;
+}
+
+static Bytes uintElement(uint32_t id, uint64_t value, size_t width = 0) {
+    Bytes bytes;
+    while (value > 0) {
+        bytes.insert(bytes.begin(), value & 0xff);
+        value >>= 8;
+    }
+    while (bytes.size() < width) bytes.insert(bytes.begin(), 0);
+    return element(id, bytes);
+}
+
+static Bytes stringElement(uint32_t id, const std::string& value) {
+    return element(id, Bytes(value.begin(), value.end()));
+}
+
+static Bytes floatElement(uint32_t id, double value) {
+    uint64_t bits;
+    static_assert(sizeof(bits) == sizeof(value), "float64 wymagany");
+    std::memcpy(&bits, &value, sizeof(bits));
+    Bytes bytes(8);
+    for (int i = 0; i < 8; ++i) bytes[i] = (bits >> (56 - 8 * i)) & 0xff;
+    return element(id, bytes);
+}
+
+static Bytes opusHead() {
+    return Bytes{'O','p','u','s','H','e','a','d',1,1,0x38,0x01,
+                 0x80,0xbb,0x00,0x00,0,0,0};
+}
+
+static Bytes muxWebM(const Packets& packets) {
+    require(!packets.empty(), "WebM: brak pakietow");
+    require(packets.size() * 20 <= 32767, "WebM: strumien ponad 32767 ms");
+    Bytes headPayload;
+    append(headPayload, uintElement(0x4286, 1));
+    append(headPayload, uintElement(0x42f7, 1));
+    append(headPayload, uintElement(0x42f2, 4));
+    append(headPayload, uintElement(0x42f3, 8));
+    append(headPayload, stringElement(0x4282, "webm"));
+    append(headPayload, uintElement(0x4287, 4));
+    append(headPayload, uintElement(0x4285, 2));
+    Bytes output = element(0x1a45dfa3, headPayload);
+
+    Bytes infoPayload;
+    append(infoPayload, uintElement(0x2ad7b1, 1000000));
+    append(infoPayload, stringElement(0x4d80, "arkszept-vos"));
+    append(infoPayload, stringElement(0x5741, "arkszept-vos"));
+    append(infoPayload, floatElement(0x4489, packets.size() * 20.0));
+    Bytes info = element(0x1549a966, infoPayload);
+
+    Bytes audioPayload;
+    append(audioPayload, floatElement(0xb5, 48000.0));
+    append(audioPayload, uintElement(0x9f, 1));
+    Bytes audio = element(0xe1, audioPayload);
+    Bytes trackPayload;
+    append(trackPayload, uintElement(0xd7, 1));
+    append(trackPayload, uintElement(0x73c5, 1));
+    append(trackPayload, uintElement(0x83, 2));
+    append(trackPayload, uintElement(0xb9, 1));
+    append(trackPayload, uintElement(0x88, 1));
+    append(trackPayload, stringElement(0x86, "A_OPUS"));
+    append(trackPayload, uintElement(0x56aa, 6500000));
+    append(trackPayload, uintElement(0x56bb, 80000000));
+    append(trackPayload, element(0x63a2, opusHead()));
+    append(trackPayload, audio);
+    Bytes tracks = element(0x1654ae6b, element(0xae, trackPayload));
+
+    Bytes clusterPayload = uintElement(0xe7, 0, 1);
+    for (size_t i = 0; i < packets.size(); ++i) {
+        Bytes block{0x81, static_cast<uint8_t>((i * 20 >> 8) & 0xff),
+                    static_cast<uint8_t>((i * 20) & 0xff), 0x80};
+        append(block, packets[i]);
+        append(clusterPayload, element(0xa3, block));
+    }
+    Bytes cluster = element(0x1f43b675, clusterPayload);
+    Bytes segmentPayload;
+    append(segmentPayload, info);
+    append(segmentPayload, tracks);
+    append(segmentPayload, cluster);
+    append(output, element(0x18538067, segmentPayload));
+    return output;
+}
+
+struct Field { uint32_t id; size_t start; size_t end; };
+struct ReadValue { uint64_t value; size_t width; };
+
+static ReadValue readId(const Bytes& data, size_t off) {
+    require(off < data.size(), "WebM: obciete ID");
+    uint8_t first = data[off];
+    int width = first & 0x80 ? 1 : first & 0x40 ? 2 : first & 0x20 ? 3 :
+                first & 0x10 ? 4 : 0;
+    require(width > 0 && off + width <= data.size(), "WebM: nieprawidlowe ID");
+    uint32_t id = 0;
+    for (int i = 0; i < width; ++i) id = id * 256 + data[off + i];
+    return {id, static_cast<size_t>(width)};
+}
+
+static ReadValue readSize(const Bytes& data, size_t off) {
+    require(off < data.size(), "WebM: obciety rozmiar");
+    uint8_t first = data[off];
+    int width = 1;
+    uint8_t mask = 0x80;
+    while (width <= 8 && !(first & mask)) { ++width; mask >>= 1; }
+    require(width <= 8 && off + width <= data.size(), "WebM: nieprawidlowy vint");
+    uint64_t value = first & (mask - 1);
+    for (int i = 1; i < width; ++i) value = value * 256 + data[off + i];
+    return {value, static_cast<size_t>(width)};
+}
+
+static void children(const Bytes& data, size_t start, size_t end,
+                     const std::function<void(const Field&)>& visit) {
+    require(start <= end && end <= data.size(), "WebM: zakres poza danymi");
+    size_t off = start;
+    while (off < end) {
+        ReadValue id = readId(data, off);
+        ReadValue size = readSize(data, off + id.width);
+        size_t dataStart = off + id.width + size.width;
+        size_t dataEnd = dataStart + size.value;
+        require(dataStart <= dataEnd && dataEnd <= end, "WebM: element poza zakresem");
+        visit({static_cast<uint32_t>(id.value), dataStart, dataEnd});
+        off = dataEnd;
+    }
+}
+
+static Packets demuxWebM(const Bytes& data) {
+    size_t segmentStart = 0, segmentEnd = 0;
+    bool segmentFound = false;
+    children(data, 0, data.size(), [&](const Field& field) {
+        if (field.id == 0x18538067 && !segmentFound) {
+            segmentStart = field.start;
+            segmentEnd = field.end;
+            segmentFound = true;
+        }
+    });
+    require(segmentFound, "WebM: brak Segment");
+    int trackNumber = -1;
+    children(data, segmentStart, segmentEnd, [&](const Field& tracks) {
+        if (tracks.id != 0x1654ae6b) return;
+        children(data, tracks.start, tracks.end, [&](const Field& track) {
+            if (track.id != 0xae) return;
+            std::string codec;
+            int number = -1;
+            children(data, track.start, track.end, [&](const Field& field) {
+                if (field.id == 0x86) {
+                    codec.assign(data.begin() + field.start, data.begin() + field.end);
+                } else if (field.id == 0xd7 && field.end > field.start) {
+                    number = data[field.end - 1];
+                }
+            });
+            if (codec == "A_OPUS") trackNumber = number;
+        });
+    });
+    require(trackNumber >= 0, "WebM: brak toru A_OPUS");
+    Packets packets;
+    children(data, segmentStart, segmentEnd, [&](const Field& cluster) {
+        if (cluster.id != 0x1f43b675) return;
+        children(data, cluster.start, cluster.end, [&](const Field& block) {
+            if (block.id != 0xa3) return;
+            ReadValue track = readSize(data, block.start);
+            size_t header = block.start + track.width;
+            require(header + 3 <= block.end, "WebM: obciety SimpleBlock");
+            if (static_cast<int>(track.value) != trackNumber) return;
+            require((data[header + 2] & 0x06) == 0, "WebM: lace'owanie nieobslugiwane");
+            require(header + 3 < block.end, "WebM: pusty pakiet");
+            packets.emplace_back(data.begin() + header + 3, data.begin() + block.end);
+        });
+    });
+    require(!packets.empty(), "WebM: brak pakietow A_OPUS");
+    return packets;
+}
+
+struct Image {
+    uint32_t width = 0;
+    uint32_t height = 0;
+    Bytes rgba;
+};
+
+static Image readPng(const std::string& path) {
+    png_image image{};
+    image.version = PNG_IMAGE_VERSION;
+    require(png_image_begin_read_from_file(&image, path.c_str()) != 0,
+            "nie mozna odczytac PNG", "INVALID_DATA", 6);
+    image.format = PNG_FORMAT_RGBA;
+    Image output{image.width, image.height, Bytes(PNG_IMAGE_SIZE(image))};
+    require(png_image_finish_read(&image, nullptr, output.rgba.data(), 0, nullptr) != 0,
+            "nie mozna zdekodowac PNG", "INVALID_DATA", 6);
+    png_image_free(&image);
+    return output;
+}
+
+static void writePng(const std::string& path, const Image& image) {
+    png_image output{};
+    output.version = PNG_IMAGE_VERSION;
+    output.width = image.width;
+    output.height = image.height;
+    output.format = PNG_FORMAT_RGBA;
+    require(image.rgba.size() == PNG_IMAGE_SIZE(output), "PNG: nieprawidlowy bufor", "INTERNAL", 8);
+    require(png_image_write_to_file(&output, path.c_str(), 0, image.rgba.data(), 0, nullptr) != 0,
+            "nie mozna zapisac PNG", "IO", 6);
+    png_image_free(&output);
+}
+
+static Image decodeWebP(const Bytes& data) {
+    int width = 0, height = 0;
+    uint8_t* rgba = WebPDecodeRGBA(data.data(), data.size(), &width, &height);
+    require(rgba && width > 0 && height > 0, "nie mozna zdekodowac WebP");
+    Image image{static_cast<uint32_t>(width), static_cast<uint32_t>(height),
+                Bytes(rgba, rgba + static_cast<size_t>(width) * height * 4)};
+    WebPFree(rgba);
+    return image;
+}
+
+static Bytes encodeWebP(const Image& image, float quality) {
+    uint8_t* output = nullptr;
+    size_t size = WebPEncodeRGBA(image.rgba.data(), image.width, image.height,
+                                 image.width * 4, quality, &output);
+    require(size > 0 && output, "WebPEncodeRGBA nie powiodlo sie", "INTERNAL", 8);
+    Bytes encoded(output, output + size);
+    WebPFree(output);
+    return encoded;
+}
+
+static Image decodeAvif(const Bytes& data) {
+    avifDecoder* decoder = avifDecoderCreate();
+    require(decoder != nullptr, "avifDecoderCreate nie powiodlo sie", "INTERNAL", 8);
+    decoder->codecChoice = AVIF_CODEC_CHOICE_DAV1D;
+    decoder->maxThreads = 1;
+    avifResult result = avifDecoderSetIOMemory(decoder, data.data(), data.size());
+    if (result == AVIF_RESULT_OK) result = avifDecoderParse(decoder);
+    require(result == AVIF_RESULT_OK, "nie mozna sparsowac AVIF");
+    require(decoder->imageCount == 1, "animowany AVIF jest zabroniony", "UNSUPPORTED", 3);
+    result = avifDecoderNextImage(decoder);
+    if (result != AVIF_RESULT_OK) {
+        avifDecoderDestroy(decoder);
+        throw Failure("INVALID_DATA", "nie mozna zdekodowac AVIF", 6);
+    }
+    Image image{decoder->image->width, decoder->image->height,
+                Bytes(static_cast<size_t>(decoder->image->width) * decoder->image->height * 4)};
+    avifRGBImage rgb;
+    avifRGBImageSetDefaults(&rgb, decoder->image);
+    rgb.format = AVIF_RGB_FORMAT_RGBA;
+    rgb.pixels = image.rgba.data();
+    rgb.rowBytes = image.width * 4;
+    result = avifImageYUVToRGB(decoder->image, &rgb);
+    avifDecoderDestroy(decoder);
+    require(result == AVIF_RESULT_OK, "konwersja AVIF RGBA nie powiodla sie");
+    return image;
+}
+
+static Bytes encodeAvif(const Image& image, int quality) {
+    avifImage* encoded = avifImageCreate(image.width, image.height, 8, AVIF_PIXEL_FORMAT_YUV420);
+    require(encoded != nullptr, "avifImageCreate nie powiodlo sie", "INTERNAL", 8);
+    avifRGBImage rgb;
+    avifRGBImageSetDefaults(&rgb, encoded);
+    rgb.format = AVIF_RGB_FORMAT_RGBA;
+    rgb.pixels = const_cast<uint8_t*>(image.rgba.data());
+    rgb.rowBytes = image.width * 4;
+    avifResult result = avifImageRGBToYUV(encoded, &rgb);
+    if (result != AVIF_RESULT_OK) {
+        avifImageDestroy(encoded);
+        throw Failure("INVALID_DATA", "konwersja RGBA AVIF nie powiodla sie", 6);
+    }
+    avifEncoder* encoder = avifEncoderCreate();
+    require(encoder != nullptr, "avifEncoderCreate nie powiodlo sie", "INTERNAL", 8);
+    encoder->codecChoice = AVIF_CODEC_CHOICE_AOM;
+    int quantizer = 63 - static_cast<int>(std::lround(quality * 63.0 / 100.0));
+    encoder->minQuantizer = quantizer;
+    encoder->maxQuantizer = quantizer;
+    encoder->minQuantizerAlpha = quantizer;
+    encoder->maxQuantizerAlpha = quantizer;
+    encoder->speed = 6;
+    encoder->maxThreads = 1;
+    result = avifEncoderAddImage(encoder, encoded, 1, AVIF_ADD_IMAGE_FLAG_SINGLE);
+    avifRWData raw = AVIF_DATA_EMPTY;
+    if (result == AVIF_RESULT_OK) result = avifEncoderFinish(encoder, &raw);
+    if (result != AVIF_RESULT_OK) {
+        avifRWDataFree(&raw);
+        avifEncoderDestroy(encoder);
+        avifImageDestroy(encoded);
+        throw Failure("INTERNAL", "kodowanie AVIF nie powiodlo sie", 8);
+    }
+    Bytes output(raw.data, raw.data + raw.size);
+    avifRWDataFree(&raw);
+    avifEncoderDestroy(encoder);
+    avifImageDestroy(encoded);
+    return output;
+}
+
+static Image decodeImage(const std::string& path) {
+    Bytes data = readFile(path);
+    require(data.size() >= 12, "obraz za krotki");
+    static const uint8_t pngMagic[] = {0x89,'P','N','G',0x0d,0x0a,0x1a,0x0a};
+    if (std::equal(std::begin(pngMagic), std::end(pngMagic), data.begin())) return readPng(path);
+    if (std::equal(data.begin(), data.begin() + 4, reinterpret_cast<const uint8_t*>("RIFF")) &&
+        std::equal(data.begin() + 8, data.begin() + 12, reinterpret_cast<const uint8_t*>("WEBP"))) {
+        return decodeWebP(data);
+    }
+    if (std::equal(data.begin() + 4, data.begin() + 8, reinterpret_cast<const uint8_t*>("ftyp"))) {
+        return decodeAvif(data);
+    }
+    throw Failure("UNSUPPORTED", "nieobslugiwany format obrazu", 3);
+}
+
+static void normalizeImage(Image& image, bool gray, uint32_t maxDim) {
+    require(maxDim > 0, "max-dim musi byc dodatni", "ARGUMENT", 2);
+    if (gray) {
+        for (size_t i = 0; i < image.rgba.size(); i += 4) {
+            uint8_t y = static_cast<uint8_t>((54 * image.rgba[i] +
+                        183 * image.rgba[i + 1] + 19 * image.rgba[i + 2]) >> 8);
+            image.rgba[i] = image.rgba[i + 1] = image.rgba[i + 2] = y;
+        }
+    }
+    uint32_t largest = std::max(image.width, image.height);
+    if (largest <= maxDim) return;
+    uint32_t width = std::max(1u, static_cast<uint32_t>(
+        static_cast<uint64_t>(image.width) * maxDim / largest));
+    uint32_t height = std::max(1u, static_cast<uint32_t>(
+        static_cast<uint64_t>(image.height) * maxDim / largest));
+    Bytes resized(static_cast<size_t>(width) * height * 4);
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            uint32_t sx = static_cast<uint64_t>(x) * image.width / width;
+            uint32_t sy = static_cast<uint64_t>(y) * image.height / height;
+            size_t src = (static_cast<size_t>(sy) * image.width + sx) * 4;
+            size_t dst = (static_cast<size_t>(y) * width + x) * 4;
+            std::copy_n(image.rgba.begin() + src, 4, resized.begin() + dst);
+        }
+    }
+    image.width = width;
+    image.height = height;
+    image.rgba = std::move(resized);
+}
+
+struct Arguments {
+    std::vector<std::string> positional;
+    std::map<std::string, std::string> options;
+};
+
+static Arguments parseArguments(int argc, char** argv) {
+    Arguments parsed;
+    for (int i = 1; i < argc; ++i) {
+        std::string value = argv[i];
+        if (value.rfind("--", 0) == 0) {
+            require(i + 1 < argc, "brak wartosci opcji " + value, "ARGUMENT", 2);
+            parsed.options[value] = argv[++i];
+        } else {
+            parsed.positional.push_back(value);
+        }
+    }
+    return parsed;
+}
+
+static std::string required(const Arguments& args, const std::string& name) {
+    auto found = args.options.find(name);
+    require(found != args.options.end() && !found->second.empty(),
+            "brak opcji " + name, "ARGUMENT", 2);
+    return found->second;
+}
+
+static double number(const Arguments& args, const std::string& name) {
+    std::string value = required(args, name);
+    size_t used = 0;
+    double result;
+    try { result = std::stod(value, &used); }
+    catch (...) { throw Failure("ARGUMENT", "nieprawidlowa liczba " + name, 2); }
+    require(used == value.size() && std::isfinite(result),
+            "nieprawidlowa liczba " + name, "ARGUMENT", 2);
+    return result;
+}
+
+static void probe() {
+    std::string data = std::string("{\"os\":\"linux\",\"arch\":\"x86_64\",\"helper\":\"ha0\",") +
+        "\"dependencies\":{\"codec2\":\"" + ARKSZEPT_CODEC2_VERSION +
+        "\",\"miniaudio\":\"0.11.23\",\"opus\":\"" + opus_get_version_string() +
+        "\",\"libavif\":\"" + avifVersion() + "\"}," +
+        "\"capabilities\":{\"captureApi\":true,\"codec2\":true,\"opus\":true,"
+        "\"webm\":true,\"diet\":true,\"webp\":true,\"avif\":true}}";
+    success("probe", data);
+}
+
+static void audioCommand(const Arguments& args) {
+    require(args.positional.size() == 2, "audio encode|decode", "ARGUMENT", 2);
+    std::string action = args.positional[1];
+    std::string codec = required(args, "--codec");
+    std::string input = required(args, "--input");
+    std::string output = required(args, "--output");
+    if (action == "encode") {
+        if (codec.rfind("c2-", 0) == 0) {
+            writeFile(output, codec2Encode(codec, decodeAudio(input, 8000)));
+        } else if (codec == "opus") {
+            std::string container = required(args, "--container");
+            Packets packets = opusEncode(decodeAudio(input, 48000));
+            if (container == "diet") writeFile(output, packDiet(packets));
+            else if (container == "webm") writeFile(output, muxWebM(packets));
+            else throw Failure("UNSUPPORTED", "nieobslugiwany kontener Opus", 3);
+        } else {
+            throw Failure("UNSUPPORTED", "nieobslugiwany kodek", 3);
+        }
+        success("audio encode");
+        return;
+    }
+    if (action == "decode") {
+        if (codec.rfind("c2-", 0) == 0) {
+            Pcm pcm = codec2Decode(codec, readFile(input));
+            writeWav(output, pcm.rate, pcm.samples);
+        } else if (codec == "opus") {
+            std::string container = required(args, "--container");
+            Bytes data = readFile(input);
+            Packets packets;
+            if (container == "diet") packets = unpackDiet(data);
+            else if (container == "webm") packets = demuxWebM(data);
+            else throw Failure("UNSUPPORTED", "nieobslugiwany kontener Opus", 3);
+            Pcm pcm = opusDecode(packets);
+            writeWav(output, pcm.rate, pcm.samples);
+        } else {
+            throw Failure("UNSUPPORTED", "nieobslugiwany kodek", 3);
+        }
+        success("audio decode");
+        return;
+    }
+    throw Failure("ARGUMENT", "nieznana operacja audio", 2);
+}
+
+static void imageCommand(const Arguments& args) {
+    require(args.positional.size() == 2, "image encode|decode", "ARGUMENT", 2);
+    std::string action = args.positional[1];
+    std::string input = required(args, "--input");
+    std::string output = required(args, "--output");
+    if (action == "decode") {
+        Image image = decodeImage(input);
+        writePng(output, image);
+        success("image decode", "{\"width\":" + std::to_string(image.width) +
+                ",\"height\":" + std::to_string(image.height) + "}");
+        return;
+    }
+    if (action == "encode") {
+        Image image = decodeImage(input);
+        std::string format = required(args, "--format");
+        bool gray = required(args, "--gray") == "true";
+        uint32_t maxDim = static_cast<uint32_t>(number(args, "--max-dim"));
+        double quality = number(args, "--quality");
+        require(quality >= 0 && quality <= 100, "quality poza zakresem", "ARGUMENT", 2);
+        normalizeImage(image, gray, maxDim);
+        if (format == "webp") writeFile(output, encodeWebP(image, quality));
+        else if (format == "avif") writeFile(output, encodeAvif(image, quality));
+        else throw Failure("UNSUPPORTED", "nieobslugiwany format obrazu", 3);
+        success("image encode");
+        return;
+    }
+    throw Failure("ARGUMENT", "nieznana operacja image", 2);
+}
+
+int main(int argc, char** argv) {
+    try {
+        Arguments args = parseArguments(argc, argv);
+        require(!args.positional.empty(), "brak operacji", "ARGUMENT", 2);
+        const std::string& command = args.positional[0];
+        if (command == "probe") probe();
+        else if (command == "synthesize") {
+            synthesize(required(args, "--output"), number(args, "--seconds"),
+                       static_cast<uint32_t>(number(args, "--sample-rate")));
+            success("synthesize");
+        } else if (command == "capture") {
+            capture(required(args, "--output"), number(args, "--seconds"));
+            success("capture");
+        } else if (command == "audio") audioCommand(args);
+        else if (command == "image") imageCommand(args);
+        else throw Failure("UNSUPPORTED", "nieznana operacja", 3);
+        return 0;
+    } catch (const Failure& error) {
+        std::cout << "{\"ok\":false,\"protocol\":1,\"error\":{\"code\":\""
+                  << jsonEscape(error.code) << "\",\"message\":\""
+                  << jsonEscape(error.what()) << "\",\"retryable\":false}}\n";
+        return error.status;
+    } catch (const std::exception& error) {
+        std::cout << "{\"ok\":false,\"protocol\":1,\"error\":{\"code\":\"INTERNAL\","
+                     "\"message\":\"" << jsonEscape(error.what())
+                  << "\",\"retryable\":false}}\n";
+        return 8;
+    }
+}

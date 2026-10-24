@@ -1918,3 +1918,64 @@ Macierz po F1 oznacza jako GOTOWE wyłącznie VOS-001, VOS-005, VOS-006, VOS-007
 VOS-009, VOS-010, VOS-011, VOS-012, VOS-013, VOS-014 i VOS-015. VOS-008 pozostaje
 CZĘŚCIOWE do rzeczywistego kodeka i goldenów F3. Caps pozostaje `0x12`; wersja
 nadal 1.1.1. F1 nie reklamuje nadawania ani odbioru głosu jako ukończonych.
+
+
+## §44 — FALA 2: natywny spike HA0 (2026-10-24)
+
+Zakres: jeden natywny CLI `arkszept-audio` na Linux, capture WAV przez
+miniaudio, syntetyczny WAV 5 s, Codec2 3200/2400/1300, Opus, WebM/diet,
+WebP/AVIF, determinizm, wspólne wektory z `dg` i negatywy uszkodzonych danych.
+Bez loadera, integracji z pluginem, UI, transportu, caps i produkcyjnego CLI F3.
+
+RED lokalny na starym drzewie, nigdy przez CI: natywny zestaw zatrzymał się na
+braku `helper/ha0/build/arkszept-audio`; strażniki źródeł miały 0 pass / 3 fail.
+Dopiero potem dodano implementację. Testy i implementacja trafiają w jednym
+commicie.
+
+Zależności są przypięte w `helper/ha0/dependencies.json`, a `fetch_deps.py`
+weryfikuje SHA-256 przed użyciem. Codec2 to 1.2.0 @310777b, miniaudio 0.11.23,
+Opus to snapshot main @503d81b z 2026-09-11 (`libopus unknown`) z wymaganym
+`opus_decode24`. Systemowy Opus 1.5.2 nie udostępniał tego symbolu i nie został
+użyty jako substytut. AVIF używa quantizerów i `avifRWData` zgodnie z API
+libavif 0.11.1; AOM i dav1d pracują jednowątkowo.
+
+GREEN natywny: 7/7. Codec2 encode jest bajtowo zgodny z `dg`, decode mieści się
+w tolerancji 1/7/2 LSB dla 3200/2400/1300 i zachowuje energię sygnału. Opus
+encode w diet i WebM jest bajtowo zgodny z goldenami `dg`, powtarzalny i ma
+round-trip. Decode `op6_wasm.bit` daje 299 520 B PCM bajtowo zgodnych z
+referencją. WebP i AVIF mają deterministyczny encode/decode. Uszkodzone
+diet/WebM kończą się kodem 6 i `INVALID_DATA` bez pliku wyjściowego.
+
+Pierwotnie zapisany `op6_golden_decode.raw` okazał się błędnym artefaktem, nie
+wykrytą różnicą dekodera. Natywny wynik oraz świeże wykonanie oryginalnego
+modułu WASM `dg` dały niezależnie ten sam SHA-256
+`cbd334348a7325005fadd8f99b2732f31e3f8295d64022fe8a90e03ea5014893`.
+Golden zastąpiono bezpośrednim wynikiem tej referencji; nie zmieniono asercji
+ani tolerancji. Pozostałe skopiowane wektory porównano bajtowo z `dg`.
+
+Rzeczywista ścieżka `capture` przez miniaudio zapisała poprawny WAV mono 8 kHz:
+800 próbek dla 0,1 s. Sandbox nie ma fizycznego mikrofonu; backend bez
+urządzenia zwrócił ciszę. Automatyczny test 5 s używa syntezatora. Nie
+oznaczono fizycznego nagrania ani odsłuchu ownera jako wykonanych; należą do F9.
+
+Pełne GREEN przed commitem F2:
+
+- natywny HA0: 7/7; strażniki źródeł Node: 3/3; dodatkowa odbudowa
+  z pustego cache przez `fetch_deps.py`, nowy build i ponownie 7/7 OK;
+- port Lua: 31 passed / 0 failed; fixtures 249/249;
+- port Node 24: 40 passed / 0 failed, w tym F0 6/6 i HA0 3/3;
+- port Python: 12 tests OK; build i walidacja XML OK;
+- ikony 120 plików + manifest, deterministyczny re-render OK;
+- hygiene OK (299 plików), metadata OK, PIN OK (5 plików);
+- dwa buildy `.mpackage` identyczne, SHA-256 nadal
+  `d74986ac7c86542df2beeb440238a5a63007d626c724e5780b27f75d14314a37`;
+  XML SHA-256 `b227bd717edd1b6a8bbeea60751d9c34362e447efbc33180f1981e34226f08d5`;
+- harness Node 20: 86 plików passed, 1 skipped; 555 passed, 3 skipped,
+  0 failed; kontrole negatywne 10/10;
+- walidatory ZIP 3/3: ArkSzept v4.0.15, Truwer v1.0.11,
+  Truwer-ext v1.0.10.
+
+Macierz oznacza PLAT-002 jako GOTOWE wyłącznie w zakresie spike'a HA0. Kodeki
+są CZĘŚCIOWE do podpięcia produkcyjnego helpera. PLAT-003 pozostaje BRAK.
+Wersja pozostaje 1.1.1, caps `0x12`; nie ma release'u ani reklamowania VoS,
+AVIF/diet w Mudlecie. F3 wymaga osobnego zielonego światła.
