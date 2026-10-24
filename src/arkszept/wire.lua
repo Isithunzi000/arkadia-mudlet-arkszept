@@ -439,6 +439,9 @@ end
 
 -- Budzet VoS w bajtach: tier_max_lines * 2335 - 30 (1:1 z wire.js)
 local function voiceBudgetBytes(lines)
+  if not isInteger(lines) or lines < 1 or lines > VOICE_TIER_MAX_LINES then
+    error("VOICE: tier linii musi byc liczba calkowita 1..6 (V1)", 2)
+  end
   return lines * 2335 - 30
 end
 

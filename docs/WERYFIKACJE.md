@@ -1873,3 +1873,48 @@ wszystkie zakończyły się OK. Nie był to błąd produktu ani testu.
 
 F0 nie zmienia `src`, caps, wersji ani assetów release 1.1.1. Test strażnika,
 macierz, kontrakt i korekty dokumentacji stanowią jeden commit.
+
+## §43 — FALA 1: czysta logika VoS i WebM (2026-10-24)
+
+Zakres: `vos.lua`, `webm.lua`, walidacja budżetu głosu w `wire.lua`, wspólne
+wektory z `dg` 4.0.15 oraz publikacja obu modułów przez bootstrap XML. Bez
+mikrofonu, helpera, rzeczywistych kodeków, UI, transportu głosu i zmian caps.
+
+RED lokalny na starym kodzie: 28 passed / 3 failed. Dwa błędy wskazywały brak
+`src/arkszept/vos.lua` i `src/arkszept/webm.lua`. Po odizolowaniu testu wire od
+kolejności suit, analogicznie do `test_wire.lua`, jego właściwym błędem było
+przyjęcie niepoprawnego tieru zamiast odrzucenia przez `voiceBudgetBytes`.
+Dopiero po tych wynikach dodano implementację.
+
+Golden mux WebM ma 211 B i pochodzi z oryginalnego `dg/webm.js`; pakiety wejściowe
+to `11 22 33`, `44 55`, `66 77 88 99`. Pierwsza implementacja Lua różniła się przy
+`SamplingFrequency`; poprawiono zapis na little-endian `80 BB 00 00`. Test
+resamplingu początkowo błędnie oczekiwał `-16384` dla `Math.round(-16383.5)`;
+skorygowano oczekiwanie do `-16383`, zgodnie z ground truth JS.
+
+Osobny RED pakietu: po rozszerzeniu behawioralnego kontraktu XML o `vos` i `webm`
+wynik to `LOAD_ERRORS=0`, `MODULE_ERRORS=2`, `vos:BRAK`, `webm:BRAK`. Moduły były
+zarejestrowane w `package.preload`, ale nie były ładowane przez `zz_bootstrap`.
+Dodanie ich do `BOOTSTRAP_ORDER` dało 3/3 testy XML OK bez osłabiania asercji.
+
+Pełne GREEN przed commitem F1:
+
+- port Lua: 31 passed / 0 failed; VoS 10 grup, WebM 7 grup, pięć wspólnych
+  goldenów wire oraz negatywy codec 3/4/5, tierów i caps; fixtures 249/249;
+- port Node 24: 37 passed / 0 failed, w tym strażnik F0 6/6;
+- port Python: 12 tests OK; behawioralny XML pod Lua 5.1 bez błędów ładowania
+  i publikacji modułów; build oraz walidacja XML OK;
+- ikony 120 plików + manifest + zip, deterministyczny re-render OK;
+- hygiene OK (277 plików), metadata OK, PIN OK (5 plików);
+- dwa buildy `.mpackage` identyczne, SHA-256
+  `d74986ac7c86542df2beeb440238a5a63007d626c724e5780b27f75d14314a37`;
+  XML SHA-256 `b227bd717edd1b6a8bbeea60751d9c34362e447efbc33180f1981e34226f08d5`;
+- harness Node 20: 86 plików passed, 1 skipped; 555 passed, 3 skipped,
+  0 failed; kontrole negatywne 10/10 mutantów wykrytych;
+- walidatory ZIP 3/3: ArkSzept v4.0.15, Truwer v1.0.11,
+  Truwer-ext v1.0.10.
+
+Macierz po F1 oznacza jako GOTOWE wyłącznie VOS-001, VOS-005, VOS-006, VOS-007,
+VOS-009, VOS-010, VOS-011, VOS-012, VOS-013, VOS-014 i VOS-015. VOS-008 pozostaje
+CZĘŚCIOWE do rzeczywistego kodeka i goldenów F3. Caps pozostaje `0x12`; wersja
+nadal 1.1.1. F1 nie reklamuje nadawania ani odbioru głosu jako ukończonych.

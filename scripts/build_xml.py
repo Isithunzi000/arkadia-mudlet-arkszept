@@ -36,8 +36,8 @@ BOOTSTRAP_ORDER = [
     "crypto.sha256", "crypto.hmac", "crypto.hkdf", "crypto.x25519",
     "crypto.aes_gcm",
     "version", "base32", "utf8", "caps", "emoji", "gmcp_objects",
-    "ios", "storage", "timers", "wire", "transport", "logic", "ui",
-    "host", "updater", "wiring",
+    "ios", "storage", "timers", "wire", "vos", "webm", "transport",
+    "logic", "ui", "host", "updater", "wiring",
 ]
 
 

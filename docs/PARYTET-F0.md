@@ -80,27 +80,28 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 ## 4. VoS — głos
 
 Norma: `vos.js`, `webm.js`, ścieżki VoS w `index.ts` i `docs/ARKSZEPT-v1.md`.
-Produkcyjne moduły `src/arkszept/vos.lua` i `webm.lua` jeszcze nie istnieją;
-obecna ścieżka odbiorcza `wiring.lua` jedynie pomija poprawną ramkę głosu.
-Wektory i vendored JS nie są działającym backendem Mudleta.
+Po F1 produkcyjne moduły `src/arkszept/vos.lua` i `webm.lua` zawierają czystą
+logikę oraz przechodzą wspólne wektory z `dg`; nie wykonują IO. Ścieżka
+odbiorcza `wiring.lua` nadal jedynie pomija poprawną ramkę głosu, a rzeczywiste
+kodeki, mikrofon, helper, UI i transport pozostają w kolejnych falach.
 
-| ID | Funkcja ground truth | Stan 1.1.1 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F1 | Dowód docelowy / fala |
 |---|---|---|---|
-| VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | CZĘŚCIOWE | pełny port `vos.js`, F1 |
-| VOS-002 | Codec2 3200 jako codec 0 | BRAK | golden + determinizm, F1/F3 |
-| VOS-003 | Codec2 2400 jako codec 1 | BRAK | golden + determinizm, F1/F3 |
-| VOS-004 | Codec2 1300 jako codec 2 | BRAK | golden + determinizm, F1/F3 |
-| VOS-005 | Codec2 700C codec 3 reserved, poza drabinką | BRAK | negatywny guard, F1 |
-| VOS-006 | Legacy codec 4 usunięty i odrzucany | CZĘŚCIOWE | parser + guard, F1 |
-| VOS-007 | codec 5 reserved i odrzucany | CZĘŚCIOWE | parser + guard, F1 |
-| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | BRAK | diet + WebM + golden, F1/F3 |
-| VOS-009 | WebM vint, mux/demux, pack/unpack diet i złe dane | BRAK | pełny port testów `webm.js`, F1 |
-| VOS-010 | Downmix mono i resampling do 8 kHz | BRAK | wektory PCM, F1/F3 |
-| VOS-011 | Trim ciszy z histerezą 150 ms i odrzucenie samej ciszy | BRAK | testy DSP, F1/F5 |
-| VOS-012 | Cap 30 s solo i 10 s multicast, także dla pliku | BRAK | granice 30 s/10 s, F1/F5 |
-| VOS-013 | Tier N=1→6 linii, N=2→3, N=3→2, N≥4→1 | CZĘŚCIOWE | pełne granice i 20 s per tier, F1 |
-| VOS-014 | Budżet `L * 2335 - 30` i caption w budżecie | CZĘŚCIOWE | wspólne wektory z `dg`, F1 |
-| VOS-015 | Multicast najwyżej dwa warianty kodeka | BRAK | N=2/N=6 + over-cap, F1/F5 |
+| VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | GOTOWE | pełny port `vos.js`, F1 |
+| VOS-002 | Codec2 3200 jako codec 0 | BRAK | golden + determinizm, F2/F3 |
+| VOS-003 | Codec2 2400 jako codec 1 | BRAK | golden + determinizm, F2/F3 |
+| VOS-004 | Codec2 1300 jako codec 2 | BRAK | golden + determinizm, F2/F3 |
+| VOS-005 | Codec2 700C codec 3 reserved, poza drabinką | GOTOWE | negatywny guard, F1 |
+| VOS-006 | Legacy codec 4 usunięty i odrzucany | GOTOWE | parser + guard, F1 |
+| VOS-007 | codec 5 reserved i odrzucany | GOTOWE | parser + guard, F1 |
+| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | CZĘŚCIOWE | logika i diet F1; kodek + golden F3 |
+| VOS-009 | WebM vint, mux/demux, pack/unpack diet i złe dane | GOTOWE | pełny port testów `webm.js`, F1 |
+| VOS-010 | Downmix mono i resampling do 8 kHz | GOTOWE | wektory PCM, F1 |
+| VOS-011 | Trim ciszy z histerezą 150 ms i odrzucenie samej ciszy | GOTOWE | testy DSP, F1; podpięcie F5 |
+| VOS-012 | Cap 30 s solo i 10 s multicast, także dla pliku | GOTOWE | granice 30 s/10 s, F1; plik F5 |
+| VOS-013 | Tier N=1→6 linii, N=2→3, N=3→2, N≥4→1 | GOTOWE | pełne granice i 20 s per tier, F1 |
+| VOS-014 | Budżet `L * 2335 - 30` i caption w budżecie | GOTOWE | wspólne wektory z `dg`, F1 |
+| VOS-015 | Multicast najwyżej dwa warianty kodeka | GOTOWE | N=2/N=6 + over-cap, F1; wysyłka F5 |
 | VOS-016 | telepatia głosu dozwolona, maksymalnie 2 linie | BRAK | E2E telepatii, F5/F9 |
 | VOS-017 | Nagrywanie mikrofonem z limitem i wskaźnikiem czasu | BRAK | miniaudio + natywne E2E, F3/F5 |
 | VOS-018 | PTT: keydown start, puszczenie klawisza lub modyfikatora stop | BRAK | key release helpera, F3/F5 |

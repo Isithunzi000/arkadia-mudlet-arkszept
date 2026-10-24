@@ -72,8 +72,9 @@ local a = rawget(_G, "arkszept") or {}
 local bad = {}
 -- obecnosc zaladowanych modulow (nie tylko brak _error): nil oznacza,
 -- ze bootstrap nie opublikowal modulu (require nie trafil w preload)
-for _, m in ipairs({"version", "base32", "wire", "transport", "logic",
-                    "ui", "storage", "updater", "wiring"}) do
+for _, m in ipairs({"version", "base32", "wire", "vos", "webm",
+                    "transport", "logic", "ui", "storage", "updater",
+                    "wiring"}) do
   if a[m] == nil then bad[#bad + 1] = m .. ":BRAK" end
 end
 if not (a.crypto and a.crypto.sha256 and a.crypto.hmac and a.crypto.hkdf
