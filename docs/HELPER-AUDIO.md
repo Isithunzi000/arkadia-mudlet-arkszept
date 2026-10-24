@@ -1,9 +1,11 @@
 # Kontrakt helpera `arkszept-audio` — FALA 0
 
-Dokument wykonawczy dla F2–F4. Opisuje wymagany kontrakt, nie istniejącą
-implementację. Helper jest jednym natywnym programem dla mikrofonu, kodeków,
-obrazów, schowka i integracji PTT. Lua zachowuje logikę protokołu, drabinek,
-historii i UI; helper wykonuje wyłącznie operacje platformowe i multimedialne.
+Dokument wykonawczy dla F2–F4. Od F3 produkcyjny CLI i adaptery OS mają
+implementację oraz lokalne testy; loader, integracja z pluginem, pakiet i testy
+fizycznych urządzeń pozostają w F4/F9. Helper jest jednym natywnym programem dla
+mikrofonu, kodeków, obrazów, schowka i integracji PTT. Lua zachowuje logikę
+protokołu, drabinek, historii i UI; helper wykonuje wyłącznie operacje
+platformowe i multimedialne.
 
 ## 1. Artefakty i zależności
 

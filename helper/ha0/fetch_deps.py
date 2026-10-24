@@ -28,13 +28,38 @@ def download(url, target, expected):
     temp.replace(target)
 
 
+def prepare_build(build, source):
+    cache = build / "CMakeCache.txt"
+    if not cache.is_file():
+        return
+    for line in cache.read_text(errors="replace").splitlines():
+        if line.startswith("CMAKE_HOME_DIRECTORY:INTERNAL="):
+            previous = Path(line.split("=", 1)[1]).resolve()
+            if previous != source.resolve():
+                shutil.rmtree(build)
+            return
+
+
+def built_library(build, names):
+    candidates = [path for path in build.rglob("*")
+                  if path.is_file() and path.name in names
+                  and "CMakeFiles" not in path.parts]
+    if len(candidates) != 1:
+        raise RuntimeError("oczekiwano jednej biblioteki w %s, znaleziono: %s" %
+                           (build, ", ".join(map(str, candidates)) or "brak"))
+    return candidates[0].resolve()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", type=Path,
                         default=Path.home() / ".cache" / "arkszept-ha0")
+    parser.add_argument("--cmake-arg", action="append", default=[],
+                        help="dodatkowy argument CMake, także dla zależności")
     args = parser.parse_args()
     root = args.dir.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    cmake_args = args.cmake_arg
 
     c2 = DEPS["codec2"]
     archive = root / "codec2.tar.gz"
@@ -44,11 +69,12 @@ def main():
         with tarfile.open(archive) as tar:
             tar.extractall(root, filter="data")
     build = root / "codec2-build"
+    prepare_build(build, source)
     subprocess.run(["cmake", "-S", str(source), "-B", str(build),
-                    "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF"],
-                   check=True)
+                    "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF",
+                    *cmake_args], check=True)
     subprocess.run(["cmake", "--build", str(build), "--target", "codec2",
-                    "-j2"], check=True)
+                    "--config", "Release", "--parallel", "2"], check=True)
 
     opus = DEPS["opus"]
     opus_archive = root / "opus.tar.gz"
@@ -58,22 +84,26 @@ def main():
         with tarfile.open(opus_archive) as tar:
             tar.extractall(root, filter="data")
     opus_build = root / "opus-build"
+    prepare_build(opus_build, opus_source)
     subprocess.run(["cmake", "-S", str(opus_source), "-B", str(opus_build),
                     "-DCMAKE_BUILD_TYPE=Release", "-DOPUS_BUILD_SHARED_LIBRARY=OFF",
-                    "-DOPUS_BUILD_PROGRAMS=OFF", "-DOPUS_BUILD_TESTING=OFF"],
-                   check=True)
+                    "-DOPUS_BUILD_PROGRAMS=OFF", "-DOPUS_BUILD_TESTING=OFF",
+                    *cmake_args], check=True)
     subprocess.run(["cmake", "--build", str(opus_build), "--target", "opus",
-                    "-j2"], check=True)
+                    "--config", "Release", "--parallel", "2"], check=True)
 
     mini = DEPS["miniaudio"]
     mini_dir = root / "miniaudio"
     download(mini["headerUrl"], mini_dir / "miniaudio.h", mini["headerSha256"])
     download(mini["licenseUrl"], mini_dir / "LICENSE", mini["licenseSha256"])
+    codec2_library = built_library(build, {"libcodec2.a", "codec2.lib"})
+    opus_library = built_library(opus_build, {"libopus.a", "opus.lib"})
     print("CODEC2_ROOT=" + str(source))
-    print("CODEC2_LIBRARY=" + str(build / "src" / "libcodec2.a"))
+    print("CODEC2_GENERATED_ROOT=" + str(build))
+    print("CODEC2_LIBRARY=" + str(codec2_library))
     print("MINIAUDIO_ROOT=" + str(mini_dir))
     print("OPUS_ROOT=" + str(opus_source))
-    print("OPUS_LIBRARY=" + str(opus_build / "libopus.a"))
+    print("OPUS_LIBRARY=" + str(opus_library))
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 
 ## 2. Rdzeń, protokół i transport
 
-| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
 |---|---|---|---|
 | CORE-001 | Wersja protokołu v1, armor i chunk 3736 B bez zmian | GOTOWE | regresja wire i wektory |
 | CORE-002 | Kontakty, klucze, maszyna stanu i revive po restarcie | GOTOWE | testy storage + natywny restart |
@@ -56,7 +56,7 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 
 ## 3. UI, ustawienia, historia i restart
 
-| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
 |---|---|---|---|
 | UI-001 | Panel kontaktów i historia aktywnego kontaktu | GOTOWE | natywne E2E + restart |
 | UI-002 | Kompozytor, licznik i limity linii | GOTOWE | testy UI/transport |
@@ -67,14 +67,14 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 | UI-007 | Odzyskanie ustawień głosu i obrazu | CZĘŚCIOWE | autoplay/mute/PTT/szarość, F5–F7/F9 |
 | UI-008 | Podgląd mediów zamiast konkurencyjnych widoków | BRAK | wspólny stan preview, F5/F7 |
 | UI-009 | Obsługa pliku przez wybór i `sysDropEvent` | CZĘŚCIOWE | audio + obraz + błędy, F5/F7 |
-| UI-010 | Wklejanie binarne audio/obrazu | BRAK | natywny adapter schowka, F3/F5/F7 |
+| UI-010 | Wklejanie binarne audio/obrazu | CZĘŚCIOWE | natywny adapter schowka, F3/F5/F7 |
 | UI-011 | Komunikaty o braku helpera, uprawnień i nieobsługiwanym formacie | BRAK | testy degradacji, F4/F9 |
 | UI-012 | Żaden stub nie może wyglądać na ukończoną funkcję | BŁĄD | aktywne kontrolki dopiero z backendem, F5–F7 |
 | UI-013 | Odinstalowanie zamyka timery, procesy i preview | CZĘŚCIOWE | teardown helpera i mediów, F4/F9 |
 | UI-014 | Zmiana kontaktu anuluje niedoszły podgląd bez wysyłki | BRAK | VoS/IoS, F5/F7 |
 | UI-015 | Błąd wejścia nie zmienia historii ani cooldownu | CZĘŚCIOWE | negatywy audio/obrazu, F5/F7 |
 | UI-016 | WIPE czyści dane sesji i media zgodnie z zakresem | CZĘŚCIOWE | głos natychmiast, obrazy/TTL, F6/F7 |
-| UI-017 | Interfejs pozostaje responsywny podczas codeców | BRAK | proces asynchroniczny + timeout, F3/F9 |
+| UI-017 | Interfejs pozostaje responsywny podczas codeców | CZĘŚCIOWE | proces asynchroniczny + timeout, F3/F9 |
 | UI-018 | Restart nie pozostawia rekordera ani procesu potomnego | BRAK | cleanup + natywny restart, F4/F9 |
 
 ## 4. VoS — głos
@@ -86,8 +86,11 @@ odbiorcza `wiring.lua` nadal jedynie pomija poprawną ramkę głosu, a mikrofon,
 produkcyjny helper, UI i transport pozostają w kolejnych falach. Po F2 natywny
 HA0 potwierdza na Linux rzeczywiste kodeki Codec2/Opus oraz formaty WebM/diet;
 nie jest to jeszcze podpięcie ich do pluginu.
+Po F3 jeden produkcyjny CLI obsługuje probe, record, audio, image i clipboard;
+adaptery PTT/focus/schowka oraz negatywy procesów mają zielone testy lokalne.
+Nie oznacza to integracji z pluginem, fizycznego mikrofonu, odsłuchu ani E2E z F9.
 
-| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
 |---|---|---|---|
 | VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | GOTOWE | pełny port `vos.js`, F1 |
 | VOS-002 | Codec2 3200 jako codec 0 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
@@ -105,11 +108,11 @@ nie jest to jeszcze podpięcie ich do pluginu.
 | VOS-014 | Budżet `L * 2335 - 30` i caption w budżecie | GOTOWE | wspólne wektory z `dg`, F1 |
 | VOS-015 | Multicast najwyżej dwa warianty kodeka | GOTOWE | N=2/N=6 + over-cap, F1; wysyłka F5 |
 | VOS-016 | telepatia głosu dozwolona, maksymalnie 2 linie | BRAK | E2E telepatii, F5/F9 |
-| VOS-017 | Nagrywanie mikrofonem z limitem i wskaźnikiem czasu | BRAK | miniaudio + natywne E2E, F3/F5 |
-| VOS-018 | PTT: keydown start, puszczenie klawisza lub modyfikatora stop | BRAK | key release helpera, F3/F5 |
-| VOS-019 | Powtórzone keydown ignorowane; blur kończy nagrywanie | BRAK | negatywy PTT/focus, F5/F9 |
+| VOS-017 | Nagrywanie mikrofonem z limitem i wskaźnikiem czasu | CZĘŚCIOWE | miniaudio + natywne E2E, F3/F5 |
+| VOS-018 | PTT: keydown start, puszczenie klawisza lub modyfikatora stop | CZĘŚCIOWE | key release helpera, F3/F5 |
+| VOS-019 | Powtórzone keydown ignorowane; blur kończy nagrywanie | CZĘŚCIOWE | negatywy PTT/focus, F5/F9 |
 | VOS-020 | Mysz jako toggle niezależnie od PTT | BRAK | natywne UI, F5 |
-| VOS-021 | Plik audio: decode dowolnego wspieranego wejścia, trim i cap | BRAK | WAV i formaty wejściowe, F3/F5 |
+| VOS-021 | Plik audio: decode dowolnego wspieranego wejścia, trim i cap | CZĘŚCIOWE | WAV i formaty wejściowe, F3/F5 |
 | VOS-022 | Kandydat Opus tylko do 2600 ms; błąd Opus daje Codec2 | BRAK | fallback bez auto-retry wire, F1/F5 |
 | VOS-023 | Obowiązkowy podgląd przed wysłaniem | BRAK | brak wysyłki bez akceptacji, F5 |
 | VOS-024 | odsłuch zdekodowanego wariantu, nie surowego PCM | BRAK | każdy codec + multicast, F5 |
@@ -134,7 +137,7 @@ transportową, nie pełnym portem IoS.
 F2 dodaje natywny, deterministyczny round-trip WebP/AVIF oraz decode do PNG.
 Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 
-| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
 |---|---|---|---|
 | IOS-001 | IoS zawsze 1-do-1; picker multicastu ignorowany z notką | BŁĄD | guard + notka + E2E, F7 |
 | IOS-002 | Telepatia obrazu dozwolona, maksymalnie 2 linie | CZĘŚCIOWE | limit i cross-client, F7/F9 |
@@ -155,19 +158,19 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 | IOS-017 | Odbiór AVIF/WebP bez zależności od zachowania Qt | CZĘŚCIOWE | natywny decode F2; produkcyjny helper i E2E F3/F7 |
 | IOS-018 | TTL obejmuje obrazy, wpis i zapisane bajty | CZĘŚCIOWE | TTL storage + UI, F7 |
 | IOS-019 | Błąd kodowania lub zbyt duży obraz blokuje wysyłkę | CZĘŚCIOWE | brak ramki/cooldownu, F7 |
-| IOS-020 | Schowek obrazu przechodzi ten sam pipeline co plik | BRAK | clipboard → decode/re-encode, F7 |
+| IOS-020 | Schowek obrazu przechodzi ten sam pipeline co plik | CZĘŚCIOWE | clipboard → decode/re-encode, F7 |
 | IOS-021 | Zmiana caption/odbiorcy przelicza format, budżet i preset | BRAK | test live preview, F7 |
 | IOS-022 | Anulowanie zwalnia bajty i nie zostawia procesu | BRAK | cleanup + negatywy, F7/F9 |
 
 ## 6. Helper, platforma, dystrybucja i końcowe dowody
 
-| ID | Funkcja ground truth | Stan po F2 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
 |---|---|---|---|
-| PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | CZĘŚCIOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
+| PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | GOTOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
 | PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | GOTOWE | build + golden F2; capture miniaudio bez fizycznego urządzenia, odsłuch ownera F9 |
-| PLAT-003 | Produkcyjny helper: miniaudio, codec2, libopus, libwebp, libdav1d | BRAK | pełne komendy i testy, F3 |
-| PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | BRAK | artefakty per OS/arch, F3/F10 |
-| PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | BRAK | adaptery OS + negatywy, F3/F9 |
+| PLAT-003 | Produkcyjny helper: miniaudio, codec2, libopus, libwebp, libavif | GOTOWE | pełne komendy i testy, F3 |
+| PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | CZĘŚCIOWE | artefakty per OS/arch, F3/F10 |
+| PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | CZĘŚCIOWE | adaptery OS + negatywy, F3/F9 |
 | PLAT-006 | Loader wykrywa OS/arch, wersję i możliwości bez shell injection | BRAK | probe + błędy + timeout, F4 |
 | PLAT-007 | Dynamiczne caps wynikają z realnych możliwości | BRAK | helper/caps matrix, F4/F8 |
 | PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | BRAK | inspekcja paczki i notices, F4/F10 |

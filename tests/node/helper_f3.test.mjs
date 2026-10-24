@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = path => readFileSync(join(ROOT, path), 'utf8');
+
+test('F3: natywne adaptery PTT, focus i schowka sa w jednym CLI', () => {
+  const main = read('helper/ha0/arkszept_audio.cpp');
+  const input = read('helper/ha0/platform_adapters.h');
+  const clipboard = read('helper/ha0/platform_clipboard.h');
+  const mac = read('helper/ha0/platform_macos.mm');
+  assert.match(main, /command == "record"/);
+  assert.match(main, /command == "clipboard"/);
+  for (const symbol of ['XQueryKeymap', 'GetAsyncKeyState', 'CGEventSourceKeyState',
+                        'XGetInputFocus', 'GetForegroundWindow', 'AXUIElementGetPid']) {
+    assert.ok(input.includes(symbol), `brak adaptera: ${symbol}`);
+  }
+  for (const symbol of ['XConvertSelection', 'CF_WAVE', 'CF_DIB', 'CF_HDROP']) {
+    assert.ok(clipboard.includes(symbol), `brak schowka: ${symbol}`);
+  }
+  assert.match(mac, /NSPasteboard/);
+  assert.match(read('helper/ha0/CMakeLists.txt'), /option\(ARKSZEPT_TEST_HOOKS .* OFF\)/);
+  assert.match(read('src/arkszept/caps.lua'), /ARKSZEPT_CAPS\s*=\s*0x12/);
+});
+
+test('F3: macierz buduje cztery artefakty bez release', () => {
+  const path = '.github/workflows/helper-build.yml';
+  assert.ok(existsSync(join(ROOT, path)), 'brak macierzy buildow helpera');
+  const workflow = read(path);
+  for (const id of ['windows-x86_64', 'linux-x86_64', 'macos-arm64', 'macos-x86_64']) {
+    assert.ok(workflow.includes(`artifact: ${id}`), `brak ${id}`);
+  }
+  assert.doesNotMatch(workflow, /gh release|softprops\/action-gh-release/);
+  const uses = [...workflow.matchAll(/uses:\s*([^\s]+)/g)].map(match => match[1]);
+  assert.ok(uses.length >= 2);
+  for (const action of uses) {
+    if (action.startsWith('./')) continue;
+    assert.match(action, /@[0-9a-f]{40}$/, `action nie ma pinu SHA: ${action}`);
+  }
+});
+
+test('F3: CLI ma testy procesow i produkcyjny build bez hakow', () => {
+  const tests = read('helper/ha0/test_production.py');
+  for (const scenario of ['busy', 'permission', 'start-hang', 'killed', 'uninstall',
+                          'ptt-release', 'focus-lost', 'missing-helper', 'fake-helper']) {
+    assert.ok(tests.includes(scenario), `brak negatywu: ${scenario}`);
+  }
+  const cmake = read('helper/ha0/CMakeLists.txt');
+  assert.match(cmake, /if\(ARKSZEPT_TEST_HOOKS\)/);
+  assert.match(cmake, /target_compile_definitions\(arkszept-audio PRIVATE ARKSZEPT_TEST_HOOKS=1\)/);
+});

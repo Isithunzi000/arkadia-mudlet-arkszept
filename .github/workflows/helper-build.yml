@@ -1,0 +1,97 @@
+name: Helper build
+
+on:
+  push:
+    paths:
+      - 'helper/ha0/**'
+      - '.github/workflows/helper-build.yml'
+  pull_request:
+    paths:
+      - 'helper/ha0/**'
+      - '.github/workflows/helper-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: windows-x86_64
+          - os: ubuntu-latest
+            artifact: linux-x86_64
+          - os: macos-14
+            artifact: macos-arm64
+          - os: macos-15-intel
+            artifact: macos-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Zaleznosci systemowe Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake pkg-config libwebp-dev libavif-dev libpng-dev libx11-dev
+
+      - name: Zaleznosci systemowe macOS
+        if: runner.os == 'macOS'
+        run: brew install pkg-config libwebp libavif libpng
+
+      - name: Zaleznosci systemowe Windows
+        if: runner.os == 'Windows'
+        run: vcpkg install libwebp libavif libpng --triplet x64-windows
+
+      - name: Zbuduj przypiete zaleznosci i helper POSIX
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 helper/ha0/fetch_deps.py --dir "$RUNNER_TEMP/arkszept-deps" > "$RUNNER_TEMP/deps-output.txt"
+          args=()
+          while IFS= read -r line; do args+=("-D$line"); done < <(grep -E '^[A-Z0-9_]+=' "$RUNNER_TEMP/deps-output.txt")
+          cmake -S helper/ha0 -B helper/ha0/build-ci \
+            -DCMAKE_BUILD_TYPE=Release -DARKSZEPT_TEST_HOOKS=OFF "${args[@]}"
+          cmake --build helper/ha0/build-ci --config Release --parallel 2
+          mkdir -p "package/${{ matrix.artifact }}"
+          cp helper/ha0/build-ci/arkszept-audio "package/${{ matrix.artifact }}/"
+          "package/${{ matrix.artifact }}/arkszept-audio" probe
+
+      - name: Zbuduj przypiete zaleznosci i helper Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $deps = python helper/ha0/fetch_deps.py --dir "$env:RUNNER_TEMP/arkszept-deps" `
+            --cmake-arg "-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
+            --cmake-arg '-DVCPKG_TARGET_TRIPLET=x64-windows'
+          if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie zbudowac zaleznosci' }
+          $args = @('-S', 'helper/ha0', '-B', 'helper/ha0/build-ci',
+            '-DCMAKE_BUILD_TYPE=Release', '-DARKSZEPT_TEST_HOOKS=OFF',
+            "-DCMAKE_TOOLCHAIN_FILE=$toolchain", '-DVCPKG_TARGET_TRIPLET=x64-windows')
+          foreach ($line in $deps) {
+            if ($line -match '^[A-Z0-9_]+=') { $args += "-D$line" }
+          }
+          cmake @args
+          if ($LASTEXITCODE -ne 0) { throw 'Konfiguracja CMake nie powiodla sie' }
+          cmake --build helper/ha0/build-ci --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Build helpera nie powiodl sie' }
+          $package = "package/${{ matrix.artifact }}"
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item helper/ha0/build-ci/Release/arkszept-audio.exe $package/
+          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll" $package/
+          & "$package/arkszept-audio.exe" probe
+          if ($LASTEXITCODE -ne 0) { throw 'Probe helpera nie powiodl sie' }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.artifact }}
+          path: package/${{ matrix.artifact }}/
+          if-no-files-found: error
+          retention-days: 7

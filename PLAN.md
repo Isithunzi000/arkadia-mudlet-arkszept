@@ -999,7 +999,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 - [x] HA0 spike audio (zielone światło: 2026-10-24; F2: natywny
     Linux CLI, 7/7 goldenów i 3/3 strażników; capture miniaudio w backendzie
     bez urządzenia, bez twierdzenia o fizycznym mic/odsłuchu; WERYFIKACJE §44)
-- [ ] HA1 spec + repo + macierz CI helpera (zielone światło: __)
+- [x] HA1 spec + repo + macierz CI helpera (F3, 2026-10-24)
 - [ ] HA2 integracja paczki (zielone światło: __)
 
 ## 14. Ryzyka i świadome odstępstwa od 1:1

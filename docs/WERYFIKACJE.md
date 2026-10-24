@@ -2047,3 +2047,66 @@ Pełne GREEN przed commitem F3B:
 F3B nie zamyka HA1 ani PLAT-003. Brak zmiany wersji 1.1.1, caps `0x12`, loadera,
 paczki i release'u. Pozostają adaptery OS, schowek, negatywy procesów i macierz
 buildów F3C.
+
+
+## §47 — FALA 3C: negatywy procesów produkcyjnego CLI (2026-10-24)
+
+Zakres: zajęty mikrofon, odmowa uprawnień, timeout startu, zabity rekorder,
+uszkodzony stan, uninstall i spóźniony wynik, brak/zły helper w spawnie oraz
+niezapisywalny `--result`. Testy używają faultów wyłącznie w buildzie
+`ARKSZEPT_TEST_HOOKS=ON`; nie zastępują fizycznych urządzeń z F9.
+
+RED lokalny na F3B: `Ran 16 tests`, 12 pass / 4 fail. Implementacja i testy
+trafiają w jeden obszar F3C/D. GREEN etapu: 16/16. Test 16 początkowo błędnie
+oczekiwał jednocześnie pliku wyniku w nieistniejącym katalogu; poprawiono
+oczekiwanie na exit 6/`IO`, poprawny JSON stdout i brak pliku. Nie osłabiono
+wymagania błędu operacji.
+
+## §48 — FALA 3D: adaptery PTT, focus i schowka (2026-10-24)
+
+Zakres: fizyczny stan głównego klawisza i modyfikatorów, niezależny polling
+fokusu, natywny schowek X11/Windows/macOS, referencje plików, kanoniczny PNG,
+pełny `probe` oraz jeden CLI dla wszystkich operacji. Loader i integracja z
+pluginem pozostają w F4+.
+
+RED lokalny na F3C: `Ran 21 tests`, 16 pass / 5 fail. Brakowało zakończeń
+PTT/focus, schowka i pełnego probe. GREEN: 21/21. Testy obejmują puszczenie
+składnika binda, utratę fokusu bez zdarzenia Lua, schowek obrazu przechodzący
+wspólny pipeline, schowek audio, odrzucenie tekstu jako binariów i raport
+możliwości. Dodatkowy rzeczywisty odczyt X11 bez haków przeniósł PNG i WebM
+bajtowo. Fizyczny mikrofon, odsłuch, PTT użytkownika i natywne E2E pozostają F9.
+
+## §49 — FALA 3E: macierz buildów i hermetyczny Release (2026-10-24)
+
+RED lokalny strażnika: 2 pass / 1 fail — brak `.github/workflows/helper-build.yml`.
+GREEN: 3/3. Workflow ma cztery cele `windows-x86_64`, `linux-x86_64`,
+`macos-arm64`, `macos-x86_64`, pełne piny SHA akcji, build z hakami OFF i brak
+release. Artefakt Windows zawiera także wymagane DLL. `fetch_deps.py` wykrywa
+`.a`/`.lib` i katalog Release, zwraca `CODEC2_GENERATED_ROOT`, przyjmuje
+przenośne argumenty CMake i usuwa cache z innego katalogu źródłowego.
+
+Osobny RED idempotencji: test niezgodnego cache Opus 0/1 (`prepare_build` nie
+istniał), a rzeczywista odbudowa odrzuciła stare źródło 1.5.2. GREEN: 1/1,
+ponowna konfiguracja pinowanego Opus i pełny build przechodzą. Osobny RED
+binarium Release: 4 subtesty wykryły `start-hang`, `release-after-120`,
+`focus-after-120` i testowy komunikat mimo `ARKSZEPT_TEST_HOOKS=OFF`. Po
+objęciu gałęzi `#ifdef` świeży build ON przechodzi 21/21, a osobny test Release
+jest GREEN 1/1 — binarium nie zawiera haków ani trybów testowych.
+
+Pełne GREEN przed publikacją F3:
+
+- produkcyjny CLI ON: 21/21; natywny HA0: 7/7; Release OFF: probe OK,
+  brak haków 1/1; idempotencja zależności 1/1;
+- port Lua 5.1.5: 31/31; fixtures 249/249; Node 24: 43/43; Python: 12/12;
+- build/walidacja XML OK; ikony 120 plików + manifest + ZIP OK;
+  metadata OK, PIN OK, hygiene OK;
+- dwa buildy `.mpackage` identyczne, SHA-256 nadal
+  `d74986ac7c86542df2beeb440238a5a63007d626c724e5780b27f75d14314a37`;
+- harness Node 20: 86 plików passed, 1 skipped; 555 passed, 3 skipped,
+  0 failed; kontrole negatywne 10/10; walidatory ZIP 3/3: ArkSzept v4.0.15,
+  Truwer v1.0.11, Truwer-ext v1.0.10.
+
+F3 nie zmienia wersji 1.1.1 ani caps `0x12`. PLAT-001 i PLAT-003 są GOTOWE;
+adaptery UI i platformy pozostają CZĘŚCIOWE tam, gdzie wymagana jest integracja
+F4–F7, fizyczne urządzenie F9 albo paczka/release F10. Nie reklamowano
+loadera, fizycznego nagrania, odsłuchu ani pełnego VoS/IoS w Mudlecie.
