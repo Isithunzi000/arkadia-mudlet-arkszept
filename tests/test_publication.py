@@ -19,6 +19,7 @@ import re
 import unittest
 import zipfile
 from pathlib import Path
+from tests.helper_fixtures import make_helpers
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,7 +47,9 @@ def build_zip():
     import tempfile
     import build_mpackage
     tmp = Path(tempfile.mkdtemp(prefix="arkszept-pubtest-"))
-    return build_mpackage.build_zip(tmp)
+    with tempfile.TemporaryDirectory() as helpers_tmp:
+        helpers = make_helpers(Path(helpers_tmp) / "helpers")
+        return build_mpackage.build_zip(tmp, helpers_dir=helpers)
 
 
 class TestPublicationReady(unittest.TestCase):

@@ -12,6 +12,7 @@ read-only z natury; exit 1 przy rozbieżności.
 
 Użycie: python3 scripts/check_metadata.py
 """
+import json
 import os
 import re
 import sys
@@ -59,10 +60,13 @@ def main():
         with zipfile.ZipFile(os.path.join(tmp, build_mpackage.PACKAGE + ".mpackage")) as zf:
             names = sorted(zf.namelist())
             icons_dir = os.path.join(ROOT, "src", "arkszept", "icons")
-            expected = ["config.lua", "arkadia_mudlet_arkszept.xml"]
+            expected = ["config.lua", "arkadia_mudlet_arkszept.xml",
+                        "THIRD-PARTY-NOTICES.md", build_mpackage.HELPER_MANIFEST]
             if os.path.isdir(icons_dir):
                 expected += sorted("icons/" + f for f in os.listdir(icons_dir)
                                    if f.endswith(".png"))
+            helper_manifest = json.loads(zf.read(build_mpackage.HELPER_MANIFEST))
+            expected += [item["path"] for item in helper_manifest["files"]]
             if names != sorted(expected):
                 fail("nieoczekiwane wpisy zipa: %r" % names)
             cfg = zf.read("config.lua").decode("utf-8")

@@ -20,6 +20,9 @@ import tempfile
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+from tests.helper_fixtures import make_helpers
+
 ICONS_DIR = os.path.join(ROOT, "src", "arkszept", "icons")
 UI_LUA = os.path.join(ROOT, "src", "arkszept", "ui.lua")
 BUILD_ICONS = os.path.join(ROOT, "scripts", "build_icons.py")
@@ -115,8 +118,9 @@ def check_in_mpackage(names):
     sys.path.insert(0, os.path.join(ROOT, "scripts"))
     import build_mpackage
     expected = sorted("icons/" + f for f in expected_files(names))
-    with tempfile.TemporaryDirectory() as tmp:
-        mpackage_path, _, _ = build_mpackage.build_zip(tmp)
+    with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as helpers_tmp:
+        helpers = make_helpers(os.path.join(helpers_tmp, "helpers"))
+        mpackage_path, _, _ = build_mpackage.build_zip(tmp, helpers_dir=helpers)
         with zipfile.ZipFile(mpackage_path) as zf:
             entries = set(zf.namelist())
     missing = [e for e in expected if e not in entries]

@@ -7,7 +7,12 @@ mieli stałe miejsce w strukturze tests/guards/ (PLAN.md §5).
 import os
 import runpy
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
-runpy.run_path(os.path.join(ROOT, "scripts", "check_metadata.py"), run_name="__main__")
+sys.path.insert(0, ROOT)
+from tests.helper_fixtures import make_helpers
+
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ["ARKSZEPT_HELPERS_DIR"] = str(make_helpers(os.path.join(tmp, "helpers")))
+    runpy.run_path(os.path.join(ROOT, "scripts", "check_metadata.py"), run_name="__main__")

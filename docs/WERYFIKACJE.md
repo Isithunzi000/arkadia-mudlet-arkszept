@@ -2387,3 +2387,36 @@ rozwiazuje zawartosc zrodla, lecz zapisuje biblioteke pod nazwa z wpisu
 zaleznosci (SONAME). GREEN: 6/6 testow bundlera, zachowana nazwa
 `libwebp.7.dylib`, przechodni `@rpath` i dotychczasowy Linux bez zmian. Dalej
 wymagany jest zielony `probe` swiezych artefaktow macOS w kolejnym Helper build.
+
+
+## §62 — FALA 4C1/4C2: cztery artefakty i pakiet z helperami (2026-10-25)
+
+Commit SONAME `d2d8bb46804e3751bf08563aa83da58bf40454d0` ma zielone Tests,
+Validate XML oraz Helper build `40221912858` (4/4). Artefakty pobrano wlasnie
+z tego runu: Linux x86_64 34 pliki, macOS arm64 8, macOS x86_64 8 i Windows
+x86_64 16. Linux przeszedl `env -i ... probe`; `readelf` potwierdzil RUNPATH
+`$ORIGIN/lib`, a `ldd` nie ma `not found` i rozwiazuje m.in. WebP, AVIF, dav1d,
+aom, PNG, X11 i libstdc++ do katalogu artefaktu. Oba macOS maja w paczce
+`lib/libwebp.7.dylib`, bez blednej nazwy celu symlinku.
+
+F4C2 rozszerza `build_mpackage.py` o cztery wymagane katalogi helperow,
+rekurencyjna dokladna liste plikow, `helper-manifest.json` z SHA-256/rozmiarem/
+trybem, bit `0755` dla binariow POSIX i `0644` dla pozostalych plikow oraz
+`--inspect`. Inspekcja sprawdza komplet czterech artefaktow i binariow, dokladna
+zgodnosc manifestu z ZIP-em, brak duplikatow, bezpieczne sciezki, sumy, rozmiary
+i bity. Tryb produkcyjny wymaga artefaktow z `--helpers-dir`,
+`ARKSZEPT_HELPERS_DIR` albo `helper-artifacts/`; testy uzywaja osobnych
+syntetycznych fixture'ow i nie udaja binariow produkcyjnych.
+
+Pierwszy RED: 6/6 nowych testow na starym builderze (`build_zip()` nie mial
+`helpers_dir`, manifestu ani inspekcji). Rzeczywisty katalog pobran dal kolejny
+RED: builder mylal ZIP-y kontrolne obok katalogow z dodatkowymi artefaktami;
+regresja `test_07` najpierw padla, a potwierdzenie dotyczy teraz wylacznie
+zestawu katalogow. Osobny RED `test_08` wykazal, ze inspekcja zaakceptowalaby
+wewnetrznie spojna paczke okrojona o caly artefakt; dodano wymog kompletu
+czterech artefaktow i czterech binariow. Koncowy targeted GREEN: 8/8 testow
+helper package i 26/26 testow Python.
+
+Rzeczywista paczka zawiera 66 plikow helpera (34+8+8+16), 190 wpisow lacznie,
+przechodzi `--inspect`, a dwa buildy maja identyczny SHA-256. Licencje i
+rzeczywisty pakiet zrodel LGPL pozostaja w F4C3; ten wpis nie zamyka HA2.

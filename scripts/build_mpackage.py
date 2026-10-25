@@ -6,18 +6,26 @@
 - config.lua: author Isithunzi000, bez pola created (determinizm).
 - Wpisy sortowane, FIXED_DATE (1980-01-01), stałe external_attr, ZIP_DEFLATED.
 - XML generowany ze src/ przez build_xml.py i walidowany przed zipem.
+- Cztery kompletne artefakty helpera, manifest SHA-256 i bity wykonywalne POSIX.
 - Dwukrotny build = identyczny SHA-256 (twarda bramka; release.yml §5).
 
 Wypisuje: ścieżki artefaktów (dist/) i ich SHA-256.
 
 Użycie:
-  python3 scripts/build_mpackage.py            # build do dist/
-  python3 scripts/build_mpackage.py --check    # 2× build do temp, bramka
-                                               # sha256 bez dotykania dist/
+  python3 scripts/build_mpackage.py --helpers-dir KATALOG
+  python3 scripts/build_mpackage.py --check --helpers-dir KATALOG
+  python3 scripts/build_mpackage.py --inspect dist/arkadia_mudlet_arkszept.mpackage
+
+Bez --helpers-dir katalog pochodzi z ARKSZEPT_HELPERS_DIR albo z
+helper-artifacts/ w repo. Tryb produkcyjny zawsze wymaga czterech artefaktow.
 """
+import argparse
 import hashlib
+import json
 import os
+from pathlib import Path, PurePosixPath
 import re
+import stat
 import sys
 import tempfile
 import zipfile
@@ -35,6 +43,13 @@ DESCRIPTION = (
 )
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16
+HELPER_MANIFEST = "helper-manifest.json"
+ARTIFACTS = {
+    "windows-x86_64": "arkszept-audio.exe",
+    "linux-x86_64": "arkszept-audio",
+    "macos-arm64": "arkszept-audio",
+    "macos-x86_64": "arkszept-audio",
+}
 
 
 def plugin_version():
@@ -56,9 +71,10 @@ def config_lua(version):
     )
 
 
-def write_entry(zf, arcname, data):
+def write_entry(zf, arcname, data, mode=0o644):
     zi = zipfile.ZipInfo(arcname, date_time=FIXED_DATE)
-    zi.external_attr = FILE_ATTR
+    zi.create_system = 3
+    zi.external_attr = (stat.S_IFREG | mode) << 16
     zi.compress_type = zipfile.ZIP_DEFLATED
     zf.writestr(zi, data)
 
@@ -67,7 +83,118 @@ def sha256_bytes(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def build_zip(out_dir):
+def default_helpers_dir():
+    return os.environ.get("ARKSZEPT_HELPERS_DIR",
+                          os.path.join(ROOT, "helper-artifacts"))
+
+
+def helper_mode(artifact, relative):
+    if artifact != "windows-x86_64" and relative == ARTIFACTS[artifact]:
+        return 0o755
+    return 0o644
+
+
+def collect_helpers(helpers_dir):
+    """Czyta dokladnie cztery artefakty; zwraca wpisy ZIP i manifest."""
+    root = Path(helpers_dir).resolve()
+    if not root.is_dir() or root.is_symlink():
+        raise RuntimeError("brak katalogu kompletnych artefaktow helpera: " + str(root))
+    actual = {p.name for p in root.iterdir() if p.is_dir()}
+    if actual != set(ARTIFACTS):
+        raise RuntimeError("helpery musza miec dokladna liste artefaktow: "
+                           + ", ".join(sorted(ARTIFACTS)))
+    entries = {}
+    manifest_files = []
+    for artifact in sorted(ARTIFACTS):
+        directory = root / artifact
+        executable = ARTIFACTS[artifact]
+        if directory.is_symlink() or not directory.is_dir():
+            raise RuntimeError("brak artefaktu " + artifact)
+        binary = directory / executable
+        if binary.is_symlink() or not binary.is_file():
+            raise RuntimeError("artefakt " + artifact + " nie ma " + executable)
+        found = False
+        for path in sorted(directory.rglob("*")):
+            if path.is_symlink():
+                raise RuntimeError("symlink w artefakcie helpera: " + str(path))
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise RuntimeError("niezwykly plik w artefakcie helpera: " + str(path))
+            found = True
+            relative = path.relative_to(directory).as_posix()
+            data = path.read_bytes()
+            if not data:
+                raise RuntimeError("pusty plik helpera: " + str(path))
+            arcname = "helper/" + artifact + "/" + relative
+            mode = helper_mode(artifact, relative)
+            entries[arcname] = (data, mode)
+            manifest_files.append({
+                "path": arcname,
+                "sha256": sha256_bytes(data),
+                "size": len(data),
+                "mode": "%04o" % mode,
+            })
+        if not found:
+            raise RuntimeError("pusty artefakt " + artifact)
+    manifest_files.sort(key=lambda item: item["path"])
+    return entries, {"format": 1, "files": manifest_files}
+
+
+def inspect_zip(package_path):
+    """Sprawdza manifest, dokladna liste, SHA-256, rozmiary i bity POSIX."""
+    with zipfile.ZipFile(package_path) as zf:
+        names = zf.namelist()
+        if len(names) != len(set(names)):
+            raise RuntimeError("paczka ma zduplikowane wpisy")
+        try:
+            manifest = json.loads(zf.read(HELPER_MANIFEST))
+        except (KeyError, ValueError) as exc:
+            raise RuntimeError("brak poprawnego helper-manifest.json") from exc
+        if not isinstance(manifest, dict) or manifest.get("format") != 1 \
+                or not isinstance(manifest.get("files"), list):
+            raise RuntimeError("niepoprawny format helper-manifest.json")
+        items = manifest["files"]
+        paths = [item.get("path") if isinstance(item, dict) else None for item in items]
+        if any(not isinstance(path, str) for path in paths) \
+                or paths != sorted(paths) or len(paths) != len(set(paths)):
+            raise RuntimeError("manifest nie ma posortowanej dokladnej listy plikow")
+        actual = sorted(name for name in names
+                        if name.startswith("helper/") and not name.endswith("/"))
+        if paths != actual:
+            raise RuntimeError("paczka nie ma dokladnej listy plikow z manifestu; nadmiarowy lub brakujacy wpis")
+        artifacts_found = {path.split("/")[1] for path in paths}
+        if artifacts_found != set(ARTIFACTS):
+            raise RuntimeError("paczka nie zawiera kompletu czterech artefaktow")
+        required = {"helper/" + artifact + "/" + executable
+                    for artifact, executable in ARTIFACTS.items()}
+        if not required.issubset(set(paths)):
+            raise RuntimeError("paczka nie zawiera kompletu binariow helpera")
+        for item in items:
+            path = item["path"]
+            parsed = PurePosixPath(path)
+            parts = parsed.parts
+            if parsed.is_absolute() or ".." in parts or len(parts) < 3 \
+                    or parts[0] != "helper" or parts[1] not in ARTIFACTS:
+                raise RuntimeError("niebezpieczna sciezka helpera: " + path)
+            artifact = parts[1]
+            relative = PurePosixPath(*parts[2:]).as_posix()
+            expected_mode = "%04o" % helper_mode(artifact, relative)
+            if item.get("mode") != expected_mode:
+                raise RuntimeError("niepoprawny tryb w manifescie: " + path)
+            info = zf.getinfo(path)
+            actual_mode = "%04o" % ((info.external_attr >> 16) & 0o777)
+            if actual_mode != expected_mode:
+                raise RuntimeError("niepoprawny bit wykonywalny: " + path)
+            data = zf.read(path)
+            if item.get("size") != len(data) or not isinstance(item.get("size"), int):
+                raise RuntimeError("niezgodny rozmiar helpera: " + path)
+            if item.get("sha256") != sha256_bytes(data):
+                raise RuntimeError("niezgodny sha256 helpera: " + path)
+    return manifest
+
+
+def build_zip(out_dir, helpers_dir=None):
     """Buduje artefakty w out_dir; zwraca (mpackage_path, xml_path, sha)."""
     version = plugin_version()
     xml_path = build_xml.build(out_dir=out_dir)
@@ -77,8 +204,10 @@ def build_zip(out_dir):
 
     mpackage_path = os.path.join(out_dir, PACKAGE + ".mpackage")
     entries = {
-        "config.lua": config_lua(version).encode("utf-8"),
-        build_xml.XML_NAME: xml_bytes,
+        "config.lua": (config_lua(version).encode("utf-8"), 0o644),
+        build_xml.XML_NAME: (xml_bytes, 0o644),
+        "THIRD-PARTY-NOTICES.md": (
+            Path(ROOT, "THIRD-PARTY-NOTICES.md").read_bytes(), 0o644),
     }
     # Ikony panelu (UI-D9): wygenerowane przez build_icons.py do
     # src/arkszept/icons/. W paczce laduja jako icons/<nazwa>.png;
@@ -91,21 +220,42 @@ def build_zip(out_dir):
         if not fname.endswith(".png"):
             continue
         with open(os.path.join(icons_dir, fname), "rb") as f:
-            entries["icons/" + fname] = f.read()
+            entries["icons/" + fname] = (f.read(), 0o644)
+    helper_entries, manifest = collect_helpers(helpers_dir or default_helpers_dir())
+    entries.update(helper_entries)
+    entries[HELPER_MANIFEST] = (
+        (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+        0o644,
+    )
     with zipfile.ZipFile(mpackage_path, "w") as zf:
         for arcname in sorted(entries):
-            write_entry(zf, arcname, entries[arcname])
+            data, mode = entries[arcname]
+            write_entry(zf, arcname, data, mode)
+    inspect_zip(mpackage_path)
     with open(mpackage_path, "rb") as f:
         digest = sha256_bytes(f.read())
     return mpackage_path, xml_path, digest
 
 
 def main():
-    if "--check" in sys.argv:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--inspect")
+    parser.add_argument("--helpers-dir")
+    args = parser.parse_args()
+    if args.inspect:
+        if args.check:
+            parser.error("--inspect i --check sa wzajemnie wykluczajace")
+        manifest = inspect_zip(args.inspect)
+        print("INSPEKCJA OK: %d plikow helpera, manifest SHA-256 i bity POSIX zgodne"
+              % len(manifest["files"]))
+        return
+    helpers_dir = args.helpers_dir or default_helpers_dir()
+    if args.check:
         digests = []
         for _ in range(2):
             with tempfile.TemporaryDirectory() as tmp:
-                _, _, d = build_zip(tmp)
+                _, _, d = build_zip(tmp, helpers_dir=helpers_dir)
                 digests.append(d)
         print("sha256 build #1: " + digests[0])
         print("sha256 build #2: " + digests[1])
@@ -115,7 +265,7 @@ def main():
         return
 
     os.makedirs(OUT_DIR, exist_ok=True)
-    mpackage_path, xml_path, digest = build_zip(OUT_DIR)
+    mpackage_path, xml_path, digest = build_zip(OUT_DIR, helpers_dir=helpers_dir)
     print(digest + "  " + mpackage_path)
     print(sha256_bytes(open(xml_path, "rb").read()) + "  " + xml_path)
 

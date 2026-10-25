@@ -1,4 +1,5 @@
 dist/
+helper-artifacts/
 helper/ha0/build/
 .name-blocklist
 __pycache__/
