@@ -63,6 +63,16 @@ local function failure(code, message)
   return { code = code, message = message, retryable = false }
 end
 
+local function isPermissionError(err)
+  if type(err) ~= "table" or err.code ~= "SPAWN" then return false end
+  local message = string.lower(tostring(err.message or ""))
+  return message:find("permission", 1, true) ~= nil
+    or message:find("eacces", 1, true) ~= nil
+    or message:find("access denied", 1, true) ~= nil
+    or message:find("access is denied", 1, true) ~= nil
+    or message:find("odmowa dost", 1, true) ~= nil
+end
+
 function M.validate(selected, result)
   if type(result) ~= "table" or result.ok ~= true
       or result.protocol ~= 1 or result.operation ~= "probe"
@@ -101,14 +111,20 @@ function M.probe(options, callback)
   end
   local index = 0
   local finished = false
+  local permissionDenied = false
   local function nextAttempt()
     if finished then return end
     index = index + 1
     local attempt = attempts[index]
     if not attempt then
       finished = true
-      callback(nil, failure("MISSING_HELPER",
-        "Nie znaleziono dzialajacego helpera dla tego systemu"))
+      if permissionDenied then
+        callback(nil, failure("HELPER_PERMISSION",
+          "System odmowil uruchomienia helpera; sprawdz uprawnienia pliku"))
+      else
+        callback(nil, failure("MISSING_HELPER",
+          "Nie znaleziono dzialajacego helpera dla tego systemu"))
+      end
       return
     end
     local called = false
@@ -116,7 +132,10 @@ function M.probe(options, callback)
       if called or finished then return end
       called = true
       if err then
-        if err.code == "SPAWN" then nextAttempt() else
+        if err.code == "SPAWN" then
+          if isPermissionError(err) then permissionDenied = true end
+          nextAttempt()
+        else
           finished = true
           callback(nil, err)
         end

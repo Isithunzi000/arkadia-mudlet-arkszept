@@ -91,6 +91,22 @@ test("brak helpera i nieznany OS maja stabilne kody", function()
   end)
 end)
 
+test("odmowa uprawnien nie jest zglaszana jako brak pliku", function()
+  for _, message in ipairs({ "permission denied", "EACCES", "Access is denied",
+      "Odmowa dostepu" }) do
+    -- Asercje PO probe: loader chroni spawn przez pcall, wiec asercja
+    -- wewnatrz callbacku run() bylaby pochlonieta jako blad runnera.
+    local info, failure
+    loader.probe({ os = "linux", home = "/p", run = function(candidate, path, done)
+      done(nil, { code = "SPAWN", message = message })
+    end }, function(result, err)
+      info, failure = result, err
+    end)
+    eq(info, nil); eq(failure.code, "HELPER_PERMISSION", message)
+    assert(failure.message:find("uprawnien", 1, true), message)
+  end
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS audio-loader/" .. t.name) end
   print("AUDIO LOADER OK: " .. #tests .. " grup")

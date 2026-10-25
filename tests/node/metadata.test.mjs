@@ -69,3 +69,26 @@ test("build: M8d preload assembly (package.preload) + proxy spike'owych globali"
   assert.ok(!xml.includes("arkszept.crypto.crypto_lua_"),
     "preload crypto z podwojnym prefiksem");
 });
+
+test("build: F4D rejestruje i uruchamia zagnieżdżone moduły audio", () => {
+  execFileSync("python3", [join(ROOT, "scripts", "build_xml.py")],
+    { cwd: ROOT, encoding: "utf-8" });
+  const xml = readFileSync(
+    join(ROOT, "dist", "arkadia_mudlet_arkszept.xml"), "utf-8");
+  for (const name of ["loader", "process", "runtime"]) {
+    assert.ok(xml.includes("<name>audio_" + name + "</name>"),
+      "XML bez itemu audio_" + name);
+    assert.ok(xml.includes('package.preload["arkszept.audio.' + name + '"] = function('),
+      "XML bez preload audio." + name);
+    assert.ok(xml.includes('package.loaded["arkszept.audio.' + name + '"] = nil'),
+      "bootstrap bez czyszczenia audio." + name);
+    assert.ok(xml.includes('pcall(require, "arkszept.audio.' + name + '")'),
+      "bootstrap bez require audio." + name);
+    assert.ok(xml.includes('arkszept.audio["' + name + '"] = m_' + name),
+      "bootstrap bez publikacji audio." + name);
+  }
+  const bootstrap = xml.slice(xml.indexOf("<name>zz_bootstrap</name>"));
+  assert.ok(bootstrap.indexOf('pcall(require, "arkszept.audio.runtime")')
+      < bootstrap.indexOf('pcall(require, "arkszept.wiring")'),
+    "runner audio musi być gotowy przed wiringiem");
+});

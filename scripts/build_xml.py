@@ -36,7 +36,8 @@ BOOTSTRAP_ORDER = [
     "crypto.sha256", "crypto.hmac", "crypto.hkdf", "crypto.x25519",
     "crypto.aes_gcm",
     "version", "base32", "utf8", "caps", "emoji", "gmcp_objects",
-    "ios", "storage", "timers", "wire", "vos", "webm", "transport",
+    "ios", "storage", "timers", "wire", "vos", "webm",
+    "audio.loader", "audio.process", "audio.runtime", "transport",
     "logic", "ui", "host", "updater", "wiring",
 ]
 
@@ -82,13 +83,13 @@ def meta_script(version, build):
             + PROXY_SCRIPT)
 
 
-def wrap_script(name, body, crypto=False):
+def wrap_script(name, body, namespace=None):
     """Rejestruje moduł jako package.preload (M8d) — chunk NIE wykonuje się
     przy ładowaniu itemu, więc load-time pcall(require, ...) w zależnych
     modułach trafia w preload, a kolejność alfabetyczna itemów XML przestaje
-    decydować. Wykonanie dopiero z bootstrapa (zz_bootstrap). Krypto trafia
-    pod "arkszept.crypto.<nazwa>" (jak dawna publikacja do _G)."""
-    full = "crypto.%s" % name if crypto else name
+    decydować. Wykonanie dopiero z bootstrapa (zz_bootstrap). Moduły
+    zagnieżdżone trafiają do wskazanej przestrzeni arkszept.*."""
+    full = "%s.%s" % (namespace, name) if namespace else name
     return ('package.preload["arkszept.%s"] = function()\n%s\nend\n'
             % (full, body))
 
@@ -103,6 +104,7 @@ def bootstrap_script():
         "-- M8d: bootstrap ładowania modułów (package.preload + require).",
         "arkszept = arkszept or {}",
         "arkszept.crypto = arkszept.crypto or {}",
+        "arkszept.audio = arkszept.audio or {}",
         "",
     ]
     for entry in BOOTSTRAP_ORDER:
@@ -113,8 +115,10 @@ def bootstrap_script():
                 short, short, entry))
         lines.append(
             'if ok_%s then' % short)
-        if "." in entry:
+        if entry.startswith("crypto."):
             lines.append('  arkszept.crypto["%s"] = m_%s' % (short, short))
+        elif entry.startswith("audio."):
+            lines.append('  arkszept.audio["%s"] = m_%s' % (short, short))
         else:
             lines.append('  arkszept["%s"] = m_%s' % (short, short))
         lines.append(
@@ -125,11 +129,11 @@ def bootstrap_script():
 
 
 def collect_scripts():
-    """src/arkszept/*.lua oraz src/arkszept/crypto_lua/*.lua.
+    """Moduły główne oraz zagnieżdżone crypto_lua/ i audio/.
 
-    Kolejność sortowana (determinizm); podkatalogi jako itemy
-    `<name>` z prefiksem `crypto_lua_`. M1: krypto ze spike'a
-    trafia do paczki obok modułów głównych.
+    Kolejność sortowana jest deterministyczna. Prefiks nazwy itemu XML
+    zachowuje płaski format Mudleta, a wrap_script odtwarza właściwą nazwę
+    require: arkszept.crypto.* albo arkszept.audio.*.
     """
     names = sorted(f for f in os.listdir(SRC) if f.endswith(".lua"))
     sub = os.path.join(SRC, "crypto_lua")
@@ -141,9 +145,18 @@ def collect_scripts():
             for f in os.listdir(sub)
             if f.endswith(".lua") and not f.startswith("test")
         )
-    if not names and not prefixed:
+    audio_dir = os.path.join(SRC, "audio")
+    audio = []
+    if os.path.isdir(audio_dir):
+        audio = sorted(
+            ("audio_" + os.path.splitext(f)[0], os.path.join(audio_dir, f))
+            for f in os.listdir(audio_dir)
+            if f.endswith(".lua") and not f.startswith("test")
+        )
+    if not names and not prefixed and not audio:
         raise SystemExit("BŁĄD: brak źródeł Lua w " + SRC)
-    return [(os.path.splitext(f)[0], os.path.join(SRC, f)) for f in names] + prefixed
+    return ([(os.path.splitext(f)[0], os.path.join(SRC, f)) for f in names]
+            + prefixed + audio)
 
 
 def render_xml(version, build):
@@ -154,8 +167,15 @@ def render_xml(version, build):
         with open(path, encoding="utf-8", newline="") as f:
             body = f.read()
         is_crypto = name.startswith("crypto_lua_")
-        short = name[len("crypto_lua_"):] if is_crypto else name
-        blocks.append((name, wrap_script(short, body, crypto=is_crypto)))
+        is_audio = name.startswith("audio_")
+        if is_crypto:
+            short = name[len("crypto_lua_"):]
+        elif is_audio:
+            short = name[len("audio_"):]
+        else:
+            short = name
+        namespace = "crypto" if is_crypto else ("audio" if is_audio else None)
+        blocks.append((name, wrap_script(short, body, namespace=namespace)))
     blocks.append(("zz_bootstrap", bootstrap_script()))
     for sname, body in blocks:
         lines.append('\t\t<Script isActive="yes" isFolder="no">')
