@@ -2235,3 +2235,39 @@ Kontrola pinu pod MinGW zachowuje źródła Codec2 bez zmian; pin, archiwum i
 SHA-256 pozostają nienaruszone. Nie jest to jeszcze dowód zielonego Windows:
 wymagany jest nowy Helper build, `probe` i cztery artefakty. Pozostałe systemy,
 caps `0x12`, wersja, loader i zakres F4+ pozostają bez zmian.
+
+
+## §56 — FALA 3K: zamkniecie macierzy i F3 (2026-10-25)
+
+Commit F3K `257c0686febf46462f7c7b300f401ffb47cd98bb` przeszedł wszystkie
+wymagane zdalne bramki: Tests `40165131298` SUCCESS, Validate XML
+`40165131345` SUCCESS oraz Helper build `40165131301` SUCCESS. W pierwszej
+próbie Helper build zadanie macOS x86_64 wykonało build i `probe`, ale upload
+artefaktu zakończył się timeoutami `ArtifactService/CreateArtifact`; API
+potwierdziło brak artefaktu `macos-x86_64`. Ponowiono wyłącznie nieudane
+zadanie. Attempt 2 zakończył cały run powodzeniem: Windows x86_64, Linux
+x86_64, macOS arm64 i macOS x86_64 mają SUCCESS, a każde zadanie wykonało
+`probe` produkcyjnego helpera.
+
+API potwierdziło cztery końcowe artefakty:
+
+| Artefakt | ID | Rozmiar |
+|---|---:|---:|
+| `linux-x86_64` | `12588535351` | 1 141 592 B |
+| `macos-arm64` | `12587544879` | 810 984 B |
+| `macos-x86_64` | `12587817514` | 868 239 B |
+| `windows-x86_64` | `12588495723` | 4 196 551 B |
+
+Kontrola pobranego artefaktu Windows potwierdziła `arkszept-audio.exe`, DLL
+vcpkg (`libavif`, `libjpeg-62`, `libpng16`, `libsharpyuv`, `libspng`,
+`libturbojpeg`, `libwebp`, `libwebpdecoder`, `libwebpdemux`, `libwebpmux`,
+`libyuv`, `libz`) oraz wymagane DLL runtime MinGW: `libstdc++-6.dll`,
+`libgcc_s_seh-1.dll` i `libwinpthread-1.dll`.
+
+To zamyka zakres F3 i HA1: produkcyjny kontrakt `arkszept-audio`, pełny CLI,
+operacje audio/obrazu, adaptery platform, lokalne negatywy procesów oraz
+macierz czterech buildów mają dowody zakończone powodzeniem. Nie jest to
+twierdzenie o teście fizycznego mikrofonu, odsłuchu, PTT użytkownika ani
+natywnym E2E — należą do F9. Caps pozostaje `0x12`; loader, integracja z
+pluginem, zmiana caps i release pozostają w F4+. PLAT-004 pozostaje
+CZĘŚCIOWE, ponieważ końcowa paczka i release należą do F10.

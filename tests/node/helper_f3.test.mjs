@@ -67,3 +67,16 @@ test('F3: CLI ma testy procesow i produkcyjny build bez hakow', () => {
   assert.match(cmake, /if\(ARKSZEPT_TEST_HOOKS\)/);
   assert.match(cmake, /target_compile_definitions\(arkszept-audio PRIVATE ARKSZEPT_TEST_HOOKS=1\)/);
 });
+
+test('F3: zamkniecie HA1 ma dowod czterech buildow i artefaktow', () => {
+  const verification = read('docs/WERYFIKACJE.md');
+  const plan = read('PLAN.md');
+  assert.match(verification, /## §56 — FALA 3K: zamkniecie macierzy i F3/);
+  for (const evidence of ['40165131298', '40165131345', '40165131301',
+                          '12588535351', '12587544879', '12587817514', '12588495723',
+                          'libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll']) {
+    assert.ok(verification.includes(evidence), `brak dowodu F3: ${evidence}`);
+  }
+  assert.match(plan, /- \[x\] HA1 spec \+ repo \+ macierz CI helpera \(F3; zamkniecie: 2026-10-25;[\s\S]*?WERYFIKACJE §56\)/);
+  assert.match(plan, /- \[ \] HA2 integracja paczki \(zielone światło: __\)/);
+});
