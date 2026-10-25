@@ -16,14 +16,20 @@ HERE = Path(__file__).resolve().parent
 DEPS = json.loads((HERE / "dependencies.json").read_text())
 
 
-def download(url, target, expected):
+def download(url, target, expected, source_dir=None, source_name=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == expected:
         return
     temp = target.with_suffix(target.suffix + ".tmp")
-    with urllib.request.urlopen(urllib.request.Request(
-            url, headers={"User-Agent": "arkszept-ha0"}), timeout=120) as src:
-        temp.write_bytes(src.read())
+    if source_dir is not None:
+        source = Path(source_dir) / source_name
+        if not source.is_file():
+            raise RuntimeError("brak lokalnego zrodla: %s" % source)
+        temp.write_bytes(source.read_bytes())
+    else:
+        with urllib.request.urlopen(urllib.request.Request(
+                url, headers={"User-Agent": "arkszept-ha0"}), timeout=120) as src:
+            temp.write_bytes(src.read())
     actual = hashlib.sha256(temp.read_bytes()).hexdigest()
     if actual != expected:
         temp.unlink(missing_ok=True)
@@ -108,6 +114,8 @@ def main():
                         default=Path.home() / ".cache" / "arkszept-ha0")
     parser.add_argument("--cmake-arg", action="append", default=[],
                         help="dodatkowy argument CMake, także dla zależności")
+    parser.add_argument("--source-dir", type=Path,
+                        help="katalog przypietych zrodel; wylacza pobieranie sieciowe")
     args = parser.parse_args()
     root = args.dir.resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -115,7 +123,8 @@ def main():
 
     c2 = DEPS["codec2"]
     archive = root / "codec2.tar.gz"
-    download(c2["url"], archive, c2["archiveSha256"])
+    download(c2["url"], archive, c2["archiveSha256"],
+             source_dir=args.source_dir, source_name="codec2.tar.gz")
     source = root / ("codec2-" + c2["commit"])
     if not source.exists():
         with tarfile.open(archive) as tar:
@@ -131,7 +140,8 @@ def main():
 
     opus = DEPS["opus"]
     opus_archive = root / "opus.tar.gz"
-    download(opus["url"], opus_archive, opus["archiveSha256"])
+    download(opus["url"], opus_archive, opus["archiveSha256"],
+             source_dir=args.source_dir, source_name="opus.tar.gz")
     opus_source = root / ("opus-" + opus["commit"])
     if not opus_source.exists():
         with tarfile.open(opus_archive) as tar:
@@ -147,8 +157,10 @@ def main():
 
     mini = DEPS["miniaudio"]
     mini_dir = root / "miniaudio"
-    download(mini["headerUrl"], mini_dir / "miniaudio.h", mini["headerSha256"])
-    download(mini["licenseUrl"], mini_dir / "LICENSE", mini["licenseSha256"])
+    download(mini["headerUrl"], mini_dir / "miniaudio.h", mini["headerSha256"],
+             source_dir=args.source_dir, source_name="miniaudio/miniaudio.h")
+    download(mini["licenseUrl"], mini_dir / "LICENSE", mini["licenseSha256"],
+             source_dir=args.source_dir, source_name="miniaudio/LICENSE")
     codec2_library = built_library(build, {"libcodec2.a", "codec2.lib"})
     opus_library = built_library(opus_build, {"libopus.a", "opus.lib"})
     print("CODEC2_ROOT=" + str(source))

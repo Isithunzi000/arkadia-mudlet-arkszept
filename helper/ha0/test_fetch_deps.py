@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest import mock
+import hashlib
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("fetch_deps", HERE / "fetch_deps.py")
@@ -30,6 +31,37 @@ class TestFetchDeps(unittest.TestCase):
             fetch_deps.prepare_build(build, source)
 
             self.assertFalse(build.exists())
+
+    def test_zrodlo_offline_jest_kopiowane_bez_sieci(self):
+        with tempfile.TemporaryDirectory(prefix="arkszept-offline-test-") as tmp:
+            root = Path(tmp)
+            sources = root / "sources"
+            sources.mkdir()
+            payload = b"przypiety material zrodlowy"
+            digest = hashlib.sha256(payload).hexdigest()
+            (sources / "codec2.tar.gz").write_bytes(payload)
+            target = root / "work" / "codec2.tar.gz"
+            with mock.patch.object(fetch_deps.urllib.request, "urlopen") as network:
+                fetch_deps.download("https://invalid.example/codec2", target,
+                                    digest, source_dir=sources,
+                                    source_name="codec2.tar.gz")
+            network.assert_not_called()
+            self.assertEqual(target.read_bytes(), payload)
+
+    def test_uszkodzone_zrodlo_offline_jest_odrzucane(self):
+        with tempfile.TemporaryDirectory(prefix="arkszept-offline-test-") as tmp:
+            root = Path(tmp)
+            sources = root / "sources"
+            sources.mkdir()
+            (sources / "opus.tar.gz").write_bytes("zmienione".encode())
+            target = root / "work" / "opus.tar.gz"
+            with mock.patch.object(fetch_deps.urllib.request, "urlopen") as network:
+                with self.assertRaisesRegex(RuntimeError, "SHA-256"):
+                    fetch_deps.download("https://invalid.example/opus", target,
+                                        "0" * 64, source_dir=sources,
+                                        source_name="opus.tar.gz")
+            network.assert_not_called()
+            self.assertFalse(target.exists())
 
     @mock.patch.object(fetch_deps.subprocess, "run")
     def test_logi_cmake_nie_zanieczyszczaja_stdout_zmiennych(self, run):
