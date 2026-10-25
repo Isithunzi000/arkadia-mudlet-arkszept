@@ -61,12 +61,15 @@ def main():
             names = sorted(zf.namelist())
             icons_dir = os.path.join(ROOT, "src", "arkszept", "icons")
             expected = ["config.lua", "arkadia_mudlet_arkszept.xml",
-                        "THIRD-PARTY-NOTICES.md", build_mpackage.HELPER_MANIFEST]
+                        "THIRD-PARTY-NOTICES.md", build_mpackage.HELPER_MANIFEST,
+                        build_mpackage.THIRD_PARTY_MANIFEST]
             if os.path.isdir(icons_dir):
                 expected += sorted("icons/" + f for f in os.listdir(icons_dir)
                                    if f.endswith(".png"))
             helper_manifest = json.loads(zf.read(build_mpackage.HELPER_MANIFEST))
             expected += [item["path"] for item in helper_manifest["files"]]
+            source_manifest = json.loads(zf.read(build_mpackage.THIRD_PARTY_MANIFEST))
+            expected += [item["path"] for item in source_manifest["files"]]
             if names != sorted(expected):
                 fail("nieoczekiwane wpisy zipa: %r" % names)
             cfg = zf.read("config.lua").decode("utf-8")

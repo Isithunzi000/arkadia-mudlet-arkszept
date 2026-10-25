@@ -7,6 +7,7 @@
 - Wpisy sortowane, FIXED_DATE (1980-01-01), stałe external_attr, ZIP_DEFLATED.
 - XML generowany ze src/ przez build_xml.py i walidowany przed zipem.
 - Cztery kompletne artefakty helpera, manifest SHA-256 i bity wykonywalne POSIX.
+- Zrodla rebuild/relink i licencje w third-party/ z osobnym manifestem SHA-256.
 - Dwukrotny build = identyczny SHA-256 (twarda bramka; release.yml §5).
 
 Wypisuje: ścieżki artefaktów (dist/) i ich SHA-256.
@@ -44,6 +45,7 @@ DESCRIPTION = (
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16
 HELPER_MANIFEST = "helper-manifest.json"
+THIRD_PARTY_MANIFEST = "third-party-manifest.json"
 ARTIFACTS = {
     "windows-x86_64": "arkszept-audio.exe",
     "linux-x86_64": "arkszept-audio",
@@ -141,6 +143,98 @@ def collect_helpers(helpers_dir):
     return entries, {"format": 1, "files": manifest_files}
 
 
+def collect_third_party():
+    """Zbiera zrodla i licencje oraz weryfikuje piny materialow zrodlowych."""
+    root = Path(ROOT) / "third_party"
+    helper = Path(ROOT) / "helper" / "ha0"
+    if not root.is_dir() or root.is_symlink():
+        raise RuntimeError("brak katalogu third_party")
+    entries = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise RuntimeError("symlink w third_party: " + str(path))
+        if path.is_dir():
+            continue
+        if not path.is_file() or "__pycache__" in path.parts:
+            raise RuntimeError("niezwykly plik w third_party: " + str(path))
+        relative = path.relative_to(root).as_posix()
+        data = path.read_bytes()
+        if not data:
+            raise RuntimeError("pusty plik third_party: " + relative)
+        entries["third-party/" + relative] = (data, 0o644)
+    for path in sorted(helper.iterdir()):
+        if path.is_symlink() or not path.is_file() or path.name.startswith("test_"):
+            continue
+        if path.suffix not in (".cpp", ".h", ".mm", ".py", ".json", ".txt"):
+            continue
+        entries["third-party/helper/ha0/" + path.name] = (path.read_bytes(), 0o644)
+    required = {
+        "third-party/README.md", "third-party/rebuild.py",
+        "third-party/sources/codec2.tar.gz", "third-party/sources/opus.tar.gz",
+        "third-party/sources/miniaudio/miniaudio.h",
+        "third-party/sources/miniaudio/LICENSE",
+        "third-party/helper/ha0/CMakeLists.txt",
+        "third-party/helper/ha0/arkszept_audio.cpp",
+        "third-party/helper/ha0/fetch_deps.py",
+        "third-party/helper/ha0/dependencies.json",
+    }
+    missing = required - set(entries)
+    if missing:
+        raise RuntimeError("niekompletny pakiet zrodel: " + ", ".join(sorted(missing)))
+    deps = json.loads(entries["third-party/helper/ha0/dependencies.json"][0])
+    pins = (
+        ("third-party/sources/codec2.tar.gz", deps["codec2"]["archiveSha256"]),
+        ("third-party/sources/opus.tar.gz", deps["opus"]["archiveSha256"]),
+        ("third-party/sources/miniaudio/miniaudio.h", deps["miniaudio"]["headerSha256"]),
+        ("third-party/sources/miniaudio/LICENSE", deps["miniaudio"]["licenseSha256"]),
+    )
+    for path, expected in pins:
+        if sha256_bytes(entries[path][0]) != expected:
+            raise RuntimeError("niezgodny pin zrodla: " + path)
+    items = [{"path": path, "sha256": sha256_bytes(data),
+              "size": len(data), "mode": "0644"}
+             for path, (data, mode) in sorted(entries.items())]
+    return entries, {"format": 1, "files": items}
+
+
+def inspect_third_party(zf, names):
+    try:
+        manifest = json.loads(zf.read(THIRD_PARTY_MANIFEST))
+    except (KeyError, ValueError) as exc:
+        raise RuntimeError("brak poprawnego third-party-manifest.json") from exc
+    if not isinstance(manifest, dict) or manifest.get("format") != 1 \
+            or not isinstance(manifest.get("files"), list):
+        raise RuntimeError("niepoprawny format manifestu zrodel")
+    items = manifest["files"]
+    paths = [item.get("path") if isinstance(item, dict) else None for item in items]
+    if any(not isinstance(path, str) for path in paths) \
+            or paths != sorted(paths) or len(paths) != len(set(paths)):
+        raise RuntimeError("manifest zrodel nie ma posortowanej dokladnej listy")
+    actual = sorted(name for name in names if name.startswith("third-party/"))
+    if paths != actual:
+        raise RuntimeError("paczka nie ma dokladnej listy zrodel z manifestu")
+    required = {"third-party/rebuild.py", "third-party/sources/codec2.tar.gz",
+                "third-party/sources/opus.tar.gz",
+                "third-party/helper/ha0/arkszept_audio.cpp"}
+    if not required.issubset(set(paths)):
+        raise RuntimeError("paczka nie zawiera kompletu zrodel rebuild")
+    for item in items:
+        path = item["path"]
+        parsed = PurePosixPath(path)
+        if parsed.is_absolute() or ".." in parsed.parts \
+                or not path.startswith("third-party/"):
+            raise RuntimeError("niebezpieczna sciezka zrodla: " + path)
+        info = zf.getinfo(path)
+        if item.get("mode") != "0644" \
+                or ((info.external_attr >> 16) & 0o777) != 0o644:
+            raise RuntimeError("niepoprawny tryb zrodla: " + path)
+        data = zf.read(path)
+        if not isinstance(item.get("size"), int) or item["size"] != len(data):
+            raise RuntimeError("niezgodny rozmiar zrodla: " + path)
+        if item.get("sha256") != sha256_bytes(data):
+            raise RuntimeError("niezgodny sha256 zrodla: " + path)
+
+
 def inspect_zip(package_path):
     """Sprawdza manifest, dokladna liste, SHA-256, rozmiary i bity POSIX."""
     with zipfile.ZipFile(package_path) as zf:
@@ -191,6 +285,7 @@ def inspect_zip(package_path):
                 raise RuntimeError("niezgodny rozmiar helpera: " + path)
             if item.get("sha256") != sha256_bytes(data):
                 raise RuntimeError("niezgodny sha256 helpera: " + path)
+        inspect_third_party(zf, names)
     return manifest
 
 
@@ -225,6 +320,12 @@ def build_zip(out_dir, helpers_dir=None):
     entries.update(helper_entries)
     entries[HELPER_MANIFEST] = (
         (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),
+        0o644,
+    )
+    third_party, third_party_manifest = collect_third_party()
+    entries.update(third_party)
+    entries[THIRD_PARTY_MANIFEST] = (
+        (json.dumps(third_party_manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),
         0o644,
     )
     with zipfile.ZipFile(mpackage_path, "w") as zf:

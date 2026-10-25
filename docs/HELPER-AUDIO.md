@@ -28,6 +28,12 @@ Dla codec2 LGPL wymagana jest kompletna oferta odpowiadającego źródła oraz
 informacja o sposobie relinkowania lub użycia biblioteki współdzielonej zgodnie
 z wybraną formą dystrybucji. Notice nie zastępuje rzeczywistej oferty źródła.
 
+F4C3 dostarcza `third-party/`: oryginalne archiwa Codec2 i Opus, pinowany
+miniaudio, źródła produkcyjne helpera, pełne teksty licencji oraz `rebuild.py`.
+Skrypt używa wyłącznie lokalnych źródeł (`fetch_deps.py --source-dir`) i po
+buildzie uruchamia `probe`. `third-party-manifest.json` wiąże rozmiar i SHA-256
+każdego pliku; `build_mpackage.py --inspect` odrzuca braki, nadmiar i zmiany.
+
 ## 2. Wspólny protokół CLI
 
 Każde wywołanie ma jedną operację, jawne ścieżki i kończy się wynikiem JSON.

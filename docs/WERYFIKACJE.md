@@ -2420,3 +2420,35 @@ helper package i 26/26 testow Python.
 Rzeczywista paczka zawiera 66 plikow helpera (34+8+8+16), 190 wpisow lacznie,
 przechodzi `--inspect`, a dwa buildy maja identyczny SHA-256. Licencje i
 rzeczywisty pakiet zrodel LGPL pozostaja w F4C3; ten wpis nie zamyka HA2.
+
+
+## §63 — FALA 4C3: zrodla, licencje i rebuild/relink (2026-10-25)
+
+Pierwszy RED przed implementacja: dwa nowe testy `fetch_deps` odrzucal argumenty
+`source_dir`/`source_name`; cztery testy pakietu zrodel wykazaly brak zrodel,
+manifestu i rebuildu oraz przepuszczanie zmienionych bajtow przez inspekcje.
+Implementacja dodaje tryb offline bez fallbacku sieciowego, oryginalne archiwa
+Codec2/Opus, pinowany miniaudio, zrodla produkcyjne helpera, `rebuild.py`,
+licencje oraz `third-party-manifest.json`. Kazdy plik `third-party/` ma w
+manifescie sciezke, rozmiar, tryb i SHA-256; inspekcja wymaga dokladnej listy.
+Osobny RED wykazal same odsyłacze do systemowych pelnych licencji; dodano
+Apache-2.0, Artistic, CC0-1.0, GFDL-1.2, GPL-2, GPL-3 i LGPL-3. Targeted GREEN:
+fetch deps 7/7, source bundle 4/4, helper package 8/8.
+
+Cztery sumy materialow zrodlowych zgadzaja sie z `dependencies.json`. Rzeczywisty
+`.mpackage` ma 66 plikow helperow, 46 plikow `third-party/` i 237 wpisow
+lacznie. Do dowodu rebuildu wypakowano z niego wylacznie `third-party/` i
+uruchomiono `rebuild.py` w osobnym katalogu. Pierwsza proba zatrzymala sie przed
+kompilacja z powodu braku `cmake` w srodowisku; po instalacji wymaganego
+toolchaina druga przeszla: build Codec2, Opus i helpera z lokalnych zrodel,
+RC=0, poprawny `probe`, Release OFF 1/1. Dodatkowe uruchomienie testow z hakami
+na binarium OFF nie jest bramka rebuildu; produkcyjne CLI 21/21 przechodzi na
+osobnym buildzie testowym z hakami.
+
+Pozostale lokalne GREEN: Lua 33/33, Node 45/45, Python 30/30, CLI 21/21,
+HA0 7/7, deps 7/7, Release OFF 1/1, higiena 355 plikow, metadata, ikony,
+determinizm i inspekcja. Strażnik Node najpierw dal 44/45 przez usuniecie
+oznaczenia HA2 z notices; opis etapu przywrocono bez deklaracji zamkniecia HA2.
+Pierwszy pelny harness zakonczyl sie bledem zasobow `esbuild` przy rownoleglym
+rebuildzie (554 testy przeszly, jeden plik nie wystartowal); powtorzono go bez
+rownoleglej kompilacji. HA2 pozostaje otwarte do F4D/F4E.
