@@ -65,6 +65,39 @@ def inspect_macos(path):
     return parse_otool(run_output(["otool", "-L", str(path)]))
 
 
+def parse_rpaths(text):
+    paths = []
+    in_rpath = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line == "cmd LC_RPATH":
+            in_rpath = True
+        elif in_rpath and line.startswith("path "):
+            paths.append(line[5:].split(" (offset", 1)[0])
+            in_rpath = False
+        elif line.startswith("cmd "):
+            in_rpath = False
+    return paths
+
+
+def resolve_macos_dependency(dependency, parent):
+    if not dependency.startswith("@rpath/"):
+        return Path(dependency)
+    name = dependency[len("@rpath/"):]
+    parent = Path(parent).resolve()
+    candidates = []
+    for entry in parse_rpaths(run_output(["otool", "-l", str(parent)])):
+        entry = entry.replace("@loader_path", str(parent.parent))
+        entry = entry.replace("@executable_path", str(parent.parent))
+        candidates.append(Path(entry) / name)
+    candidates.extend([parent.parent / name, Path("/opt/homebrew/lib") / name,
+                       Path("/usr/local/lib") / name])
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate.resolve()
+    raise RuntimeError("zaleznosc not found: %s (rodzic %s)" % (dependency, parent))
+
+
 def patch_linux(path, rpath):
     subprocess.run(["patchelf", "--set-rpath", rpath, str(path)], check=True)
 
@@ -125,7 +158,8 @@ def bundle_linux(binary, output, inspect=inspect_linux, patch=patch_linux):
     return sorted("lib/" + name for name in copied)
 
 
-def bundle_macos(binary, output, inspect=inspect_macos, edit=edit_macos, sign=sign_macos):
+def bundle_macos(binary, output, inspect=inspect_macos, resolve=resolve_macos_dependency,
+                 edit=edit_macos, sign=sign_macos):
     binary = Path(binary).resolve(); output = Path(output).resolve()
     executable = copy_binary(binary, output)
     library_dir = output / "lib"; library_dir.mkdir(exist_ok=True)
@@ -138,7 +172,7 @@ def bundle_macos(binary, output, inspect=inspect_macos, edit=edit_macos, sign=si
         for source in sorted(inspect(current)):
             if macos_system_library(source):
                 continue
-            origin = Path(source)
+            origin = Path(resolve(source, current)).resolve()
             if not origin.is_file():
                 raise RuntimeError("zaleznosc not found: %s" % origin)
             name = origin.name

@@ -2355,3 +2355,19 @@ zastepuje czterech zdalnych buildow. Nie ma jeszcze w tym wpisie dowodu nowych
 artefaktow macOS ani obnizonego ABI Linux; zostana one zapisane dopiero po
 zielonym Helper build dla tego commita. Paczka `.mpackage`, manifest, notices i
 zrodla LGPL sa kolejnymi krokami F4C. Caps pozostaje `0x12`.
+
+
+## §60 — FALA 4C1: resolver zaleznosci @rpath na macOS (2026-10-25)
+
+Helper build `40219847258` dla commita F4C1 potwierdzil zielony Linux x86_64 na
+Ubuntu 22.04. Zadania macOS arm64 i macOS x86_64 zatrzymaly sie na tym samym
+błedzie bundlera: `libwebp` ma zaleznosc `@rpath/libsharpyuv.0.dylib`, ktora nie
+jest bezwzgledna sciezka i wymaga rozwiazania przez LC_RPATH.
+
+Przed poprawka lokalna regresja z tym kształtem zaleznosci zwróciła RED
+(`bundle_macos()` nie mial resolvera). Implementacja odczytuje LC_RPATH przez
+`otool -l`, rozwiązuje `@loader_path`/`@executable_path`, sprawdza kandydata
+wzgledem rodzica oraz standardowe katalogi Homebrew i odrzuca nierozwiazana
+zaleznosc. GREEN: 6/6 testow bundlera, w tym przechodnie `@rpath` i parser
+LC_RPATH; strażnik workflow pozostaje zielony. Nie jest to jeszcze dowód nowych
+buildow macOS — wymagany jest Helper build dla commita z ta poprawka.

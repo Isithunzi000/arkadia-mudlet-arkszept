@@ -64,12 +64,13 @@ libpng16.so.16 => not found
                 (root / name).write_bytes(name.encode())
             graphs = {
                 "arkszept-audio": [str(root / "libwebp.7.dylib"), "/usr/lib/libSystem.B.dylib"],
-                "libwebp.7.dylib": [str(root / "libsharpyuv.0.dylib")],
+                "libwebp.7.dylib": ["@rpath/libsharpyuv.0.dylib"],
                 "libsharpyuv.0.dylib": ["/usr/lib/libSystem.B.dylib"],
             }
             edits = []
             files = bundle.bundle_macos(
                 binary, root / "out", inspect=lambda path: graphs[path.name],
+                resolve=lambda dependency, parent: root / Path(dependency).name,
                 edit=lambda path, deps, rpath, ident: edits.append((path.name, deps, rpath, ident)),
                 sign=lambda path: None)
             self.assertEqual(files, ["lib/libsharpyuv.0.dylib", "lib/libwebp.7.dylib"])
@@ -81,7 +82,17 @@ libpng16.so.16 => not found
             self.assertEqual(lib[3], "@rpath/libwebp.7.dylib")
             self.assertIn("@rpath/libsharpyuv.0.dylib", lib[1])
 
-    def test_05_macos_systemowa_biblioteka_nie_jest_kopiowana(self):
+    def test_05_macos_czyta_lc_rpath_dla_resolvera(self):
+        text = """Load command 1
+          cmd LC_RPATH
+      cmdsize 40
+         path @loader_path/../lib (offset 12)
+Load command 2
+          cmd LC_ID_DYLIB
+"""
+        self.assertEqual(bundle.parse_rpaths(text), ["@loader_path/../lib"])
+
+    def test_06_macos_systemowa_biblioteka_nie_jest_kopiowana(self):
         self.assertTrue(bundle.macos_system_library("/usr/lib/libSystem.B.dylib"))
         self.assertTrue(bundle.macos_system_library("/System/Library/Frameworks/Cocoa.framework/Cocoa"))
         self.assertFalse(bundle.macos_system_library("/opt/homebrew/lib/libavif.16.dylib"))
