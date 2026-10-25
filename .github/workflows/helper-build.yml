@@ -5,10 +5,12 @@ on:
     paths:
       - 'helper/ha0/**'
       - '.github/workflows/helper-build.yml'
+      - 'scripts/bundle_helper.py'
   pull_request:
     paths:
       - 'helper/ha0/**'
       - '.github/workflows/helper-build.yml'
+      - 'scripts/bundle_helper.py'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
         include:
           - os: windows-latest
             artifact: windows-x86_64
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             artifact: linux-x86_64
           - os: macos-14
             artifact: macos-arm64
@@ -37,7 +39,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake pkg-config libwebp-dev libavif-dev libpng-dev libx11-dev
+          sudo apt-get install -y --no-install-recommends cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libx11-dev
 
       - name: Zaleznosci systemowe macOS
         if: runner.os == 'macOS'
@@ -58,9 +60,26 @@ jobs:
           cmake -S helper/ha0 -B helper/ha0/build-ci \
             -DCMAKE_BUILD_TYPE=Release -DARKSZEPT_TEST_HOOKS=OFF "${args[@]}"
           cmake --build helper/ha0/build-ci --config Release --parallel 2
-          mkdir -p "package/${{ matrix.artifact }}"
-          cp helper/ha0/build-ci/arkszept-audio "package/${{ matrix.artifact }}/"
-          "package/${{ matrix.artifact }}/arkszept-audio" probe
+
+      - name: Przenosny artefakt Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="package/${{ matrix.artifact }}"
+          python3 scripts/bundle_helper.py --platform linux \
+            --binary helper/ha0/build-ci/arkszept-audio --output "$package"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$package/arkszept-audio" probe
+
+      - name: Przenosny artefakt macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="package/${{ matrix.artifact }}"
+          python3 scripts/bundle_helper.py --platform macos \
+            --binary helper/ha0/build-ci/arkszept-audio --output "$package"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$package/arkszept-audio" probe
 
       - name: Zbuduj przypiete zaleznosci i helper Windows
         if: runner.os == 'Windows'

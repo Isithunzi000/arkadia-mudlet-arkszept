@@ -2329,3 +2329,29 @@ F4B nie podpina jeszcze modulu do `build_xml.py`, `wiring.lua` ani publicznego
 UI i nie zmienia caps `0x12`. Pakiet, produkcyjny runner, degradacja oraz
 cleanup zdarzen Mudleta naleza do kolejnych krokow F4; nadawanie VoS pozostaje
 w F5.
+
+
+## §59 — FALA 4C1: przenosne zaleznosci POSIX (2026-10-25)
+
+F4C1 dodaje `scripts/bundle_helper.py` i zmienia dystrybucje helpera POSIX.
+Linux jest budowany na Ubuntu 22.04 zamiast najnowszego runnera. Bundler kopiuje
+przechodnie zaleznosci poza jawnie wyliczonymi bibliotekami systemowymi, ustawia
+`$ORIGIN/lib` dla helpera i `$ORIGIN` dla bibliotek oraz odrzuca kazde
+`not found`. macOS kopiuje drzewo zaleznosci Homebrew, przepisuje wpisy do
+`@rpath`, ustawia `@loader_path/lib`/`@loader_path` i odnawia podpis ad-hoc.
+Workflow wykonuje `probe` dopiero po bundlingu, przez `env -i`.
+
+Pierwszy RED lokalny: brak `scripts/bundle_helper.py`; strażnik workflow na
+starym kodzie wykazal tez `ubuntu-latest`, brak `patchelf`, bundlera i probe po
+bundlingu. GREEN: 5/5 testow grafow Linux/macOS i 5/5 testow pliku
+`helper_f3.test.mjs`. Rzeczywisty smoke na binarium Release z F3 utworzyl
+katalog z helperem i 35 bibliotekami, po czym `env -i ... arkszept-audio probe`
+zwrocil poprawny protokol, OS/arch i capabilities. Ten smoke wykazal dodatkowy
+RED parsera: diagnostyka `GLIBC ... not found` byla mylona z wpisem ladownika.
+Regresja z ta linia najpierw padla, a po filtrze cale 5/5 znow przeszlo.
+
+Lokalny smoke potwierdza mechanizm bundlingu na dostepnym hoście, ale nie
+zastepuje czterech zdalnych buildow. Nie ma jeszcze w tym wpisie dowodu nowych
+artefaktow macOS ani obnizonego ABI Linux; zostana one zapisane dopiero po
+zielonym Helper build dla tego commita. Paczka `.mpackage`, manifest, notices i
+zrodla LGPL sa kolejnymi krokami F4C. Caps pozostaje `0x12`.

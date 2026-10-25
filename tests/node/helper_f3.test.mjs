@@ -57,6 +57,19 @@ test('F3: macierz buduje cztery artefakty bez release', () => {
   }
 });
 
+test('F4C1: artefakty POSIX maja zaleznosci, RPATH i probe po bundlingu', () => {
+  const workflow = read('.github/workflows/helper-build.yml');
+  assert.match(workflow, /os: ubuntu-22\.04/);
+  assert.doesNotMatch(workflow, /os: ubuntu-latest/);
+  assert.match(workflow, /apt-get install[^\n]*patchelf/);
+  assert.match(workflow, /python3 scripts\/bundle_helper\.py --platform linux/);
+  assert.match(workflow, /python3 scripts\/bundle_helper\.py --platform macos/);
+  assert.ok(workflow.includes('env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP"'),
+    'probe musi sprawdzac artefakt w oczyszczonym srodowisku');
+  assert.ok(workflow.indexOf('bundle_helper.py --platform linux') < workflow.indexOf('"$package/arkszept-audio" probe'),
+    'Linux probe nie moze poprzedzac bundlingu');
+});
+
 test('F3: CLI ma testy procesow i produkcyjny build bez hakow', () => {
   const tests = read('helper/ha0/test_production.py');
   for (const scenario of ['busy', 'permission', 'start-hang', 'killed', 'uninstall',
