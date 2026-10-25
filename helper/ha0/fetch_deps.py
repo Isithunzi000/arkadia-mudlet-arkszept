@@ -56,7 +56,8 @@ def built_library(build, names):
 def prepare_codec2_source(source, msvc=None):
     """Dostosowuje flagi i libm w pinowanym Codec2; patch jest idempotentny."""
     if msvc is None:
-        msvc = os.name == "nt"
+        generator = os.environ.get("CMAKE_GENERATOR", "").lower()
+        msvc = os.name == "nt" and "mingw" not in generator
     if not msvc:
         return
     path = source / "CMakeLists.txt"

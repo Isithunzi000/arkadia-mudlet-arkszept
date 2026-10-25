@@ -2207,3 +2207,31 @@ Test, implementacja i ten dowód trafiają w jeden commit F3J. Nie jest to jeszc
 dowód zielonego Windows: wymagany jest kolejny rzeczywisty Helper build i
 potwierdzenie czterech artefaktów. Caps `0x12`, wersja, loader i zakres F4+
 pozostają bez zmian.
+
+
+## §55 — FALA 3K: spójny toolchain MinGW dla Windows (2026-10-25)
+
+F3J usunęła błąd `m.lib`; run `40163654428` przeszedł dalej do właściwej
+biblioteki Codec2, ale Windows zwrócił 569 unikalnych błędów MSVC w 22 plikach.
+Najwcześniejsze przycziny to m.in. tablice o zmiennej długości (`lpc.c`) oraz
+C99 `_Complex`; pozostałe błędy są w dużej części kaskadą tych niezgodności.
+Pinowany Codec2 sprawdza i włącza `gnu11`/`gnu99` tylko w gałęzi `NOT WIN32`.
+Nie jest więc poprawne rozbudowywanie lokalnego patcha o setki zmian źródła.
+Runner `windows-latest` udostępnia GCC/MinGW; F3K zmienia spójnie toolchain
+Codec2, Opus, vcpkg i helpera na MinGW zamiast mieszać niezgodne kompilatory.
+
+RED lokalny strażnika workflow: brak generatora MinGW, triplet nadal
+`x64-windows`, a asercja zakończyła się na pierwszym braku. Drugi RED: 4 pass /
+1 fail — `prepare_codec2_source` traktowało każdy Windows jak MSVC i pod MinGW
+usuwalo wymagane flagi GNU oraz `libm`. Implementacja rozpoznaje generator
+`CMAKE_GENERATOR`; patch MSVC nie jest wykonywany dla MinGW. Workflow ustawia
+`MinGW Makefiles`, `gcc`, `g++` i `x64-mingw-dynamic` dla wszystkich zależności
+oraz helpera, usuwa MSVC-owe `/O2`, odczytuje EXE z katalogu single-config i
+pakuje DLL vcpkg oraz `libstdc++-6.dll`, `libgcc_s_seh-1.dll` i
+`libwinpthread-1.dll` wskazane przez kompilator.
+
+GREEN lokalny: regresje zależności 5/5, strażnik macierzy 3/3, YAML poprawny.
+Kontrola pinu pod MinGW zachowuje źródła Codec2 bez zmian; pin, archiwum i
+SHA-256 pozostają nienaruszone. Nie jest to jeszcze dowód zielonego Windows:
+wymagany jest nowy Helper build, `probe` i cztery artefakty. Pozostałe systemy,
+caps `0x12`, wersja, loader i zakres F4+ pozostają bez zmian.

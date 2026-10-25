@@ -45,7 +45,7 @@ jobs:
 
       - name: Zaleznosci systemowe Windows
         if: runner.os == 'Windows'
-        run: vcpkg install libwebp libavif libpng --triplet x64-windows
+        run: vcpkg install libwebp libavif libpng --triplet x64-mingw-dynamic
 
       - name: Zbuduj przypiete zaleznosci i helper POSIX
         if: runner.os != 'Windows'
@@ -67,15 +67,19 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:CMAKE_GENERATOR = 'MinGW Makefiles'
+          $env:CC = 'gcc'
+          $env:CXX = 'g++'
+          gcc --version
+          g++ --version
           $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
           $deps = python helper/ha0/fetch_deps.py --dir "$env:RUNNER_TEMP/arkszept-deps" `
             --cmake-arg="-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
-            --cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-windows' `
-            --cmake-arg='-DCMAKE_C_FLAGS=/O2'
+            --cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic'
           if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie zbudowac zaleznosci' }
           $args = @('-S', 'helper/ha0', '-B', 'helper/ha0/build-ci',
             '-DCMAKE_BUILD_TYPE=Release', '-DARKSZEPT_TEST_HOOKS=OFF',
-            "-DCMAKE_TOOLCHAIN_FILE=$toolchain", '-DVCPKG_TARGET_TRIPLET=x64-windows')
+            "-DCMAKE_TOOLCHAIN_FILE=$toolchain", '-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic')
           foreach ($line in $deps) {
             if ($line -match '^[A-Z0-9_]+=') { $args += "-D$line" }
           }
@@ -85,8 +89,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build helpera nie powiodl sie' }
           $package = "package/${{ matrix.artifact }}"
           New-Item -ItemType Directory -Force -Path $package | Out-Null
-          Copy-Item helper/ha0/build-ci/Release/arkszept-audio.exe $package/
-          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin/*.dll" $package/
+          Copy-Item helper/ha0/build-ci/arkszept-audio.exe $package/
+          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-mingw-dynamic/bin/*.dll" $package/
+          foreach ($runtime in @('libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll')) {
+            $runtimePath = & g++ "-print-file-name=$runtime"
+            if ($LASTEXITCODE -ne 0 -or $runtimePath -eq $runtime -or
+                -not (Test-Path -PathType Leaf $runtimePath)) {
+              throw "Brak biblioteki uruchomieniowej MinGW: $runtime"
+            }
+            Copy-Item $runtimePath $package/
+          }
           & "$package/arkszept-audio.exe" probe
           if ($LASTEXITCODE -ne 0) { throw 'Probe helpera nie powiodl sie' }
 

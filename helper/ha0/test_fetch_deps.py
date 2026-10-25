@@ -83,6 +83,26 @@ class TestFetchDeps(unittest.TestCase):
             self.assertIn('target_link_libraries(ldpc_noise)', patched)
             self.assertIn('target_link_libraries(codec2 PUBLIC m)', patched)
 
+    def test_codec2_mingw_zachowuje_gnu11_oraz_libm(self):
+        with tempfile.TemporaryDirectory(prefix="arkszept-codec2-test-") as tmp:
+            source = Path(tmp)
+            (source / "src").mkdir()
+            original = (
+                'set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wno-strict-overflow")\n'
+                'set(CMAKE_C_FLAGS_RELEASE "-O3")\n')
+            src_original = 'target_link_libraries(generate_codebook m)\n'
+            (source / "CMakeLists.txt").write_text(original)
+            (source / "src" / "CMakeLists.txt").write_text(src_original)
+
+            with mock.patch.object(fetch_deps.os, "name", "nt"), \
+                    mock.patch.dict(fetch_deps.os.environ,
+                                    {"CMAKE_GENERATOR": "MinGW Makefiles"}):
+                fetch_deps.prepare_codec2_source(source)
+
+            self.assertEqual(original, (source / "CMakeLists.txt").read_text())
+            self.assertEqual(src_original,
+                             (source / "src" / "CMakeLists.txt").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
