@@ -55,6 +55,34 @@ class TestFetchDeps(unittest.TestCase):
             self.assertIn('set(CMAKE_C_FLAGS_RELEASE "/O2")', patched)
             self.assertNotIn('\nset(CMAKE_C_FLAGS_RELEASE "-O3")', patched)
 
+    def test_codec2_msvc_nie_linkuje_posixowej_libm(self):
+        with tempfile.TemporaryDirectory(prefix="arkszept-codec2-test-") as tmp:
+            source = Path(tmp)
+            (source / "src").mkdir()
+            (source / "CMakeLists.txt").write_text(
+                'set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wno-strict-overflow")\n'
+                'set(CMAKE_C_FLAGS_RELEASE "-O3")\n')
+            cmake = source / "src" / "CMakeLists.txt"
+            cmake.write_text(
+                'target_link_libraries(generate_codebook m)\n'
+                'target_link_libraries(fdmdv_mod m)\n'
+                'target_link_libraries(ldpc_noise m)\n'
+                'if(UNIX)\n'
+                '    target_link_libraries(codec2 PUBLIC m)\n'
+                'endif()\n')
+
+            fetch_deps.prepare_codec2_source(source, msvc=True)
+            patched = cmake.read_text()
+            fetch_deps.prepare_codec2_source(source, msvc=True)
+
+            self.assertEqual(patched, cmake.read_text())
+            self.assertNotRegex(
+                patched, r'(?m)^\s*target_link_libraries\([A-Za-z0-9_]+ m\)$')
+            self.assertIn('target_link_libraries(generate_codebook)', patched)
+            self.assertIn('target_link_libraries(fdmdv_mod)', patched)
+            self.assertIn('target_link_libraries(ldpc_noise)', patched)
+            self.assertIn('target_link_libraries(codec2 PUBLIC m)', patched)
+
 
 if __name__ == "__main__":
     unittest.main()

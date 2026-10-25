@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -53,7 +54,7 @@ def built_library(build, names):
 
 
 def prepare_codec2_source(source, msvc=None):
-    """Oslania flagi GCC w pinowanym Codec2; patch jest idempotentny."""
+    """Dostosowuje flagi i libm w pinowanym Codec2; patch jest idempotentny."""
     if msvc is None:
         msvc = os.name == "nt"
     if not msvc:
@@ -83,6 +84,16 @@ def prepare_codec2_source(source, msvc=None):
             raise RuntimeError("nieoczekiwany CMakeLists Codec2: " + old)
         text = text.replace(old, new)
     path.write_text(text)
+
+    # MSVC ma funkcje matematyczne w CRT i nie udostepnia osobnej libm.
+    # Reguly z PUBLIC m pozostaja nietkniete: sa juz objete warunkiem UNIX.
+    src_cmake = source / "src" / "CMakeLists.txt"
+    if src_cmake.is_file():
+        src_text = src_cmake.read_text()
+        src_text = re.sub(
+            r"target_link_libraries\(([A-Za-z0-9_]+) m\)",
+            r"target_link_libraries(\1)", src_text)
+        src_cmake.write_text(src_text)
 
 
 def run_cmake(args):

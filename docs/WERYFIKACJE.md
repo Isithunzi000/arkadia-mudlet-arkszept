@@ -2182,3 +2182,28 @@ powtórne wykonanie patcha nie zmienia pliku, a rzeczywisty pinowany
 testowej błędnie zakazywała także gałęzi `-O3` dla nie-MSVC; poprawiono ją tak,
 by zakazywała wyłącznie nieosłoniętej linii, bez złagodzenia wymagania dla
 MSVC. Test i implementacja trafiają w jeden commit F3I.
+
+
+## §54 — FALA 3J: linkowanie Codec2 bez POSIX-owej libm pod MSVC (2026-10-25)
+
+Build F3I `40115645498` potwierdził zniknięcie `D8021`: nagłówki i funkcje
+matematyczne zostały wykryte, a `generate_codebook.c` skompilował się. Windows
+zatrzymał się dopiero na linkerze: `LNK1181: cannot open input file 'm.lib'`.
+Linux x86_64, macOS arm64 i macOS x86_64 zakończyły się powodzeniem. Analiza
+pinowanego `src/CMakeLists.txt` wykazała sześć nieosłoniętych reguł
+`target_link_libraries(<narzędzie> m)`; reguła `codec2 PUBLIC m` była już pod
+`if(UNIX)` i nie wymagała zmiany.
+
+RED lokalny nowej regresji: 3 pass / 1 fail — trzy reprezentatywne reguły
+nadal linkowały `m` po wykonaniu starego patcha. Implementacja usuwa argument
+`m` wyłącznie z reguł o bezpośredniej postaci `target_link_libraries(nazwa m)`
+pod MSVC, pozostawiając regułę Unix `codec2 PUBLIC m` bez zmian. MSVC korzysta
+z funkcji matematycznych CRT i nie ma osobnej `libm`. GREEN: 4/4, patch jest
+idempotentny. Kontrola na kopii rzeczywistego pinowanego źródła potwierdziła
+6/6 poprawionych reguł i zachowanie warunkowej reguły Unix. Archiwum, commit
+i SHA-256 Codec2 pozostają niezmienione; Linux i macOS nie są patchowane.
+
+Test, implementacja i ten dowód trafiają w jeden commit F3J. Nie jest to jeszcze
+dowód zielonego Windows: wymagany jest kolejny rzeczywisty Helper build i
+potwierdzenie czterech artefaktów. Caps `0x12`, wersja, loader i zakres F4+
+pozostają bez zmian.
