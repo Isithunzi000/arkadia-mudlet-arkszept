@@ -1,0 +1,141 @@
+-- ArkSzept Mudlet — wybor helpera per OS/arch i walidacja probe (F4A).
+-- Modul nie wykonuje powloki ani nie zgaduje architektury po sciezce.
+-- Runner jest wstrzykiwany przez adapter procesow; kazdy kandydat i kazda
+-- sciezka sa probowane najwyzej raz, wylacznie po bledzie uruchomienia.
+
+local M = {}
+
+local function canonicalOs(osName)
+  local value = string.lower(tostring(osName or ""))
+  if value == "mac" or value == "darwin" or value == "osx" then return "macos" end
+  return value
+end
+
+local function canonicalArch(arch)
+  local value = string.lower(tostring(arch or ""))
+  if value == "amd64" or value == "x64" then return "x86_64" end
+  if value == "aarch64" then return "arm64" end
+  return value
+end
+
+function M.artifactFor(osName, arch)
+  local os = canonicalOs(osName)
+  local cpu = canonicalArch(arch)
+  if os == "windows" and cpu == "x86_64" then return "windows-x86_64" end
+  if os == "linux" and cpu == "x86_64" then return "linux-x86_64" end
+  if os == "macos" and cpu == "x86_64" then return "macos-x86_64" end
+  if os == "macos" and cpu == "arm64" then return "macos-arm64" end
+  return nil
+end
+
+local function candidate(osName, arch)
+  local os = canonicalOs(osName)
+  local cpu = canonicalArch(arch)
+  local id = M.artifactFor(os, cpu)
+  if not id then return nil end
+  return {
+    id = id, os = os, arch = cpu,
+    executable = os == "windows" and "arkszept-audio.exe" or "arkszept-audio",
+  }
+end
+
+function M.candidates(osName)
+  local os = canonicalOs(osName)
+  if os == "macos" then
+    return { candidate(os, "arm64"), candidate(os, "x86_64") }
+  end
+  local one = candidate(os, "x86_64")
+  return one and { one } or {}
+end
+
+function M.paths(home, selected)
+  assert(type(selected) == "table" and selected.id and selected.executable,
+    "niepoprawny kandydat helpera")
+  local base = tostring(home or "."):gsub("/+$", "")
+  local relative = "/helper/" .. selected.id .. "/" .. selected.executable
+  return {
+    base .. "/arkadia_mudlet_arkszept" .. relative,
+    base .. relative,
+  }
+end
+
+local function failure(code, message)
+  return { code = code, message = message, retryable = false }
+end
+
+function M.validate(selected, result)
+  if type(result) ~= "table" or result.ok ~= true
+      or result.protocol ~= 1 or result.operation ~= "probe"
+      or type(result.data) ~= "table" then
+    return nil, failure("BAD_DATA", "Helper zwrocil niepoprawny wynik probe")
+  end
+  local data = result.data
+  if data.os ~= selected.os or data.arch ~= selected.arch
+      or type(data.helper) ~= "string" or data.helper == ""
+      or type(data.capabilities) ~= "table" then
+    return nil, failure("BAD_DATA", "Probe helpera jest niezgodny z OS/architektura")
+  end
+  return {
+    id = selected.id, os = selected.os, arch = selected.arch,
+    version = data.helper, dependencies = data.dependencies or {},
+    capabilities = data.capabilities,
+  }
+end
+
+-- run(selected, path, done) wykonuje jedno `probe --result PLIK`.
+-- done(result, err) oddaje wynik juz sparsowany. BAD_DATA/TIMEOUT/BUSY itd.
+-- koncza od razu; SPAWN pozwala przejsc do innej sciezki lub architektury.
+function M.probe(options, callback)
+  assert(type(options) == "table" and type(options.run) == "function",
+    "loader wymaga runnera probe")
+  assert(type(callback) == "function", "loader wymaga callbacku")
+  local attempts = {}
+  for _, selected in ipairs(M.candidates(options.os)) do
+    for _, path in ipairs(M.paths(options.home, selected)) do
+      attempts[#attempts + 1] = { selected = selected, path = path }
+    end
+  end
+  if #attempts == 0 then
+    callback(nil, failure("UNSUPPORTED", "Ten system nie ma wspieranego helpera"))
+    return
+  end
+  local index = 0
+  local finished = false
+  local function nextAttempt()
+    if finished then return end
+    index = index + 1
+    local attempt = attempts[index]
+    if not attempt then
+      finished = true
+      callback(nil, failure("MISSING_HELPER",
+        "Nie znaleziono dzialajacego helpera dla tego systemu"))
+      return
+    end
+    local called = false
+    local function done(result, err)
+      if called or finished then return end
+      called = true
+      if err then
+        if err.code == "SPAWN" then nextAttempt() else
+          finished = true
+          callback(nil, err)
+        end
+        return
+      end
+      local info, invalid = M.validate(attempt.selected, result)
+      if not info then
+        finished = true
+        callback(nil, invalid)
+        return
+      end
+      info.path = attempt.path
+      finished = true
+      callback(info)
+    end
+    local ok, runnerError = pcall(options.run, attempt.selected, attempt.path, done)
+    if not ok then done(nil, failure("SPAWN", tostring(runnerError))) end
+  end
+  nextAttempt()
+end
+
+return M

@@ -2271,3 +2271,26 @@ twierdzenie o teście fizycznego mikrofonu, odsłuchu, PTT użytkownika ani
 natywnym E2E — należą do F9. Caps pozostaje `0x12`; loader, integracja z
 pluginem, zmiana caps i release pozostają w F4+. PLAT-004 pozostaje
 CZĘŚCIOWE, ponieważ końcowa paczka i release należą do F10.
+
+
+## §57 — FALA 4A: deterministyczny loader OS/arch i walidacja probe (2026-10-25)
+
+F4 rozpoczyna integrację bez zmiany produkcyjnego CLI. Loader ma cztery
+identyfikatory zgodne z macierzą F3 i nie wywołuje `uname`, powłoki ani
+łączonego polecenia. Windows i Linux mają po jednym wspieranym wariancie;
+macOS sprawdza arm64 przed x86_64. Każdy kandydat oraz każda z dwóch znanych
+lokalizacji paczki są próbowane najwyżej raz i wyłącznie po błędzie startu.
+Zły JSON, niezgodny protokół, operacja, OS, architektura, pusta wersja albo
+brak capabilities kończą wybór bez drugiej próby.
+
+RED lokalny nowego testu na starym kodzie: brak modułu
+`src/arkszept/audio/loader.lua`. GREEN: 6/6 grup — mapowanie i normalizacja
+architektury, ścieżki ze spacjami, rzeczywisty kształt `probe`, kontrolowany
+fallback macOS, brak fallbacku po złym wyniku oraz stabilne kody
+`MISSING_HELPER`/`UNSUPPORTED`. Probe helpera zwraca `macos`, natomiast
+Mudlet `getOS()` zwraca `mac`; loader normalizuje te nazwy jawnie.
+
+Ten krok dostarcza czysty kontrakt wyboru i walidacji. Asynchroniczny runner
+`spawn`, timeouty oraz cleanup procesów należą do F4B; pakiet i publiczna
+degradacja nie są jeszcze przez ten wpis deklarowane jako gotowe. Caps
+pozostaje `0x12`, a zakres F5+ nie jest uruchamiany.
