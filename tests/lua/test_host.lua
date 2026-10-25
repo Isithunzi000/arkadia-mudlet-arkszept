@@ -9,6 +9,43 @@ local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
 stub.install()
 _G.arkszept = {}
 
+-- F4D: atrapowy runner podpinany przez prawdziwy wiring. Stary wiring
+-- nie uruchamia go wcale — nowe testy cyklu zycia maja przez to RED.
+local audioFake = { starts = 0, stops = {}, nextError = nil }
+package.preload["arkszept.audio.runtime"] = function()
+  return { new = function(options)
+    local runtime = { state = "new", capabilities = {}, info = nil, error = nil }
+    function runtime:start()
+      audioFake.starts = audioFake.starts + 1
+      local err = audioFake.nextError
+      if err then
+        runtime.state, runtime.error, runtime.info, runtime.capabilities =
+          "unavailable", err, nil, {}
+      else
+        runtime.state, runtime.error = "ready", nil
+        runtime.info = { path = "/helper/arkszept-audio", version = "f4-host" }
+        runtime.capabilities = { record = true, syntheticMarker = true }
+      end
+      if options.onStatus then
+        options.onStatus(runtime.state, runtime.info, runtime.error)
+      end
+      if runtime.state == "ready" then return runtime.info end
+      return nil, runtime.error
+    end
+    function runtime:supports(name)
+      return self.state == "ready" and self.capabilities[name] == true
+    end
+    function runtime:stopAll(reason)
+      audioFake.stops[#audioFake.stops + 1] = reason
+      runtime.state = "stopped"
+      runtime.info, runtime.capabilities = nil, {}
+      return 1
+    end
+    return runtime
+  end }
+end
+package.loaded["arkszept.audio.runtime"] = nil
+
 -- Czysty profil: stub home jest na dysku (/tmp), a storage czyta kontakty
 -- przy bootstrapie wiring — resztki z poprzedniego runu psułyby H2.
 os.execute('rm -rf "' .. stub.state().config.home .. '"')
@@ -370,15 +407,29 @@ local function t_teardown()
   assert(host.isOpen() == true, "panel otwiera sie po teardown")
 end
 
--- --- H15: restart wiringu — revive musi przypisac maszyne do kontaktu ---
+-- --- H15: restart wiringu — audio, kontakt, sesja, historia i ustawienia ---
 local function t_restart_revives_machine()
+  assert(audioFake.starts == 1 and wiring.audio and wiring.audio.state == "ready",
+    "bootstrap: produkcyjny runner audio wystartowal raz")
+  assert(wiring.audio:supports("syntheticMarker"),
+    "capabilities pochodza z probe runnera")
+  assert(loaded.caps.ARKSZEPT_CAPS == 0x12,
+    "F4D nie podnosi publicznych caps")
+
   local c = wiring.addContact("Restart", "restartu", "restartowi")
   c.machine.state = "sparowany"
   c.machine.fp8 = { 7, 6, 5, 4 }
   c.machine.session.rekey({ 1, 2, 3 }, { 4, 5, 6 })
+  c.voiceMuted = true
+  logic.appendHistory(c, { ts = 123, dir = "in", text = "historia przed restartem" })
+  loaded.storage.saveTtlSec(c.name, 120)
+  savePrefs("restart.setting", "zachowane")
   assert(c.machine.persist(), "snapshot maszyny przed restartem")
   assert(loaded.storage.saveContacts(wiring.contacts), "kontakty przed restartem")
+  local starts = audioFake.starts
   wiring.bootstrap()
+  assert(audioFake.starts == starts + 1 and audioFake.stops[#audioFake.stops] == "reload",
+    "restart: stary runner zatrzymany przed nowym startem")
   local restored = wiring.find("Restart")
   assert(restored and restored.machine,
     "restart: revive przypisuje maszyne do kontaktu")
@@ -387,6 +438,45 @@ local function t_restart_revives_machine()
     "restart: maszyna i sesja odzyskane ze snapshotu")
   assert(restored.history and restored.dative == "restartowi",
     "restart: rekord kontaktu zachowany")
+  assert(restored.history[#restored.history].text == "historia przed restartem",
+    "restart: historia odzyskana")
+  assert(restored.voiceMuted == true and loaded.storage.loadTtlSec("Restart") == 120,
+    "restart: ustawienia kontaktu odzyskane")
+  assert(loadPrefs("restart.setting") == "zachowane",
+    "restart: ustawienia panelu odzyskane")
+
+  -- Konkretna degradacja nie moze wylaczyc podstawowych funkcji pluginu.
+  audioFake.nextError = { code = "HELPER_PERMISSION", message = "brak uprawnien" }
+  local echoes = #stub.state().mainEchoes
+  wiring.bootstrap()
+  assert(wiring.audio.state == "unavailable", "degradacja: audio niedostepne")
+  local noticed = false
+  for i = echoes + 1, #stub.state().mainEchoes do
+    if stub.state().mainEchoes[i]:find("HELPER_PERMISSION", 1, true) then noticed = true end
+  end
+  assert(noticed, "degradacja: komunikat zawiera konkretny kod uprawnien")
+  restored = wiring.find("Restart")
+  restored.encryptOut = false
+  local sent = logic.sendText(restored, "tekst bez helpera")
+  assert(sent and sent.ok, "degradacja: tekst nadal dziala")
+
+  local epoch = logic.epochOf(restored)
+  logic.appendHistory(restored, { ts = 124, dir = "out", text = "reakcja",
+    counter = 77, epoch = epoch })
+  local reactionEntry = restored.history[#restored.history]
+  logic.reactionIncoming(restored, 1, 77)
+  assert(reactionEntry.reactions and reactionEntry.reactions[1].emoji == 1,
+    "degradacja: reakcje nadal dzialaja")
+  local imageEntry = logic.handleImage(restored, {
+    format = 1, width = 1, height = 1, caption = {}, bytes = { 137, 80, 78, 71 },
+  }, 78, 1)
+  assert(imageEntry and imageEntry.image and imageEntry.image.path,
+    "degradacja: podstawowy IoS nadal zapisuje obraz")
+  local imageFile = assert(io.open(imageEntry.image.path, "rb"))
+  imageFile:close()
+  audioFake.nextError = nil
+  wiring.bootstrap()
+  assert(wiring.audio.state == "ready", "restart po degradacji odzyskuje runner")
 end
 
 -- --- H16: kazda mutacja historii zapisuje sie przed restartem ---
@@ -406,9 +496,32 @@ local function t_history_persists_each_mutation()
     "historia: wpis wychodzacy zapisany natychmiast")
 end
 
+-- --- H17: wyjscie i deinstalacja zatrzymuja wszystkie procesy audio ---
+local function t_audio_exit_and_uninstall()
+  local stops = #audioFake.stops
+  stub.emitEvent("sysExitEvent")
+  assert(#audioFake.stops == stops + 1 and audioFake.stops[#audioFake.stops] == "exit",
+    "sysExitEvent: stopAll('exit')")
+  assert(wiring.audio.state == "stopped", "sysExitEvent: runner zatrzymany")
+
+  local starts = audioFake.starts
+  wiring.bootstrap()
+  assert(audioFake.starts == starts + 1 and wiring.audio.state == "ready",
+    "restart po sysExitEvent: nowy runner gotowy")
+
+  stops = #audioFake.stops
+  stub.emitEvent("sysUninstallPackage", "sysUninstallPackage", "inna-paczka")
+  assert(#audioFake.stops == stops, "deinstalacja innej paczki nie rusza audio")
+  stub.emitEvent("sysUninstallPackage", "sysUninstallPackage", "arkszept")
+  assert(#audioFake.stops == stops + 1
+    and audioFake.stops[#audioFake.stops] == "uninstall",
+    "sysUninstallPackage('arkszept'): stopAll('uninstall')")
+  assert(wiring.audio.state == "stopped", "deinstalacja: runner zatrzymany")
+end
+
 return function()
   t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
   t_menu(); t_form_add(); t_form_edit(); t_ttl(); t_banner()
   t_banner_offer(); t_emoji(); t_teardown(); t_restart_revives_machine()
-  t_history_persists_each_mutation()
+  t_history_persists_each_mutation(); t_audio_exit_and_uninstall()
 end

@@ -10,6 +10,7 @@ local okT, transport = pcall(require, "arkszept.transport")
 local okS, storage = pcall(require, "arkszept.storage")
 local okTi, timers = pcall(require, "arkszept.timers")
 local okC, caps = pcall(require, "arkszept.caps")
+local okA, audioRuntime = pcall(require, "arkszept.audio.runtime")
 if not (okW and okL and okT and okS) then
   return { _error = "arkszept.wiring: brak wymaganego modulu" }
 end
@@ -143,6 +144,75 @@ local function printGame(text)
   elseif type(echo) == "function" then
     echo(s .. "\n")
   end
+end
+
+-- F4D: jeden runner na instancje wiringu. Probe i capabilities dostarcza
+-- runtime; wiring jedynie publikuje stan, sygnalizuje degradacje i pilnuje
+-- cyklu zycia procesow. Brak audio nigdy nie blokuje reszty pluginu.
+local function audioError(err, fallbackCode)
+  if type(err) == "table" then return err end
+  return { code = fallbackCode or "AUDIO_UNAVAILABLE",
+    message = tostring(err or "Helper audio jest niedostepny") }
+end
+
+local function reportAudioStatus(state, info, err)
+  if state ~= "unavailable" then return end
+  local failure = audioError(err)
+  printGame("ArkSzept: helper audio niedostępny ["
+    .. tostring(failure.code or "AUDIO_UNAVAILABLE") .. "]: "
+    .. tostring(failure.message or "nieznany błąd"))
+end
+
+local function unavailableAudio(err)
+  local runner = { state = "unavailable", info = nil,
+    error = audioError(err), capabilities = {} }
+  function runner:supports() return false end
+  function runner:run(arguments, options, callback)
+    if type(callback) == "function" then callback(nil, self.error) end
+    return nil, self.error
+  end
+  function runner:stopAll()
+    self.state, self.info, self.capabilities = "stopped", nil, {}
+    return 0
+  end
+  return runner
+end
+
+local function stopAudio(reason)
+  local runner = M.audio
+  if runner and type(runner.stopAll) == "function" then
+    local ok, err = pcall(runner.stopAll, runner, reason)
+    if not ok then
+      runner.state = "stopped"
+      runner.error = audioError(err, "AUDIO_CLEANUP")
+    end
+  end
+end
+
+local function startAudio()
+  stopAudio("reload")
+  if not okA or type(audioRuntime) ~= "table"
+      or type(audioRuntime.new) ~= "function" then
+    M.audio = unavailableAudio({ code = "AUDIO_UNAVAILABLE",
+      message = "Moduł runnera audio jest niedostępny" })
+    reportAudioStatus(M.audio.state, nil, M.audio.error)
+    return nil, M.audio.error
+  end
+  local okNew, runner = pcall(audioRuntime.new, { onStatus = reportAudioStatus })
+  if not okNew or type(runner) ~= "table" then
+    M.audio = unavailableAudio(audioError(runner, "AUDIO_INIT"))
+    reportAudioStatus(M.audio.state, nil, M.audio.error)
+    return nil, M.audio.error
+  end
+  M.audio = runner
+  local okStart, info, err = pcall(runner.start, runner)
+  if not okStart then
+    runner.state, runner.info, runner.capabilities = "unavailable", nil, {}
+    runner.error = audioError(info, "AUDIO_START")
+    reportAudioStatus(runner.state, nil, runner.error)
+    return nil, runner.error
+  end
+  return info, err
 end
 
 local dispatchInner -- deklaracja w przod (decodeAndDispatch ja wywoluje)
@@ -639,6 +709,7 @@ local function revive(c, savedMachine)
 end
 
 function M.bootstrap()
+  startAudio()
   initEntropy()
   M.contacts = storage.loadContacts(revive)
   logic.contacts = M.contacts
@@ -672,15 +743,17 @@ function M.bootstrap()
   end
 end
 
--- sysExitEvent: snapshot kontaktow (M4-D2).
+-- sysExitEvent: snapshot kontaktow (M4-D2) i stop wszystkich procesow.
 local function onSysExitEvent()
   storage.saveContacts(M.contacts)
+  stopAudio("exit")
 end
 
 -- sysUninstallPackage: posprzataj triggery/akapia paczki (M4-D3).
 -- A5: reset stanu wyboru odbiorcow multicastu (bez tego restart pluginu
 -- wisi ze zaznaczeniami po kontaktach, ktorych juz nie ma w pamieci).
 local function onSysUninstallPackage(event, name)
+  if name == "arkszept" then stopAudio("uninstall") end
   if name == "arkszept" and transport.teardown then
     transport.teardown()
     local okU, ui = pcall(require, "arkszept.ui")
