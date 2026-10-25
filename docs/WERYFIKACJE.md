@@ -2371,3 +2371,19 @@ wzgledem rodzica oraz standardowe katalogi Homebrew i odrzuca nierozwiazana
 zaleznosc. GREEN: 6/6 testow bundlera, w tym przechodnie `@rpath` i parser
 LC_RPATH; strażnik workflow pozostaje zielony. Nie jest to jeszcze dowód nowych
 buildow macOS — wymagany jest Helper build dla commita z ta poprawka.
+
+
+## §61 — FALA 4C1: zachowanie SONAME przy symlinkach Homebrew (2026-10-25)
+
+Pierwszy build z resolverem (`40221023923`) przeszedl na macOS arm64 etap
+kopiowania, przepisania zaleznosci i podpisow, ale zbundlowany `probe` zglosil
+brak `@rpath/libwebp.7.dylib`. Zrodlo Homebrew jest symlinkiem do
+`libwebp.7.2.0.dylib`; bundler po `resolve()` wzial nazwe celu zamiast nazwy
+wymaganej przez Mach-O.
+
+Lokalna regresja modeluje dokladnie ten symlink i najpierw daje RED: graf nie
+moze zostac przejrzany pod nieoczekiwana nazwa wersjonowana. Implementacja
+rozwiazuje zawartosc zrodla, lecz zapisuje biblioteke pod nazwa z wpisu
+zaleznosci (SONAME). GREEN: 6/6 testow bundlera, zachowana nazwa
+`libwebp.7.dylib`, przechodni `@rpath` i dotychczasowy Linux bez zmian. Dalej
+wymagany jest zielony `probe` swiezych artefaktow macOS w kolejnym Helper build.

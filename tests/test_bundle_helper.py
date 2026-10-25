@@ -60,7 +60,7 @@ libpng16.so.16 => not found
     def test_04_macos_przepisuje_cale_drzewo_do_loader_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); binary = root / "arkszept-audio"; binary.write_bytes(b"bin")
-            for name in ["libwebp.7.dylib", "libsharpyuv.0.dylib"]:
+            for name in ["libwebp.7.2.0.dylib", "libsharpyuv.0.dylib"]:
                 (root / name).write_bytes(name.encode())
             graphs = {
                 "arkszept-audio": [str(root / "libwebp.7.dylib"), "/usr/lib/libSystem.B.dylib"],
@@ -70,7 +70,9 @@ libpng16.so.16 => not found
             edits = []
             files = bundle.bundle_macos(
                 binary, root / "out", inspect=lambda path: graphs[path.name],
-                resolve=lambda dependency, parent: root / Path(dependency).name,
+                resolve=lambda dependency, parent: root / (
+                    "libwebp.7.2.0.dylib" if dependency.endswith("libwebp.7.dylib")
+                    else Path(dependency).name),
                 edit=lambda path, deps, rpath, ident: edits.append((path.name, deps, rpath, ident)),
                 sign=lambda path: None)
             self.assertEqual(files, ["lib/libsharpyuv.0.dylib", "lib/libwebp.7.dylib"])

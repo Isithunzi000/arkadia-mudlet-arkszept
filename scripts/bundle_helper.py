@@ -175,7 +175,8 @@ def bundle_macos(binary, output, inspect=inspect_macos, resolve=resolve_macos_de
             origin = Path(resolve(source, current)).resolve()
             if not origin.is_file():
                 raise RuntimeError("zaleznosc not found: %s" % origin)
-            name = origin.name
+            # Nazwa wymagana przez Mach-O (SONAME), nie nazwa celu symlinku.
+            name = Path(source).name
             target = library_dir / name
             previous = copied.get(name)
             if previous is not None and previous != origin:
