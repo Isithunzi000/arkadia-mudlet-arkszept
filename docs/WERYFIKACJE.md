@@ -2294,3 +2294,38 @@ Ten krok dostarcza czysty kontrakt wyboru i walidacji. Asynchroniczny runner
 `spawn`, timeouty oraz cleanup procesów należą do F4B; pakiet i publiczna
 degradacja nie są jeszcze przez ten wpis deklarowane jako gotowe. Caps
 pozostaje `0x12`, a zakres F5+ nie jest uruchamiany.
+
+
+## §58 — FALA 4B: nadzor procesow, timeout i cleanup (2026-10-25)
+
+F4B dodaje osobny modul `src/arkszept/audio/process.lua`. Kazde wywolanie uzywa
+kontraktu Mudleta `spawn(readFunction, executable, ...argv)`: sciezka helpera,
+operacja, parametry i sciezka `--result` sa osobnymi argumentami, bez powloki.
+Identyfikator sesji jest walidowany przed startem, nie trafia do nazwy pliku
+wyniku, a drugi start aktywnej sesji zwraca `BUSY`. Nie ma automatycznej drugiej
+proby po bledzie.
+
+Nadzor odpytuje wynik `--result` bez blokowania Lua. Niekompletny JSON podczas
+pracy procesu oczekuje na atomowy rename; po zakonczeniu procesu zly JSON,
+niezgodny protokol lub operacja daja `BAD_DATA`. Blad helpera zachowuje kod i
+`retryable`. Timeout uzywa czasu rzeczywistego, zamyka proces i uruchamia
+opcjonalny jawny `onCancel`, przez ktory integracja rekordera moze wyslac
+`record stop` zamiast traktowac zamkniecie samego launchera jako stop workera.
+Anulowanie i `stopAll` sprzataja procesy, timery oraz pliki wynikow; pozny wynik
+nie wywoluje drugiego callbacku. Blad callbacku Lua jest zglaszany dopiero po
+cleanup wszystkich operacji objetych `stopAll`.
+
+Pierwszy RED lokalny na starym kodzie: brak produkcyjnego modulu
+`src/arkszept/audio/process.lua`. Po implementacji 11 podstawowych grup
+przeszlo. Dodatkowe regresje mialy osobne, kolejno izolowane RED: odrzucenie
+rzeczywistej nazwy `record.start`, uzycie `os.clock` zamiast czasu
+rzeczywistego oraz przerwanie `stopAll` przez blad pierwszego callbacku.
+Koncowy GREEN: 14/14 grup, obejmujacych argumenty ze spacjami, atomowy wynik,
+zly JSON i koperte, blad helpera, timeout, zabity proces, podwojny start,
+powtorzony stop, pozny wynik, `stopAll`, brak procesow osieroconych, `SPAWN`,
+walidacje NUL/sesji/timeoutu, operacje z kropka, zegar i cleanup po bledzie Lua.
+
+F4B nie podpina jeszcze modulu do `build_xml.py`, `wiring.lua` ani publicznego
+UI i nie zmienia caps `0x12`. Pakiet, produkcyjny runner, degradacja oraz
+cleanup zdarzen Mudleta naleza do kolejnych krokow F4; nadawanie VoS pozostaje
+w F5.
