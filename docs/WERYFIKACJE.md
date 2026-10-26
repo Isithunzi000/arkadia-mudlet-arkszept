@@ -2620,3 +2620,36 @@ manifest SHA-256 i bity POSIX. Dwa kolejne buildy mają identyczny SHA-256
 F7 zamyka pełny IoS. Nie obejmuje caps `0x37` (F8), natywnych E2E, fizycznego
 sprzętu i żywej Arkadii (F9) ani wersji/release (F10); publiczne caps pozostają
 `0x12`, a wersja nadal wynosi `1.1.1`.
+
+## §68 — F7: prawdziwy helper w harnessie i koperty CLI (2026-10-26)
+
+Integracja Mudlet ↔ www uruchamia pinowany helper Linux z artefaktu CI, prawdziwy
+WebP 16×16 oraz produkcyjny nadzór procesu. Shim Wasmoon obsługuje procesy, realny
+FS, JSON, binarny zapis i kopiowanie PNG; `tempTimer(0.05)` jest pompowany do
+zakończenia operacji zamiast przez ślepe opóźnienie. Mirror ma 192 pliki z pinu
+`f62e4ded38be90d36b6bf181b83ab563fb8170b9`, a strażnik sprawdza SHA-256 każdego.
+
+To E2E wykryło rzeczywistą niezgodność: helper odpowiadał `image decode`, podczas
+gdy nadzór porównywał odpowiedź wyłącznie z kanonicznym `image.decode`. Nowy test
+na starym kodzie dał lokalne RED (`image.decode: table ~= nil`). Poprawka mapuje
+tylko cztery znane odpowiedzi CLI dla obrazu i audio; requesty pozostają kanoniczne,
+a negatyw `wrong-operation` nadal odrzuca obcą operację. Po fixie nadzór procesu
+przechodzi 15/15 grup. Commit portu `f62e4ded38be90d36b6bf181b83ab563fb8170b9`
+ma zielone Tests i Validate XML.
+
+Pełne bramki portu po hotfixie: Node 24 46/46, Python 30/30, helper production 7/7,
+HA0 7/7, deps 7/7, Release binary 1/1, Lua 45/45 oraz XML, ikony, metadata, pin,
+higiena, determinizm, inspekcja i rebuild. Paczka SHA-256:
+`9fe9076ec44e5881ce00cb39086ccb5a6ffcdf05068ddd4600b49947bc21e6c1`;
+XML SHA-256: `61506d6cc29b6c8366324186b0a1ae27ac3f33c062f174ba6cdb97ee1c28c052`.
+
+W harnessie pierwszy pełny przebieg dał 3 failed/552 passed/3 skipped; targeted po
+poprawkach dał 14/14. Kolejny pełny przebieg wykazał cztery timeouty 30 s pod
+obciążeniem; te same trzy pliki izolowanie przeszły 28/28 bez zmiany asercji, więc
+globalny budżet wzrósł do 120 s. Finalne lokalne GREEN: 86 plików passed, 1 skipped;
+555 testów passed, 3 skipped; wszystkie kontrole negatywne oraz walidatory ZIP
+ArkSzept 4.0.15, Truwer 1.0.11 i Truwer-ext 1.0.10. Commity harnessu:
+`e670ff2a5ad045373e8b4b072340c3fe9f9650b5` (mirror/helper) i
+`d9b718fde3459efab12bf5ea5e7ca6b79ee6cf0f` (E2E/pin/timeout). Pierwszy miał
+czerwone CI przez rozdzielenie manifestu od strażnika i testu IoS; drugi zawiera
+brakujące, wcześniej przebadane lokalnie elementy. Nie wykonano force-push.
