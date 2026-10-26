@@ -81,7 +81,7 @@ test('F3: CLI ma testy procesow i produkcyjny build bez hakow', () => {
   assert.match(cmake, /target_compile_definitions\(arkszept-audio PRIVATE ARKSZEPT_TEST_HOOKS=1\)/);
 });
 
-test('F3: zamkniecie HA1 ma dowod czterech buildow i artefaktow', () => {
+test('F3/F4: zamkniecia HA1 i HA2 maja komplet dowodow', () => {
   const verification = read('docs/WERYFIKACJE.md');
   const plan = read('PLAN.md');
   assert.match(verification, /## §56 — FALA 3K: zamkniecie macierzy i F3/);
@@ -91,5 +91,11 @@ test('F3: zamkniecie HA1 ma dowod czterech buildow i artefaktow', () => {
     assert.ok(verification.includes(evidence), `brak dowodu F3: ${evidence}`);
   }
   assert.match(plan, /- \[x\] HA1 spec \+ repo \+ macierz CI helpera \(F3; zamkniecie: 2026-10-25;[\s\S]*?WERYFIKACJE §56\)/);
-  assert.match(plan, /- \[ \] HA2 integracja paczki \(zielone światło: __\)/);
+  assert.match(plan, /- \[x\] HA2 integracja paczki \(zielone światło ownera; zamknięcie F4E:[\s\S]*?WERYFIKACJE §64\)/);
+  assert.match(verification, /## §64 — FALA 4D\/4E: integracja pluginu i zamkniecie HA2/);
+  for (const evidence of ['6a83ae5eb11cd7223d7579406269a680587500da',
+                          'cb8547c962cf774a0c31bbbe17693eaf3ae20cc3',
+                          '40245688242', '40245688358', 'caps `0x12`']) {
+    assert.ok(verification.includes(evidence), `brak dowodu F4: ${evidence}`);
+  }
 });

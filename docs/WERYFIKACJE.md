@@ -2452,3 +2452,41 @@ oznaczenia HA2 z notices; opis etapu przywrocono bez deklaracji zamkniecia HA2.
 Pierwszy pelny harness zakonczyl sie bledem zasobow `esbuild` przy rownoleglym
 rebuildzie (554 testy przeszly, jeden plik nie wystartowal); powtorzono go bez
 rownoleglej kompilacji. HA2 pozostaje otwarte do F4D/F4E.
+
+
+## §64 — FALA 4D/4E: integracja pluginu i zamkniecie HA2 (2026-10-26)
+
+F4D1 (commit `6a83ae5eb11cd7223d7579406269a680587500da`) dodalo produkcyjny
+runner laczacy loader z nadzorem procesow. Probe uzywa wybranego binarium,
+capabilities pochodza wylacznie z wyniku helpera, operacje nie powtarzaja probe,
+a generacja uniewaznia spoznione wyniki po cleanupie. Loader rozroznia brak
+binarium i odmowe uprawnien. XML rejestruje oraz uruchamia `audio.loader`,
+`audio.process` i `audio.runtime`. Lokalne GREEN: Lua 34/34, Node 24 46/46,
+Python 30/30, deps 7/7, harness 555/555, negatywy 10/10, metadata, higiena,
+determinizm i inspekcja paczki; zdalne Tests i Validate XML zakonczyly sie
+sukcesem.
+
+F4D2 mialo trzy lokalne dowody RED na starym wiringu: brak startu runnera przy
+bootstrapie, brak `stopAll("exit")` oraz brak `stopAll("uninstall")`. Test i
+implementacja trafily do jednego commita
+`cb8547c962cf774a0c31bbbe17693eaf3ae20cc3`. Wiring obecnie startuje jeden
+runner, publikuje jego stan i rzeczywiste capabilities, wypisuje konkretny kod
+degradacji oraz sprzata procesy przy reload, exit i uninstall. Restart testu
+odzyskal kontakt, aktywna sesje, historie, `voiceMuted`, TTL 120 s i prefs.
+Przy `HELPER_PERMISSION` nadal przeszly zwykly tekst, reakcja i zapis podstawowego
+obrazu IoS. Publiczne caps pozostaly `0x12`.
+
+Po F4D2 pelne lokalne GREEN: Lua 34/34, Node 24 46/46, Python 30/30, helper
+36/36 (CLI 21/21, HA0 7/7, deps 7/7, Release OFF 1/1), harness 555/555,
+negatywy 10/10, referencyjny ZIP OK, metadata, XML, higiena 357 plikow,
+determinizm i inspekcja. Paczka ma 237 wpisow, 66 plikow helperow i 46 plikow
+`third-party/`; dwa buildy daly SHA-256
+`2389b400ef8383bf05876d8cd3b37273bca7630b6067a0688840d11bf2667016`.
+Zdalne drzewo F4D2 zweryfikowano 357/357. Tests `40245688242` i Validate XML
+`40245688358` sa zielone.
+
+F4E zamyka HA2 wylacznie w tym udowodnionym zakresie: loader per OS/arch,
+cztery helpery w paczce, zrodla/licencje/rebuild, integracja z pluginem,
+degradacja i nadzor cyklu zycia. Nie deklaruje nadawania ani odbioru VoS,
+pelnego IoS, natywnych E2E, testow zywej Arkadii ani caps `0x37`; te prace
+pozostaja odpowiednio w F5–F9. F4E nie zmienia kodu produkcyjnego.

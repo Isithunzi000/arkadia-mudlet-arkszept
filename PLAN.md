@@ -1002,7 +1002,9 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 - [x] HA1 spec + repo + macierz CI helpera (F3; zamkniecie: 2026-10-25;
     produkcyjny CLI i adaptery, 4/4 buildów i `probe`, cztery artefakty;
     Windows MinGW z DLL vcpkg/runtime; WERYFIKACJE §56)
-- [ ] HA2 integracja paczki (zielone światło: __)
+- [x] HA2 integracja paczki (zielone światło ownera; zamknięcie F4E:
+    2026-10-26; loader, cztery helpery, źródła/licencje/rebuild, degradacja
+    i cleanup; bez deklaracji VoS ani zmiany caps; WERYFIKACJE §64)
 
 ## 14. Ryzyka i świadome odstępstwa od 1:1
 
