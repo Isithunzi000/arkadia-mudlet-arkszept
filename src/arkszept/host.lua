@@ -707,6 +707,13 @@ local function paintHistoryEntry(c, i, h, cons)
       ui.onHistoryEvent(c, "react-toggle", i)
     end, "Dodaj reakcję")
   end
+  if h.voice and (h.dir == "in" or h.dir == "out") then
+    echo(cons, " ")
+    echoLink(cons, "[Odtwórz ponownie]", function()
+      local ok, err = ui.vosReplay(c, h)
+      if not ok and err then ui.setStatus(err.message or tostring(err)) end
+    end, "Odtwórz wiadomość głosową jeszcze raz")
+  end
   echo(cons, "\n")
 
   -- rzad reakcji (agregat z nog przy multicascie — C3)

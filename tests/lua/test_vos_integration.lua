@@ -57,7 +57,7 @@ os.execute('rm -rf "' .. stub.state().config.home .. '"')
 
 local MODULES = { "version", "base32", "utf8", "caps", "emoji",
   "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
-  "transport", "wav", "vos_io", "vos_controller", "logic", "ui",
+  "transport", "wav", "vos_io", "vos_controller", "vos_receiver", "logic", "ui",
   "host", "updater", "wiring" }
 for _, name in ipairs(MODULES) do
   package.loaded["arkszept." .. name] = nil
@@ -308,11 +308,41 @@ local function t_reload_exit_uninstall_invalidate_late_results()
   assert(ui.viewState().vosRecording == false, "uninstall czysci UI")
 end
 
+local function t_received_voice_replay_and_ram_lifecycle()
+  wiring.bootstrap()
+  host.attach()
+  openConversation()
+  local c = ui.activeContact
+  savePrefs("arkszept.voice_autoplay", false)
+  c.voiceMuted = true
+  local entry = { ts = os.time(), dir = "in", channel = "szept",
+    text = "wiadomość głosowa (1,0 s)",
+    voice = { codecId = 2, durationMs = 1000, caption = "",
+      bitstream = { 1, 2, 3, 4 } } }
+  c.history[#c.history + 1] = entry
+  host.repaint()
+  assert(stub.clickLink(WIN .. "/hist/console", "Odtwórz ponownie"),
+    "wpis glosowy ma natywny replay")
+  assert(lastCall().args[2] == "decode"
+    and argValue(lastCall().args, "--codec") == "c2-1300",
+    "replay dekoduje codec 2 mimo mute i autoplay OFF")
+  complete(lastCall(), { output = VOS_DIR .. "/incoming.wav" })
+  assert(lastCall().args[2] == "play", "replay uruchamia odtwarzanie")
+  complete(lastCall(), { status = "completed" })
+
+  wiring.vosReceiver:purgeContact(c.name)
+  c.history = {}
+  host.repaint()
+  assert(entry.voice.bitstream[1] == 1, "bitstream zyje tylko z referencji RAM sesji")
+  savePrefs("arkszept.voice_autoplay", nil)
+end
+
 return function()
   t_wiring_directory_and_binary_read()
   t_native_mic_preview_and_explicit_actions()
   t_file_dialog_drop_and_cooldown()
   t_ptt_focus_and_teardown()
   t_reload_exit_uninstall_invalidate_late_results()
-  print("VOS INTEGRATION OK: 5 grup")
+  t_received_voice_replay_and_ram_lifecycle()
+  print("VOS INTEGRATION OK: 6 grup")
 end

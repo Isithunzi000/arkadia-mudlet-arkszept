@@ -23,6 +23,23 @@ function M.new(dependencies)
     local n = 0
     return function() n = n + 1; return "vos-" .. tostring(n) end
   end)()
+  local writeFile = deps.writeFile or function(path, bytes)
+    local f = io.open(path, "wb")
+    if not f then return nil end
+    local data = type(bytes) == "string" and bytes or ""
+    if type(bytes) == "table" then
+      local parts = {}
+      for i = 1, #bytes do parts[i] = string.char(bytes[i]) end
+      data = table.concat(parts)
+    end
+    local ok, err = pcall(f.write, f, data)
+    pcall(f.close, f)
+    return ok and true or nil, err
+  end
+  local removeFile = deps.removeFile or function(path)
+    if path then os.remove(path) end
+    return true
+  end
   local io = { state = "idle", session = nil, error = nil, recording = nil }
 
   function io:startRecording(options)
@@ -244,6 +261,112 @@ function M.new(dependencies)
       return nil, self.error
     end
     return true
+  end
+
+  function io:playReceived(options, callback)
+    if self.state ~= "idle" then
+      return nil, failure("BUSY", "Operacja VoS jest juz aktywna")
+    end
+    local codec = CODECS[options and options.codecId]
+    if not codec or not runtime:supports(codec.capability)
+        or (codec.container and not runtime:supports(codec.container)) then
+      return nil, failure("CODEC_UNAVAILABLE", "Helper nie obsluguje wybranego kodeka")
+    end
+    if not runtime:supports("playback") then
+      return nil, failure("PLAYBACK_UNAVAILABLE", "Helper nie obsluguje odtwarzania")
+    end
+    if type(options.bitstream) ~= "table" or #options.bitstream == 0 then
+      return nil, failure("INVALID_DATA", "Brak bitstreamu wiadomosci glosowej")
+    end
+
+    local session = nextSession()
+    local input = directory .. "/" .. session .. "-incoming." .. codec.extension
+    local output = directory .. "/" .. session .. "-incoming.wav"
+    local written, writeErr = writeFile(input, options.bitstream)
+    if not written then
+      return nil, failure("WRITE_FAILED", tostring(writeErr or "Nie udano sie zapisac audio"))
+    end
+
+    self.state, self.error = "processing", nil
+    local finished, cancelled, playing = false, false, false
+    local function remove(path)
+      if path then pcall(removeFile, path) end
+    end
+    local function cleanup()
+      remove(input); remove(output)
+    end
+    local function finish(data, err)
+      if finished or cancelled then return end
+      finished = true
+      self.activePlaybackCancel = nil
+      self.state = "idle"
+      if err then self.error = err end
+      cleanup()
+      if callback then callback(data, err) end
+    end
+    local function cancel()
+      if finished or cancelled then return false end
+      cancelled = true
+      self.activePlaybackCancel = nil
+      self.state = "idle"
+      if playing then
+        runtime:run({ "audio", "stop", "--session", session .. "-play",
+          "--dir", directory }, { operation = "audio.stop",
+          session = session .. "-play", timeout = 8 }, function() end)
+      end
+      cleanup()
+      return true
+    end
+    self.activePlaybackCancel = cancel
+
+    local function play(wavPath)
+      if cancelled then remove(wavPath); return end
+      output = wavPath or output
+      playing = true
+      local handle, runErr = runtime:run({
+        "audio", "play", "--session", session .. "-play", "--input", output,
+        "--dir", directory,
+      }, { operation = "audio.play", session = session .. "-play", timeout = 40 },
+      function(result, err)
+        if cancelled then return end
+        if result and result.data then finish(result.data, nil) else
+          finish(nil, err or failure("PLAYBACK_FAILED", "Blad odtwarzania wiadomosci glosowej"))
+        end
+      end)
+      if not handle then
+        finish(nil, runErr or failure("PLAYBACK_FAILED", "Blad odtwarzania wiadomosci glosowej"))
+      end
+    end
+
+    local args = { "audio", "decode", "--codec", codec.name }
+    if codec.container then
+      args[#args + 1] = "--container"; args[#args + 1] = codec.container
+    end
+    args[#args + 1] = "--input"; args[#args + 1] = input
+    args[#args + 1] = "--output"; args[#args + 1] = output
+    local handle, err = runtime:run(args, {
+      operation = "audio.decode", session = session, timeout = 30,
+    }, function(result, callbackError)
+      remove(input); input = nil
+      if cancelled then
+        if result and result.data then remove(result.data.output) end
+        return
+      end
+      if result and result.data and result.data.output then play(result.data.output) else
+        finish(nil, callbackError or failure("DECODE_FAILED", "Blad dekodowania wiadomosci glosowej"))
+      end
+    end)
+    if not handle then
+      finish(nil, err or failure("DECODE_FAILED", "Blad dekodowania wiadomosci glosowej"))
+      return nil, self.error
+    end
+    return true
+  end
+
+  function io:cancelPlayback()
+    local cancel = self.activePlaybackCancel
+    if not cancel then return false end
+    return cancel()
   end
 
   return io

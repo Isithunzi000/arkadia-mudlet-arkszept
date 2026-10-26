@@ -90,8 +90,16 @@ PTT/toggle, dialog i drop, caption, odsłuch zdekodowanego wariantu, jawne
 Wyślij/Anuluj oraz wspólny cooldown. Test restartu potwierdza kontakt, sesję,
 historię i ustawienia. Odbiór pozostaje w F6, caps `0x37` w F8, a fizyczny
 mikrofon/odsłuch i żywa Arkadia w F9; publiczne caps nadal wynoszą `0x12`.
+F6 domyka odbiór: szyfrowana ramka VOICE tworzy wpis z bitstreamem wyłącznie
+w RAM, codec 0/1/2/6 jest dekodowany przez helper, autoplay jest domyślnie ON,
+a mute blokuje wyłącznie autoplay. Odtwarzanie jest sekwencyjne z cap 4
+łącznie z aktywnym wpisem; ręczny replay omija cap, mute i autoplay. Zmiana
+kontaktu, WIPE i teardown anulują właściwe odtwarzanie, TTL nie usuwa głosu,
+a restart zachowuje etykietę oraz zwykłą historię i ustawienia, lecz celowo
+nie odtwarza bitstreamu ani replay. Natywny restart, fizyczny odsłuch i żywa
+Arkadia pozostają w F9.
 
-| ID | Funkcja ground truth | Stan po F5 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F6 | Dowód docelowy / fala |
 |---|---|---|---|
 | VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | GOTOWE | pełny port `vos.js`, F1 |
 | VOS-002 | Codec2 3200 jako codec 0 | GOTOWE | goldeny F2/F3 + mapowanie i preview F5 |
@@ -119,15 +127,15 @@ mikrofon/odsłuch i żywa Arkadia w F9; publiczne caps nadal wynoszą `0x12`.
 | VOS-024 | odsłuch zdekodowanego wariantu, nie surowego PCM | GOTOWE | encode/decode/play dla Codec2 i diet, F5 |
 | VOS-025 | Podgląd caption przelicza kodek, odbiorców i linie na żywo | GOTOWE | limit 100 B + testy planu i UI, F5 |
 | VOS-026 | Cooldown 120 s wspólny dla mic/file, start po udanej nodze | GOTOWE | persist + clamp + negatywy, F5 |
-| VOS-027 | Odbiór tworzy wpis z bitstreamem i dekoduje codec 0/1/2/6 | BRAK | obecnie ramka jest połykana; F6 |
-| VOS-028 | autoplay domyślnie ON; obecny loader daje OFF — stan niezgodny | BŁĄD | RED→GREEN loadera, F6 |
-| VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | CZĘŚCIOWE | mute + ręczne play, F6/F9 |
-| VOS-030 | Sekwencyjna kolejka odtwarzania, cap 4 z grającym wpisem | BRAK | `sysMediaFinished`, F6 |
-| VOS-031 | ręczny replay omija cap, mute i autoplay | BRAK | replay po odrzuceniu auto, F6 |
-| VOS-032 | Zmiana kontaktu, WIPE i teardown przerywają właściwe odtwarzanie | BRAK | abort/purge, F6/F9 |
-| VOS-033 | Wpisy i bitstreamy głosu są RAM-only; nie wolno ich persistować | BRAK | reload kasuje głos, zwykła historia zostaje, F6/F9 |
-| VOS-034 | TTL nigdy nie usuwa głosu; WIPE czyści wpisy i bitstreamy natychmiast | BRAK | TTL/WIPE/reload, F6 |
-| VOS-035 | Replay dostępny dowolnie w ramach bieżącej sesji | BRAK | wielokrotny replay, F6 |
+| VOS-027 | Odbiór tworzy wpis z bitstreamem i dekoduje codec 0/1/2/6 | GOTOWE | ramka VOICE, decode→play i goldeny helpera, F6 |
+| VOS-028 | autoplay domyślnie ON; zapisane OFF blokuje wyłącznie automatyczne odtwarzanie | GOTOWE | RED→GREEN loadera, F6 |
+| VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | CZĘŚCIOWE | mute + ręczny replay gotowe F6; natywny restart F9 |
+| VOS-030 | Sekwencyjna kolejka odtwarzania, cap 4 z grającym wpisem | GOTOWE | kolejka, błąd bez retry i kontynuacja, F6 |
+| VOS-031 | ręczny replay omija cap, mute i autoplay | GOTOWE | replay po odrzuceniu auto i przy pełnej kolejce, F6 |
+| VOS-032 | Zmiana kontaktu, WIPE i teardown przerywają właściwe odtwarzanie | CZĘŚCIOWE | abort/purge i późne callbacki F6; natywny teardown F9 |
+| VOS-033 | Wpisy i bitstreamy głosu są RAM-only; nie wolno ich persistować | CZĘŚCIOWE | zapis bez voice i zachowany replay w RAM F6; natywny restart F9 |
+| VOS-034 | TTL nigdy nie usuwa głosu; WIPE czyści wpisy i bitstreamy natychmiast | GOTOWE | TTL/WIPE/reload, F6 |
+| VOS-035 | Replay dostępny dowolnie w ramach bieżącej sesji | GOTOWE | wielokrotny replay tego samego wpisu, F6 |
 
 ## 5. IoS — obrazy
 

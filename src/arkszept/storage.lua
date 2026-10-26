@@ -138,6 +138,23 @@ function M.saveEntropySnapshot(snap)
   return pcall(table.save, entropyPath(), snap) ~= false
 end
 
+-- Glos jest efemeryczny: etykieta zostaje w historii, ale bitstream i
+-- metadane odtwarzania nigdy nie trafiaja do pliku kontaktow. Kopiujemy
+-- wpis plytko, zeby zapis nie kasowal replay w biezacej sesji RAM.
+local function historyForSave(history)
+  local out = {}
+  for i, entry in ipairs(history or {}) do
+    if type(entry) == "table" then
+      local copy = {}
+      for k, v in pairs(entry) do if k ~= "voice" then copy[k] = v end end
+      out[i] = copy
+    else
+      out[i] = entry
+    end
+  end
+  return out
+end
+
 -- Serializacja kontaktu DO ZAPISU: pola publiczne z wyjatkiem bearer
 -- i desync (stan chwilowy). Kolejnosc pól irrelevant — loader rp jest
 -- tolerancyjny. To jest jedyna funkcja zapisu kontaktów w module.
@@ -150,7 +167,7 @@ local function serializeContact(c)
       state = c.machine.state,
       fp8 = c.machine.fp8,
     } or nil,
-    history = c.history or {},
+    history = historyForSave(c.history),
     unseenCount = c.unseenCount or 0,
     scrollTop = c.scrollTop or -1,
     -- flaga jawnych szeptow NIE jest serializowana (rp fala 5: RAM-only —

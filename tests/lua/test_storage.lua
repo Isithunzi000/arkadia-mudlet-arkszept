@@ -60,7 +60,12 @@ local function t_contacts_restart()
     bearer = "telepatia", desync = true, encryptOut = false,
     unseenCount = 2, scrollTop = 11, voiceMuted = true,
     machine = { state = "sparowany", fp8 = { 9, 8 } },
-    history = {{ dir = "in", payload = "tajne", channel = "szept" }},
+    history = {
+      { dir = "in", payload = "tajne", channel = "szept" },
+      { dir = "in", text = "wiadomość głosowa (1,0 s)",
+        voice = { codecId = 6, durationMs = 1000, caption = "",
+          bitstream = { 0, 255, 1, 128 } } },
+    },
   }}
   assert(storage.saveContacts(contacts) == true, "zapis kontaktow")
   local revived = 0
@@ -80,6 +85,12 @@ local function t_contacts_restart()
     "pola kontaktu po restarcie")
   assert(c.bearer == nil and c.encryptOut == true,
     "nosnik i checkbox nie sa persistowane")
+  assert(contacts[1].history[2].voice.bitstream[2] == 255,
+    "zapis nie niszczy bitstreamu w biezacej sesji RAM")
+  assert(c.history[2].text == "wiadomość głosowa (1,0 s)",
+    "etykieta glosu zostaje w zwyklej historii")
+  assert(c.history[2].voice == nil,
+    "bitstream i metadane glosu nie przechodza przez reload")
 end
 
 return function()

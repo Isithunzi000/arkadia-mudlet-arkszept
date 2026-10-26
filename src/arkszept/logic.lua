@@ -936,7 +936,7 @@ function M.sweepExpired(now)
       local before = #c.history
       for i = #c.history, 1, -1 do
         local e = c.history[i]
-        if e.expiresAt and e.expiresAt <= now then
+        if e.expiresAt and e.expiresAt <= now and not e.voice then
           e.payload = nil -- zwolnienie payloadu wygaslego wpisu
           e.image = nil
           table.remove(c.history, i)
@@ -1011,6 +1011,7 @@ function M.doWipeHistory(c)
   end
   -- dg 5701: bramka form PRZED czyszczeniem lokalnej historii
   if not M.gateForms(c, "szept", "wyczyszczenie rozmowy") then return false end
+  if M.onVosPurgeContact then pcall(M.onVosPurgeContact, c.name) end
   c.history = {}
   c.unseenCount = 0
   persistContacts()

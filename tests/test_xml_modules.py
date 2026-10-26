@@ -73,7 +73,7 @@ local bad = {}
 -- obecnosc zaladowanych modulow (nie tylko brak _error): nil oznacza,
 -- ze bootstrap nie opublikowal modulu (require nie trafil w preload)
 for _, m in ipairs({"version", "base32", "wire", "vos", "webm",
-                    "transport", "wav", "vos_io", "vos_controller",
+                    "transport", "wav", "vos_io", "vos_controller", "vos_receiver",
                     "logic", "ui", "storage", "updater", "wiring"}) do
   if a[m] == nil then bad[#bad + 1] = m .. ":BRAK" end
 end
@@ -82,7 +82,7 @@ if not (a.crypto and a.crypto.sha256 and a.crypto.hmac and a.crypto.hkdf
   bad[#bad + 1] = "crypto:BRAK"
 end
 for _, m in ipairs({"logic", "ui", "wiring", "wire", "transport",
-                    "wav", "vos_io", "vos_controller", "storage", "updater"}) do
+                    "wav", "vos_io", "vos_controller", "vos_receiver", "storage", "updater"}) do
   local t = a[m]
   if t == nil then
     bad[#bad + 1] = m .. ":NIL"

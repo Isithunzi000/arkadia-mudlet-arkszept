@@ -10,7 +10,7 @@ local function eq(a, b, msg)
 end
 local function joined(a) return table.concat(a, "|") end
 
-local function fixture(capabilities)
+local function fixture(capabilities, extra)
   local f = { calls = {}, capabilities = capabilities or { captureApi = true } }
   f.runtime = {}
   function f.runtime:supports(name) return self.capabilities[name] == true end
@@ -19,13 +19,15 @@ local function fixture(capabilities)
     f.calls[#f.calls + 1] = { args = args, options = options, callback = callback }
     return { resultPath = "/tmp/vos-result-" .. #f.calls .. ".json" }
   end
-  f.io = vosIo.new({
+  local deps = {
     runtime = f.runtime, directory = "/profil/arkszept/vos",
     nextSession = (function()
       local n = 0
       return function() n = n + 1; return "vos-" .. n end
     end)(),
-  })
+  }
+  for k, v in pairs(extra or {}) do deps[k] = v end
+  f.io = vosIo.new(deps)
   return f
 end
 
@@ -182,6 +184,44 @@ test("odsluch Opus uzywa istniejacego diet bez ponownego kodowania", function()
     bitstreamPath = "/profil/arkszept/vos/gotowy.diet" }, function() end))
   eq(#f.calls, 1)
   eq(joined(f.calls[1].args), "audio|decode|--codec|opus|--container|diet|--input|/profil/arkszept/vos/gotowy.diet|--output|/profil/arkszept/vos/vos-1-opus-preview.wav")
+end)
+
+test("odbior dekoduje dokladny bitstream 0/1/2/6 i usuwa pliki robocze", function()
+  local removed, writes = {}, {}
+  local f = fixture({ codec2 = true, opus = true, diet = true, playback = true }, {
+    writeFile = function(path, bytes)
+      writes[#writes + 1] = { path = path, bytes = bytes }; return true
+    end,
+    removeFile = function(path) removed[#removed + 1] = path; return true end,
+  })
+  local got = {}
+  assert(f.io:playReceived({ codecId = 6, bitstream = { 0, 255, 128 } },
+    function(data, err) got.data, got.err = data, err end))
+  eq(writes[1].path, "/profil/arkszept/vos/vos-1-incoming.diet")
+  eq(joined(f.calls[1].args), "audio|decode|--codec|opus|--container|diet|--input|/profil/arkszept/vos/vos-1-incoming.diet|--output|/profil/arkszept/vos/vos-1-incoming.wav")
+  f.calls[1].callback({ ok = true, data = { output = "/profil/arkszept/vos/vos-1-incoming.wav" } }, nil)
+  eq(removed[1], writes[1].path, "bitstream znika zaraz po dekodowaniu")
+  eq(f.calls[2].args[2], "play")
+  f.calls[2].callback({ ok = true, data = { status = "completed" } }, nil)
+  eq(got.err, nil); eq(f.io.state, "idle")
+  eq(removed[2], "/profil/arkszept/vos/vos-1-incoming.wav")
+end)
+
+test("cancelPlayback zatrzymuje wlasciwa sesje i uniewaznia pozny wynik", function()
+  local f = fixture({ codec2 = true, playback = true }, {
+    writeFile = function() return true end, removeFile = function() return true end,
+  })
+  local callbacks = 0
+  assert(f.io:playReceived({ codecId = 2, bitstream = { 1, 2 } },
+    function() callbacks = callbacks + 1 end))
+  f.calls[1].callback({ ok = true, data = { output = "/profil/arkszept/vos/vos-1-incoming.wav" } }, nil)
+  eq(f.calls[2].args[2], "play")
+  assert(f.io:cancelPlayback("wipe"))
+  eq(f.calls[3].args[2], "stop")
+  eq(f.calls[3].options.session, "vos-1-play")
+  eq(f.io.state, "idle")
+  f.calls[2].callback({ ok = true, data = { status = "completed" } }, nil)
+  eq(callbacks, 0, "pozny callback po WIPE jest ignorowany")
 end)
 
 return function()

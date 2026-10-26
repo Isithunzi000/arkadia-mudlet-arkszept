@@ -158,6 +158,18 @@ test("solo telepatia uzywa dwoch linii i zrodla file w cooldownie", function()
   eq(f.prefs[logic.VOS_COOLDOWN_SRC_LS_KEY], "file")
 end)
 
+test("TTL nigdy nie usuwa wpisu glosowego ani bitstreamu", function()
+  local f = fixture({ "A" })
+  local voice = { codecId = 0, bitstream = { 1, 2, 3 } }
+  f.host.history = {
+    { dir = "in", expiresAt = 1, voice = voice },
+    { dir = "in", expiresAt = 1, payload = "zwykly" },
+  }
+  eq(logic.sweepExpired(1000000), 1)
+  eq(#f.host.history, 1); eq(f.host.history[1].voice, voice)
+  eq(voice.bitstream[2], 2)
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS vos-send/" .. t.name) end
   print("VOS SEND OK: " .. #tests .. " grup")

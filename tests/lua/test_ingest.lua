@@ -172,6 +172,10 @@ local function loadHarness()
         { c = c, emoji = emoji, counter = counter }
     end,
     epochOf = function() return "fp" end,
+    voiceLabelText = function(durationMs, caption)
+      return "wiadomość głosowa (" .. tostring(durationMs) .. " ms)"
+        .. (caption ~= "" and (" — " .. caption) or "")
+    end,
     sweepExpired = function() return 0 end,
   }
   package.preload["arkszept.logic"] = function() return logicStub end
@@ -212,6 +216,30 @@ local function loadHarness()
   _G.hecho = nil
   deletedLines = 0
   _G.deleteLine = function() deletedLines = deletedLines + 1 end
+
+  voiceReceiverFake = { enqueued = {}, purged = {}, stopped = {} }
+  package.preload["arkszept.vos_io"] = function()
+    return { new = function() return {} end }
+  end
+  package.preload["arkszept.vos_controller"] = function()
+    return { new = function() return {} end }
+  end
+  package.preload["arkszept.vos_receiver"] = function()
+    return { new = function()
+      function voiceReceiverFake:enqueue(c, e, manual)
+        self.enqueued[#self.enqueued + 1] = { c = c, e = e, manual = manual }
+        return "queued"
+      end
+      function voiceReceiverFake:purgeContact(name)
+        self.purged[#self.purged + 1] = name
+      end
+      function voiceReceiverFake:stopAll(reason)
+        self.stopped[#self.stopped + 1] = reason
+      end
+      return voiceReceiverFake
+    end }
+  end
+  package.loaded["arkszept.vos_receiver"] = nil
 
   local wiring = assert(loadfile("src/arkszept/wiring.lua"))()
   assert(not wiring._error, "wiring: " .. tostring(wiring._error))
@@ -429,6 +457,33 @@ local function t_ing_delete_dispatch()
     "msgId z licznika")
 end
 
+local function t_ing_voice_roundtrip_autoplay_and_wipe()
+  local wiring, _, contact, A, B = mkWorld()
+  contact.desync = true
+  local caption = _G.arkszept.utf8.encode("próba")
+  local inner = wire.buildVoiceInner(6, 1250, caption, { 0, 255, 128 },
+    wire.voiceBudgetBytes(6))
+  local sealed = B.session.seal(inner)
+  feed(wiring, wire.armorPayload(sealed.frame, wire.msgIdFromCounter(0)), "telepatia")
+  assert(#logicStub.history == 1, "VOICE tworzy wpis historii")
+  local entry = logicStub.history[1].e
+  assert(entry.dir == "in" and entry.bearer == "telepatia" and entry.counter == 0,
+    "metadane odebranej glosowki")
+  assert(entry.epoch == "fp" and entry.text:find("próba", 1, true),
+    "epoka sesji i podpis UTF-8")
+  assert(entry.voice.codecId == 6 and entry.voice.durationMs == 1250
+    and entry.voice.bitstream[2] == 255, "bitstream zostaje w wpisie RAM")
+  assert(contact.desync == false, "poprawny VOICE kasuje desync")
+  assert(#voiceReceiverFake.enqueued == 1
+    and voiceReceiverFake.enqueued[1].e == entry
+    and voiceReceiverFake.enqueued[1].manual == false, "odbior uruchamia autoplay")
+
+  local wipe = B.session.seal({ wire.INNER2_WIPE_HISTORY })
+  feed(wiring, wire.armorPayload(wipe.frame, wire.msgIdFromCounter(1)))
+  assert(voiceReceiverFake.purged[1] == "Alojzy", "WIPE czysci kolejke glosu")
+  assert(#contact.history == 0, "WIPE usuwa wpisy i ich bitstreamy natychmiast")
+end
+
 -- ============ run ============
 
 local tests = {
@@ -444,6 +499,7 @@ local tests = {
   t_ing_legacy_v1,
   t_ing_control_frame,
   t_ing_delete_dispatch,
+  t_ing_voice_roundtrip_autoplay_and_wipe,
 }
 
 return function()

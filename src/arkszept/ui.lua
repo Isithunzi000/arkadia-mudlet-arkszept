@@ -885,13 +885,19 @@ end
 
 M.contacts = {}
 M.activeContact = nil
+local vosReceiver = nil
 
 function M.switchTo(name, startPair)
+  local previous = M.activeContact
   for i = 1, #M.contacts do
     if M.contacts[i].name == name then
       M.activeContact = M.contacts[i]
       break
     end
+  end
+  if previous and M.activeContact ~= previous and vosReceiver
+      and vosReceiver.deactivateContact then
+    vosReceiver:deactivateContact(previous.name)
   end
   -- B2 (rp applyScrollForActive, index.ts:3790): ogladanie rozmowy
   -- oznacza jako przeczytana. Roznica platformowa: minikonsola Mudleta
@@ -1066,7 +1072,9 @@ M._settingsBtnHandler = onSettingsBtn
 local VOICE_BIND_HELP -- forward: definicja w sekcji glosowej nizej
 local VOICE_AUTOPLAY_KEY = "arkszept.voice_autoplay"
 local function loadVoiceAutoplay()
-  return loadPrefs and loadPrefs(VOICE_AUTOPLAY_KEY) == true or false
+  local value = loadPrefs and loadPrefs(VOICE_AUTOPLAY_KEY) or nil
+  if value == nil then return true end
+  return value == true
 end
 local function saveVoiceAutoplay(v)
   if savePrefs then savePrefs(VOICE_AUTOPLAY_KEY, v == true) end
@@ -1845,6 +1853,7 @@ M.loadVoicePtt = loadVoicePtt
 M.saveVoicePtt = saveVoicePtt
 
 local vosController = nil
+vosReceiver = nil
 local vosRecording = false
 local vosPttKey = nil
 
@@ -1874,6 +1883,18 @@ function M.setVosController(controller)
   vosRecording = false
   vosPttKey = nil
   notify("vos")
+end
+
+function M.setVosReceiver(receiver)
+  vosReceiver = receiver
+end
+
+function M.vosReplay(contact, entry)
+  if not vosReceiver or not contact or not entry or not entry.voice then
+    return nil, "Odtwarzanie wiadomości głosowej nie jest dostępne"
+  end
+  local status = vosReceiver:enqueue(contact, entry, true)
+  return status ~= "invalid" and status ~= nil or nil, status
 end
 
 local function startVosRecording(options)

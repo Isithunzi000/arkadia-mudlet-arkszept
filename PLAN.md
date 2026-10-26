@@ -1000,6 +1000,11 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     PTT/fokus, trim/cap, warianty kodeka, obowiązkowy preview, odsłuch,
     multicast, telepatia, caption i cooldown; bez odbioru F6, caps `0x37`
     i natywnych E2E; WERYFIKACJE §65)
+  - [x] F6 odbiór VoS — gotowe 2026-10-26 (wpis i bitstream RAM-only,
+    codec 0/1/2/6, autoplay ON, mute tylko dla autoplay, sekwencyjna
+    kolejka z cap 4, ręczny replay bez cap/mute/autoplay, anulowanie przy
+    zmianie kontaktu/WIPE/teardown, TTL bez usuwania głosu; bez pełnego
+    IoS, caps `0x37` i natywnych E2E; WERYFIKACJE §66)
 - [x] HA0 spike audio (zielone światło: 2026-10-24; F2: natywny
     Linux CLI, 7/7 goldenów i 3/3 strażników; capture miniaudio w backendzie
     bez urządzenia, bez twierdzenia o fizycznym mic/odsłuchu; WERYFIKACJE §44)

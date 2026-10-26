@@ -57,7 +57,7 @@ os.execute('rm -rf "' .. stub.state().config.home .. '"')
 -- eventy i bootstrapuje przy loadzie, jak item XML zz_bootstrap).
 local MODULES = { "version", "base32", "utf8", "caps", "emoji",
   "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
-  "transport", "wav", "vos_io", "vos_controller", "logic", "ui",
+  "transport", "wav", "vos_io", "vos_controller", "vos_receiver", "logic", "ui",
   "host", "updater", "wiring" }
 -- runner nie czysci package.loaded miedzy suitami — wyrzucamy moduly,
 -- zeby require wzial nasze preloady (jak test_ios/test_reactions)

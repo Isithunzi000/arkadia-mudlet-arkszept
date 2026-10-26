@@ -57,7 +57,9 @@ test("F0: głos ma zamrożoną drabinkę, podgląd, kolejkę i efemeryczność",
     "WIPE", "cap 4", "autoplay domyślnie ON", "ręczny replay",
     "telepatia", "2 linie", "odsłuch zdekodowanego",
   ]) assert.ok(s.includes(text), `macierz głosu nie zawiera: ${text}`);
-  assert.match(s, /autoplay[^\n]*OFF[^\n]*niezgod/i);
+  assert.match(s, /autoplay domyślnie ON/i);
+  assert.match(s, /zapisane OFF blokuje wyłącznie automatyczne odtwarzanie/i);
+  assert.match(s, /\| VOS-028 \|[^\n]*\| GOTOWE \|/);
   assert.match(s, /głos[^\n]*nie[^\n]*persist/i);
 });
 

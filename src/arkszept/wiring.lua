@@ -13,6 +13,7 @@ local okC, caps = pcall(require, "arkszept.caps")
 local okA, audioRuntime = pcall(require, "arkszept.audio.runtime")
 local okVIO, vosIo = pcall(require, "arkszept.vos_io")
 local okVC, vosController = pcall(require, "arkszept.vos_controller")
+local okVR, vosReceiver = pcall(require, "arkszept.vos_receiver")
 if not (okW and okL and okT and okS) then
   return { _error = "arkszept.wiring: brak wymaganego modulu" }
 end
@@ -193,14 +194,20 @@ local function resetVos()
   if controller and type(controller.cancel) == "function" then
     pcall(controller.cancel, controller)
   end
-  M.vosController, M.vosIo = nil, nil
+  local receiver = M.vosReceiver
+  if receiver and type(receiver.stopAll) == "function" then
+    pcall(receiver.stopAll, receiver, "reload")
+  end
+  M.vosController, M.vosIo, M.vosReceiver = nil, nil, nil
   local okU, ui = pcall(require, "arkszept.ui")
   if okU and ui and ui.setVosController then ui.setVosController(nil) end
+  if okU and ui and ui.setVosReceiver then ui.setVosReceiver(nil) end
 end
 
 local function startVos()
-  if not (okVIO and okVC and type(vosIo.new) == "function"
-      and type(vosController.new) == "function") then return end
+  if not (okVIO and okVC and okVR and type(vosIo.new) == "function"
+      and type(vosController.new) == "function"
+      and type(vosReceiver.new) == "function") then return end
   local home = getMudletHomeDir and getMudletHomeDir() or "."
   local directory = home .. "/arkszept/vos"
   if lfs and lfs.mkdir then pcall(lfs.mkdir, directory) end
@@ -209,9 +216,30 @@ local function startVos()
   local controller = vosController.new({
     io = adapter, directory = directory, readFile = readBinaryFile,
   })
-  M.vosIo, M.vosController = adapter, controller
   local okU, ui = pcall(require, "arkszept.ui")
+  local receiver = vosReceiver.new({
+    io = adapter,
+    loadAutoplay = function()
+      return not (okU and ui and ui.loadVoiceAutoplay) or ui.loadVoiceAutoplay()
+    end,
+    onQueueFull = function(contact)
+      logic.appendHistory(contact, {
+        kind = "info", dir = "info", ts = os.time(),
+        text = "Wiadomość głosowa pominięta — kolejka odtwarzania pełna (maks. 4 naraz)",
+      })
+    end,
+    onError = function(err)
+      if logic.setStatus then
+        logic.setStatus(err and err.message or "Błąd odtwarzania wiadomości głosowej", "error")
+      end
+    end,
+    onChanged = function()
+      if okU and ui and ui.renderActiveHistory then ui.renderActiveHistory() end
+    end,
+  })
+  M.vosIo, M.vosController, M.vosReceiver = adapter, controller, receiver
   if okU and ui and ui.setVosController then ui.setVosController(controller) end
+  if okU and ui and ui.setVosReceiver then ui.setVosReceiver(receiver) end
 end
 
 local function stopAudio(reason)
@@ -334,17 +362,29 @@ end
 function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
   local r = contact.machine.applyInner(inner)
   if r.kind == "voice" then
-    -- V1 (pkt. 16.3): VOICE 1..6 linii; ramka na 7+ = blad protokolu
-    -- (notka, zero odpowiedzi). Autoplay/wpis z bitstreamem wracaja w M9
-    -- (VoS za zielonym helperem — transfer M4-D4); do tego czasu poprawny
-    -- glosowy inner jest polkniety cicho, zeby nie crashowac sciezki.
+    -- V1 (pkt. 16.3): VOICE 1..6 linii; ramka na 7+ = blad protokolu.
     if lineCount > wire.VOICE_TIER_MAX_LINES then
       logic.appendHistory(contact, {
-        kind = "msg", dir = "info", ts = os.time(),
+        kind = "error", dir = "info", ts = os.time(),
         text = "Wiadomość głosowa nie dotarła poprawnie — poproś o ponowne wysłanie",
       })
+      return
     end
-    -- B5: notka na ekranie gry (rp dispatchInner voice, index.ts:1427)
+    contact.desync = false
+    local caption = arkszept.utf8.decode(r.voice.caption) or ""
+    local entry = {
+      kind = "msg", dir = "in", ts = os.time(),
+      channel = bearer == "telepatia" and "tele" or "szept",
+      bearer = bearer, counter = counter,
+      epoch = logic.epochOf and logic.epochOf(contact) or nil,
+      text = logic.voiceLabelText(r.voice.durationMs, caption),
+      voice = {
+        codecId = r.voice.codecId, durationMs = r.voice.durationMs,
+        caption = caption, bitstream = r.voice.bitstream,
+      },
+    }
+    logic.appendHistory(contact, entry)
+    if M.vosReceiver then M.vosReceiver:enqueue(contact, entry, false) end
     local whoV = sender ~= "" and sender or contact.name
     printGame(bearer == "telepatia" and wire.noticeTelepathy(whoV)
       or wire.noticeIncoming(whoV))
@@ -380,6 +420,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
     return
   end
   if r.kind == "wipe" then
+    if M.vosReceiver then M.vosReceiver:purgeContact(contact.name) end
     contact.history = {}
     -- dg 1493-1501: wpis info/info z timestampem formatTs (950-963)
     logic.appendHistory(contact, {
@@ -529,6 +570,7 @@ function M.deleteContact(name)
   end
   if not idx then return false end
   local removed = M.contacts[idx]
+  if M.vosReceiver then M.vosReceiver:purgeContact(removed.name) end
   storage.saveMachineSnapshot(name, nil)
   table.remove(M.contacts, idx)
   storage.saveContacts(M.contacts)
@@ -683,6 +725,9 @@ function M.attach()
       storage.saveContacts(M.contacts)
     end
     logic.onContactsPersist = persistContacts
+    logic.onVosPurgeContact = function(name)
+      if M.vosReceiver then M.vosReceiver:purgeContact(name) end
+    end
     if okU and ui then
       ui.onContactsPersist = persistContacts
     end

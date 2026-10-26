@@ -2538,3 +2538,32 @@ buildy mają identyczny SHA-256
 `18eeaea8f05d6f03ce239b3ba201a4a340e9f4a31feccd2896c8130c4b939545`.
 F5 zamyka wyłącznie nadawanie. Nie obejmuje odbioru VoS (F6), pełnego IoS (F7),
 caps `0x37` (F8), natywnych E2E i żywej Arkadii (F9) ani wersji/release (F10).
+
+## §66 — FALA 6: odbiór VoS (2026-10-26)
+
+Pierwsze lokalne RED na starym kodzie wykazały: brak produkcyjnego
+`vos_receiver.lua`, brak `playReceived`, autoplay OFF przy braku preferencji,
+persistencję bitstreamu, połknięcie ramki VOICE, brak natywnego replay,
+usuwanie głosu przez TTL oraz dwa błędy modułu `vos_receiver` w XML. Testy i
+implementacja stanowią jedną jednostkę zmiany. Po implementacji targeted GREEN:
+receiver 6/6 grup, `vos_io` 12/12, UI VoS 5/5, ingest 13/13, integracja 6/6,
+wysyłka 8/8, storage i moduły XML zielone.
+
+Odbiór tworzy wpis z codecId, czasem, caption UTF-8 i bitstreamem w RAM.
+`vos_receiver` zapewnia autoplay domyślnie ON, mute wyłącznie dla autoplay,
+sekwencyjną kolejkę z cap 4 wraz z aktywnym wpisem oraz ręczny replay poza
+cap/mute/autoplay. Błąd decode/play przechodzi do następnego wpisu bez retry.
+Purge kontaktu, zmiana kontaktu, reload i teardown anulują właściwe odtwarzanie;
+późne callbacki są nieskuteczne. Pliki robocze decode/play są usuwane, a zapis
+historii pomija całe pole `voice` bez niszczenia replay w RAM. Restart zachowuje
+kontakt, sesję, zwykłą historię i ustawienia; po restarcie zostaje etykieta
+głosu, ale nie bitstream ani replay. TTL nigdy nie usuwa wpisu głosowego.
+
+Pełne lokalne GREEN przed publikacją: Lua 41/41, Node 24 46/46, Python 30/30,
+helper 36/36 (CLI 21/21, HA0 7/7, deps 7/7, Release OFF 1/1), XML, ikony,
+metadata, PIN i higiena. Pakiet z czterema helperami przechodzi `--check` i
+`--inspect`; dwa kolejne buildy mają identyczny SHA-256
+`e3b204154b57735a3921078908d9c7f21a846f8ed41e02f76fa36abf25dcbca7`.
+F6 zamyka wyłącznie odbiór VoS. Nie obejmuje pełnego IoS (F7), caps `0x37`
+(F8), natywnych E2E, fizycznego odsłuchu i żywej Arkadii (F9) ani wersji/release
+(F10); publiczne caps pozostają `0x12`.

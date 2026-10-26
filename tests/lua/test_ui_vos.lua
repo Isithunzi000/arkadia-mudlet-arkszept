@@ -79,6 +79,25 @@ test("caption odsluch wysylka i anulowanie sa osobnymi swiadomymi akcjami", func
   eq(ui.viewState().vosPreview, nil); eq(#f.sent, 1)
 end)
 
+test("autoplay jest domyslnie ON, a replay uzywa odbiorcy niezaleznie od ustawien", function()
+  local oldLoad, oldSave = _G.loadPrefs, _G.savePrefs
+  _G.loadPrefs = function() return nil end
+  _G.savePrefs = function() end
+  eq(ui.loadVoiceAutoplay(), true, "brak prefs oznacza autoplay ON")
+  _G.loadPrefs, _G.savePrefs = oldLoad, oldSave
+
+  local f = fixture()
+  local replayed = {}
+  ui.setVosReceiver({ enqueue = function(_, c, e, manual)
+    replayed[#replayed + 1] = { c = c, e = e, manual = manual }
+    return "playing"
+  end })
+  local entry = { dir = "in", voice = { codecId = 0, bitstream = { 1 } } }
+  eq(ui.vosReplay(ui.activeContact, entry), true)
+  eq(#replayed, 1); eq(replayed[1].manual, true)
+  eq(replayed[1].c, ui.activeContact); eq(replayed[1].e, entry)
+end)
+
 return function()
   local ok, err = xpcall(function()
     for _, t in ipairs(tests) do t.fn(); print("PASS ui-vos/" .. t.name) end
