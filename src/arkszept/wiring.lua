@@ -25,6 +25,22 @@ local M = {}
 
 M.contacts = {}
 
+-- F8: caps sa chwilowym stanem instalacji, nie trwałą stałą kontaktu.
+-- Odswiezenie zmienia tylko wlasne caps; peerCaps i sesja zostaja w maszynie.
+function M.currentCaps()
+  if caps and type(caps.forRuntime) == "function" then
+    return caps.forRuntime(M.audio)
+  end
+  return 0x12
+end
+
+local function refreshMachineCaps()
+  local value = M.currentCaps()
+  for _, contact in ipairs(M.contacts) do
+    if contact.machine then contact.machine.caps = value end
+  end
+end
+
 -- --- Entropia (WIRE-v2 pkt. 9): pula per postac karmiona zdarzeniami
 -- sieciowymi i klikami (rp stirEntropy). Wodospad makeKeygen2:
 -- CSPRNG systemu -> pula (prog 64 zdarzen) -> odmowa "za malo entropii".
@@ -88,7 +104,7 @@ local function buildMachine(contactName)
       if timers and timers.cancel then timers.cancel(key) end
     end,
     snapshot = storage.loadMachineSnapshot(contactName),
-    caps = (caps and caps.ARKSZEPT_CAPS) or 0x12,
+    caps = M.currentCaps(),
   }
 end
 
@@ -162,6 +178,7 @@ local function audioError(err, fallbackCode)
 end
 
 local function reportAudioStatus(state, info, err)
+  refreshMachineCaps()
   if state ~= "unavailable" then return end
   local failure = audioError(err)
   printGame("ArkSzept: helper audio niedostępny ["

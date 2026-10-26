@@ -165,6 +165,7 @@ local sent = {}
 local logic
 
 local function loadLogic()
+  sent = {} -- kazdy scenariusz ma izolowana historie transportu
   -- runner nie czysci package.loaded miedzy suitami: swieze stuby
   -- (wczesniejsza test_ios zostawia swoje w package.loaded)
   for _, m in ipairs({ "arkszept.utf8", "arkszept.ios", "arkszept.wire",
@@ -248,6 +249,21 @@ local function t_reaction_incoming_1na1_i_noga()
     "reactionIncoming: noga multicastu")
 end
 
+local function t_reakcja_na_zwyklym_tekscie_bez_ttl()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  local sent = lg.sendText(peer, "zwykly tekst bez TTL")
+  assert(sent and sent.ok and sent.entry, "fixture: szyfrowany tekst wyslany")
+  assert(sent.entry.counter == 42, "fixture: counter z ramki")
+  assert(sent.entry.epoch == "ab",
+    "zwykly tekst bez TTL musi zachowac epoke dla reakcji")
+  lg.reactionIncoming(peer, 3, 42)
+  local reactions = sent.entry.reactions
+  assert(reactions and #reactions == 1 and reactions[1].emoji == 3
+    and reactions[1].from == "Peer",
+    "reakcja WWW trafia do zwyklego wpisu bez TTL")
+end
+
 local function t_mcdelete_c2_szeregowo()
   local lg = loadLogic()
   local host = mkContact("Host")
@@ -286,5 +302,6 @@ return function()
   t_c2_mcdelete()
   t_toggle_semantyka()
   t_reaction_incoming_1na1_i_noga()
+  t_reakcja_na_zwyklym_tekscie_bez_ttl()
   t_mcdelete_c2_szeregowo()
 end

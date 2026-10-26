@@ -18,9 +18,10 @@ Pozycje GOTOWE pozostają objęte regresją; pozostałe mają przypisaną falę.
 
 ## 1. Caps i definicja ukończenia
 
-- caps bieżący: `0x12` — reakcje i zadeklarowany podstawowy IoS;
-- caps docelowy po rzeczywistym ukończeniu funkcji: `0x37` — bity 0, 1, 2,
-  4 i 5; bit 3 legacy Opus/WebM musi pozostać zerem;
+- caps bieżący po F8: dynamiczny — `0x12` bez gotowego helpera, `0x37`
+  dopiero po probe wymaganych możliwości; obie wartości mają bity 1 i 4;
+- caps docelowy po rzeczywistym probe: `0x37` — bity 0, 1, 2, 4 i 5;
+  bit 3 legacy Opus/WebM musi pozostać zerem;
 - `0x3f` jest wartością akceptowaną przez parser, nie docelowym OUR_CAPS;
 - bit 0: VoS; bit 1: IoS; bit 2: AVIF; bit 4: reakcje; bit 5: Opus-diet;
 - zmiana stałej nie jest dowodem funkcji. Przed F8 wymagane są testy każdego
@@ -173,7 +174,7 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 
 ## 6. Helper, platforma, dystrybucja i końcowe dowody
 
-| ID | Funkcja ground truth | Stan po F7 | Dowód / zakres |
+| ID | Funkcja ground truth | Stan po F8 | Dowód / zakres |
 |---|---|---|---|
 | PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | GOTOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
 | PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | GOTOWE | build + golden F2; capture miniaudio bez fizycznego urządzenia, odsłuch ownera F9 |
@@ -181,10 +182,10 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 | PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | CZĘŚCIOWE | artefakty per OS/arch, F3/F10 |
 | PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | CZĘŚCIOWE | adaptery OS + negatywy, F3/F9 |
 | PLAT-006 | Loader wykrywa OS/arch, wersję i możliwości bez shell injection | BRAK | probe + błędy + timeout, F4 |
-| PLAT-007 | Dynamiczne caps wynikają z realnych możliwości | BRAK | helper/caps matrix, F4/F8 |
+| PLAT-007 | Dynamiczne caps wynikają z realnych możliwości | GOTOWE | macierz probe, degradacja/recovery i PAIR `0x37`, F8 |
 | PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | BRAK | inspekcja paczki i notices, F4/F10 |
-| PLAT-009 | Brak helpera daje jasną degradację i nie reklamuje VoS/AVIF/diet | CZĘŚCIOWE | negatywy bez binariów, F4/F8 |
-| PLAT-010 | Cross-client Mudlet ↔ `dg`/WWW: głos, AVIF, WebP i reakcje | BRAK | wspólne wektory + harness, F8 |
+| PLAT-009 | Brak helpera daje jasną degradację i nie reklamuje VoS/AVIF/diet | GOTOWE | baza `0x12`, negatywy capabilities i zachowanie sesji/historii, F8 |
+| PLAT-010 | Cross-client Mudlet ↔ `dg`/WWW: głos, AVIF, WebP i reakcje | GOTOWE | produkcyjne oba klienty, prawdziwy helper/WASM, 7/7 w harnessie F8 |
 | PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | pełny E2E po F9; obecny restart obejmuje bazę |
 | PLAT-012 | Żywa Arkadia, pełne bramki, wersja i GitHub Release jako jedno | BRAK | F9/F10 |
 

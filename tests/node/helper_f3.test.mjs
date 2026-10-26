@@ -26,6 +26,7 @@ test('F3: natywne adaptery PTT, focus i schowka sa w jednym CLI', () => {
   assert.match(read('helper/ha0/CMakeLists.txt'), /PkgConfig::JPEG/);
   assert.match(main, /decodeJpeg/);
   assert.match(read('src/arkszept/caps.lua'), /ARKSZEPT_CAPS\s*=\s*0x12/);
+  assert.match(read('src/arkszept/caps.lua'), /function M\.forRuntime\s*\(/);
 });
 
 test('F3: macierz buduje cztery artefakty bez release', () => {

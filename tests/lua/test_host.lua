@@ -7,7 +7,21 @@
 
 local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
 stub.install()
-_G.arkszept = {}
+_G.arkszept = { crypto = {} }
+
+-- Prawdziwe crypto dla asercji ramek PAIR_OFFER/PAIR_ACCEPT w H15.
+local function loadCrypto(name)
+  return assert(loadfile("src/arkszept/crypto_lua/" .. name))()
+end
+_G.arkszept.crypto.sha256 = loadCrypto("sha256.lua")
+_G.SHA256_MODULE = setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.sha256[k] end })
+_G.arkszept.crypto.hmac = loadCrypto("hmac.lua")
+_G.HMAC_MODULE = setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.hmac[k] end })
+_G.arkszept.crypto.hkdf = loadCrypto("hkdf.lua")
+_G.arkszept.crypto.aes_gcm = loadCrypto("aes_gcm.lua")
+_G.arkszept.crypto.x25519 = loadCrypto("x25519.lua")
 
 -- F4D: atrapowy runner podpinany przez prawdziwy wiring. Stary wiring
 -- nie uruchamia go wcale — nowe testy cyklu zycia maja przez to RED.
@@ -26,7 +40,8 @@ package.preload["arkszept.audio.runtime"] = function()
         runtime.info = { path = "/helper/arkszept-audio", version = "f4-host" }
         runtime.capabilities = { captureApi = true, audioDecode = true,
           codec2 = true, opus = true, diet = true, playback = true,
-          ptt = true, focus = true, syntheticMarker = true }
+          avif = true, webp = true, ptt = true, focus = true,
+          syntheticMarker = true }
       end
       if options.onStatus then
         options.onStatus(runtime.state, runtime.info, runtime.error)
@@ -416,12 +431,16 @@ local function t_restart_revives_machine()
     "bootstrap: produkcyjny runner audio wystartowal raz")
   assert(wiring.audio:supports("syntheticMarker"),
     "capabilities pochodza z probe runnera")
-  assert(loaded.caps.ARKSZEPT_CAPS == 0x12,
-    "F4D nie podnosi publicznych caps")
+  assert(loaded.caps.forRuntime(wiring.audio) == 0x37,
+    "F8: pelny probe reklamuje 0x37")
+  assert(wiring.currentCaps() == 0x37,
+    "F8: wiring publikuje caps gotowego runtime")
 
   local c = wiring.addContact("Restart", "restartu", "restartowi")
   c.machine.state = "sparowany"
   c.machine.fp8 = { 7, 6, 5, 4 }
+  c.machine.peerCaps = 0x25
+  assert(c.machine.caps == 0x37, "F8: nowa maszyna dostaje pelne caps")
   c.machine.session.rekey({ 1, 2, 3 }, { 4, 5, 6 })
   c.voiceMuted = true
   logic.appendHistory(c, { ts = 123, dir = "in", text = "historia przed restartem" })
@@ -439,6 +458,10 @@ local function t_restart_revives_machine()
   assert(restored.machine.state == "sparowany"
     and restored.machine.session.active() == true,
     "restart: maszyna i sesja odzyskane ze snapshotu")
+  assert(wiring.currentCaps() == 0x37 and restored.machine.caps == 0x37,
+    "F8: restart odtwarza pelne caps")
+  assert(restored.machine.peerCaps == 0x25,
+    "F8: restart nie nadpisuje peerCaps")
   assert(restored.history and restored.dative == "restartowi",
     "restart: rekord kontaktu zachowany")
   assert(restored.history[#restored.history].text == "historia przed restartem",
@@ -453,12 +476,16 @@ local function t_restart_revives_machine()
   local echoes = #stub.state().mainEchoes
   wiring.bootstrap()
   assert(wiring.audio.state == "unavailable", "degradacja: audio niedostepne")
+  restored = wiring.find("Restart")
+  assert(wiring.currentCaps() == 0x12 and restored.machine.caps == 0x12,
+    "F8: degradacja natychmiast zdejmuje VoS, AVIF i Opus-diet")
+  assert(restored.machine.peerCaps == 0x25,
+    "F8: degradacja zachowuje peerCaps")
   local noticed = false
   for i = echoes + 1, #stub.state().mainEchoes do
     if stub.state().mainEchoes[i]:find("HELPER_PERMISSION", 1, true) then noticed = true end
   end
   assert(noticed, "degradacja: komunikat zawiera konkretny kod uprawnien")
-  restored = wiring.find("Restart")
   restored.encryptOut = false
   local sent = logic.sendText(restored, "tekst bez helpera")
   assert(sent and sent.ok, "degradacja: tekst nadal dziala")
@@ -480,6 +507,32 @@ local function t_restart_revives_machine()
   audioFake.nextError = nil
   wiring.bootstrap()
   assert(wiring.audio.state == "ready", "restart po degradacji odzyskuje runner")
+  restored = wiring.find("Restart")
+  assert(wiring.currentCaps() == 0x37 and restored.machine.caps == 0x37,
+    "F8: recovery przywraca pelne caps istniejacej maszyny")
+  assert(restored.machine.peerCaps == 0x25
+    and restored.machine.state == "sparowany"
+    and restored.machine.session.active()
+    and restored.history[1].text == "historia przed restartem"
+    and restored.voiceMuted == true
+    and loadPrefs("restart.setting") == "zachowane",
+    "F8: recovery nie niszczy sesji, historii ani ustawien")
+
+  local offer = assert(restored.machine.clickPair())
+  local parsedOffer = loaded.wire.parseFrame2(offer.frame)
+  assert(parsedOffer and parsedOffer.type == "offer" and parsedOffer.caps == 0x37,
+    "F8: PAIR_OFFER na drucie niesie dynamiczne 0x37")
+
+  local accepting = wiring.addContact("CapsAccept", "capsaccept", "capsaccept")
+  local peerPub = {}
+  for i = 1, 32 do peerPub[i] = i end
+  accepting.machine.rxOffer(peerPub, 0x25)
+  local accepted = assert(accepting.machine.clickAccept())
+  local parsedAccept = loaded.wire.parseFrame2(accepted.frame)
+  assert(parsedAccept and parsedAccept.type == "accept" and parsedAccept.caps == 0x37,
+    "F8: PAIR_ACCEPT na drucie niesie dynamiczne 0x37")
+  assert(accepting.machine.peerCaps == 0x25,
+    "F8: PAIR_ACCEPT nie zmienia peerCaps")
 end
 
 -- --- H16: kazda mutacja historii zapisuje sie przed restartem ---

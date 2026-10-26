@@ -1,10 +1,32 @@
--- ArkSzept Mudlet — deklaracja zdolności (caps, spec protokołu v1).
--- Faza 1 (bez helpera audio): 0x12 = reakcje (bit4) + IoS nadawanie PNG/JPEG
--- (bit1); bit0 = 0 (brak VoS), bit2 = 0 (peery wyślą WebP).
--- Zmiana caps = jedna stała w tym pliku + strażnik (PLAN.md §4 pkt 4).
--- W M9 (po zielonym helperze HA) wartość zmienia się na 0x37.
+-- ArkSzept Mudlet — deklaracja zdolnosci (caps, spec protokolu v1).
+-- Baza 0x12 (IoS PNG/JPEG + reakcje) dziala bez helpera. Dodatkowe bity
+-- sa reklamowane wylacznie po gotowym probe realnych mozliwosci helpera.
+-- bit3 pozostaje zawsze zerem; 0x3f dotyczy tylko tolerancji parsera.
 local ARKSZEPT_CAPS = 0x12
 
 local M = {}
 M.ARKSZEPT_CAPS = ARKSZEPT_CAPS
+
+local function supports(runtime, capability)
+  return type(runtime) == "table" and type(runtime.supports) == "function"
+    and runtime:supports(capability) == true
+end
+
+local function supportsAll(runtime, capabilities)
+  for _, capability in ipairs(capabilities) do
+    if not supports(runtime, capability) then return false end
+  end
+  return true
+end
+
+function M.forRuntime(runtime)
+  local value = ARKSZEPT_CAPS
+  if supportsAll(runtime, { "captureApi", "codec2", "audioDecode", "playback" }) then
+    value = value + 0x01 -- VoS
+  end
+  if supports(runtime, "avif") then value = value + 0x04 end
+  if supportsAll(runtime, { "opus", "diet" }) then value = value + 0x20 end
+  return value
+end
+
 return M

@@ -2653,3 +2653,43 @@ ArkSzept 4.0.15, Truwer 1.0.11 i Truwer-ext 1.0.10. Commity harnessu:
 `d9b718fde3459efab12bf5ea5e7ca6b79ee6cf0f` (E2E/pin/timeout). Pierwszy miał
 czerwone CI przez rozdzielenie manifestu od strażnika i testu IoS; drugi zawiera
 brakujące, wcześniej przebadane lokalnie elementy. Nie wykonano force-push.
+
+## §69 — FALA 8: dynamiczne caps i cross-client (2026-10-27)
+
+Pierwsze lokalne RED na starym kodzie wykazały brak `caps.forRuntime`, brak
+dynamicznych caps w teście hosta oraz dwa strażniki Node oczekujące nowego
+kontraktu. Macierz capabilities przechodzi po implementacji 5/5 grup: baza przed
+probe i po degradacji to `0x12`; pełny gotowy helper daje dokładnie `0x37`;
+VoS wymaga captureApi, Codec2, audioDecode i playback, AVIF wymaga avif, a diet
+wymaga opus oraz diet. Bit 3 pozostaje zerem, a nieznane pola probe niczego
+nie włączają.
+
+Wiring pobiera caps przy tworzeniu maszyny i odświeża istniejące kontakty po
+zmianie stanu helpera. Test H15 potwierdza degradację i recovery bez nadpisania
+peerCaps oraz bez utraty kontaktu, aktywnej sesji, historii, TTL, voiceMuted
+i preferencji. Faktyczne PAIR_OFFER i PAIR_ACCEPT po recovery przenoszą `0x37`.
+Tekst, reakcje i podstawowy IoS nadal działają przy niedostępnym helperze.
+
+Cross-client wykrył dodatkowo brak epoki na zwykłej szyfrowanej wiadomości bez
+TTL. Focused regression na starym kodzie dał RED (`entry.epoch == nil`); wpis
+otrzymuje teraz epokę sesji niezależnie od TTL, a kontrola counter+epoch w
+`reactionIncoming` pozostaje bez zmian. Regresja reakcji i pełny cross-client
+są zielone. Fixture WWW dla tego dowodu generuje prawdziwy Opus/WebM przez WASM;
+wcześniejszy syntetyczny pakiet był zasadnie odrzucany przez natywny helper.
+
+Harness uruchamia produkcyjny port Lua, produkcyjny dg/WWW, wspólny fake-serwer
+i prawdziwy helper. Siedem scenariuszy potwierdza PAIR `0x37`, AVIF i WebP w obu
+kierunkach, degradację AVIF do WebP, Opus-diet w obu kierunkach oraz reakcje w obu
+kierunkach na tej samej wiadomości i counterze: 7/7. Asercje liczb przez Wasmoon
+używają formatowania całkowitego zamiast zależeć od reprezentacji `3.0`.
+
+Pełny zakres ArkSzeptu wykrył ponadto stary fixture M7b: po aktywacji AVIF w
+caps nadal wysyłał syntetyczny, niedekodowalny AVIF (RED: 376/377). Fixture
+przeszedł na produkcyjny adapter i prawdziwy WASM, jak w F8; focused M7b po
+korekcie dał 3/3. Nie zmieniono produkcyjnego dekodera ani nie osłabiono asercji.
+
+Pełne lokalne GREEN przed publikacją: Lua 46/46 plików, Node 24 46/46, Python
+30/30, XML i higiena; harness ArkSzeptu 56/56 plików i 377/377 testów. F8 zamyka
+dynamiczne caps oraz cross-client. Nie obejmuje
+natywnych E2E, fizycznego mikrofonu/odsłuchu i żywej Arkadii (F9) ani wersji,
+paczki i release (F10); wersja nadal wynosi `1.1.1`.

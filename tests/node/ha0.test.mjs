@@ -57,4 +57,5 @@ test("HA0: rzeczywiste biblioteki, bez shella i bez zmiany caps", () => {
     /\b(system|popen|execl|execv|socket|curl_easy_init)\s*\(/);
   const caps = read("src/arkszept/caps.lua");
   assert.match(caps, /ARKSZEPT_CAPS\s*=\s*0x12/);
+  assert.match(caps, /function M\.forRuntime\s*\(/);
 });

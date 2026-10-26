@@ -871,6 +871,11 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     kolejka odbioru, TTL/cap/WIPE/delete i anulowanie zwalniające zasoby;
     JPEG z EXIF, zakaz GIF/animowanego AVIF; bez caps `0x37`, natywnych
     E2E/F9 i wersji/release/F10; WERYFIKACJE §67)
+  - [x] F8 dynamiczne caps i cross-client — gotowe 2026-10-27 (baza `0x12`,
+    pełne `0x37` wyłącznie z realnego probe, degradacja/recovery istniejących
+    maszyn bez utraty sesji/historii/ustawień, PAIR `0x37`; Mudlet ↔ dg/WWW:
+    AVIF, WebP, Opus-diet i reakcje 7/7; bez natywnych E2E/F9 i release/F10;
+    WERYFIKACJE §69)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
   - [x] M8a aktualizator paczki (updater.lua) — gotowe 2026-10-07:
   kontrakt 1:1 KONWENCJE §7 (stałe module-scoped, auto-check throttle

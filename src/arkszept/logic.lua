@@ -1118,12 +1118,12 @@ function M.sendText(c, text)
   local entry = { ts = os.time(), dir = "out", text = m, status = "pending", bearer = bearer }
   local parsedFrame = wire.parseFrame2(sealed.frame)
   if parsedFrame and parsedFrame.counter then entry.counter = parsedFrame.counter end
+  -- Epoka wiaze reakcje i zdalne kasowanie z wlasciwa sesja takze bez TTL.
+  entry.epoch = M.epochOf(c)
   if ttlSec then
-    -- F9: wlasna kopia czasowa liczy OD WYSLANIA (nie od klikniecia);
-    -- epoka sesji do bramki zdalnego kasowania (F10)
+    -- F9: wlasna kopia czasowa liczy OD WYSLANIA (nie od klikniecia).
     entry.ttlSec = ttlSec
     entry.expiresAt = M.nowMs() + ttlSec * 1000
-    entry.epoch = M.epochOf(c)
   end
   wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
   noteSent(c.name, entry)
