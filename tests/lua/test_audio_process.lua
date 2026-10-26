@@ -13,6 +13,10 @@ local payloads = {
   ["probe-ok"] = { ok = true, protocol = 1, operation = "probe", data = { helper = "f4" } },
   ["record-ok"] = { ok = true, protocol = 1, operation = "record", data = { session = "rec-1" } },
   ["record-start-ok"] = { ok = true, protocol = 1, operation = "record.start", data = { session = "rec-1" } },
+  ["image-decode-cli"] = { ok = true, protocol = 1, operation = "image decode", data = { output = "decoded.png" } },
+  ["image-encode-cli"] = { ok = true, protocol = 1, operation = "image encode", data = { output = "wire.avif" } },
+  ["audio-decode-cli"] = { ok = true, protocol = 1, operation = "audio decode", data = { output = "decoded.wav" } },
+  ["audio-encode-cli"] = { ok = true, protocol = 1, operation = "audio encode", data = { output = "wire.bit" } },
   ["helper-busy"] = { ok = false, protocol = 1, operation = "record", error = {
     code = "BUSY", message = "mikrofon zajety", retryable = true,
   } },
@@ -239,6 +243,25 @@ test("rzeczywista operacja record.start jest akceptowana i sprawdzana", function
   f.fire()
   eq(#f.callbacks, 1); eq(f.callbacks[1].result.data.session, "rec-1")
   eq(supervisor:activeCount(), 0)
+end)
+
+test("rzeczywiste koperty CLI image/audio mapuja spacje na kanoniczne operation", function()
+  local cases = {
+    { request = "image.decode", response = "image-decode-cli", output = "decoded.png" },
+    { request = "image.encode", response = "image-encode-cli", output = "wire.avif" },
+    { request = "audio.decode", response = "audio-decode-cli", output = "decoded.wav" },
+    { request = "audio.encode", response = "audio-encode-cli", output = "wire.bit" },
+  }
+  for _, case in ipairs(cases) do
+    local f = fixture()
+    local supervisor, handle = f.start({ "helper" }, { operation = case.request, timeout = 1 })
+    assert(handle); f.files[handle.resultPath] = case.response
+    f.fire()
+    eq(#f.callbacks, 1, case.request)
+    eq(f.callbacks[1].err, nil, case.request)
+    eq(f.callbacks[1].result.data.output, case.output, case.request)
+    eq(supervisor:activeCount(), 0, case.request)
+  end
 end)
 
 test("domyslny timeout uzywa czasu rzeczywistego, nie czasu CPU", function()

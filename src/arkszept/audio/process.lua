@@ -6,6 +6,16 @@ local M = {}
 
 local unpackValues = unpack or table.unpack
 
+-- CLI historycznie nazywa cztery operacje ze spacja; pozostale koperty
+-- (probe, record.*, audio.play/stop, clipboard.read) uzywaja kropki.
+-- Request i nadzor zachowuja kanoniczny identyfikator bez spacji.
+local CLI_OPERATION = {
+  ["image.decode"] = "image decode",
+  ["image.encode"] = "image encode",
+  ["audio.decode"] = "audio decode",
+  ["audio.encode"] = "audio encode",
+}
+
 local function failure(code, message, retryable)
   return { code = code, message = message, retryable = retryable == true }
 end
@@ -109,7 +119,9 @@ function M.new(dependencies)
   local function decodeResult(handle, text)
     local ok, decoded = pcall(deps.decode, text)
     if not ok or type(decoded) ~= "table" then return nil, "BAD_JSON" end
-    if decoded.protocol ~= 1 or decoded.operation ~= handle.operation
+    local operationMatches = decoded.operation == handle.operation
+      or decoded.operation == CLI_OPERATION[handle.operation]
+    if decoded.protocol ~= 1 or not operationMatches
         or type(decoded.ok) ~= "boolean" then
       return nil, failure("BAD_DATA", "Wynik helpera ma niezgodna koperte")
     end
