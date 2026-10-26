@@ -194,6 +194,17 @@ function M.doRejectClick(c)
   return frame
 end
 
+-- Jedna sciezka zwalniania obrazu dla TTL, capa, WIPE i lokalnego delete.
+-- Hook wiringu kasuje pliki w profilu; referencje RAM znikaja natychmiast.
+local function purgeEntry(e)
+  if type(e) ~= "table" then return end
+  if e.image and type(M.onImagePurge) == "function" then
+    pcall(M.onImagePurge, e.image)
+  end
+  e.payload = nil
+  e.image = nil
+end
+
 -- Ramka v1 (123ABC) na drucie: protokoly rozdzielone, nie laczymy.
 -- Wiadomosc do gracza werbatim z rp (spojne slowo "plugin" w UI).
 function M.noteLegacyVersion(c)
@@ -202,7 +213,7 @@ function M.noteLegacyVersion(c)
     kind = "system", dir = "in",
     text = "Rozmówca używa starszej wersji pluginu ArkSzept — zaktualizujcie go oboje",
     ts = os.time(),
-  }, HISTORY_CAP)
+  }, HISTORY_CAP, purgeEntry)
   persistContacts()
 end
 
@@ -400,7 +411,7 @@ end
 -- rozmowy nie ogladamy (adaptacja M12a: brak API scrolla minikonsoli —
 -- "ogladana" = aktywna + panel otwarty + bez modala; hook podpina ui).
 function M.appendHistory(c, msg)
-  wire.pushCapped(c.history, msg, HISTORY_CAP)
+  wire.pushCapped(c.history, msg, HISTORY_CAP, purgeEntry)
   if not (M.isConversationVisible and M.isConversationVisible(c)) then
     c.unseenCount = (c.unseenCount or 0) + 1
   end
@@ -843,7 +854,7 @@ function M.handleSendError(errKind)
   local msg = SEND_ERROR_MSGS[errKind] or SEND_ERROR_MSGS.generic
   local c = findContactByName(contactName)
   if c and not mcLeg then
-    wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg }, HISTORY_CAP)
+    wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg }, HISTORY_CAP, purgeEntry)
   end
   persistContacts()
   M.setStatus(msg, "error")
@@ -904,7 +915,7 @@ end
 local function removeEntry(c, e)
   for i = #c.history, 1, -1 do
     if c.history[i] == e then
-      table.remove(c.history, i)
+      purgeEntry(table.remove(c.history, i))
       break
     end
   end
@@ -937,8 +948,7 @@ function M.sweepExpired(now)
       for i = #c.history, 1, -1 do
         local e = c.history[i]
         if e.expiresAt and e.expiresAt <= now and not e.voice then
-          e.payload = nil -- zwolnienie payloadu wygaslego wpisu
-          e.image = nil
+          purgeEntry(e)
           table.remove(c.history, i)
           removed = removed + 1
         end
@@ -1001,6 +1011,14 @@ function M.doDeleteRemote(c, e, done)
   end
 end
 
+function M.purgeHistory(c, preserveUnseen)
+  if not c or type(c.history) ~= "table" then return false end
+  for _, entry in ipairs(c.history) do purgeEntry(entry) end
+  c.history = {}
+  if not preserveUnseen then c.unseenCount = 0 end
+  return true
+end
+
 -- "Wyczyść rozmowę" (menu ⋮): lokalna historia czyszczona od razu,
 -- zadanie wyczyszczenia u rozmówcy leci szyfrowana ramka (inwariant 5.5
 -- — silnik sejluje PRZED teardown, tu sesja dziala). Echo serwera =
@@ -1012,8 +1030,7 @@ function M.doWipeHistory(c)
   -- dg 5701: bramka form PRZED czyszczeniem lokalnej historii
   if not M.gateForms(c, "szept", "wyczyszczenie rozmowy") then return false end
   if M.onVosPurgeContact then pcall(M.onVosPurgeContact, c.name) end
-  c.history = {}
-  c.unseenCount = 0
+  M.purgeHistory(c)
   persistContacts()
   M.setStatus("Wysyłanie żądania wyczyszczenia do rozmówcy…", "info")
   local sealed = c.machine.session.seal(wire.buildWipeHistoryInner())
@@ -1060,7 +1077,7 @@ function M.sendText(c, text)
     end
     transport.send(cmd)
     local plainEntry = { ts = os.time(), dir = "out", text = m, plain = true }
-    wire.pushCapped(c.history, plainEntry, HISTORY_CAP)
+    wire.pushCapped(c.history, plainEntry, HISTORY_CAP, purgeEntry)
     noteSent(c.name, plainEntry)
     c.unseenCount = 0
     return { ok = true, plain = true }
@@ -1108,7 +1125,7 @@ function M.sendText(c, text)
     entry.expiresAt = M.nowMs() + ttlSec * 1000
     entry.epoch = M.epochOf(c)
   end
-  wire.pushCapped(c.history, entry, HISTORY_CAP)
+  wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
   noteSent(c.name, entry)
   local contactName = c.name
   local pKey = pendingKey(contactName, msgId)
@@ -1329,7 +1346,7 @@ function M.sendMulticast(host, text, targetNames)
     entry.revealed = true
     entry.expiresAt = M.nowMs() + ttlSec * 1000
   end
-  wire.pushCapped(host.history, entry, HISTORY_CAP)
+  wire.pushCapped(host.history, entry, HISTORY_CAP, purgeEntry)
   host.unseenCount = 0
   local failed = {}
   -- kolejka szeregowa: noga i+1 startuje po rozstrzygnieciu nogi i
@@ -1527,7 +1544,7 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
       entry.recipients = {}
       for _, item in ipairs(legsAll) do entry.recipients[#entry.recipients + 1] = item.leg end
     end
-    wire.pushCapped(host.history, entry, HISTORY_CAP)
+    wire.pushCapped(host.history, entry, HISTORY_CAP, purgeEntry)
     host.unseenCount = 0
     persistContacts()
     local source = preview.sourceName and "file" or "mic"
@@ -1892,7 +1909,8 @@ function M.sendImage(c, img)
     text = M.imageLabelText(img.width, img.height, img.caption),
     status = "pending", bearer = bearer,
     image = { format = img.format, width = img.width, height = img.height,
-              caption = tostring(img.caption or ""), bytes = bytes },
+              caption = tostring(img.caption or ""),
+              path = img.path, previewPath = img.previewPath },
   }
   local parsedFrame = wire.parseFrame2(sealed.frame)
   if parsedFrame and parsedFrame.counter then
@@ -1903,7 +1921,7 @@ function M.sendImage(c, img)
     entry.expiresAt = M.nowMs() + ttlSec * 1000
     entry.epoch = M.epochOf(c)
   end
-  wire.pushCapped(c.history, entry, HISTORY_CAP)
+  wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
   noteSent(c.name, entry)
   local contactName = c.name
   local pKey = pendingKey(contactName, msgId)
@@ -2005,23 +2023,5 @@ end
 -- w testach stub). Sygnatura i wymiary ze sniffu — zero zgadywania.
 M.readFileBytes = nil
 
-function M.sendImageFile(c, path)
-  local read = M.readFileBytes
-  if not read then
-    return { ok = false, reason = "Odczyt plików niedostępny w tym środowisku" }
-  end
-  local bytes = read(tostring(path or ""))
-  if not bytes then
-    return { ok = false, reason = "Nie udało się odczytać pliku: "
-      .. tostring(path) }
-  end
-  local s = M.sniffImage(bytes)
-  if not s then
-    return { ok = false,
-      reason = "Format nieobsługiwany — wyślij PNG albo JPEG" }
-  end
-  return M.sendImage(c, { format = s.format, width = s.width,
-                          height = s.height, caption = "", bytes = bytes })
-end
 
 return M

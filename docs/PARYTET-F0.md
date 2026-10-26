@@ -33,7 +33,7 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 
 ## 2. Rdzeń, protokół i transport
 
-| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F7 | Dowód / zakres |
 |---|---|---|---|
 | CORE-001 | Wersja protokołu v1, armor i chunk 3736 B bez zmian | GOTOWE | regresja wire i wektory |
 | CORE-002 | Kontakty, klucze, maszyna stanu i revive po restarcie | GOTOWE | testy storage + natywny restart |
@@ -56,7 +56,7 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 
 ## 3. UI, ustawienia, historia i restart
 
-| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F7 | Dowód / zakres |
 |---|---|---|---|
 | UI-001 | Panel kontaktów i historia aktywnego kontaktu | GOTOWE | natywne E2E + restart |
 | UI-002 | Kompozytor, licznik i limity linii | GOTOWE | testy UI/transport |
@@ -146,34 +146,34 @@ transportową, nie pełnym portem IoS.
 F2 dodaje natywny, deterministyczny round-trip WebP/AVIF oraz decode do PNG.
 Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 
-| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F7 | Dowód / zakres |
 |---|---|---|---|
-| IOS-001 | IoS zawsze 1-do-1; picker multicastu ignorowany z notką | BŁĄD | guard + notka + E2E, F7 |
-| IOS-002 | Telepatia obrazu dozwolona, maksymalnie 2 linie | CZĘŚCIOWE | limit i cross-client, F7/F9 |
-| IOS-003 | Maksymalnie 6 linii na szepcie | CZĘŚCIOWE | pełna drabinka i granice, F7 |
-| IOS-004 | Caption maksymalnie 100 B UTF-8, blokada na żywo | CZĘŚCIOWE | granica bajtowa w preview, F7 |
-| IOS-005 | Cooldown 120 s, persist, clamp i start po udanej nodze | CZĘŚCIOWE | negatywy + restart, F7/F9 |
-| IOS-006 | `IMAGE_MAX_DIM = 1024` | CZĘŚCIOWE | decode/re-encode wymuszające limit, F7 |
-| IOS-007 | Format według caps odbiorcy: bit2=1 AVIF, bit2=0 WebP | BRAK | wybór per peer, F7/F8 |
-| IOS-008 | AVIF color/gray: pełna drabinka 10 presetów | BRAK | golden AVIF + determinizm, F3/F7 |
-| IOS-009 | WebP color/gray: pełna drabinka 6 presetów | BRAK | wszystkie presety, F3/F7 |
-| IOS-010 | Decode → re-encode → preview także dla PNG/JPEG | BRAK | test porównujący pipeline, F7 |
-| IOS-011 | EXIF strip przez ponowne kodowanie | BRAK | wejście z EXIF, brak metadanych na wyjściu, F7 |
-| IOS-012 | GIF i animowany AVIF zakazane | BRAK | negatywne wejścia, F7 |
-| IOS-013 | Podgląd po kompresji: jakość, wymiary, linie i ETA | BRAK | testy preview, F7 |
-| IOS-014 | skala szarości z ponownym przejściem drabinki i persistem | BRAK | re-encode + restart ustawienia, F7/F9 |
-| IOS-015 | Podgląd używa dokładnie wysyłanych bajtów | BRAK | hash preview == hash wire, F7 |
-| IOS-016 | Miniatura w historii i overlay zoomu | CZĘŚCIOWE | inline + zoom + fallback, F7 |
-| IOS-017 | Odbiór AVIF/WebP bez zależności od zachowania Qt | CZĘŚCIOWE | natywny decode F2; produkcyjny helper i E2E F3/F7 |
-| IOS-018 | TTL obejmuje obrazy, wpis i zapisane bajty | CZĘŚCIOWE | TTL storage + UI, F7 |
-| IOS-019 | Błąd kodowania lub zbyt duży obraz blokuje wysyłkę | CZĘŚCIOWE | brak ramki/cooldownu, F7 |
-| IOS-020 | Schowek obrazu przechodzi ten sam pipeline co plik | CZĘŚCIOWE | clipboard → decode/re-encode, F7 |
-| IOS-021 | Zmiana caption/odbiorcy przelicza format, budżet i preset | BRAK | test live preview, F7 |
-| IOS-022 | Anulowanie zwalnia bajty i nie zostawia procesu | BRAK | cleanup + negatywy, F7/F9 |
+| IOS-001 | IoS zawsze 1-do-1; picker multicastu ignorowany z notką | GOTOWE | jeden kontakt + notka w preview; F7 |
+| IOS-002 | Telepatia obrazu dozwolona, maksymalnie 2 linie | GOTOWE | cap drabinki i wire; cross-client F9 |
+| IOS-003 | Maksymalnie 6 linii na szepcie | GOTOWE | budżet, presety i negatyw ostatniego presetu; F7 |
+| IOS-004 | Caption maksymalnie 100 B UTF-8, blokada na żywo | GOTOWE | 100 B, 102 B i przeliczanie na żywo; F7 |
+| IOS-005 | Cooldown 120 s, persist, clamp i start po udanej nodze | GOTOWE | clamp/restart, błąd bez cooldownu; natywne E2E F9 |
+| IOS-006 | `IMAGE_MAX_DIM = 1024` | GOTOWE | stała i presety produkcyjnego helpera; F7 |
+| IOS-007 | Format według caps odbiorcy: bit2=1 AVIF, bit2=0 WebP | GOTOWE | zmiana odbiorcy przełącza format; F7 |
+| IOS-008 | AVIF color/gray: pełna drabinka 10 presetów | GOTOWE | 10 presetów, gray i deterministyczny golden; F7 |
+| IOS-009 | WebP color/gray: pełna drabinka 6 presetów | GOTOWE | 6 presetów, gray i deterministyczny golden; F7 |
+| IOS-010 | Decode → re-encode → preview także dla PNG/JPEG | GOTOWE | jeden pipeline; JPEG na prawdziwym helperze; F7 |
+| IOS-011 | EXIF strip przez ponowne kodowanie | GOTOWE | JPEG EXIF → PNG/WebP bez metadanych; F7 |
+| IOS-012 | GIF i animowany AVIF zakazane | GOTOWE | prawdziwe wejścia, `UNSUPPORTED`, brak outputu; F7 |
+| IOS-013 | Podgląd po kompresji: jakość, wymiary, linie i ETA | GOTOWE | drugi decode wire i metadane w hoście; F7 |
+| IOS-014 | skala szarości z ponownym przejściem drabinki i persistem | GOTOWE | re-encode, zapis i odtworzenie ustawienia; F7 |
+| IOS-015 | Podgląd używa dokładnie wysyłanych bajtów | GOTOWE | kopia bajtów preview == argument wire; F7 |
+| IOS-016 | Miniatura w historii i overlay zoomu | GOTOWE | PNG po kompresji, własna kopia overlayu; F7 |
+| IOS-017 | Odbiór AVIF/WebP bez zależności od zachowania Qt | GOTOWE | kolejka helpera → PNG w profilu; F7 |
+| IOS-018 | TTL obejmuje obrazy, wpis i zapisane bajty | GOTOWE | TTL/cap/WIPE/delete + późne callbacki; F7 |
+| IOS-019 | Błąd kodowania lub zbyt duży obraz blokuje wysyłkę | GOTOWE | zero transportu/cooldownu, brak osieroconego pliku; F7 |
+| IOS-020 | Schowek obrazu przechodzi ten sam pipeline co plik | GOTOWE | clipboard → decode → drabinka → preview; F7 |
+| IOS-021 | Zmiana caption/odbiorcy przelicza format, budżet i preset | GOTOWE | caption, format i cap telepatii; F7 |
+| IOS-022 | Anulowanie zwalnia bajty i nie zostawia procesu | GOTOWE | cancel, późne callbacki i cleanup; F7 |
 
 ## 6. Helper, platforma, dystrybucja i końcowe dowody
 
-| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F7 | Dowód / zakres |
 |---|---|---|---|
 | PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | GOTOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
 | PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | GOTOWE | build + golden F2; capture miniaudio bez fizycznego urządzenia, odsłuch ownera F9 |

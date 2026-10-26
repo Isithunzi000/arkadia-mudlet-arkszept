@@ -177,6 +177,11 @@ local function loadHarness()
         .. (caption ~= "" and (" — " .. caption) or "")
     end,
     sweepExpired = function() return 0 end,
+    purgeHistory = function(c, preserveUnseen)
+      c.history = {}
+      if not preserveUnseen then c.unseenCount = 0 end
+      return true
+    end,
   }
   package.preload["arkszept.logic"] = function() return logicStub end
 
@@ -344,10 +349,11 @@ end
 
 local function t_ing_deformed_eaten()
   local wiring = mkWorld()
+  local echoesBefore = #echoed -- status helpera nie jest reprintem linii gry
   -- marker + za krotka lufa: szyfrogram nigdy nie wraca na ekran
   wiring.ingestIncomingLine("Alojzy", wire.MARKER2 .. "xx", "szept")
   assert(deletedLines == 1, "zdeformowany marker zjedzony")
-  assert(#echoed == 0, "zero reprintu (twarda cesura)")
+  assert(#echoed == echoesBefore, "zero reprintu (twarda cesura)")
   assert(#logicStub.history == 0, "zero wpisow")
 end
 

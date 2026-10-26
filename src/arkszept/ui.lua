@@ -899,6 +899,10 @@ function M.switchTo(name, startPair)
       and vosReceiver.deactivateContact then
     vosReceiver:deactivateContact(previous.name)
   end
+  if previous and M.activeContact ~= previous and iosController
+      and iosController.work and M.activeContact then
+    iosController:setRecipient(M.activeContact, function() notify("ios") end)
+  end
   -- B2 (rp applyScrollForActive, index.ts:3790): ogladanie rozmowy
   -- oznacza jako przeczytana. Roznica platformowa: minikonsola Mudleta
   -- po repaint jest zawsze na dole (brak API pozycji scrolla), wiec
@@ -1689,6 +1693,98 @@ M.renderPicker = renderPicker
 -- as-is). Wiersz otwiera klik w ikone obrazka w toolbarze.
 local imgPathOpen = false
 local imgPathText = ""
+local iosController = nil
+
+local function iosEntryError()
+  local lg = logic()
+  local left = lg and lg.iosCooldownLeft and lg.iosCooldownLeft() or 0
+  if left > 0 then return "Obraz można wysyłać co 120 s — odczekaj" end
+  if not iosController then return "Przetwarzanie obrazów nie jest dostępne" end
+  local c = M.activeContact
+  if not c then return "Wybierz kontakt przed przygotowaniem obrazu" end
+  if c.encryptOut == false then return TOOL_IMG_TIP_GATE end
+  local m = c.machine
+  local active = m and m.session and m.session.active
+  if type(active) == "function" then active = active() end
+  if not m or m.state ~= "sparowany" or not active then
+    return "Obrazy wymagają sparowania kontaktu"
+  end
+  if math.floor((tonumber(m.peerCaps) or 0) / 2) % 2 ~= 1 then
+    return "Rozmówca nie obsługuje obrazów"
+  end
+  return nil
+end
+
+function M.setIosController(controller)
+  iosController = controller
+  notify("ios")
+end
+
+function M.iosProcessFile(path)
+  local entryErr = iosEntryError()
+  if entryErr then setStatus(entryErr); return nil, entryErr end
+  local started, err = iosController:startFile(M.activeContact, path, function(_, processErr)
+    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    notify("ios")
+  end)
+  if not started then setStatus(err and err.message or tostring(err or "Błąd obrazu")) end
+  notify("ios")
+  return started, err
+end
+
+function M.iosClipboard()
+  local entryErr = iosEntryError()
+  if entryErr then setStatus(entryErr); return nil, entryErr end
+  local started, err = iosController:startClipboard(M.activeContact, function(_, processErr)
+    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    notify("ios")
+  end)
+  if not started then setStatus(err and err.message or tostring(err or "Błąd schowka")) end
+  notify("ios")
+  return started, err
+end
+
+function M.iosSetGray(value)
+  if not iosController then return nil, "Brak kontrolera IoS" end
+  local result, err = iosController:setGray(value == true, function(_, processErr)
+    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    notify("ios")
+  end)
+  notify("ios")
+  return result, err
+end
+
+function M.iosSetCaption(value)
+  if not iosController then return nil, { message = "Brak kontrolera IoS" } end
+  local result, err = iosController:setCaption(value, function(_, processErr)
+    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    notify("ios")
+  end)
+  notify("ios")
+  return result, err
+end
+
+function M.sendIosPreview()
+  if not iosController or not iosController.preview then return nil, "Brak podglądu IoS" end
+  local result, err = iosController:send()
+  if result and result.ok then
+    iosController:finishSend()
+    imgPathOpen, imgPathText = false, ""
+  else
+    local message = result and result.reason or err and (err.message or tostring(err))
+      or "Nie udało się wysłać obrazu"
+    setStatus(message)
+  end
+  notify("ios")
+  return result, err
+end
+
+function M.cancelIosPreview()
+  if not iosController then return false end
+  local result = iosController:cancel("user")
+  notify("ios")
+  return result
+end
 
 local function renderImgPathRow()
   if not imgPathOpen then return "" end
@@ -1818,6 +1914,7 @@ function M.onComposerEvent(event, arg)
     -- IoS: wiersz sciezki wzajemnie rozlaczny z pickerem multicastu
     -- i panelem emoji (warstwy wewnetrzne kompozera)
     imgPathOpen = not imgPathOpen
+    if not imgPathOpen and iosController then iosController:cancel("close") end
     if imgPathOpen then
       pickerOpen = false
       emojiOpen = false
@@ -1827,16 +1924,18 @@ function M.onComposerEvent(event, arg)
     if type(arg) == "table" then imgPathText = tostring(arg.text or "")
     else imgPathText = tostring(arg or "") end
   elseif event == "img-send" then
-    local lg = logic()
-    local c = M.activeContact
-    if lg and lg.sendImageFile and c then
-      local r = lg.sendImageFile(c, imgPathText)
-      if r.ok then
-        imgPathOpen = false
-        imgPathText = ""
-      end
-      if M.onImageSendStatus then M.onImageSendStatus(r) end
-    end
+    M.iosProcessFile(imgPathText)
+  elseif event == "img-clipboard" then
+    M.iosClipboard()
+  elseif event == "img-gray" then
+    M.iosSetGray(not (iosController and iosController.preview
+      and iosController.preview.gray))
+  elseif event == "img-caption" then
+    M.iosSetCaption(arg and arg.text or "")
+  elseif event == "img-send-preview" then
+    M.sendIosPreview()
+  elseif event == "img-cancel" then
+    M.cancelIosPreview()
   end
 end
 
@@ -2269,6 +2368,8 @@ function M.viewState()
     pickerOpen = pickerOpen,
     emojiOpen = emojiOpen,
     imgPathOpen = imgPathOpen,
+    iosPreparing = iosController and iosController.status == "processing" or false,
+    iosPreview = iosController and iosController.preview or nil,
     reactPickerFor = reactPickerFor,
     delConfirmEntry = delConfirmEntry,
     mcMode = mcMode,

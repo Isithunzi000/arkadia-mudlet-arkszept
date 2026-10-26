@@ -625,6 +625,8 @@ end
 -- ============ lista: zegarek TTL + tooltips pigulek (dg 3135-3175) ====
 
 local function t_list_extras_dg()
+  local oldWidth = loadPrefs("arkszept.width_mode")
+  savePrefs("arkszept.width_mode", "szeroka") -- lista jest widoczna takze przy aktywnej rozmowie
   local c = pairedWorld("Listextra", "listextra", "listextraowi", 102)
   c.bearer = "telepatia"
   wiring.addContact("Listsolo", "listsolo", "listsolowi")

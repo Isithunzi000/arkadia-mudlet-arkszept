@@ -865,6 +865,12 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
   guard pinu + leg wasmoon + arkszept-ios-mudlet-www.test.mjs w repo
   arkadia-dargoth-testy); zostala: reczna weryfikacja fallbacku
   na buildzie bez qtimageformats)
+  - [x] F7 pełny IoS — gotowe 2026-10-26 (plik/schowek, decode/re-encode,
+    AVIF/WebP per peer, pełne drabinki, preview dokładnych bajtów, caption,
+    gray z persistem, cooldown, miniatura/overlay, odbiór helperem do PNG,
+    kolejka odbioru, TTL/cap/WIPE/delete i anulowanie zwalniające zasoby;
+    JPEG z EXIF, zakaz GIF/animowanego AVIF; bez caps `0x37`, natywnych
+    E2E/F9 i wersji/release/F10; WERYFIKACJE §67)
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
   - [x] M8a aktualizator paczki (updater.lua) — gotowe 2026-10-07:
   kontrakt 1:1 KONWENCJE §7 (stałe module-scoped, auto-check throttle
@@ -1019,8 +1025,9 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
 
 1. **UI nie przechodzi 1:1 wizualnie** — popup Dargotha ≠ panel Geyser;
    zachowania i przepływy 1:1 (normatywne z UI-v2/v3), wygląd wolny.
-2. **WebP/AVIF inline zależy od buildu Qt** (docs/PORT.md V3.1) — fallback
-   zapis+viewer zawsze działa; konwersja przyjdzie z helperem (HA1).
+2. **Obrazy bez helpera mają jawny fallback** — z helperem AVIF/WebP są
+   dekodowane do PNG niezależnie od Qt; bez helpera oryginał zostaje zapisany,
+   a UI nie deklaruje pełnego podglądu.
 3. **VoS fazy 1 nie istnieje** — twarda degradacja caps (bit0=0), zgodna
    z protokołem; nie „niedokończenie".
 4. **mudlet-web bez helpera/procesów** — paczka działa, ale sufit

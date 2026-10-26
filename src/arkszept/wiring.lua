@@ -14,6 +14,9 @@ local okA, audioRuntime = pcall(require, "arkszept.audio.runtime")
 local okVIO, vosIo = pcall(require, "arkszept.vos_io")
 local okVC, vosController = pcall(require, "arkszept.vos_controller")
 local okVR, vosReceiver = pcall(require, "arkszept.vos_receiver")
+local okIIO, iosIo = pcall(require, "arkszept.ios_io")
+local okIP, iosPreview = pcall(require, "arkszept.ios_preview")
+local okIR, iosReceiver = pcall(require, "arkszept.ios_receiver")
 if not (okW and okL and okT and okS) then
   return { _error = "arkszept.wiring: brak wymaganego modulu" }
 end
@@ -242,8 +245,53 @@ local function startVos()
   if okU and ui and ui.setVosReceiver then ui.setVosReceiver(receiver) end
 end
 
+local function startIos()
+  if M.iosPreview then M.iosPreview:cancel("reload") end
+  if M.iosReceiver then M.iosReceiver:cancel("reload") end
+  M.iosPreview, M.iosReceiver = nil, nil
+  if not (okIIO and okIP and okIR) or not M.audio then return end
+  local home = type(getMudletHomeDir) == "function" and getMudletHomeDir() or "."
+  local directory = home:gsub("/+$", "") .. "/arkszept/ios"
+  if lfs and lfs.mkdir then pcall(lfs.mkdir, directory) end
+  local sendIo = iosIo.new({ runtime = M.audio, directory = directory .. "/send" })
+  local receiveIo = iosIo.new({ runtime = M.audio, directory = directory .. "/receive" })
+  if lfs and lfs.mkdir then
+    pcall(lfs.mkdir, directory .. "/send")
+    pcall(lfs.mkdir, directory .. "/receive")
+  end
+  M.iosPreview = iosPreview.new({
+    io = sendIo,
+    loadGray = function()
+      local load = rawget(_G, "loadPrefs")
+      return type(load) == "function" and load("arkszept.v3.ios.gray") == true or false
+    end,
+    saveGray = function(value)
+      local save = rawget(_G, "savePrefs")
+      if type(save) == "function" then save("arkszept.v3.ios.gray", value == true) end
+    end,
+    send = function(contact, image)
+      if image.previewPath then
+        image.path = storage.saveImagePreview(contact.name, image.previewPath)
+        image.previewPath = nil
+        if not image.path then return { ok = false, reason = "Nie można zapisać podglądu obrazu" } end
+      end
+      local result = logic.sendImage(contact, image)
+      if image.path and (not result or result.ok ~= true) then
+        storage.removeImageFiles({ path = image.path })
+        image.path = nil
+      end
+      return result
+    end,
+  })
+  M.iosReceiver = iosReceiver.new({ io = receiveIo, storage = storage })
+  local okU, ui = pcall(require, "arkszept.ui")
+  if okU and ui and ui.setIosController then ui.setIosController(M.iosPreview) end
+end
+
 local function stopAudio(reason)
   resetVos()
+  if M.iosPreview then M.iosPreview:cancel(reason) end
+  if M.iosReceiver then M.iosReceiver:cancel(reason) end
   local runner = M.audio
   if runner and type(runner.stopAll) == "function" then
     local ok, err = pcall(runner.stopAll, runner, reason)
@@ -421,7 +469,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
   end
   if r.kind == "wipe" then
     if M.vosReceiver then M.vosReceiver:purgeContact(contact.name) end
-    contact.history = {}
+    logic.purgeHistory(contact, true)
     -- dg 1493-1501: wpis info/info z timestampem formatTs (950-963)
     logic.appendHistory(contact, {
       kind = "info", dir = "info", ts = os.time(),
@@ -571,6 +619,10 @@ function M.deleteContact(name)
   if not idx then return false end
   local removed = M.contacts[idx]
   if M.vosReceiver then M.vosReceiver:purgeContact(removed.name) end
+  if M.iosPreview and M.iosPreview.preview and M.iosPreview.preview.contact == removed then
+    M.iosPreview:cancel("delete-contact")
+  end
+  logic.purgeHistory(removed)
   storage.saveMachineSnapshot(name, nil)
   table.remove(M.contacts, idx)
   storage.saveContacts(M.contacts)
@@ -725,6 +777,7 @@ function M.attach()
       storage.saveContacts(M.contacts)
     end
     logic.onContactsPersist = persistContacts
+    logic.onImagePurge = function(image) storage.removeImageFiles(image) end
     logic.onVosPurgeContact = function(name)
       if M.vosReceiver then M.vosReceiver:purgeContact(name) end
     end
@@ -746,30 +799,50 @@ function M.attach()
     end
     logic.onImageReceived = function(c, entry)
       if not entry.image then return true end
-      local path = storage.saveImageBytes(c.name, entry.image)
-      -- historia trzyma sciezke, nie bajty (zapisane w profilu);
-      -- sweep TTL i tak zwalnia entry.image
-      entry.image.path = path
-      entry.image.bytes = nil
-      -- M10c: host podpiety = wpis maluje host w historii (podglad na
-      -- zadanie echoLink -> previewImage, UI-D10); legacy label
-      -- ui.showImageEntry zostaje dla trybu bez panelu.
-      local okH, host = pcall(require, "arkszept.host")
-      if okH and host and host.isAttached and host.isAttached() then
+      local function rawFallback()
+        if not entry.image.path and entry.image.bytes then
+          entry.image.path = storage.saveImageBytes(c.name, entry.image)
+        end
+        entry.image.bytes = nil
+        local okH, host = pcall(require, "arkszept.host")
+        if okH and host and host.isAttached and host.isAttached() then return true end
+        local okU2, ui2 = pcall(require, "arkszept.ui")
+        if okU2 and ui2.showImageEntry then
+          return ui2.showImageEntry(entry, entry.image.path)
+        end
         return true
       end
-      local okU2, ui2 = pcall(require, "arkszept.ui")
-      local shown = true
-      if okU2 and ui2.showImageEntry then
-        shown = ui2.showImageEntry(entry, path)
-      end
-      return shown
+      if not M.iosReceiver then return rawFallback() end
+      local started = M.iosReceiver:accept(c, entry, function(decoded)
+        -- Wpis mogl zniknac przez TTL/cap/WIPE podczas asynchronicznego decode.
+        local present = false
+        for _, item in ipairs(c.history or {}) do if item == entry then present = true break end end
+        if not present then
+          storage.removeImageFiles(entry.image)
+          return
+        end
+        if not decoded and logic.onImageFallback then logic.onImageFallback(c, entry) end
+        local okH, host = pcall(require, "arkszept.host")
+        if okH and host and host.repaint and host.isAttached and host.isAttached() then
+          host.repaint()
+          return
+        end
+        if decoded then
+          local okU2, ui2 = pcall(require, "arkszept.ui")
+          if okU2 and ui2.showImageEntry then ui2.showImageEntry(entry, entry.image.path) end
+        end
+      end)
+      if started == nil then return rawFallback() end
+      return true
     end
     logic.onImageFallback = function(c, entry)
+      if entry.image and not entry.image.path and entry.image.bytes then
+        entry.image.path = storage.saveImageBytes(c.name, entry.image)
+        entry.image.bytes = nil
+      end
       logic.appendHistory(c, {
         kind = "msg", dir = "info", ts = os.time(),
-        text = "Obraz zapisany na dysku (format niewspierany przez ten "
-          .. "build Mudleta — brak qtimageformats): "
+        text = "Nie udało się zdekodować obrazu — oryginał zapisany: "
           .. tostring(entry.image and entry.image.path or "?"),
       })
     end
@@ -796,6 +869,7 @@ end
 
 function M.bootstrap()
   startAudio()
+  startIos()
   initEntropy()
   M.contacts = storage.loadContacts(revive)
   logic.contacts = M.contacts

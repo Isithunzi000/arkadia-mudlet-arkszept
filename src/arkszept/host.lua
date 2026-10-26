@@ -164,6 +164,7 @@ local pttKeyId = nil
 local vosRecordingSince = nil
 local vosTimerActive = false
 local vosCaptionPreview = nil
+local iosCaptionPreview = nil
 
 -- Rejestr zarzadzanych widgetow (reuse slotow: Mudlet nie ma deleteLabel).
 local created = {}  -- name -> true
@@ -241,6 +242,7 @@ local BAN_H = 26
 local COMPOSER_H = 32
 local VOS_BAR_H = 30
 local VOS_PREVIEW_H = 68
+local IOS_PREVIEW_H = 180
 local STATUS_H = 18
 local ROW_H = 34
 
@@ -821,31 +823,42 @@ pairTooltipOf = function(c)
   return "Sparuj"
 end
 
--- Podglad obrazu na zadanie (UI-D10): label z PNG/JPEG; WebP/AVIF bez
--- dekodera Qt = komunikat zamiast podgladu (fallback z PORT.md V3.1,
--- detekcja jak w ui.showImageEntry: getLabelSizeHint vs ramka).
+-- Podglad obrazu na zadanie (UI-D10): kanoniczny PNG z helpera IoS.
+local function closeImagePreview()
+  hideZone("imgprev")
+  if imgPreviewPath then
+    local okS, storage = pcall(require, "arkszept.storage")
+    if okS and storage.removeImageFiles then storage.removeImageFiles({ path = imgPreviewPath }) end
+  end
+  imgPreviewPath = nil
+end
+M.closeImagePreview = closeImagePreview
+
+-- Overlay ma wlasna kopie kanonicznego PNG. TTL/ewiccja oryginalnego wpisu
+-- nie usuwa obrazu spod otwartego zoomu; kopia znika dopiero przy zamknieciu.
 function M.previewImage(h)
   if not h or not h.image or not h.image.path then return end
+  closeImagePreview()
+  local okS, storage = pcall(require, "arkszept.storage")
+  local overlayPath = okS and storage.saveImagePreview
+    and storage.saveImagePreview("overlay", h.image.path) or nil
+  if not overlayPath then return end
   local zone = "imgprev"
   local w, hh = 160, 120
   local lbl = ensureLabel(zone, WIN .. "/imgprev/preview",
     winW - w - 12, winH - COMPOSER_H - STATUS_H - hh - 12, w, hh, "",
     qssLabel(TOK.text, TOK.bg, "border: 1px solid " .. TOK.border .. ";"))
   setLabelToolTip(lbl, "Kliknij, aby zamknąć podgląd")
-  setLabelClickCallback(lbl, function()
-    imgPreviewPath = nil
-    hideZone("imgprev")
-  end)
-  local ok = setBackgroundImage(lbl, h.image.path)
+  setLabelClickCallback(lbl, closeImagePreview)
+  local ok = setBackgroundImage(lbl, overlayPath)
   if ok ~= false and getLabelSizeHint and h.image.width and h.image.height then
     local gw, gh = getLabelSizeHint(lbl)
     if gw ~= h.image.width or gh ~= h.image.height then ok = false end
   end
   if ok == false then
-    echo(lbl, " Podgląd niedostępny (brak dekodera Qt) — plik: "
-      .. tostring(h.image.path))
+    echo(lbl, " Podgląd niedostępny — plik: " .. tostring(overlayPath))
   end
-  imgPreviewPath = h.image.path
+  imgPreviewPath = overlayPath
 end
 
 -- =================== Malowanie: kompozer + status ===================
@@ -853,6 +866,7 @@ end
 local CMD_COMPOSER = WIN .. "/composer/input"
 local CMD_VOS_CAPTION = WIN .. "/vos/caption"
 local CMD_IMGPATH = WIN .. "/imgpath/input"
+local CMD_IOS_CAPTION = WIN .. "/ios/caption"
 local CMD_FORM_NAME = WIN .. "/form/name"
 local CMD_FORM_GEN = WIN .. "/form/gen"
 local CMD_FORM_DAT = WIN .. "/form/dat"
@@ -958,7 +972,7 @@ local function paintComposer(x0, y, w)
     qssButton(TOK.text, TOK.surface))
   paintIcon(im, "image", "dim", 16,
     qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
-  setLabelToolTip(im, "Wyślij obraz (PNG/JPEG z dysku)")
+  setLabelToolTip(im, "Przygotuj obraz — konwersja i podgląd przed wysyłką")
   setLabelClickCallback(im, function()
     ui.onComposerEvent("img-pick")
     M.repaint()
@@ -1616,10 +1630,11 @@ end
 
 -- --- Wiersz sciezki obrazu (IoS) ---
 
-local function paintImgPath(x0, y0, w)
+local function paintImgPath(x0, y0, w, vs)
   local zone = "imgp"
   hideZone(zone)
-  ensureCmdLine(zone, CMD_IMGPATH, x0 + 4, y0 + 4, w - 120, 20,
+  local pathW = math.max(80, w - 166)
+  ensureCmdLine(zone, CMD_IMGPATH, x0 + 4, y0 + 4, pathW, 20,
     "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
     .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
   if not created[CMD_IMGPATH .. "/act"] then
@@ -1630,18 +1645,100 @@ local function paintImgPath(x0, y0, w)
       M.repaint()
     end)
   end
-  local send = ensureLabel(zone, WIN .. "/imgp/send", x0 + w - 112, y0 + 4,
-    52, 20, "Wyślij", qssButton(TOK.bg, TOK.accent))
-  setLabelClickCallback(send, function()
+  local clip = ensureLabel(zone, WIN .. "/imgp/clip", x0 + pathW + 8, y0 + 4,
+    58, 20, "Schowek", qssButton(TOK.text, TOK.surface2))
+  setLabelToolTip(clip, "Przetwórz obraz ze schowka przez ten sam podgląd")
+  setLabelClickCallback(clip, function()
+    ui.onComposerEvent("img-clipboard"); M.repaint()
+  end)
+  local prepare = ensureLabel(zone, WIN .. "/imgp/send", x0 + pathW + 70, y0 + 4,
+    62, 20, "Podgląd", qssButton(TOK.bg, TOK.accent))
+  setLabelToolTip(prepare, "Dekoduj i skompresuj; jeszcze nic nie wysyła")
+  setLabelClickCallback(prepare, function()
     ui.onComposerEvent("img-path", { text = readCmd(CMD_IMGPATH) })
     ui.onComposerEvent("img-send")
     M.repaint()
   end)
-  local cancel = ensureLabel(zone, WIN .. "/imgp/x", x0 + w - 56, y0 + 4,
+  local close = ensureLabel(zone, WIN .. "/imgp/x", x0 + pathW + 136, y0 + 4,
     24, 20, "×", qssButton(TOK.text, TOK.surface2))
+  setLabelClickCallback(close, function()
+    ui.onComposerEvent("img-pick"); M.repaint()
+  end)
+
+  if vs.iosPreparing then
+    ensureLabel(zone, WIN .. "/ios/preparing", x0 + 4, y0 + 34, w - 8, 26,
+      "Przetwarzanie obrazu… jeszcze nic nie wysłano",
+      qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+  end
+  local preview = vs.iosPreview
+  if not preview then
+    iosCaptionPreview = nil
+    formMirror[CMD_IOS_CAPTION] = nil
+    return
+  end
+
+  local thumb = ensureLabel(zone, WIN .. "/ios/thumb", x0 + 4, y0 + 34,
+    112, 84, "", qssLabel(TOK.text, TOK.surface, "border: 1px solid " .. TOK.border .. ";"))
+  local previewPath = preview.previewPath or preview.decodedPath
+  setBackgroundImage(thumb, previewPath)
+  setLabelToolTip(thumb, "PNG z wysyłanego AVIF/WebP; kliknij, aby powiększyć")
+  setLabelClickCallback(thumb, function()
+    M.previewImage({ image = { path = previewPath,
+      width = preview.width, height = preview.height } })
+  end)
+  local format = preview.format == 3 and "AVIF" or "WebP"
+  local info = string.format("%s · %d×%d · max %d · q%d\n%d B · %d linii · ETA %d s · %s",
+    format, preview.width or 0, preview.height or 0, preview.maxDim or 0,
+    preview.quality or 0, #(preview.bytes or {}), preview.lines or 0,
+    preview.etaSeconds or 1, preview.gray and "szarość" or "kolor")
+  ensureLabel(zone, WIN .. "/ios/info", x0 + 124, y0 + 34, w - 128, 42,
+    info, qssLabel(TOK.text, TOK.bg, "font-size: 11px;"))
+  local recipient = preview.contact and preview.contact.name or "—"
+  local note = "Odbiorca: " .. recipient .. " · " .. (preview.multicastNote or "")
+  ensureLabel(zone, WIN .. "/ios/note", x0 + 124, y0 + 80, w - 128, 38,
+    note, qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+
+  ensureCmdLine(zone, CMD_IOS_CAPTION, x0 + 4, y0 + 122, w - 8, 22,
+    "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
+    .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
+  if iosCaptionPreview ~= preview then
+    iosCaptionPreview = preview
+    formMirror[CMD_IOS_CAPTION] = preview.caption or ""
+    clearCmdLine(CMD_IOS_CAPTION)
+    if appendCmdLine and preview.caption and preview.caption ~= "" then
+      appendCmdLine(CMD_IOS_CAPTION, preview.caption)
+    end
+  end
+  if not created[CMD_IOS_CAPTION .. "/act"] then
+    created[CMD_IOS_CAPTION .. "/act"] = true
+    setCmdLineAction(CMD_IOS_CAPTION, function(text)
+      formMirror[CMD_IOS_CAPTION] = type(text) == "string" and text or ""
+      local ok, err = ui.iosSetCaption(formMirror[CMD_IOS_CAPTION])
+      if not ok and err then ui.setStatus(err.message or tostring(err)) end
+      M.repaint()
+    end)
+  end
+  local gray = ensureLabel(zone, WIN .. "/ios/gray", x0 + 4, y0 + 152, 88, 24,
+    (preview.gray and "[x] " or "[ ] ") .. "Szarość",
+    qssButton(TOK.text, TOK.surface2))
+  setLabelToolTip(gray, "Pełny re-encode z oryginalnego decode; ustawienie jest zapisywane")
+  setLabelClickCallback(gray, function()
+    ui.onComposerEvent("img-gray"); M.repaint()
+  end)
+  local captionInfo = ensureLabel(zone, WIN .. "/ios/capbytes", x0 + 98, y0 + 152,
+    64, 24, tostring(preview.captionBytes or 0) .. "/100 B",
+    qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+  setLabelToolTip(captionInfo, "Bajty UTF-8 podpisu; limit jest blokowany przed wysyłką")
+  local send = ensureLabel(zone, WIN .. "/ios/send", x0 + w - 170, y0 + 152,
+    96, 24, "Wyślij obraz", qssButton(TOK.bg, TOK.accent))
+  setLabelToolTip(send, "Wyślij dokładnie bajty pokazane w tym podglądzie")
+  setLabelClickCallback(send, function()
+    ui.onComposerEvent("img-send-preview"); M.repaint()
+  end)
+  local cancel = ensureLabel(zone, WIN .. "/ios/cancel", x0 + w - 68, y0 + 152,
+    64, 24, "Anuluj", qssButton(TOK.text, TOK.surface2))
   setLabelClickCallback(cancel, function()
-    ui.onComposerEvent("img-pick") -- toggle zamyka
-    M.repaint()
+    ui.onComposerEvent("img-cancel"); M.repaint()
   end)
 end
 
@@ -1656,10 +1753,6 @@ function M.repaint()
   local contentBottom = winH - STATUS_H
   local c = ui.activeContact
   local mode = layoutMode()
-  hideZone("imgprev")
-  if c and (vs.imgPathOpen) then
-    contentBottom = contentBottom - 28
-  end
   if mode == "two" then
     local listW = math.floor(winW * 0.38)
     paintList(contentY, contentBottom, 0, listW)
@@ -1728,10 +1821,12 @@ function paintConv(x0, y0, w, h, vs)
   hideConvOverlays()
   -- Overlay zachowuje cala dawna wysokosc nad kompozerem. Wiersz VoS nie
   -- moze obcinac ostatnich pozycji menu ani formularzy.
-  local overlay = paintOverlay(x0, y0, w, h - COMPOSER_H, vs)
+  local iosH = vs.imgPathOpen
+    and (28 + ((vs.iosPreview or vs.iosPreparing) and IOS_PREVIEW_H or 0)) or 0
+  local overlay = paintOverlay(x0, y0, w, h - COMPOSER_H - iosH, vs)
   local vosH = overlay == nil
     and (VOS_BAR_H + (vs.vosPreview and VOS_PREVIEW_H or 0)) or 0
-  local compH = COMPOSER_H + vosH
+  local compH = COMPOSER_H + vosH + iosH
   if overlay == nil then
     paintHistory(c, x0 + 4, y0 + 2, w - 8, h - compH - 4)
     -- B2 (rp renderNewBelow, index.ts:3644-3649): chip "v nowe ponizej
@@ -1752,11 +1847,11 @@ function paintConv(x0, y0, w, h, vs)
     hideZone("hist")
   end
   if vs.imgPathOpen then
-    paintImgPath(x0, y0 + h - compH - 28, w)
+    paintImgPath(x0, y0 + h - compH, w, vs)
   else
     hideZone("imgp")
   end
-  paintComposer(x0, y0 + h - compH, w)
+  paintComposer(x0, y0 + h - compH + iosH, w)
   if vosH > 0 then paintVos(x0, y0 + h - vosH, w, vs)
   else hideZone("vos") end
 end
@@ -1779,6 +1874,7 @@ function M.open()
 end
 
 function M.close()
+  closeImagePreview()
   openState = false
   if winCreated then hideWindow(WIN) end
 end
@@ -1841,6 +1937,7 @@ end
 
 -- A5: teardown przy uninstall paczki (wiring: sysUninstallPackage).
 function M.teardown()
+  closeImagePreview()
   if pttKeyId ~= nil and type(killKey) == "function" then
     pcall(killKey, pttKeyId)
   end
@@ -1854,7 +1951,9 @@ function M.teardown()
   zoneNames = {}
   vosRecordingSince = nil
   vosCaptionPreview = nil
+  iosCaptionPreview = nil
   formMirror[CMD_VOS_CAPTION] = nil
+  formMirror[CMD_IOS_CAPTION] = nil
   M._composerActionSet = nil
   attached = false
 end

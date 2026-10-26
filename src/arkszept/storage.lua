@@ -81,22 +81,66 @@ end
 local IMG_DIR = "img"
 local IMG_EXT = { [0] = "webp", [1] = "png", [2] = "jpg", [3] = "avif" }
 
-function M.saveImageBytes(contactName, image)
+local imageSequence = 0
+
+local function newImagePath(contactName, extension)
   ensureDir()
   local dir = dataDir() .. "/" .. IMG_DIR
   if lfs and lfs.mkdir then pcall(lfs.mkdir, dir) end
-  local fmt = tonumber(image and image.format) or 0
+  imageSequence = imageSequence + 1
   local slug = tostring(contactName):gsub("[^%w]", "_"):sub(1, 24)
-  local name = string.format("%s/%s_%d.%s", dir, slug, os.time(),
-    IMG_EXT[fmt] or "bin")
-  local f = io.open(name, "wb")
+  return string.format("%s/%s_%d_%d.%s", dir, slug, os.time(), imageSequence,
+    extension or "bin")
+end
+
+local function writeBinary(path, data)
+  local f = io.open(path, "wb")
   if not f then return nil end
-  local bytes = image.bytes or {}
+  local ok = pcall(f.write, f, data)
+  pcall(f.close, f)
+  return ok and path or nil
+end
+
+local function bytesString(bytes)
+  if type(bytes) == "string" then return bytes end
   local buf = {}
-  for i = 1, #bytes do buf[i] = string.char(bytes[i]) end
-  f:write(table.concat(buf))
-  f:close()
-  return name
+  for i = 1, #(bytes or {}) do buf[i] = string.char(bytes[i]) end
+  return table.concat(buf)
+end
+
+function M.saveImageBytes(contactName, image)
+  local fmt = tonumber(image and image.format) or 0
+  return writeBinary(newImagePath(contactName, IMG_EXT[fmt] or "bin"),
+    bytesString(image and image.bytes))
+end
+
+-- Kanoniczny PNG z helpera jest jedynym plikiem potrzebnym miniature i
+-- overlayowi. Oryginalny AVIF/WebP nie musi byc persistowany po decode.
+function M.saveImagePreview(contactName, decodedPath)
+  local f = type(decodedPath) == "string" and io.open(decodedPath, "rb") or nil
+  if not f then return nil end
+  local ok, data = pcall(f.read, f, "*a")
+  pcall(f.close, f)
+  if not ok or type(data) ~= "string" then return nil end
+  return writeBinary(newImagePath(contactName, "png"), data)
+end
+
+-- TTL, ewiccja, WIPE i teardown uzywaja jednego kasowania. Sciezki spoza
+-- katalogu obrazow profilu nie sa usuwane (historia moze pochodzic z dysku).
+function M.removeImageFiles(image)
+  if type(image) ~= "table" then return false end
+  local root = dataDir() .. "/" .. IMG_DIR .. "/"
+  local removed = false
+  local seen = {}
+  for _, key in ipairs({ "path", "sourcePath", "previewPath" }) do
+    local path = image[key]
+    if type(path) == "string" and path:sub(1, #root) == root and not seen[path] then
+      seen[path] = true
+      os.remove(path)
+      removed = true
+    end
+  end
+  return removed
 end
 
 -- --- Trwaly stan v2 (WIRE-v2 pkt. 11): snapshot silnika per kontakt

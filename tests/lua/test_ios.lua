@@ -17,6 +17,7 @@ local SRC = {
   logic = read("src/arkszept/logic.lua"),
   wiring = read("src/arkszept/wiring.lua"),
   storage = read("src/arkszept/storage.lua"),
+  host = read("src/arkszept/host.lua"),
 }
 
 local function assertIn(good, hay, what)
@@ -114,8 +115,7 @@ end
 
 local function t_i3_straznicy_logika()
   for _, s in ipairs({ "function M.sendImage", "function M.handleImage",
-                       "function M.imageLabelText", "function M.sniffImage",
-                       "function M.sendImageFile" }) do
+                       "function M.imageLabelText", "function M.sniffImage" }) do
     assertIn(s, SRC.logic, "IoS (logika)")
   end
   local body = fnBody(SRC.logic, "M.sendImage")
@@ -134,7 +134,7 @@ local function t_i3_straznicy_wiring()
   assertIn('frame.kind == "image"', body, "wiring (galaz IMAGE)")
   assertIn("handleImage", body, "wiring (dispatch do logiki)")
   assertIn("onImageReceived", SRC.wiring, "wiring (adapter podgladu)")
-  assertIn("zapisany na dysku", SRC.wiring, "wiring (fallback z sciezka)")
+  assertIn("oryginał zapisany", SRC.wiring, "wiring (fallback z sciezka)")
   assertIn("saveImageBytes", SRC.wiring, "wiring (zapis bajtow do profilu)")
 end
 
@@ -381,24 +381,38 @@ local function t_i6_sniff_png_jpeg()
   assert(lg.sniffImage({}) == nil, "sniff: pusto = nil")
 end
 
-local function t_i6_sendimagefile_czyta_dysk()
+local function t_i6_brak_wysylki_as_is()
+  assertNotIn("function M.sendImageFile", SRC.logic,
+    "stara wysylka PNG/JPEG as-is zostala usunieta")
+  assertNotIn("lg.sendImageFile", SRC.ui,
+    "UI nie omija decode/re-encode/preview")
+  assertIn("preview.previewPath or preview.decodedPath", SRC.host,
+    "miniatura i zoom pokazuja obraz po kompresji")
+  assertIn("local result = logic.sendImage(contact, image)", SRC.wiring,
+    "wynik transportu jest sprawdzany po zapisie podgladu")
+  assertIn("if image.path and (not result or result.ok ~= true)", SRC.wiring,
+    "odrzucona wysylka wykrywa osierocona kopie")
+  assertIn("storage.removeImageFiles({ path = image.path })", SRC.wiring,
+    "odrzucona wysylka usuwa kopie z profilu")
+end
+
+local function t_i7_ttl_i_ewiccja_zwalniaja_pliki()
   local lg = loadLogic()
   local c = mkContact("Peer", 2)
-  -- adapter odczytu pliku wstrzykiwany (w grze: io.open rb przez wiring)
-  lg.readFileBytes = function(path)
-    if path == "/tmp/brak.png" then return nil end
-    local png = { 137, 80, 78, 71, 13, 10, 26, 10 }
-    for i = 9, 30 do png[i] = 0 end
-    png[17] = 0 png[18] = 0 png[19] = 1 png[20] = 64
-    png[21] = 0 png[22] = 0 png[23] = 0 png[24] = 200
-    return png
-  end
-  local r = lg.sendImageFile(c, "/tmp/brak.png")
-  assert(not r.ok, "brak pliku = odmowa")
-  r = lg.sendImageFile(c, "/tmp/fota.png")
-  assert(r.ok, "sendImageFile: PNG z dysku OK")
-  assert(r.entry.image.format == 1 and r.entry.image.width == 320,
-    "format i wymiary z sniffu")
+  lg.contacts = { c }
+  local purged = {}
+  lg.onImagePurge = function(image) purged[#purged + 1] = image end
+  local image = { path = "/profil/arkszept/img/ttl.png", format = 1 }
+  c.history[1] = { dir = "in", image = image, expiresAt = 1000 }
+  assert(lg.sweepExpired(1001) == 1, "TTL usuwa wpis")
+  assert(purged[1] == image, "TTL przekazuje zapisane bajty do kasowania")
+  assert(#c.history == 0, "wpis TTL zniknal")
+
+  local oldest = { path = "/profil/arkszept/img/ewiccja.png", format = 1 }
+  c.history[1] = { dir = "in", image = oldest }
+  for i = 1, 500 do lg.appendHistory(c, { dir = "info", text = tostring(i) }) end
+  assert(purged[2] == oldest, "cap historii zwalnia pliki najstarszego obrazu")
+  assert(#c.history == 500, "cap historii nadal 500")
 end
 
 return function()
@@ -417,5 +431,6 @@ return function()
   t_i5_odbior_entry_i_hook()
   t_i5_odbior_cap_linii()
   t_i6_sniff_png_jpeg()
-  t_i6_sendimagefile_czyta_dysk()
+  t_i6_brak_wysylki_as_is()
+  t_i7_ttl_i_ewiccja_zwalniaja_pliki()
 end
