@@ -1,0 +1,318 @@
+-- F5: integracja produkcyjnego VoS z wiringiem i natywnym hostem.
+-- Atrapa zastepuje tylko proces runnera i API Mudleta; vos_io, kontroler,
+-- UI, wiring i host sa prawdziwe. Runner: tests/lua/run.lua.
+
+local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
+stub.install()
+_G.arkszept = {}
+
+local audioFake = { calls = {}, runtimes = {}, starts = 0, stops = {} }
+package.preload["arkszept.audio.runtime"] = function()
+  return { new = function(options)
+    local runtime = { state = "new", capabilities = {}, info = nil, error = nil }
+    function runtime:start()
+      audioFake.starts = audioFake.starts + 1
+      self.state = "ready"
+      self.info = { path = "/helper/arkszept-audio", version = "f5-integration" }
+      self.capabilities = {
+        captureApi = true, audioDecode = true, codec2 = true,
+        opus = true, diet = true, playback = true, ptt = true, focus = true,
+      }
+      if options.onStatus then options.onStatus(self.state, self.info, nil) end
+      return self.info
+    end
+    function runtime:supports(name)
+      return self.state == "ready" and self.capabilities[name] == true
+    end
+    function runtime:run(args, runOptions, callback)
+      local call = { args = args, options = runOptions, callback = callback,
+        runtime = self }
+      audioFake.calls[#audioFake.calls + 1] = call
+      return { call = call }
+    end
+    function runtime:stopAll(reason)
+      audioFake.stops[#audioFake.stops + 1] = reason
+      self.state = "stopped"
+      self.info, self.capabilities = nil, {}
+      return 1
+    end
+    audioFake.runtimes[#audioFake.runtimes + 1] = runtime
+    return runtime
+  end }
+end
+package.loaded["arkszept.audio.runtime"] = nil
+
+local keyBindings, killedKeys = {}, {}
+_G.mudlet = _G.mudlet or {}
+_G.mudlet.key = _G.mudlet.key or { F5 = 115 }
+_G.tempKey = function(key, fn)
+  local item = { id = #keyBindings + 1, key = key, fn = fn }
+  keyBindings[#keyBindings + 1] = item
+  return item.id
+end
+_G.killKey = function(id) killedKeys[#killedKeys + 1] = id end
+_G.invokeFileDialog = function() return "" end
+
+os.execute('rm -rf "' .. stub.state().config.home .. '"')
+
+local MODULES = { "version", "base32", "utf8", "caps", "emoji",
+  "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
+  "transport", "wav", "vos_io", "vos_controller", "logic", "ui",
+  "host", "updater", "wiring" }
+for _, name in ipairs(MODULES) do
+  package.loaded["arkszept." .. name] = nil
+  package.preload["arkszept." .. name] = function()
+    return assert(loadfile("src/arkszept/" .. name .. ".lua"))()
+  end
+end
+local loaded = {}
+for _, name in ipairs(MODULES) do
+  local module = require("arkszept." .. name)
+  assert(module ~= nil, "modul " .. name .. " zwrocil nil")
+  if type(module) == "table" then assert(not module._error,
+    "modul " .. name .. ": " .. tostring(module._error)) end
+  loaded[name] = module
+  _G.arkszept[name] = module
+end
+
+local wiring, ui, host, logic = loaded.wiring, loaded.ui, loaded.host, loaded.logic
+local wav = loaded.wav
+local HOME = stub.state().config.home
+local VOS_DIR = HOME .. "/arkszept/vos"
+local WIN = "arkszeptPanel"
+
+local function complete(call, data)
+  assert(call and call.callback, "brak oczekujacego wywolania helpera")
+  call.callback({ ok = true, protocol = 1,
+    operation = call.options.operation, data = data }, nil)
+end
+
+local function lastCall()
+  return audioFake.calls[#audioFake.calls]
+end
+
+local function argValue(args, name)
+  for i = 1, #args - 1 do if args[i] == name then return args[i + 1] end end
+end
+
+local function makeVoiceWav(path, samples)
+  local pcm = {}
+  for i = 1, samples or 24000 do pcm[i] = 1000 end
+  wav.write(path, pcm, 8000)
+end
+
+local function startAndConfirmMic()
+  local before = #audioFake.calls
+  assert(stub.click(WIN .. "/comp/mic"), "klik mikrofonu")
+  assert(#audioFake.calls == before + 1, "mikrofon ma jeden record.start")
+  local call = lastCall()
+  assert(call.args[1] == "record" and call.args[2] == "start")
+  complete(call, { session = argValue(call.args, "--session") })
+  return call
+end
+
+local function stopAndConfirmMic()
+  local before = #audioFake.calls
+  assert(stub.click(WIN .. "/comp/mic"), "drugi klik mikrofonu")
+  assert(#audioFake.calls == before + 1, "mikrofon ma jeden record.stop")
+  local call = lastCall()
+  local output = VOS_DIR .. "/recorded.wav"
+  makeVoiceWav(output)
+  complete(call, { output = output, samples = 24000, outputSha256 = "test" })
+  return call
+end
+
+local function openConversation()
+  host.open()
+  local c = wiring.addContact("Kazik", "kazika", "kazikowi")
+  ui.switchTo(c.name, true)
+  host.repaint()
+end
+
+local function t_wiring_directory_and_binary_read()
+  assert(type(wiring.vosIo) == "table", "wiring publikuje prawdziwy vos_io")
+  assert(type(wiring.vosController) == "table", "wiring publikuje prawdziwy kontroler")
+  assert(wiring.vosDirectory == VOS_DIR, "katalog VoS jest per profil")
+  local f = assert(io.open(VOS_DIR .. "/probe", "wb"))
+  f:write("ok") f:close()
+  os.remove(VOS_DIR .. "/probe")
+
+  openConversation()
+  local diet = VOS_DIR .. "/binary.diet"
+  wav.write(diet, { 1 }, 8000) -- nadpisany ponizej dowolnymi bajtami
+  local out = assert(io.open(diet, "wb"))
+  out:write(string.char(0, 255, 1, 2, 3, 4, 128, 0)) out:close()
+  wiring.vosController.preview = {
+    pcm = { 1000 }, pcmPath = VOS_DIR .. "/unused.wav", durationMs = 1000,
+    caption = "", sampleRate = 8000, dietPath = diet,
+  }
+  local plan = assert(wiring.vosController:plan({
+    { name = "Kazik", caps = 0x21 },
+  }, "szept"))
+  assert(plan.variants[1] and plan.variants[1].codecId == 6,
+    "binarny odczyt diet zasila plan Opus")
+  wiring.vosController:cancel()
+end
+
+local function t_native_mic_preview_and_explicit_actions()
+  openConversation()
+  local sendCalls = 0
+  local originalSend = logic.sendVosPreview
+  logic.sendVosPreview = function(c, controller, names, done)
+    sendCalls = sendCalls + 1
+    assert(c == ui.activeContact and controller == wiring.vosController)
+    assert(#names == 1 and names[1] == "Kazik")
+    return { ok = true }
+  end
+
+  startAndConfirmMic()
+  host.repaint()
+  assert(ui.viewState().vosRecording == true, "wskaznik nagrywania w viewState")
+  local status = stub.echoesOf(WIN .. "/vos/status")
+  assert(status[#status] and string.find(status[#status], "Nagrywanie", 1, true),
+    "natywny wskaznik nagrywania")
+  assert(sendCalls == 0, "nagrywanie nie wysyla automatycznie")
+
+  stopAndConfirmMic()
+  host.repaint()
+  local preview = wiring.vosController.preview
+  assert(preview and preview.pcmPath, "stop tworzy obowiazkowy podglad")
+  assert(sendCalls == 0, "podglad nadal nie wysyla automatycznie")
+  for _, name in ipairs({ "/vos/info", "/vos/caption", "/vos/play",
+      "/vos/send", "/vos/cancel" }) do
+    assert(stub.state().widgets.byName[WIN .. name], "brak kontrolki " .. name)
+  end
+  assert(stub.pressCmdLine(WIN .. "/vos/caption", "Probny podpis"))
+  assert(preview.caption == "Probny podpis", "caption trafia do tego samego preview")
+
+  local beforePlay = #audioFake.calls
+  assert(stub.click(WIN .. "/vos/play"), "klik odsluchu")
+  assert(#audioFake.calls == beforePlay + 1, "odsluch uruchamia wariant kodeka")
+  complete(lastCall(), { output = VOS_DIR .. "/preview.bit" })
+  assert(lastCall().args[2] == "decode", "odsluch dekoduje dokladny wariant")
+  complete(lastCall(), { output = VOS_DIR .. "/preview-play.wav" })
+  assert(lastCall().args[2] == "play", "odsluch odtwarza zdekodowany WAV")
+  complete(lastCall(), { finished = true })
+  assert(sendCalls == 0, "odsluch nie jest akceptacja wysylki")
+
+  assert(stub.click(WIN .. "/vos/send"), "jawna akceptacja VoS")
+  assert(sendCalls == 1, "dokladnie jedna swiadoma wysylka")
+  logic.sendVosPreview = originalSend
+
+  assert(stub.click(WIN .. "/vos/cancel"), "anulowanie podgladu")
+  assert(wiring.vosController.preview == nil, "anulowanie czysci preview")
+end
+
+local function t_file_dialog_drop_and_cooldown()
+  openConversation()
+  local input = VOS_DIR .. "/input.audio"
+  makeVoiceWav(input)
+  _G.invokeFileDialog = function(file, title)
+    assert(file == true and string.find(title, "audio", 1, true))
+    return input
+  end
+  local before = #audioFake.calls
+  assert(stub.click(WIN .. "/comp/audio"), "wybor pliku audio")
+  assert(#audioFake.calls == before + 1 and lastCall().args[2] == "decode",
+    "wybor pliku uruchamia wspolny decode")
+  complete(lastCall(), { output = input })
+  assert(wiring.vosController.preview
+    and wiring.vosController.preview.sourceName == "z pliku: input.audio",
+    "podglad pochodzi z wybranego pliku")
+  assert(stub.click(WIN .. "/vos/cancel"))
+
+  before = #audioFake.calls
+  stub.emitEvent("sysDropEvent", "sysDropEvent", input, "audio", 1, 2, "main")
+  assert(#audioFake.calls == before + 1 and lastCall().args[2] == "decode",
+    "sysDropEvent uzywa tego samego pipeline")
+  complete(lastCall(), { output = input })
+  assert(wiring.vosController.preview ~= nil)
+  assert(stub.click(WIN .. "/vos/cancel"))
+
+  logic.vosCooldownStart("file")
+  host.repaint()
+  before = #audioFake.calls
+  assert(stub.click(WIN .. "/comp/mic"))
+  assert(#audioFake.calls == before, "cooldown blokuje mikrofon przed helperem")
+  assert(stub.click(WIN .. "/comp/audio"))
+  assert(#audioFake.calls == before, "cooldown blokuje plik przed dialogiem/helperem")
+  savePrefs("arkszept.v3.vos.cooldown", nil)
+  savePrefs("arkszept.v3.vos.cooldown.src", nil)
+end
+
+local function t_ptt_focus_and_teardown()
+  openConversation()
+  savePrefs("arkszept.voice_ptt", true)
+  assert(#keyBindings == 1 and keyBindings[1].key == 115, "jeden natywny bind F5")
+  local before = #audioFake.calls
+  keyBindings[1].fn()
+  assert(#audioFake.calls == before + 1, "keydown PTT uruchamia nagrywanie")
+  complete(lastCall(), { session = argValue(lastCall().args, "--session") })
+  keyBindings[1].fn()
+  assert(#audioFake.calls == before + 1, "powtorzony keydown jest ignorowany")
+  assert(ui.vosPttUp("F5"), "keyup konczy wlasciwy PTT")
+  assert(lastCall().args[2] == "stop")
+  complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  assert(stub.click(WIN .. "/vos/cancel"))
+  assert(ui.vosPttUp("F5") == false, "pozny keyup jest idempotentny")
+
+  keyBindings[1].fn()
+  complete(lastCall(), { session = argValue(lastCall().args, "--session") })
+  stub.emitEvent("sysProfileFocusChangeEvent", "sysProfileFocusChangeEvent", false)
+  assert(lastCall().args[2] == "stop"
+    and argValue(lastCall().args, "--reason") == "blur",
+    "utrata fokusu zatrzymuje nagrywanie z powodem blur")
+  complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  assert(stub.click(WIN .. "/vos/cancel"))
+
+  host.teardown()
+  assert(#killedKeys == 1 and killedKeys[1] == keyBindings[1].id,
+    "teardown zdejmuje natywny binding")
+end
+
+local function t_reload_exit_uninstall_invalidate_late_results()
+  openConversation()
+  savePrefs("arkszept.voice_ptt", false)
+  host.attach()
+
+  startAndConfirmMic()
+  local oldController = wiring.vosController
+  local oldRunner = wiring.audio
+  wiring.bootstrap()
+  assert(oldRunner.state == "stopped", "reload zatrzymuje stary runner")
+  assert(wiring.vosController ~= oldController, "reload wymienia kontroler")
+  assert(oldController.recording == false and oldController.preview == nil,
+    "reload uniewaznia stary kontroler")
+  assert(ui.viewState().vosRecording == false, "reload czysci wskaznik UI")
+
+  startAndConfirmMic()
+  local exitController = wiring.vosController
+  local before = #audioFake.calls
+  assert(stub.click(WIN .. "/comp/mic"))
+  assert(#audioFake.calls == before + 1, "stop przed exit")
+  local lateStop = lastCall()
+  stub.emitEvent("sysExitEvent")
+  assert(exitController.recording == false and exitController.preparing == false,
+    "exit czysci stan kontrolera")
+  complete(lateStop, { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  assert(exitController.preview == nil and ui.viewState().vosPreview == nil,
+    "pozny WAV po exit nie odtwarza podgladu")
+
+  wiring.bootstrap()
+  openConversation()
+  startAndConfirmMic()
+  local uninstallController = wiring.vosController
+  stub.emitEvent("sysUninstallPackage", "sysUninstallPackage", "arkszept")
+  assert(uninstallController.recording == false
+    and uninstallController.preview == nil, "uninstall czysci kontroler")
+  assert(ui.viewState().vosRecording == false, "uninstall czysci UI")
+end
+
+return function()
+  t_wiring_directory_and_binary_read()
+  t_native_mic_preview_and_explicit_actions()
+  t_file_dialog_drop_and_cooldown()
+  t_ptt_focus_and_teardown()
+  t_reload_exit_uninstall_invalidate_late_results()
+  print("VOS INTEGRATION OK: 5 grup")
+end

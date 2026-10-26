@@ -1,0 +1,252 @@
+-- ArkSzept Mudlet — adapter operacji VoS nad produkcyjnym runnerem audio.
+-- Nie uruchamia procesow bezposrednio i nie zgaduje capabilities helpera.
+local vos = require("arkszept.vos")
+
+local M = {}
+
+local CODECS = {
+  [0] = { name = "c2-3200", extension = "bit", capability = "codec2" },
+  [1] = { name = "c2-2400", extension = "bit", capability = "codec2" },
+  [2] = { name = "c2-1300", extension = "bit", capability = "codec2" },
+  [6] = { name = "opus", extension = "diet", capability = "opus", container = "diet" },
+}
+
+local function failure(code, message)
+  return { code = code, message = message, retryable = false }
+end
+
+function M.new(dependencies)
+  local deps = type(dependencies) == "table" and dependencies or {}
+  local runtime = assert(deps.runtime, "runtime wymagany")
+  local directory = assert(deps.directory, "directory wymagane")
+  local nextSession = deps.nextSession or (function()
+    local n = 0
+    return function() n = n + 1; return "vos-" .. tostring(n) end
+  end)()
+  local io = { state = "idle", session = nil, error = nil, recording = nil }
+
+  function io:startRecording(options)
+    options = type(options) == "table" and options or {}
+    if self.state ~= "idle" then
+      return nil, failure("BUSY", "Operacja VoS jest juz aktywna")
+    end
+    if not runtime:supports("captureApi") then
+      return nil, failure("RECORD_UNAVAILABLE", "Helper nie obsluguje nagrywania")
+    end
+    local mode = options.mode == "multi" and "multi" or "solo"
+    local session = nextSession()
+    local args = {
+      "record", "start", "--session", session, "--dir", directory,
+      "--max-ms", tostring(mode == "multi" and vos.VOICE_HARD_STOP_MS
+        or vos.VOICE_HARD_STOP_SOLO_MS),
+      "--bind", tostring(options.bind or "F5"),
+    }
+    if options.ptt then args[#args + 1] = "--ptt" end
+    if options.watchFocus then args[#args + 1] = "--watch-focus" end
+    self.state, self.error = "starting", nil
+    -- Session musi byc widoczna PRZED run: runtime moze odpowiedziec
+    -- synchronicznie (atomowy wynik jest juz gotowy).
+    self.session = session
+    self.recording = { session = session, mode = mode }
+    local handle, err = runtime:run(args, {
+      operation = "record.start", session = session, timeout = 8,
+    }, function(result, callbackError)
+      if self.session ~= session then return end
+      if result and result.data then
+        self.state = "recording"
+        self.recording = { session = session, mode = mode, data = result.data }
+      else
+        self.state = "idle"
+        self.error = callbackError or failure("RECORD_START", "Nie udalo sie uruchomic nagrywania")
+        self.recording = nil
+        self.session = nil
+      end
+    end)
+    if not handle then
+      self.state = "idle"
+      self.session, self.recording = nil, nil
+      self.error = err or failure("RECORD_START", "Nie udalo sie uruchomic nagrywania")
+      return nil, self.error
+    end
+    return session
+  end
+
+  function io:stopRecording(reason, callback)
+    if self.state ~= "recording" or not self.session then
+      return nil, failure("NOT_RECORDING", "Nagrywanie nie jest aktywne")
+    end
+    local session = self.session
+    self.state = "stopping"
+    local handle, err = runtime:run({
+      "record", "stop", "--session", session, "--dir", directory,
+      "--reason", tostring(reason or "stop"),
+    }, { operation = "record.stop", session = session, timeout = 8 },
+    function(result, callbackError)
+      if self.session ~= session then return end
+      self.state = "idle"
+      self.recording = nil
+      self.session = nil
+      if result and result.data then
+        result.data.sampleRate = 8000
+        if callback then callback(result.data, nil) end
+      else
+        self.error = callbackError or failure("RECORD_STOP", "Nie udalo sie zatrzymac nagrywania")
+        if callback then callback(nil, self.error) end
+      end
+    end)
+    if not handle then
+      self.state, self.session, self.recording = "idle", nil, nil
+      self.error = err or failure("RECORD_STOP", "Nie udalo sie zatrzymac nagrywania")
+      return nil, self.error
+    end
+    return true
+  end
+
+  function io:decodeFile(path, callback)
+    if self.state ~= "idle" then
+      return nil, failure("BUSY", "Operacja VoS jest juz aktywna")
+    end
+    if not runtime:supports("audioDecode") then
+      return nil, failure("DECODE_UNAVAILABLE", "Helper nie obsluguje dekodowania audio")
+    end
+    local session = nextSession()
+    local output = directory .. "/" .. session .. "-decoded.wav"
+    self.state, self.error = "processing", nil
+    local handle, err = runtime:run({
+      "audio", "decode", "--input", tostring(path), "--output", output,
+      "--sample-rate", "8000", "--channels", "1",
+    }, { operation = "audio.decode", session = session, timeout = 30 },
+    function(result, callbackError)
+      self.state = "idle"
+      if result and result.data then
+        if callback then callback(result.data, nil) end
+      else
+        self.error = callbackError or failure("DECODE_FAILED", "Nie udalo sie zdekodowac audio")
+        if callback then callback(nil, self.error) end
+      end
+    end)
+    if not handle then
+      self.state = "idle"
+      self.error = err or failure("DECODE_FAILED", "Nie udalo sie zdekodowac audio")
+      return nil, self.error
+    end
+    return true
+  end
+
+  function io:encode(options, callback)
+    if self.state ~= "idle" then
+      return nil, failure("BUSY", "Operacja VoS jest juz aktywna")
+    end
+    local codec = CODECS[options and options.codecId]
+    if not codec then return nil, failure("UNSUPPORTED", "Nieobslugiwany kodek VoS") end
+    if not runtime:supports(codec.capability)
+        or (codec.container and not runtime:supports(codec.container)) then
+      return nil, failure("CODEC_UNAVAILABLE", "Helper nie obsluguje wybranego kodeka")
+    end
+    local session = nextSession()
+    local output = directory .. "/" .. session .. "-" .. codec.name .. "." .. codec.extension
+    local args = { "audio", "encode", "--codec", codec.name }
+    if codec.container then
+      args[#args + 1] = "--container"; args[#args + 1] = codec.container
+    end
+    args[#args + 1] = "--input"; args[#args + 1] = tostring(options.input)
+    args[#args + 1] = "--output"; args[#args + 1] = output
+    self.state, self.error = "processing", nil
+    local handle, err = runtime:run(args, {
+      operation = "audio.encode", session = session, timeout = 30,
+    }, function(result, callbackError)
+      self.state = "idle"
+      if result and result.data then
+        if callback then callback(result.data, nil) end
+      else
+        self.error = callbackError or failure("ENCODE_FAILED", "Nie udalo sie zakodowac audio")
+        if callback then callback(nil, self.error) end
+      end
+    end)
+    if not handle then
+      self.state = "idle"
+      self.error = err or failure("ENCODE_FAILED", "Nie udalo sie zakodowac audio")
+      return nil, self.error
+    end
+    return true
+  end
+
+  function io:playVariant(options, callback)
+    if self.state ~= "idle" then
+      return nil, failure("BUSY", "Operacja VoS jest juz aktywna")
+    end
+    local codec = CODECS[options and options.codecId]
+    if not codec or not runtime:supports(codec.capability)
+        or (codec.container and not runtime:supports(codec.container)) then
+      return nil, failure("CODEC_UNAVAILABLE", "Helper nie obsluguje wybranego kodeka")
+    end
+    if not runtime:supports("playback") then
+      return nil, failure("PLAYBACK_UNAVAILABLE", "Helper nie obsluguje odtwarzania")
+    end
+    self.state, self.error = "processing", nil
+    local session = nextSession()
+    local finished = false
+    local function finish(data, err)
+      if finished then return end
+      finished = true
+      self.state = "idle"
+      if err then self.error = err end
+      if callback then callback(data, err) end
+    end
+    local function play(wavPath)
+      local handle, runErr = runtime:run({
+        "audio", "play", "--session", session .. "-play", "--input", wavPath,
+        "--dir", directory,
+      }, { operation = "audio.play", session = session .. "-play", timeout = 40 },
+      function(result, err)
+        if result and result.data then finish(result.data, nil) else
+          finish(nil, err or failure("PLAYBACK_FAILED", "Blad odtwarzania podgladu"))
+        end
+      end)
+      if not handle then
+        finish(nil, runErr or failure("PLAYBACK_FAILED", "Blad odtwarzania podgladu"))
+      end
+    end
+    local function decode(bitstreamPath)
+      local output = directory .. "/" .. session .. "-" .. codec.name .. "-preview.wav"
+      local args = { "audio", "decode", "--codec", codec.name }
+      if codec.container then
+        args[#args + 1] = "--container"; args[#args + 1] = codec.container
+      end
+      args[#args + 1] = "--input"; args[#args + 1] = bitstreamPath
+      args[#args + 1] = "--output"; args[#args + 1] = output
+      local handle, err = runtime:run(args, {
+        operation = "audio.decode", session = session, timeout = 30,
+      }, function(result, callbackError)
+        if result and result.data then play(result.data.output) else
+          finish(nil, callbackError or failure("DECODE_FAILED", "Blad dekodowania podgladu"))
+        end
+      end)
+      if not handle then finish(nil, err or failure("DECODE_FAILED", "Blad dekodowania podgladu")) end
+    end
+    if options.bitstreamPath then decode(options.bitstreamPath); return true end
+    local output = directory .. "/" .. session .. "-" .. codec.name .. "." .. codec.extension
+    local args = { "audio", "encode", "--codec", codec.name }
+    if codec.container then
+      args[#args + 1] = "--container"; args[#args + 1] = codec.container
+    end
+    args[#args + 1] = "--input"; args[#args + 1] = tostring(options.pcmPath)
+    args[#args + 1] = "--output"; args[#args + 1] = output
+    local handle, err = runtime:run(args, {
+      operation = "audio.encode", session = session, timeout = 30,
+    }, function(result, callbackError)
+      if result and result.data then decode(result.data.output) else
+        finish(nil, callbackError or failure("ENCODE_FAILED", "Blad kodowania podgladu"))
+      end
+    end)
+    if not handle then
+      finish(nil, err or failure("ENCODE_FAILED", "Blad kodowania podgladu"))
+      return nil, self.error
+    end
+    return true
+  end
+
+  return io
+end
+
+return M

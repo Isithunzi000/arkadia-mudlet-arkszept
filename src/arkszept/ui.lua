@@ -1844,14 +1844,151 @@ end
 M.loadVoicePtt = loadVoicePtt
 M.saveVoicePtt = saveVoicePtt
 
+local vosController = nil
 local vosRecording = false
+local vosPttKey = nil
 
-local function finishVosRecording()
+local function vosTargets()
+  local c = M.activeContact
+  if not c then return {}, "solo" end
+  if mcMode == "picked" and (c.bearer or "szept") == "szept" then
+    local names = {}
+    for name in pairs(mcPicked) do names[#names + 1] = name end
+    table.sort(names)
+    if #names > 0 then return names, #names > 1 and "multi" or "solo" end
+  end
+  return { c.name }, "solo"
+end
+
+local function vosEntryError()
+  local lg = logic()
+  local left = lg and lg.vosCooldownLeft and lg.vosCooldownLeft() or 0
+  if left > 0 then return "Wiadomość głosową można wysyłać co 120 s — odczekaj" end
+  if not vosController then return "Nagrywanie głosowe nie jest dostępne" end
+  if not M.activeContact then return "Wybierz kontakt przed nagraniem wiadomości głosowej" end
+  return nil
+end
+
+function M.setVosController(controller)
+  vosController = controller
   vosRecording = false
+  vosPttKey = nil
+  notify("vos")
+end
+
+local function startVosRecording(options)
+  local entryErr = vosEntryError()
+  if entryErr then setStatus(entryErr); return nil, entryErr end
+  options = options or {}
+  local _, mode = vosTargets()
+  local session, err = vosController:startRecording({
+    mode = mode, ptt = options.ptt == true, watchFocus = true,
+    bind = options.bind or "F5",
+  })
+  if not session then
+    setStatus(err and err.message or tostring(err or "Nie udało się rozpocząć nagrywania"))
+    return nil, err
+  end
+  vosRecording = true
+  notify("vos")
+  return true
+end
+
+local function finishVosRecording(reason)
+  if not vosRecording or not vosController then return false end
+  -- Flaga schodzi przed wywolaniem adaptera: blur/keyup i pozne zdarzenia
+  -- natywne sa idempotentne takze przy synchronicznym callbacku.
+  vosRecording = false
+  local started, err = vosController:finishRecording(reason or "stop", function(_, finishErr)
+    if finishErr then setStatus(finishErr.message or tostring(finishErr)) end
+    notify("vos")
+  end)
+  if not started then
+    setStatus(err and err.message or tostring(err or "Nie udało się zakończyć nagrywania"))
+    notify("vos")
+    return nil, err
+  end
+  notify("vos")
+  return true
+end
+
+function M.vosToggleRecording()
+  if vosRecording then return finishVosRecording("stop") end
+  vosPttKey = nil
+  return startVosRecording({ ptt = false })
+end
+
+function M.vosPttDown(key, repeated)
+  if repeated or vosPttKey ~= nil or vosRecording then return false end
+  local started, err = startVosRecording({ ptt = true, bind = key })
+  if started then vosPttKey = key end
+  return started, err
+end
+
+function M.vosPttUp(key)
+  if vosPttKey ~= key then return false end
+  vosPttKey = nil
+  return finishVosRecording("keyup")
 end
 
 local function onWindowBlur()
-  if vosRecording then finishVosRecording() end -- G3: blur stopuje nagrywanie
+  vosPttKey = nil
+  if vosRecording then finishVosRecording("blur") end -- G3: blur stopuje nagrywanie
+end
+M.onWindowBlur = onWindowBlur
+
+function M.vosProcessFile(path)
+  local entryErr = vosEntryError()
+  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if type(path) ~= "string" or path == "" then return nil, "Wybierz plik audio" end
+  local _, mode = vosTargets()
+  local started, err = vosController:processFile(path, mode, function(_, processErr)
+    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    notify("vos")
+  end)
+  if not started then
+    setStatus(err and err.message or tostring(err or "Nie udało się przetworzyć pliku"))
+    return nil, err
+  end
+  notify("vos")
+  return true
+end
+
+function M.cancelVosPreview()
+  if not vosController or not vosController.preview then return false end
+  local result = vosController:cancel()
+  notify("vos")
+  return result
+end
+
+function M.vosSetCaption(caption)
+  if not vosController or not vosController.preview then return nil, "Brak podglądu VoS" end
+  local result, err = vosController:setCaption(caption)
+  if result then notify("vos") end
+  return result, err
+end
+
+function M.vosPreviewPlay(codecId)
+  if not vosController or not vosController.preview then return nil, "Brak podglądu VoS" end
+  local result, err = vosController:playVariant(codecId, function(_, playErr)
+    if playErr then setStatus(playErr.message or tostring(playErr)) end
+    notify("vos")
+  end)
+  return result, err
+end
+
+function M.sendVosPreview()
+  local entryErr = vosEntryError()
+  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if not vosController.preview then return nil, "Brak podglądu VoS" end
+  local names = vosTargets()
+  local lg = logic()
+  if not lg or not lg.sendVosPreview then return nil, "Wysyłka VoS nie jest dostępna" end
+  local result = lg.sendVosPreview(M.activeContact, vosController, names, function()
+    notify("vos")
+  end)
+  notify("vos")
+  return result
 end
 
 -- U8d: Escape zamyka warstwy wewnetrzne (menu kontaktu, dropdown
@@ -2116,6 +2253,14 @@ function M.viewState()
     mcMode = mcMode,
     mcPicked = mcPicked,
     mcAutoNote = mcAutoNote,
+    vosRecording = vosRecording,
+    vosPreparing = vosController and vosController.preparing == true or false,
+    vosPreview = vosController and vosController.preview or nil,
+    vosPttActive = vosPttKey ~= nil,
+    vosCooldownLeft = (function()
+      local lg = logic()
+      return lg and lg.vosCooldownLeft and lg.vosCooldownLeft() or 0
+    end)(),
   }
 end
 

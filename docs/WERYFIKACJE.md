@@ -2490,3 +2490,51 @@ cztery helpery w paczce, zrodla/licencje/rebuild, integracja z pluginem,
 degradacja i nadzor cyklu zycia. Nie deklaruje nadawania ani odbioru VoS,
 pelnego IoS, natywnych E2E, testow zywej Arkadii ani caps `0x37`; te prace
 pozostaja odpowiednio w F5–F9. F4E nie zmienia kodu produkcyjnego.
+
+
+## §65 — FALA 5: właściwe nadawanie VoS (2026-10-26)
+
+Pierwszy RED behawioralny na starym kodzie wykazał, że wiring nie publikuje
+prawdziwego `vos_io` (`VOS INTEGRATION`, RC=1). Osobny RED modułów XML dał
+`LOAD_ERRORS=0`, ale `MODULE_ERRORS=6`: `wav`, `vos_io` i `vos_controller`
+były nieobecne w bootstrapie oraz nil w kontroli `_error`. Testy i implementacja
+są jedną jednostką zmiany. Po dodaniu modułów do `BOOTSTRAP_ORDER` targeted
+GREEN wynosi 3/3, a pełna integracja 5/5 grup.
+
+Implementacja dodaje binarne WAV mono s16le 8 kHz, adapter `vos_io` wyłącznie
+nad gotowym `runtime:run` oraz kontroler pipeline record/decode → trim ciszy →
+cap → zapis przetworzonego PCM → obowiązkowy preview → kodowanie. Codec 0/1/2
+mapuje się na Codec2 3200/2400/1300, codec 6 na Opus-diet. Kandydat Opus jest
+ograniczony do 2600 ms; jego awaria zostawia poprawny preview Codec2 bez
+auto-retry. Odsłuch wykonuje encode przy braku bitstreamu, następnie decode
+dokładnego wariantu i play. Generacja kontrolera unieważnia późne wyniki po
+anulowaniu, reload, exit i uninstall.
+
+Wysyłka korzysta z istniejącego `sendMulticastLeg`; nie powstał drugi
+transport. Testy obejmują maksymalnie dwa warianty, szeregowe nogi multicastu,
+telepatię do dwóch linii, szyfrowanie i pomijanie `encryptOut=false`, caption
+100 B UTF-8 w budżecie oraz cooldown 120 s wspólny dla mic/file. Cooldown startuje
+dopiero po pierwszej udanej nodze; błąd kodowania nie tworzy historii ani
+cooldownu i nie kasuje preview. Targeted GREEN: `vos_io` 10/10, WAV 3/3,
+kontroler 8/8, wysyłka 7/7, UI 4/4.
+
+Host dodaje mikrofon jako toggle, plik przez dialog i drop, natywny binding
+F5/PTT, zatrzymanie po keyup lub blur, caption, odsłuch, jawne Wyślij/Anuluj,
+wskaźnik nagrywania i teardown przez `killKey`. Cooldown blokuje wejście przed
+helperem i przed dialogiem pliku. Pełny Lua wykrył początkowo regresję wysokości
+overlayu menu (`39 passed, 1 failed`); po oddzieleniu wysokości VoS od overlayu
+cały zestaw jest zielony. Test restartu nadal odzyskuje kontakt, aktywną sesję,
+historię, `voiceMuted`, TTL i prefs oraz potwierdza cleanup audio i caps `0x12`.
+
+Pełne lokalne GREEN po dokumentacji i przed publikacją: Lua 40/40, Node 24
+46/46, Python 30/30, helper 36/36 (CLI 21/21, HA0 7/7, deps 7/7, Release OFF
+1/1), XML, ikony, metadata, PIN i higiena. Mirror harnessu ma 154 pliki `src/`
+w manifeście; jego stary manifest dał najpierw RED na zmienionym `host.lua`,
+a po synchronizacji strażnik przechodzi 3/3. Pełny harness: 555 passed/3 skipped,
+negatywy 10/10 i walidatory ZIP 3/3.
+
+Pakiet z czterema helperami przechodzi `--check` i `--inspect`. Dwa kolejne
+buildy mają identyczny SHA-256
+`18eeaea8f05d6f03ce239b3ba201a4a340e9f4a31feccd2896c8130c4b939545`.
+F5 zamyka wyłącznie nadawanie. Nie obejmuje odbioru VoS (F6), pełnego IoS (F7),
+caps `0x37` (F8), natywnych E2E i żywej Arkadii (F9) ani wersji/release (F10).

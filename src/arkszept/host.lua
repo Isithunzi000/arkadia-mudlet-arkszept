@@ -160,6 +160,10 @@ local filterText = ""   -- UI-D2: filtr listy (alias /arkszept szukaj)
 local pendingConfirm = nil -- akcja menu czekajaca na Tak/Nie (host-side)
 local formMirror = {}   -- mirror pol formularza (brak getCommandLine na <4.15)
 local imgPreviewPath = nil
+local pttKeyId = nil
+local vosRecordingSince = nil
+local vosTimerActive = false
+local vosCaptionPreview = nil
 
 -- Rejestr zarzadzanych widgetow (reuse slotow: Mudlet nie ma deleteLabel).
 local created = {}  -- name -> true
@@ -235,6 +239,8 @@ end
 local TOP_H = 30
 local BAN_H = 26
 local COMPOSER_H = 32
+local VOS_BAR_H = 30
+local VOS_PREVIEW_H = 68
 local STATUS_H = 18
 local ROW_H = 34
 
@@ -838,6 +844,7 @@ end
 -- =================== Malowanie: kompozer + status ===================
 
 local CMD_COMPOSER = WIN .. "/composer/input"
+local CMD_VOS_CAPTION = WIN .. "/vos/caption"
 local CMD_IMGPATH = WIN .. "/imgpath/input"
 local CMD_FORM_NAME = WIN .. "/form/name"
 local CMD_FORM_GEN = WIN .. "/form/gen"
@@ -953,6 +960,153 @@ local function paintComposer(x0, y, w)
   local send = ensureLabel(zone, WIN .. "/comp/send", x, y + 4, sendW, 22,
     "Wyślij", qssButton(TOK.bg, TOK.accent))
   setLabelClickCallback(send, function() submitComposer() end)
+end
+
+-- VoS ma osobny wiersz, aby mikrofon i plik nie zabieraly szerokosci polu
+-- tekstowego. Podglad doklada wlasna sekcje dopiero po przygotowaniu PCM.
+local function scheduleVosRepaint()
+  if vosTimerActive or type(tempTimer) ~= "function" then return end
+  vosTimerActive = true
+  tempTimer(0.25, function()
+    vosTimerActive = false
+    if not attached or not winCreated or not M.isOpen() then return end
+    local state = ui.viewState()
+    if state.vosRecording or state.vosPreparing
+        or (state.vosCooldownLeft or 0) > 0 then
+      M.repaint()
+    end
+  end)
+end
+
+local function paintVos(x0, y, w, vs)
+  local zone = "vos"
+  hideZone(zone)
+  if not ui.activeContact then return end
+  local cooldown = math.max(0, math.ceil((vs.vosCooldownLeft or 0) / 1000))
+  local blocked = cooldown > 0
+  local micW = w >= 300 and 94 or 78
+  local audioW = w >= 300 and 90 or 72
+  local x = x0 + 4
+  local mic = ensureLabel(zone, WIN .. "/comp/mic", x, y + 3, micW, 24,
+    vs.vosRecording and "■ Stop"
+      or (ui.loadVoicePtt() and "PTT F5" or "🎙 Mikrofon"),
+    qssButton(vs.vosRecording and TOK.danger
+      or (blocked and TOK.textDim or TOK.text), TOK.surface))
+  setLabelToolTip(mic, blocked
+    and ("Poczekaj " .. cooldown .. " s przed kolejną wiadomością głosową")
+    or (ui.loadVoicePtt()
+      and "Mysz przełącza nagrywanie; F5 działa jako push-to-talk"
+      or "Rozpocznij lub zakończ nagrywanie mikrofonem"))
+  setLabelClickCallback(mic, function()
+    ui.vosToggleRecording()
+    M.repaint()
+  end)
+  x = x + micW + 4
+  local audio = ensureLabel(zone, WIN .. "/comp/audio", x, y + 3,
+    audioW, 24, "Plik audio",
+    qssButton(blocked and TOK.textDim or TOK.text, TOK.surface))
+  setLabelToolTip(audio, blocked
+    and ("Poczekaj " .. cooldown .. " s przed kolejną wiadomością głosową")
+    or "Wybierz plik audio do obowiązkowego podglądu")
+  setLabelClickCallback(audio, function()
+    if (ui.viewState().vosCooldownLeft or 0) > 0 then
+      ui.vosProcessFile(nil) -- wspolny komunikat cooldown, bez otwierania dialogu
+    elseif type(invokeFileDialog) ~= "function" then
+      ui.setStatus("Wybór pliku audio nie jest dostępny")
+    else
+      local path = invokeFileDialog(true, "Wybierz plik audio")
+      if type(path) == "string" and path ~= "" then ui.vosProcessFile(path) end
+    end
+    M.repaint()
+  end)
+  x = x + audioW + 4
+
+  if vs.vosRecording and not vosRecordingSince then
+    vosRecordingSince = os.time()
+  elseif not vs.vosRecording then
+    vosRecordingSince = nil
+  end
+  local statusText = "VoS: podgląd przed wysyłką"
+  if vs.vosRecording then
+    local elapsed = math.max(0, os.time() - (vosRecordingSince or os.time()))
+    statusText = string.format("● Nagrywanie %d:%02d",
+      math.floor(elapsed / 60), elapsed % 60)
+  elseif vs.vosPreparing then
+    statusText = "Przygotowywanie podglądu…"
+  elseif blocked then
+    statusText = "VoS: odczekaj " .. cooldown .. " s"
+  elseif vs.vosPreview then
+    statusText = "Podgląd gotowy — nic nie wysłano"
+  end
+  local status = ensureLabel(zone, WIN .. "/vos/status", x, y + 3,
+    math.max(50, x0 + w - 4 - x), 24, statusText,
+    qssLabel(vs.vosRecording and TOK.danger or TOK.textDim, TOK.bg,
+      "font-size: 11px;"))
+  setLabelToolTip(status, statusText)
+
+  local preview = vs.vosPreview
+  if preview then
+    local lg = logicMod()
+    local info = lg and lg.voiceLabelText
+      and lg.voiceLabelText(preview.durationMs, preview.caption)
+      or "wiadomość głosowa"
+    if preview.sourceName then info = preview.sourceName .. " · " .. info end
+    local infoLabel = ensureLabel(zone, WIN .. "/vos/info", x0 + 4, y + 30,
+      w - 8, 18, info, qssLabel(TOK.text, TOK.bg, "font-size: 11px;"))
+    setLabelToolTip(infoLabel, info)
+
+    ensureCmdLine(zone, CMD_VOS_CAPTION, x0 + 4, y + 50, w - 8, 22,
+      "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
+      .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
+    if vosCaptionPreview ~= preview then
+      vosCaptionPreview = preview
+      formMirror[CMD_VOS_CAPTION] = preview.caption or ""
+      clearCmdLine(CMD_VOS_CAPTION)
+      if appendCmdLine and preview.caption and preview.caption ~= "" then
+        appendCmdLine(CMD_VOS_CAPTION, preview.caption)
+      end
+    end
+    if not created[CMD_VOS_CAPTION .. "/act"] then
+      created[CMD_VOS_CAPTION .. "/act"] = true
+      setCmdLineAction(CMD_VOS_CAPTION, function(text)
+        formMirror[CMD_VOS_CAPTION] = type(text) == "string" and text or ""
+        local ok, err = ui.vosSetCaption(formMirror[CMD_VOS_CAPTION])
+        if not ok and err then ui.setStatus(err.message or tostring(err)) end
+        M.repaint()
+      end)
+    end
+
+    local bx = x0 + 4
+    local codecId = preview.dietPath and 6 or 0
+    local play = ensureLabel(zone, WIN .. "/vos/play", bx, y + 74, 76, 24,
+      "Odsłuch", qssButton(TOK.text, TOK.surface2))
+    setLabelToolTip(play, "Odsłuchaj dokładny wariant kodeka; to nie wysyła wiadomości")
+    setLabelClickCallback(play, function()
+      local ok, err = ui.vosPreviewPlay(codecId)
+      if not ok and err then ui.setStatus(err.message or tostring(err)) end
+      M.repaint()
+    end)
+    bx = bx + 82
+    local send = ensureLabel(zone, WIN .. "/vos/send", bx, y + 74, 86, 24,
+      "Wyślij VoS", qssButton(TOK.bg, TOK.accent))
+    setLabelToolTip(send, "Świadomie zaakceptuj podgląd i wyślij wiadomość głosową")
+    setLabelClickCallback(send, function()
+      ui.sendVosPreview()
+      M.repaint()
+    end)
+    bx = bx + 92
+    local cancel = ensureLabel(zone, WIN .. "/vos/cancel", bx, y + 74, 66, 24,
+      "Anuluj", qssButton(TOK.text, TOK.surface2))
+    setLabelToolTip(cancel, "Usuń podgląd bez wysyłania")
+    setLabelClickCallback(cancel, function()
+      ui.cancelVosPreview()
+      M.repaint()
+    end)
+  else
+    vosCaptionPreview = nil
+    formMirror[CMD_VOS_CAPTION] = nil
+  end
+  if vs.vosRecording or vs.vosPreparing or blocked then scheduleVosRepaint() end
 end
 
 local function paintStatus(y)
@@ -1132,6 +1286,21 @@ local function paintSettingsView(x0, y0, w)
     "Bind nagrywania", qssLabel(TOK.text, TOK.bg, "font-weight: bold;"))
   ensureLabel(zone, WIN .. "/settings/bind", x0 + 8, y0 + 92, w - 16, 40,
     "„" .. ui.VOICE_BIND_HELP .. "”",
+    qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+  local ptt = ui.loadVoicePtt()
+  local pttBtn = ensureLabel(zone, WIN .. "/settings/ptt", x0 + 8, y0 + 136,
+    w - 16, 26, (ptt and "[x] " or "[ ] ") .. "Push-to-talk: F5",
+    qssButton(ptt and TOK.accent or TOK.text, TOK.surface))
+  setLabelToolTip(pttBtn, ptt
+    and "F5 nagrywa po naciśnięciu; zwolnienie lub utrata fokusu kończy"
+    or "F5 przełącza nagrywanie; włącz, aby nagrywać tylko podczas trzymania")
+  setLabelClickCallback(pttBtn, function()
+    ui.saveVoicePtt(not ptt)
+    M.repaint()
+  end)
+  ensureLabel(zone, WIN .. "/settings/ptt-help", x0 + 8, y0 + 166, w - 16, 34,
+    "Mysz zawsze działa przełącznikowo. Zwolnienie PTT i utrata fokusu"
+      .. " kończą nagrywanie.",
     qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
 end
 
@@ -1491,7 +1660,7 @@ function M.repaint()
       paintConv(listW + 4, contentY, winW - listW - 4,
         contentBottom - contentY, vs)
     else
-      hideZone("hist"); hideZone("comp")
+      hideZone("hist"); hideZone("comp"); hideZone("vos")
       hideConvOverlays()
       paintOverlay(listW + 4, contentY, winW - listW - 4,
         contentBottom - contentY, vs)
@@ -1507,7 +1676,7 @@ function M.repaint()
       else
         paintList(contentY, contentBottom, 0, winW)
       end
-      hideZone("hist"); hideZone("comp")
+      hideZone("hist"); hideZone("comp"); hideZone("vos")
     end
   end
   paintStatus(winH - STATUS_H)
@@ -1549,9 +1718,13 @@ end
 function paintConv(x0, y0, w, h, vs)
   local c = ui.activeContact
   if not c then return end
-  local compH = COMPOSER_H
   hideConvOverlays()
-  local overlay = paintOverlay(x0, y0, w, h - compH, vs)
+  -- Overlay zachowuje cala dawna wysokosc nad kompozerem. Wiersz VoS nie
+  -- moze obcinac ostatnich pozycji menu ani formularzy.
+  local overlay = paintOverlay(x0, y0, w, h - COMPOSER_H, vs)
+  local vosH = overlay == nil
+    and (VOS_BAR_H + (vs.vosPreview and VOS_PREVIEW_H or 0)) or 0
+  local compH = COMPOSER_H + vosH
   if overlay == nil then
     paintHistory(c, x0 + 4, y0 + 2, w - 8, h - compH - 4)
     -- B2 (rp renderNewBelow, index.ts:3644-3649): chip "v nowe ponizej
@@ -1577,6 +1750,8 @@ function paintConv(x0, y0, w, h, vs)
     hideZone("imgp")
   end
   paintComposer(x0, y0 + h - compH, w)
+  if vosH > 0 then paintVos(x0, y0 + h - vosH, w, vs)
+  else hideZone("vos") end
 end
 
 -- =================== Cykl zycia ===================
@@ -1631,6 +1806,27 @@ function M.attach()
     registerAnonymousEventHandler("sysWindowResizeEvent", function()
       if winCreated and openState then M.repaint() end
     end)
+    registerAnonymousEventHandler("sysProfileFocusChangeEvent", function(_, focused)
+      if focused == false then
+        ui.onWindowBlur()
+        M.repaint()
+      end
+    end)
+    registerAnonymousEventHandler("sysDropEvent", function(_, path)
+      if type(path) == "string" and path ~= "" then
+        ui.vosProcessFile(path)
+        M.repaint()
+      end
+    end)
+  end
+  if pttKeyId == nil and type(tempKey) == "function"
+      and type(mudlet) == "table" and mudlet.key and mudlet.key.F5 ~= nil then
+    local ok, id = pcall(tempKey, mudlet.key.F5, function()
+      if ui.loadVoicePtt() then ui.vosPttDown("F5")
+      else ui.vosToggleRecording() end
+      M.repaint()
+    end)
+    if ok and id ~= nil and id ~= false then pttKeyId = id end
   end
   attached = true
   return true
@@ -1638,6 +1834,10 @@ end
 
 -- A5: teardown przy uninstall paczki (wiring: sysUninstallPackage).
 function M.teardown()
+  if pttKeyId ~= nil and type(killKey) == "function" then
+    pcall(killKey, pttKeyId)
+  end
+  pttKeyId = nil
   if winCreated then
     pcall(closeUserWindow, WIN)
   end
@@ -1645,6 +1845,9 @@ function M.teardown()
   winCreated = false
   created = {}
   zoneNames = {}
+  vosRecordingSince = nil
+  vosCaptionPreview = nil
+  formMirror[CMD_VOS_CAPTION] = nil
   M._composerActionSet = nil
   attached = false
 end

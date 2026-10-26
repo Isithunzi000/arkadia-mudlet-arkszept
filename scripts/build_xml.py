@@ -38,7 +38,7 @@ BOOTSTRAP_ORDER = [
     "version", "base32", "utf8", "caps", "emoji", "gmcp_objects",
     "ios", "storage", "timers", "wire", "vos", "webm",
     "audio.loader", "audio.process", "audio.runtime", "transport",
-    "logic", "ui", "host", "updater", "wiring",
+    "wav", "vos_io", "vos_controller", "logic", "ui", "host", "updater", "wiring",
 ]
 
 

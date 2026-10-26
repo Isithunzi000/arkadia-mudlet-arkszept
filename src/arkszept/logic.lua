@@ -1395,6 +1395,209 @@ function M.sendMulticast(host, text, targetNames)
   return { ok = true, entry = entry, skipped = skipped }
 end
 
+-- =================== VoS: wysylka zaakceptowanego podgladu (F5) ===================
+
+M.VOS_COOLDOWN_LS_KEY = "arkszept.v3.vos.cooldown"
+M.VOS_COOLDOWN_SRC_LS_KEY = "arkszept.v3.vos.cooldown.src"
+
+function M.vosCooldownLeft()
+  local okI, ios = pcall(require, "arkszept.ios")
+  if not okI then return 0 end
+  local raw = type(loadPrefs) == "function"
+    and loadPrefs(M.VOS_COOLDOWN_LS_KEY) or nil
+  return ios.cooldownRemaining(M.nowMs(), raw)
+end
+
+function M.vosCooldownStart(source)
+  if type(savePrefs) == "function" then
+    pcall(savePrefs, M.VOS_COOLDOWN_LS_KEY, tostring(M.nowMs()))
+    pcall(savePrefs, M.VOS_COOLDOWN_SRC_LS_KEY, source == "file" and "file" or "mic")
+  end
+  if M.onVosCooldownChanged then pcall(M.onVosCooldownChanged) end
+end
+
+function M.voiceLabelText(durationMs, caption)
+  local sec = string.format("%.1f", (durationMs or 0) / 1000):gsub("%.", ",")
+  return "wiadomość głosowa (" .. sec .. " s)"
+    .. ((caption and caption ~= "") and (" — " .. caption) or "")
+end
+
+-- Glos zawsze korzysta z sendMulticastLeg: seal per odbiorca, echo, timeout
+-- i jedna noga w locie. Preview kasowany dopiero po pomyslnym zakodowaniu
+-- wszystkich wariantow i utworzeniu wpisu; nigdy przed akceptacja uzytkownika.
+function M.sendVosPreview(host, controller, targetNames, onDone)
+  local function reject(reason)
+    M.setStatus(reason, "error")
+    return { ok = false, reason = reason }
+  end
+  if not host or not controller or not controller.preview then
+    return reject("Brak podglądu wiadomości głosowej")
+  end
+  if M.vosCooldownLeft() > 0 then
+    return reject("Wiadomość głosową można wysyłać co 120 s — odczekaj")
+  end
+  local preview = controller.preview
+  local targets, skipped = {}, {}
+  for _, name in ipairs(targetNames or { host.name }) do
+    local rc = findContactByName(name)
+    if not rc or not rc.machine or rc.machine.state ~= "sparowany"
+        or not sessionActive(rc.machine.session) then
+      skipped[#skipped + 1] = { name = tostring(name), reason = "niesparowany" }
+    elseif rc.encryptOut == false then
+      skipped[#skipped + 1] = { name = rc.name, reason = "szyfrowanie wyłączone (kontakt)" }
+    else
+      targets[#targets + 1] = rc
+    end
+  end
+  if #targets == 0 then
+    local reason = #skipped == 0
+      and "Zaznacz co najmniej jednego odbiorcę wiadomości głosowej"
+      or ("Wszyscy odbiorcy pominięci: " .. mcReasonList(skipped))
+    return reject(reason)
+  end
+  if #targets >= 2 and preview.durationMs > 10000 then
+    return reject("Nagranie ponad 10 s może iść tylko do jednego odbiorcy")
+  end
+  local planRecipients = {}
+  for _, rc in ipairs(targets) do
+    planRecipients[#planRecipients + 1] = {
+      name = rc.name, caps = rc.machine.peerCaps or 0,
+    }
+  end
+  local bearer = #targets == 1 and (targets[1].bearer or "szept") or "szept"
+  local plan = controller:plan(planRecipients, bearer, skipped)
+  if not plan or #(plan.variants or {}) == 0 then
+    return reject("Wszyscy odbiorcy pominięci: "
+      .. mcReasonList(plan and plan.skipped or skipped))
+  end
+  local immediate = { ok = true, pending = true }
+  local started, startErr = controller:encodeVariants(plan.variants, function(bits, encodeErr)
+    if encodeErr then
+      immediate = { ok = false, reason = "Błąd przetwarzania nagrania" }
+      M.setStatus(immediate.reason, "error")
+      if onDone then onDone(immediate) end
+      return
+    end
+    local utf8 = require("arkszept.utf8")
+    local captionBytes = utf8.encode(preview.caption or "")
+    if not captionBytes then
+      immediate = { ok = false, reason = "Błąd kodowania podpisu UTF-8" }
+      M.setStatus(immediate.reason, "error")
+      if onDone then onDone(immediate) end
+      return
+    end
+    local bytesByCodec = {}
+    for _, variant in ipairs(plan.variants) do
+      local data = bits[variant.codecId]
+      local bytes = data and (data.bytes or (M.readFileBytes and M.readFileBytes(data.output)))
+      if not bytes then
+        immediate = { ok = false, reason = "Brak bitstreamu wariantu głosowego" }
+        M.setStatus(immediate.reason, "error")
+        if onDone then onDone(immediate) end
+        return
+      end
+      bytesByCodec[variant.codecId] = bytes
+    end
+    local legsAll = {}
+    for _, variant in ipairs(plan.variants) do
+      for _, name in ipairs(variant.names) do
+        local rc = findContactByName(name)
+        if rc then legsAll[#legsAll + 1] = {
+          rc = rc, codecId = variant.codecId,
+          leg = { name = name, status = "pending" },
+        } end
+      end
+    end
+    if #legsAll == 0 then
+      immediate = { ok = false, reason = "Odbiorcy niedostępni — wiadomość głosowa nie wysłana" }
+      M.setStatus(immediate.reason, "error")
+      if onDone then onDone(immediate) end
+      return
+    end
+    local first = legsAll[1]
+    local entry = {
+      ts = os.time(), dir = "out",
+      text = M.voiceLabelText(preview.durationMs, preview.caption), status = "pending",
+      voice = { codecId = first.codecId, durationMs = preview.durationMs,
+        caption = preview.caption, bitstream = bytesByCodec[first.codecId] },
+      bearer = #legsAll == 1 and (first.rc.bearer or "szept") or "szept",
+    }
+    if #legsAll > 1 then
+      entry.recipients = {}
+      for _, item in ipairs(legsAll) do entry.recipients[#entry.recipients + 1] = item.leg end
+    end
+    wire.pushCapped(host.history, entry, HISTORY_CAP)
+    host.unseenCount = 0
+    persistContacts()
+    local source = preview.sourceName and "file" or "mic"
+    controller:cancel()
+    if M.onVosPreviewChanged then pcall(M.onVosPreviewChanged, nil) end
+    immediate = { ok = true, entry = entry }
+    local failed, cooldownStarted, index = {}, false, 0
+    local advance
+    local function finishLeg(item)
+      if item.leg.status == "failed" then
+        failed[#failed + 1] = { name = item.leg.name,
+          reason = item.leg.reason or "niedoręczono" }
+      elseif not cooldownStarted then
+        cooldownStarted = true
+        M.vosCooldownStart(source)
+      end
+      advance()
+    end
+    advance = function()
+      persistContacts()
+      index = index + 1
+      local item = legsAll[index]
+      if not item then
+        if entry.recipients then M.mcAggregate(entry) else entry.status = legsAll[1].leg.status end
+        persistContacts()
+        local parts = {}
+        if #plan.skipped > 0 then parts[#parts + 1] = "Pominięto: " .. mcReasonList(plan.skipped) end
+        if #failed > 0 then parts[#parts + 1] = "Niedoręczono do " .. mcReasonList(failed) end
+        M.setStatus(table.concat(parts, " · "), #parts > 0 and "error" or "info")
+        local result = { ok = true, entry = entry, skipped = plan.skipped, failed = failed }
+        if onDone then onDone(result) end
+        return
+      end
+      local rc, leg = item.rc, item.leg
+      local legBearer = #legsAll == 1 and (rc.bearer or "szept") or "szept"
+      if not M.gateForms(rc, legBearer, "wysyłka wiadomości głosowej") then
+        leg.status, leg.reason = "failed", "zła forma"
+        M.mcAggregate(entry)
+        finishLeg(item)
+        return
+      end
+      local okV, vos = pcall(require, "arkszept.vos")
+      if not okV then
+        leg.status, leg.reason = "failed", "brak modułu VoS"
+        finishLeg(item)
+        return
+      end
+      local legLines = vos.voiceTierLines(#legsAll)
+      if #legsAll == 1 and legBearer == "telepatia" then
+        legLines = math.min(legLines, TELEPATHY_MAX_LINES)
+      end
+      local okInner, inner = pcall(wire.buildVoiceInner, item.codecId,
+        preview.durationMs, captionBytes, bytesByCodec[item.codecId],
+        wire.voiceBudgetBytes(legLines))
+      if not okInner then
+        leg.status, leg.reason = "failed", "nagranie nie mieści się w limicie linii"
+        M.mcAggregate(entry)
+        finishLeg(item)
+        return
+      end
+      local forceBearer
+      if #legsAll > 1 then forceBearer = "szept" end
+      sendMulticastLeg(host, rc, entry, leg, inner, forceBearer,
+        function() finishLeg(item) end)
+    end
+    advance()
+  end)
+  if not started then return reject(startErr and startErr.message or "Błąd przetwarzania nagrania") end
+  return immediate
+end
+
 -- =================== Reakcje (U6c) + C2: kasowanie nóg (M6c) ===================
 
 -- toggle lokalny: ta sama emotka od tej samej osoby zdejmuje, inna

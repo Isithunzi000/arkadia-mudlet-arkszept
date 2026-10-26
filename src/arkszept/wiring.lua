@@ -11,6 +11,8 @@ local okS, storage = pcall(require, "arkszept.storage")
 local okTi, timers = pcall(require, "arkszept.timers")
 local okC, caps = pcall(require, "arkszept.caps")
 local okA, audioRuntime = pcall(require, "arkszept.audio.runtime")
+local okVIO, vosIo = pcall(require, "arkszept.vos_io")
+local okVC, vosController = pcall(require, "arkszept.vos_controller")
 if not (okW and okL and okT and okS) then
   return { _error = "arkszept.wiring: brak wymaganego modulu" }
 end
@@ -178,7 +180,42 @@ local function unavailableAudio(err)
   return runner
 end
 
+local function readBinaryFile(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+
+local function resetVos()
+  local controller = M.vosController
+  if controller and type(controller.cancel) == "function" then
+    pcall(controller.cancel, controller)
+  end
+  M.vosController, M.vosIo = nil, nil
+  local okU, ui = pcall(require, "arkszept.ui")
+  if okU and ui and ui.setVosController then ui.setVosController(nil) end
+end
+
+local function startVos()
+  if not (okVIO and okVC and type(vosIo.new) == "function"
+      and type(vosController.new) == "function") then return end
+  local home = getMudletHomeDir and getMudletHomeDir() or "."
+  local directory = home .. "/arkszept/vos"
+  if lfs and lfs.mkdir then pcall(lfs.mkdir, directory) end
+  M.vosDirectory = directory
+  local adapter = vosIo.new({ runtime = M.audio, directory = directory })
+  local controller = vosController.new({
+    io = adapter, directory = directory, readFile = readBinaryFile,
+  })
+  M.vosIo, M.vosController = adapter, controller
+  local okU, ui = pcall(require, "arkszept.ui")
+  if okU and ui and ui.setVosController then ui.setVosController(controller) end
+end
+
 local function stopAudio(reason)
+  resetVos()
   local runner = M.audio
   if runner and type(runner.stopAll) == "function" then
     local ok, err = pcall(runner.stopAll, runner, reason)
@@ -196,12 +233,14 @@ local function startAudio()
     M.audio = unavailableAudio({ code = "AUDIO_UNAVAILABLE",
       message = "Moduł runnera audio jest niedostępny" })
     reportAudioStatus(M.audio.state, nil, M.audio.error)
+    startVos()
     return nil, M.audio.error
   end
   local okNew, runner = pcall(audioRuntime.new, { onStatus = reportAudioStatus })
   if not okNew or type(runner) ~= "table" then
     M.audio = unavailableAudio(audioError(runner, "AUDIO_INIT"))
     reportAudioStatus(M.audio.state, nil, M.audio.error)
+    startVos()
     return nil, M.audio.error
   end
   M.audio = runner
@@ -210,8 +249,10 @@ local function startAudio()
     runner.state, runner.info, runner.capabilities = "unavailable", nil, {}
     runner.error = audioError(info, "AUDIO_START")
     reportAudioStatus(runner.state, nil, runner.error)
+    startVos()
     return nil, runner.error
   end
+  startVos()
   return info, err
 end
 
@@ -756,6 +797,8 @@ local function onSysUninstallPackage(event, name)
   if name == "arkszept" then stopAudio("uninstall") end
   if name == "arkszept" and transport.teardown then
     transport.teardown()
+    local okH, host = pcall(require, "arkszept.host")
+    if okH and host and host.teardown then host.teardown() end
     local okU, ui = pcall(require, "arkszept.ui")
     if okU and ui.resetMcState then ui.resetMcState() end
     -- A5: teardown rewinding labeli z obrazami (ochrona pamieci)

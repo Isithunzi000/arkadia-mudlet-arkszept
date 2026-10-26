@@ -1,0 +1,218 @@
+-- Kontroler produkcyjnego nagrania/pliku i obowiazkowego podgladu VoS.
+local vos = require("arkszept.vos")
+local wav = require("arkszept.wav")
+local utf8 = require("arkszept.utf8")
+
+local M = {}
+local function failure(code, message) return { code = code, message = message } end
+
+local function defaultNextPath(directory)
+  local n = 0
+  return function()
+    n = n + 1
+    return directory .. "/preview-" .. tostring(n) .. ".wav"
+  end
+end
+
+function M.new(dependencies)
+  local deps = type(dependencies) == "table" and dependencies or {}
+  local audio = assert(deps.io, "io wymagane")
+  local directory = deps.directory or "."
+  local nextPath = deps.nextPath or defaultNextPath(directory)
+  local controller = { recording = false, preparing = false, preview = nil }
+  local generation = 0
+
+  local function buildPreview(decoded, mode, sourceName, token, done)
+    if token ~= generation then return end
+    local ok, result, buildErr = pcall(function()
+      local trimmed = vos.trimSilence(decoded.pcm, decoded.sampleRate)
+      if trimmed.durationMs < 1 then return nil, failure("SILENCE", "Za cicho — brak slyszalnego dzwieku") end
+      local capped = vos.cutVoiceCap(trimmed.pcm, decoded.sampleRate, mode)
+      local capMs = mode == "multi" and vos.VOICE_HARD_STOP_MS or vos.VOICE_HARD_STOP_SOLO_MS
+      local pcmPath = nextPath()
+      wav.write(pcmPath, capped.pcm, decoded.sampleRate, deps.wavOptions)
+      return {
+        pcm = capped.pcm, durationMs = math.min(
+          math.floor(#capped.pcm / decoded.sampleRate * 1000 + 0.5), capMs),
+        pcmPath = pcmPath, caption = "", sourceName = sourceName,
+        cut = capped.cut, cutToMs = capMs, sampleRate = decoded.sampleRate,
+      }
+    end)
+    if not ok then done(nil, failure("PCM_FAILED", tostring(result))); return end
+    local preview = result
+    if not preview then done(nil, buildErr); return end
+    if token ~= generation then return end
+    controller.preview = preview
+    if preview.durationMs > 2600 then done(preview, nil); return end
+    -- Opus jest tylko kandydatem. Awaria kodowania konczy sie drabinka Codec2,
+    -- bez ponawiania operacji i bez blokowania podgladu.
+    local started = audio:encode({ codecId = 6, input = preview.pcmPath },
+      function(data)
+        if token ~= generation then return end
+        if data and data.output then preview.dietPath = data.output end
+        done(preview, nil)
+      end)
+    if not started and token == generation then done(preview, nil) end
+  end
+
+  function controller:startRecording(options)
+    if self.recording or self.preparing or self.preview then
+      return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
+    end
+    local session, err = audio:startRecording(options)
+    if not session then return nil, err end
+    self.recording = true
+    self.recordingMode = options and options.mode or "solo"
+    return session
+  end
+
+  function controller:finishRecording(reason, done)
+    if not self.recording then return nil, failure("NOT_RECORDING", "Nagrywanie nie jest aktywne") end
+    self.recording = false
+    self.preparing = true
+    local mode = self.recordingMode
+    generation = generation + 1
+    local token = generation
+    local finished = false
+    local function finish(preview, err)
+      if finished or token ~= generation then return end
+      finished = true
+      self.preparing = false
+      if err then self.preview = nil end
+      if done then done(preview, err) end
+    end
+    local started, err = audio:stopRecording(reason, function(data, stopErr)
+      if token ~= generation then return end
+      if stopErr then finish(nil, stopErr); return end
+      local ok, decoded = pcall(wav.read, data.output, deps.wavOptions)
+      if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
+      buildPreview(decoded, mode, nil, token, finish)
+    end)
+    if not started then finish(nil, err); return nil, err end
+    return true
+  end
+
+  function controller:processFile(path, mode, done)
+    if self.recording or self.preparing or self.preview then
+      return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
+    end
+    self.preparing = true
+    generation = generation + 1
+    local token = generation
+    local finished = false
+    local function finish(preview, err)
+      if finished or token ~= generation then return end
+      finished = true
+      self.preparing = false
+      if err then self.preview = nil end
+      if done then done(preview, err) end
+    end
+    local name = tostring(path):gsub("^.*[/\\]", "")
+    local started, err = audio:decodeFile(path, function(data, decodeErr)
+      if token ~= generation then return end
+      if decodeErr then finish(nil, decodeErr); return end
+      local ok, decoded = pcall(wav.read, data.output, deps.wavOptions)
+      if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
+      buildPreview(decoded, mode == "multi" and "multi" or "solo",
+        "z pliku: " .. name, token, finish)
+    end)
+    if not started then finish(nil, err); return nil, err end
+    return true
+  end
+
+  function controller:setCaption(caption)
+    if not self.preview then return nil, failure("NO_PREVIEW", "Brak podgladu VoS") end
+    local bytes = utf8.encode(tostring(caption or ""))
+    if not bytes then return nil, failure("CAPTION_UTF8", "Nieprawidlowy UTF-8") end
+    if #bytes > 100 then
+      return nil, failure("CAPTION_TOO_LONG", "Podpis moze miec najwyzej 100 bajtow UTF-8")
+    end
+    self.preview.caption = tostring(caption or "")
+    return true
+  end
+
+  function controller:plan(recipients, bearer, initialSkipped)
+    if not self.preview then return nil, failure("NO_PREVIEW", "Brak podgladu VoS") end
+    local captionBytes = utf8.encode(self.preview.caption or "") or {}
+    local count = #(recipients or {})
+    local lines = count == 0 and 1 or vos.voiceTierLines(count)
+    if count == 1 and bearer == "telepatia" then lines = math.min(lines, 2) end
+    local dietBytes
+    if self.preview.dietPath then
+      local readFile = deps.readFile or (deps.wavOptions and deps.wavOptions.readFile)
+      if readFile then
+        local ok, bytes = pcall(readFile, self.preview.dietPath)
+        if ok and type(bytes) == "string" then dietBytes = #bytes end
+      end
+    end
+    local result = vos.planMulticastVariants({
+      durationMs = self.preview.durationMs, captionLen = #captionBytes,
+      dietBytes = dietBytes, budgetBytes = require("arkszept.wire").voiceBudgetBytes(lines),
+      recipients = recipients or {},
+    })
+    result.targets = recipients or {}
+    result.lines = lines
+    result.captionLen = #captionBytes
+    if initialSkipped then
+      for i = #initialSkipped, 1, -1 do table.insert(result.skipped, 1, initialSkipped[i]) end
+    end
+    return result
+  end
+
+  function controller:encodeVariants(variants, done)
+    if not self.preview then return nil, failure("NO_PREVIEW", "Brak podgladu VoS") end
+    if #(variants or {}) < 1 or #variants > 2 then
+      return nil, failure("TOO_MANY_VARIANTS", "VoS wymaga jednego lub dwoch wariantow")
+    end
+    local bits, index = {}, 0
+    local token = generation
+    local finished = false
+    local function finish(result, err)
+      if finished or token ~= generation then return end
+      finished = true
+      done(result, err)
+    end
+    local function advance()
+      if finished or token ~= generation then return end
+      index = index + 1
+      local variant = variants[index]
+      if not variant then finish(bits, nil); return end
+      if variant.codecId == 6 and self.preview.dietPath then
+        bits[6] = { output = self.preview.dietPath }
+        advance()
+        return
+      end
+      local called = false
+      local started, err = audio:encode({ codecId = variant.codecId,
+        input = self.preview.pcmPath }, function(data, encodeErr)
+        called = true
+        if token ~= generation then return end
+        if encodeErr then finish(nil, encodeErr); return end
+        bits[variant.codecId] = data
+        advance()
+      end)
+      if not started and not called then finish(nil, err) end
+    end
+    advance()
+    return true
+  end
+
+  function controller:playVariant(codecId, done)
+    if not self.preview then return nil, failure("NO_PREVIEW", "Brak podgladu VoS") end
+    return audio:playVariant({ codecId = codecId, pcmPath = self.preview.pcmPath,
+      bitstreamPath = codecId == 6 and self.preview.dietPath or nil }, done)
+  end
+
+  function controller:cancel()
+    generation = generation + 1
+    self.recording = false
+    self.recordingMode = nil
+    self.preview = nil
+    self.preparing = false
+    return true
+  end
+
+  return controller
+end
+
+return M

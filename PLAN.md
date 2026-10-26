@@ -996,6 +996,10 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     deterministyczne XML+mpackage, metadata/hygiene/PIN/ikony OK;
     WERYFIKACJE §40)
 - [ ] M9 VoS (zielone światło: __, wymaga HA)
+  - [x] F5 nadawanie VoS — gotowe 2026-10-26 (mikrofon, plik,
+    PTT/fokus, trim/cap, warianty kodeka, obowiązkowy preview, odsłuch,
+    multicast, telepatia, caption i cooldown; bez odbioru F6, caps `0x37`
+    i natywnych E2E; WERYFIKACJE §65)
 - [x] HA0 spike audio (zielone światło: 2026-10-24; F2: natywny
     Linux CLI, 7/7 goldenów i 3/3 strażników; capture miniaudio w backendzie
     bez urządzenia, bez twierdzenia o fizycznym mic/odsłuchu; WERYFIKACJE §44)

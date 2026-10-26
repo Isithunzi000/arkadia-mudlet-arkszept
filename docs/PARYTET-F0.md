@@ -71,35 +71,36 @@ Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
 | UI-011 | Komunikaty o braku helpera, uprawnień i nieobsługiwanym formacie | BRAK | testy degradacji, F4/F9 |
 | UI-012 | Żaden stub nie może wyglądać na ukończoną funkcję | BŁĄD | aktywne kontrolki dopiero z backendem, F5–F7 |
 | UI-013 | Odinstalowanie zamyka timery, procesy i preview | CZĘŚCIOWE | teardown helpera i mediów, F4/F9 |
-| UI-014 | Zmiana kontaktu anuluje niedoszły podgląd bez wysyłki | BRAK | VoS/IoS, F5/F7 |
+| UI-014 | Zmiana kontaktu anuluje niedoszły podgląd bez wysyłki | CZĘŚCIOWE | VoS F5; IoS F7 |
 | UI-015 | Błąd wejścia nie zmienia historii ani cooldownu | CZĘŚCIOWE | negatywy audio/obrazu, F5/F7 |
 | UI-016 | WIPE czyści dane sesji i media zgodnie z zakresem | CZĘŚCIOWE | głos natychmiast, obrazy/TTL, F6/F7 |
 | UI-017 | Interfejs pozostaje responsywny podczas codeców | CZĘŚCIOWE | proces asynchroniczny + timeout, F3/F9 |
-| UI-018 | Restart nie pozostawia rekordera ani procesu potomnego | BRAK | cleanup + natywny restart, F4/F9 |
+| UI-018 | Restart nie pozostawia rekordera ani procesu potomnego | CZĘŚCIOWE | cleanup F4/F5; natywny restart F9 |
 
 ## 4. VoS — głos
 
 Norma: `vos.js`, `webm.js`, ścieżki VoS w `index.ts` i `docs/ARKSZEPT-v1.md`.
 Po F1 produkcyjne moduły `src/arkszept/vos.lua` i `webm.lua` zawierają czystą
-logikę oraz przechodzą wspólne wektory z `dg`; nie wykonują IO. Ścieżka
-odbiorcza `wiring.lua` nadal jedynie pomija poprawną ramkę głosu, a mikrofon,
-produkcyjny helper, UI i transport pozostają w kolejnych falach. Po F2 natywny
-HA0 potwierdza na Linux rzeczywiste kodeki Codec2/Opus oraz formaty WebM/diet;
-nie jest to jeszcze podpięcie ich do pluginu.
-Po F3 jeden produkcyjny CLI obsługuje probe, record, audio, image i clipboard;
-adaptery PTT/focus/schowka oraz negatywy procesów mają zielone testy lokalne.
-Nie oznacza to integracji z pluginem, fizycznego mikrofonu, odsłuchu ani E2E z F9.
+logikę oraz przechodzą wspólne wektory z `dg`; nie wykonują IO. Po F2/F3
+natywny helper potwierdza kodeki Codec2/Opus, formaty WebM/diet oraz kontrakt
+record/audio/clipboard. F4 podpina nadzorowany runner do cyklu życia pluginu.
+F5 domyka właściwe nadawanie: mikrofon i plik korzystają z wspólnego pipeline
+trim/cap → PCM → preview → kodowanie → istniejący transport multicastu. UI ma
+PTT/toggle, dialog i drop, caption, odsłuch zdekodowanego wariantu, jawne
+Wyślij/Anuluj oraz wspólny cooldown. Test restartu potwierdza kontakt, sesję,
+historię i ustawienia. Odbiór pozostaje w F6, caps `0x37` w F8, a fizyczny
+mikrofon/odsłuch i żywa Arkadia w F9; publiczne caps nadal wynoszą `0x12`.
 
-| ID | Funkcja ground truth | Stan po F3 | Dowód docelowy / fala |
+| ID | Funkcja ground truth | Stan po F5 | Dowód docelowy / fala |
 |---|---|---|---|
 | VOS-001 | Czysta logika tierów, budżetu i wyboru kodeka | GOTOWE | pełny port `vos.js`, F1 |
-| VOS-002 | Codec2 3200 jako codec 0 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
-| VOS-003 | Codec2 2400 jako codec 1 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
-| VOS-004 | Codec2 1300 jako codec 2 | CZĘŚCIOWE | natywny golden + determinizm F2; helper produkcyjny F3 |
+| VOS-002 | Codec2 3200 jako codec 0 | GOTOWE | goldeny F2/F3 + mapowanie i preview F5 |
+| VOS-003 | Codec2 2400 jako codec 1 | GOTOWE | goldeny F2/F3 + mapowanie drabinki F5 |
+| VOS-004 | Codec2 1300 jako codec 2 | GOTOWE | goldeny F2/F3 + encode i preview F5 |
 | VOS-005 | Codec2 700C codec 3 reserved, poza drabinką | GOTOWE | negatywny guard, F1 |
 | VOS-006 | Legacy codec 4 usunięty i odrzucany | GOTOWE | parser + guard, F1 |
 | VOS-007 | codec 5 reserved i odrzucany | GOTOWE | parser + guard, F1 |
-| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | CZĘŚCIOWE | logika F1 + natywny Opus/diet F2; helper produkcyjny F3 |
+| VOS-008 | Opus-diet codec 6 tylko przy bicie 5 peera | GOTOWE | logika F1 + helper F3 + encode/decode F5 |
 | VOS-009 | WebM vint, mux/demux, pack/unpack diet i złe dane | GOTOWE | pełny port F1 + natywne goldeny i negatywy F2 |
 | VOS-010 | Downmix mono i resampling do 8 kHz | GOTOWE | wektory PCM, F1 |
 | VOS-011 | Trim ciszy z histerezą 150 ms i odrzucenie samej ciszy | GOTOWE | testy DSP, F1; podpięcie F5 |
@@ -107,17 +108,17 @@ Nie oznacza to integracji z pluginem, fizycznego mikrofonu, odsłuchu ani E2E z 
 | VOS-013 | Tier N=1→6 linii, N=2→3, N=3→2, N≥4→1 | GOTOWE | pełne granice i 20 s per tier, F1 |
 | VOS-014 | Budżet `L * 2335 - 30` i caption w budżecie | GOTOWE | wspólne wektory z `dg`, F1 |
 | VOS-015 | Multicast najwyżej dwa warianty kodeka | GOTOWE | N=2/N=6 + over-cap, F1; wysyłka F5 |
-| VOS-016 | telepatia głosu dozwolona, maksymalnie 2 linie | BRAK | E2E telepatii, F5/F9 |
-| VOS-017 | Nagrywanie mikrofonem z limitem i wskaźnikiem czasu | CZĘŚCIOWE | miniaudio + natywne E2E, F3/F5 |
-| VOS-018 | PTT: keydown start, puszczenie klawisza lub modyfikatora stop | CZĘŚCIOWE | key release helpera, F3/F5 |
-| VOS-019 | Powtórzone keydown ignorowane; blur kończy nagrywanie | CZĘŚCIOWE | negatywy PTT/focus, F5/F9 |
-| VOS-020 | Mysz jako toggle niezależnie od PTT | BRAK | natywne UI, F5 |
-| VOS-021 | Plik audio: decode dowolnego wspieranego wejścia, trim i cap | CZĘŚCIOWE | WAV i formaty wejściowe, F3/F5 |
-| VOS-022 | Kandydat Opus tylko do 2600 ms; błąd Opus daje Codec2 | BRAK | fallback bez auto-retry wire, F1/F5 |
-| VOS-023 | Obowiązkowy podgląd przed wysłaniem | BRAK | brak wysyłki bez akceptacji, F5 |
-| VOS-024 | odsłuch zdekodowanego wariantu, nie surowego PCM | BRAK | każdy codec + multicast, F5 |
-| VOS-025 | Podgląd caption przelicza kodek, odbiorców i linie na żywo | BRAK | testy UI + planu, F5 |
-| VOS-026 | Cooldown 120 s wspólny dla mic/file, start po udanej nodze | BRAK | persist + clamp + negatywy, F5 |
+| VOS-016 | telepatia głosu dozwolona, maksymalnie 2 linie | GOTOWE | limit i wysyłka F5; cross-client F9 |
+| VOS-017 | Nagrywanie mikrofonem z limitem i wskaźnikiem czasu | GOTOWE | helper F3 + cap i wskaźnik F5; sprzęt F9 |
+| VOS-018 | PTT: keydown start, puszczenie klawisza lub modyfikatora stop | GOTOWE | key release F3 + natywny binding F5 |
+| VOS-019 | Powtórzone keydown ignorowane; blur kończy nagrywanie | GOTOWE | negatywy PTT/focus F5; żywy klient F9 |
+| VOS-020 | Mysz jako toggle niezależnie od PTT | GOTOWE | natywne UI i integracja F5 |
+| VOS-021 | Plik audio: decode dowolnego wspieranego wejścia, trim i cap | GOTOWE | formaty F3 + dialog/drop/pipeline F5 |
+| VOS-022 | Kandydat Opus tylko do 2600 ms; błąd Opus daje Codec2 | GOTOWE | fallback bez auto-retry, F1/F5 |
+| VOS-023 | Obowiązkowy podgląd przed wysłaniem | GOTOWE | brak wysyłki bez akceptacji, F5 |
+| VOS-024 | odsłuch zdekodowanego wariantu, nie surowego PCM | GOTOWE | encode/decode/play dla Codec2 i diet, F5 |
+| VOS-025 | Podgląd caption przelicza kodek, odbiorców i linie na żywo | GOTOWE | limit 100 B + testy planu i UI, F5 |
+| VOS-026 | Cooldown 120 s wspólny dla mic/file, start po udanej nodze | GOTOWE | persist + clamp + negatywy, F5 |
 | VOS-027 | Odbiór tworzy wpis z bitstreamem i dekoduje codec 0/1/2/6 | BRAK | obecnie ramka jest połykana; F6 |
 | VOS-028 | autoplay domyślnie ON; obecny loader daje OFF — stan niezgodny | BŁĄD | RED→GREEN loadera, F6 |
 | VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | CZĘŚCIOWE | mute + ręczne play, F6/F9 |

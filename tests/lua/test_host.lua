@@ -24,7 +24,9 @@ package.preload["arkszept.audio.runtime"] = function()
       else
         runtime.state, runtime.error = "ready", nil
         runtime.info = { path = "/helper/arkszept-audio", version = "f4-host" }
-        runtime.capabilities = { record = true, syntheticMarker = true }
+        runtime.capabilities = { captureApi = true, audioDecode = true,
+          codec2 = true, opus = true, diet = true, playback = true,
+          ptt = true, focus = true, syntheticMarker = true }
       end
       if options.onStatus then
         options.onStatus(runtime.state, runtime.info, runtime.error)
@@ -54,8 +56,9 @@ os.execute('rm -rf "' .. stub.state().config.home .. '"')
 -- Kolejnosc = BOOTSTRAP_ORDER w build_xml.py (wiring ostatni: rejestruje
 -- eventy i bootstrapuje przy loadzie, jak item XML zz_bootstrap).
 local MODULES = { "version", "base32", "utf8", "caps", "emoji",
-  "gmcp_objects", "ios", "storage", "timers", "wire", "transport",
-  "logic", "ui", "host", "updater", "wiring" }
+  "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
+  "transport", "wav", "vos_io", "vos_controller", "logic", "ui",
+  "host", "updater", "wiring" }
 -- runner nie czysci package.loaded miedzy suitami — wyrzucamy moduly,
 -- zeby require wzial nasze preloady (jak test_ios/test_reactions)
 for _, name in ipairs(MODULES) do
