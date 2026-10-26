@@ -139,6 +139,12 @@ zastępuje Codec2. Wniosek: klient bez pełnego kodeka deklaruje bez bitu 0
 Ramka IMAGE przewiduje PNG/JPEG (format 1/2) — odbiorcy www/Dargoth
 dekodują je natywnie, zatem nadawanie PNG/JPEG nie wymaga enkodera.
 
+> Aktualizacja F7 (2026-10-26): poniższa macierz opisuje decyzje sprzed
+> integracji helpera. W bieżącym kodzie wysyłka PNG/JPEG również przechodzi
+> decode → re-encode AVIF/WebP → podgląd, a odbiór AVIF/WebP jest dekodowany
+> przez helper do PNG. Nie zależy więc od qtimageformats; bez helpera pozostaje
+> jawny fallback z zapisanym oryginałem. Natywne E2E pozostają w F9.
+
 ## 5. Werdykt
 
 ### 5.1 Macierz funkcje × platforma

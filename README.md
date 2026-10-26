@@ -1,10 +1,10 @@
 # arkadia-mudlet-arkszept
 
 ArkSzept — szeptnik szyfrowany end-to-end (X25519 + ratchet v2) dla klienta
-Mudlet na Arkadii MUD (arkadia.rpg.pl). Wydanie 1.1.1 nie jest jeszcze pełnym portem 1:1
-pluginu `arkadia-dargoth-arkszept` v4.0.15: tekst, kontakty,
-sesje, multicast i reakcje mają bazę testową, natomiast VoS oraz pełny pipeline
-IoS pozostają w realizacji. Wiążący audyt i plan domknięcia:
+Mudlet na Arkadii MUD (arkadia.rpg.pl). Stabilne wydanie 1.1.1 nie jest jeszcze pełnym portem 1:1 pluginu `arkadia-dargoth-arkszept` v4.0.15. Bieżące drzewo robocze
+po F7 zawiera także produkcyjny VoS oraz pełny pipeline IoS z helperem;
+aktywacja dodatkowych caps, natywne E2E i kolejne wydanie pozostają osobnymi
+falami. Wiążący audyt i plan domknięcia:
 `docs/PARYTET-F0.md`; kontrakt helpera: `docs/HELPER-AUDIO.md`.
 
 Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD
@@ -24,11 +24,12 @@ Opis identyczny z polem `description` w `config.lua` paczki (to samo
 - Kontakty z odmianami (dopełniacz/celownik) i edycją bez utraty parowania.
 - Nośnik telepatia (`pomysl do`) z limitami protokołu.
 - Reakcje emoji, multicast do drużyny/obecnych (celowanie z GMCP).
-- Obrazki (IoS): odbiór PNG/JPEG/WebP (zależnie od buildu Qt), nadawanie
-  PNG/JPEG z dysku.
-- Wiadomości głosowe (VoS): obecne wydanie nie ma produkcyjnego nagrywania,
-  podglądu, dekodowania ani kolejki odtwarzania; caps pozostaje bez bitu głosu.
-  Zakres docelowy i fale F1–F6 opisuje `docs/PARYTET-F0.md`.
+- Obrazki (IoS): plik lub schowek → decode → AVIF/WebP według caps odbiorcy →
+  podgląd po kompresji → wysyłka 1:1; caption 100 B, gray, limity linii,
+  cooldown, miniatura/zoom, odbiór przez helper do PNG oraz TTL plików.
+- Wiadomości głosowe (VoS): nagrywanie i plik, podgląd/odsłuch, wysyłka,
+  odbiór z autoplay, kolejką i replay; wpisy oraz bitstreamy pozostają w RAM.
+  Wymagany helper; interoperacyjna aktywacja bitu głosu należy do F8.
 
 ## Instalacja
 
@@ -48,11 +49,12 @@ Opis identyczny z polem `description` w `config.lua` paczki (to samo
 
 ## Ograniczenia platformowe
 
-- **VoS**: brak bez helpera audio (brak API mikrofonu i kodeków w Mudlecie);
-  po zielonej fazie helpera pełne 1:1.
-- **WebP/AVIF inline**: zależy od buildu Qt (qt6-imageformats); zawsze działa
-  zapis na dysk + podgląd zewnętrzny.
-- **mudlet-web**: ten sam kod Lua; sufit platformy bez helpera (brak VoS).
+- **VoS i pełny IoS**: wymagają helpera z paczki (brak API mikrofonu i kodeków
+  w samym Mudlecie). Bez helpera plugin zachowuje tekst i jawny fallback obrazu.
+- **WebP/AVIF inline**: z helperem są dekodowane do PNG, więc podgląd nie zależy
+  od wtyczek Qt. Bez helpera oryginalny obraz pozostaje zapisany w profilu.
+- **mudlet-web**: ten sam kod Lua, ale bez natywnego helpera nie ma pełnego VoS
+  ani drabinki IoS.
 
 ## Aktualizacje
 

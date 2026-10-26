@@ -2567,3 +2567,56 @@ metadata, PIN i higiena. Pakiet z czterema helperami przechodzi `--check` i
 F6 zamyka wyłącznie odbiór VoS. Nie obejmuje pełnego IoS (F7), caps `0x37`
 (F8), natywnych E2E, fizycznego odsłuchu i żywej Arkadii (F9) ani wersji/release
 (F10); publiczne caps pozostają `0x12`.
+
+
+## §67 — FALA 7: pełny IoS (2026-10-26)
+
+Pierwsze lokalne RED na starym kodzie wykazały brak produkcyjnych `ios_io.lua`
+i `ios_preview.lua` (`41 passed, 2 failed`). Kolejne RED objęły m.in. odbiór,
+zwalnianie plików, drugi decode obrazu wire, miniaturę i zoom po kompresji oraz
+cleanup po każdej operacji odbioru. Prawdziwy JPEG z EXIF na starym helperze
+zwrócił `UNSUPPORTED` (`expected=3`). Testy i odpowiadające im poprawki stanowią
+jedną jednostkę zmiany. Po implementacji targeted GREEN wynoszą: preview 13/13,
+receiver 4/4, `ios_io` 7/7, pliki obrazów 2/2, a produkcyjny CLI helpera 22/22.
+
+Nadawanie obsługuje plik i schowek przez wspólny pipeline decode → re-encode →
+preview → send. Peer caps bit2 wybiera AVIF albo WebP. Drabinka ma 10 presetów
+AVIF i 6 WebP, zawsze startuje z oryginalnego decode i kończy się błędem bez
+ramki oraz cooldownu, gdy obraz nadal jest za duży. Caption ma twardy limit
+100 B UTF-8, telepatia 2 linie, szept 6, a ETA wynosi `max(1, ceil(lines*0.65))`.
+Gray przechodzi ponownie całą drabinkę i jest persistowany. Zmiana caption lub
+odbiorcy przelicza wynik; anulowanie zatrzymuje proces, zwalnia zasoby i
+unieważnia późne callbacki. Cooldown 120 s startuje dopiero po udanym echcie.
+
+Preview zachowuje dokładne bajty wire użyte później przez `buildImageInner`.
+Po wybraniu presetu helper dekoduje wysyłany AVIF/WebP ponownie do PNG; miniatura,
+overlay i zapis historii pokazują obraz po kompresji, a nie oryginalny decode.
+Helper usuwa metadane przez decode do kanonicznego PNG, obsługuje JPEG przez
+libjpeg, odrzuca GIF i animowany AVIF oraz nie zależy od decoderów Qt. Testy na
+fixture'ach potwierdzają EXIF strip po decode i re-encode oraz brak pliku wyniku
+dla formatów zabronionych.
+
+Odbiór AVIF/WebP jest sekwencyjnie kolejkowany, więc oczekujący decode nie powoduje
+`BUSY` ani fallbacku dla następnego obrazu. Po operacji znikają robocze pliki
+helpera; przy niedostępnym helperze pozostaje jawny zapis oryginału. TTL usuwa
+wpis i zapisane bajty, a wspólne zwalnianie obejmuje cap historii, lokalne usunięcie,
+WIPE i usunięcie kontaktu. Overlay ma własną kopię PNG. Odrzucenie transportu
+sprząta również kopię przeznaczoną do historii. Test restartu nadal odzyskuje
+kontakt, aktywną sesję, historię i ustawienia; osobny test potwierdza odtworzenie
+`gray` przez nowy kontroler.
+
+Branch przygotowawczy helpera `db7aa216c4eddfd90d78d452b0b2379a64ebd545` ma
+zielony `Helper build` `40390286001` dla Linux x86_64, macOS arm64, macOS x86_64
+i Windows x86_64 oraz zielone Tests i Validate XML. Pobrano cztery artefakty
+właśnie z tego runu, sprawdzono ZIP, SHA-256 każdego pliku, manifest i bity POSIX.
+Pobrany helper Linux przeszedł `probe` oraz decode JPEG 3×2 z usunięciem EXIF.
+
+Pełne lokalne GREEN po wymianie artefaktów i przed publikacją: Lua 45/45 plików,
+Node 24 46/46, Python 30/30, helper 37/37 (CLI 22/22, HA0 7/7, deps 7/7,
+Release OFF 1/1), XML, ikony, metadata, PIN i higiena 452 plików. Pakiet przechodzi
+`--check`, `--build`, `--inspect` i rebuild; inspekcja obejmuje 68 plików helpera,
+manifest SHA-256 i bity POSIX. Dwa kolejne buildy mają identyczny SHA-256
+`d52999e315dc3a566d43ab2b5f78dcb2236396e9b889cf6de80488d00501c0a5`.
+F7 zamyka pełny IoS. Nie obejmuje caps `0x37` (F8), natywnych E2E, fizycznego
+sprzętu i żywej Arkadii (F9) ani wersji/release (F10); publiczne caps pozostają
+`0x12`, a wersja nadal wynosi `1.1.1`.
