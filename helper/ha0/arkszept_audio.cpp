@@ -9,6 +9,7 @@ extern "C" {
 #include <webp/encode.h>
 #include <avif/avif.h>
 #include <png.h>
+#include <jpeglib.h>
 }
 
 #include <algorithm>
@@ -30,6 +31,7 @@ extern "C" {
 #include <string>
 #include <thread>
 #include <vector>
+#include <setjmp.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -680,6 +682,72 @@ static Bytes encodeWebP(const Image& image, float quality) {
     return encoded;
 }
 
+struct JpegError {
+    jpeg_error_mgr base;
+    jmp_buf jump;
+    char message[JMSG_LENGTH_MAX];
+};
+
+static void jpegErrorExit(j_common_ptr info) {
+    auto* error = reinterpret_cast<JpegError*>(info->err);
+    (*info->err->format_message)(info, error->message);
+    longjmp(error->jump, 1);
+}
+
+static Image decodeJpeg(const Bytes& data) {
+    jpeg_decompress_struct info{};
+    JpegError error{};
+    info.err = jpeg_std_error(&error.base);
+    error.base.error_exit = jpegErrorExit;
+    uint8_t* volatile rgba = nullptr;
+    uint8_t* volatile row = nullptr;
+    if (setjmp(error.jump)) {
+        jpeg_destroy_decompress(&info);
+        free(rgba);
+        free(row);
+        throw Failure("INVALID_DATA",
+                      std::string("nie mozna zdekodowac JPEG: ") + error.message, 6);
+    }
+    jpeg_create_decompress(&info);
+    jpeg_mem_src(&info, const_cast<unsigned char*>(data.data()),
+                 static_cast<unsigned long>(data.size()));
+    jpeg_read_header(&info, TRUE);
+    info.out_color_space = JCS_RGB;
+    jpeg_start_decompress(&info);
+    require(info.output_components == 3, "JPEG musi dac RGB");
+    const size_t width = info.output_width;
+    const size_t height = info.output_height;
+    rgba = static_cast<uint8_t*>(std::malloc(width * height * 4));
+    row = static_cast<uint8_t*>(std::malloc(width * 3));
+    require(rgba && row, "brak pamieci dla JPEG", "INTERNAL", 8);
+    while (info.output_scanline < info.output_height) {
+        JSAMPROW rows[1] = {row};
+        jpeg_read_scanlines(&info, rows, 1);
+        const size_t y = info.output_scanline - 1;
+        for (size_t x = 0; x < width; ++x) {
+            const size_t source = x * 3;
+            const size_t target = (y * width + x) * 4;
+            rgba[target] = row[source];
+            rgba[target + 1] = row[source + 1];
+            rgba[target + 2] = row[source + 2];
+            rgba[target + 3] = 255;
+        }
+    }
+    jpeg_finish_decompress(&info);
+    jpeg_destroy_decompress(&info);
+    std::free(row);
+    row = nullptr;
+    try {
+        Image image{static_cast<uint32_t>(width), static_cast<uint32_t>(height),
+                    Bytes(rgba, rgba + width * height * 4)};
+        std::free(rgba);
+        return image;
+    } catch (...) {
+        std::free(rgba);
+        throw;
+    }
+}
+
 static Image decodeAvif(const Bytes& data) {
     avifDecoder* decoder = avifDecoderCreate();
     require(decoder != nullptr, "avifDecoderCreate nie powiodlo sie", "INTERNAL", 8);
@@ -757,6 +825,9 @@ static Image decodeImage(const std::string& path) {
     }
     if (std::equal(data.begin() + 4, data.begin() + 8, reinterpret_cast<const uint8_t*>("ftyp"))) {
         return decodeAvif(data);
+    }
+    if (data.size() >= 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff) {
+        return decodeJpeg(data);
     }
     throw Failure("UNSUPPORTED", "nieobslugiwany format obrazu", 3);
 }

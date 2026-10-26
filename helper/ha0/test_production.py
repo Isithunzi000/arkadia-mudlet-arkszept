@@ -301,6 +301,29 @@ class TestProductionCLI(unittest.TestCase):
         self.assertEqual(response["data"]["outputSha256"], sha256(encoded))
         self.assert_no_temps()
 
+    def test_09b_jpeg_exif_oraz_negatywy_gif_i_animowanego_avif(self):
+        decoded = self.dir / "jpeg-decoded.png"
+        response = self.run_cli(
+            "image", "decode", "--input", ROOT / "tests/vectors/ha0/image_exif.jpg",
+            "--output", decoded, result=self.dir / "jpeg-decode.json")
+        self.assertEqual((response["data"]["width"], response["data"]["height"]), (3, 2))
+        png = decoded.read_bytes()
+        self.assertNotIn(b"eXIf", png)
+        self.assertNotIn(b"ArkSzept test EXIF", png)
+        encoded = self.dir / "jpeg-decoded.webp"
+        self.run_cli("image", "encode", "--input", decoded, "--format", "webp",
+                     "--max-dim", 1024, "--quality", 40, "--gray", "false",
+                     "--output", encoded, result=self.dir / "jpeg-encode.json")
+        self.assertNotIn(b"EXIF", encoded.read_bytes())
+        for name in ["image_animated.gif", "image_animated.avif"]:
+            output = self.dir / (name + ".png")
+            error = self.run_cli(
+                "image", "decode", "--input", ROOT / "tests/vectors/ha0" / name,
+                "--output", output, expected=3, result=self.dir / (name + ".json"))
+            self.assertEqual(error["error"]["code"], "UNSUPPORTED")
+            self.assertFalse(output.exists())
+        self.assert_no_temps()
+
     def test_10_zajety_mikrofon_i_brak_uprawnien_bez_osierocenia(self):
         for fault, expected, code in [
                 ("busy", 7, "BUSY"), ("permission", 4, "PERMISSION")]:

@@ -23,6 +23,8 @@ test('F3: natywne adaptery PTT, focus i schowka sa w jednym CLI', () => {
   }
   assert.match(mac, /NSPasteboard/);
   assert.match(read('helper/ha0/CMakeLists.txt'), /option\(ARKSZEPT_TEST_HOOKS .* OFF\)/);
+  assert.match(read('helper/ha0/CMakeLists.txt'), /PkgConfig::JPEG/);
+  assert.match(main, /decodeJpeg/);
   assert.match(read('src/arkszept/caps.lua'), /ARKSZEPT_CAPS\s*=\s*0x12/);
 });
 
@@ -34,14 +36,14 @@ test('F3: macierz buduje cztery artefakty bez release', () => {
     assert.ok(workflow.includes(`artifact: ${id}`), `brak ${id}`);
   }
   assert.doesNotMatch(workflow, /gh release|softprops\/action-gh-release/);
-  assert.match(workflow, /brew install pkg-config webp libavif libpng/);
+  assert.match(workflow, /brew install pkg-config webp libavif libpng jpeg/);
   assert.doesNotMatch(workflow, /brew install[^\n]*libwebp/);
   assert.match(workflow, /--cmake-arg="-DCMAKE_TOOLCHAIN_FILE=\$toolchain"/);
   assert.match(workflow, /\$env:CMAKE_GENERATOR = 'MinGW Makefiles'/);
   assert.match(workflow, /\$env:CC = 'gcc'/);
   assert.match(workflow, /\$env:CXX = 'g\+\+'/);
   assert.match(workflow, /--cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic'/);
-  assert.match(workflow, /vcpkg install libwebp libavif libpng --triplet x64-mingw-dynamic/);
+  assert.match(workflow, /vcpkg install libwebp libavif libpng libjpeg-turbo --triplet x64-mingw-dynamic/);
   assert.match(workflow, /build-ci\/arkszept-audio\.exe/);
   assert.match(workflow, /installed\/x64-mingw-dynamic\/bin\/\*\.dll/);
   assert.match(workflow, /libstdc\+\+-6\.dll/);
@@ -62,6 +64,7 @@ test('F4C1: artefakty POSIX maja zaleznosci, RPATH i probe po bundlingu', () => 
   assert.match(workflow, /os: ubuntu-22\.04/);
   assert.doesNotMatch(workflow, /os: ubuntu-latest/);
   assert.match(workflow, /apt-get install[^\n]*patchelf/);
+  assert.match(workflow, /apt-get install[^\n]*libjpeg-dev/);
   assert.match(workflow, /python3 scripts\/bundle_helper\.py --platform linux/);
   assert.match(workflow, /python3 scripts\/bundle_helper\.py --platform macos/);
   assert.ok(workflow.includes('env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP"'),

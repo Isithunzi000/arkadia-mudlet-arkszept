@@ -39,15 +39,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libx11-dev
+          sudo apt-get install -y --no-install-recommends cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev
 
       - name: Zaleznosci systemowe macOS
         if: runner.os == 'macOS'
-        run: brew install pkg-config webp libavif libpng
+        run: brew install pkg-config webp libavif libpng jpeg
 
       - name: Zaleznosci systemowe Windows
         if: runner.os == 'Windows'
-        run: vcpkg install libwebp libavif libpng --triplet x64-mingw-dynamic
+        run: vcpkg install libwebp libavif libpng libjpeg-turbo --triplet x64-mingw-dynamic
 
       - name: Zbuduj przypiete zaleznosci i helper POSIX
         if: runner.os != 'Windows'
