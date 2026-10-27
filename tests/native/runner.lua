@@ -107,6 +107,14 @@ local function maybeReady()
   end
 end
 
+local function pollReady()
+  if readyWritten then return end
+  maybeReady()
+  -- Przy restarcie paczka jest juz w profilu, wiec sysInstallPackage nie musi
+  -- wystapic ponownie. GMCP i wiring moga dojsc do gotowosci w innej kolejnosci.
+  if not readyWritten then tempTimer(0.1, pollReady) end
+end
+
 local function pair(id)
   local c = wiring().addContact(peer, peer == "Bob" and "Boba" or "Alicji",
     peer == "Bob" and "Bobowi" or "Alicji")
@@ -249,6 +257,51 @@ local function execute(id, command)
         end
         return false
       end)
+    elseif action == "expect_queue" then
+      local c = contact()
+      c.voiceMuted = false
+      local receiver = assert(wiring().vosReceiver, "brak odbiorcy VoS")
+      receiver:stopAll("native-queue-setup")
+      local entry
+      for i = #(c.history or {}), 1, -1 do
+        if c.history[i].dir == "in" and c.history[i].voice then
+          entry = c.history[i]
+          break
+        end
+      end
+      assert(entry, "brak odebranego wpisu VoS dla kolejki")
+      -- Cooldown 120 s nadawania nie jest czescia kolejki. Uzywamy dwa razy
+      -- rzeczywiscie odebranych bajtow przez produkcyjne API odbiorcy.
+      assert(receiver:enqueue(c, entry, false) == "playing")
+      assert(receiver:enqueue(c, entry, false) == "queued")
+      local queueObserved = receiver.playing ~= nil and #receiver.queue == 1
+      assert(queueObserved, "drugi VoS nie zostal ustawiony za odtwarzanym")
+      log("voice_queue=playing+1")
+      waitFor(id, function()
+        return queueObserved and receiver.playing == nil and #receiver.queue == 0
+      end, 60)
+    elseif action == "phase_wipe" then
+      assert(L.doWipeHistory(contact()), "WIPE nie zostal wyslany")
+      assert(#contact().history == 0, "WIPE nie wyczyscil historii nadawcy")
+      local receiver = wiring().vosReceiver
+      assert(receiver and not receiver.playing and #receiver.queue == 0,
+        "WIPE nie zatrzymal kolejki nadawcy")
+      finish(id, true, "wipe")
+    elseif action == "expect_wipe" then
+      waitFor(id, function()
+        local c = contact()
+        if not active(c) then return false end
+        local messages, wipeInfo = 0, 0
+        for _, entry in ipairs(c.history or {}) do
+          if entry.kind == "msg" then messages = messages + 1 end
+          if entry.kind == "info" and tostring(entry.text):find("Historia wyczyszczona", 1, true) then
+            wipeInfo = wipeInfo + 1
+          end
+        end
+        local receiver = wiring().vosReceiver
+        return messages == 0 and wipeInfo == 1
+          and receiver and not receiver.playing and #receiver.queue == 0
+      end)
     elseif action == "phase_reaction" then
       local entry = assert(findEntry(contact(), "native-basic", "in"))
       assert(L.canReact(contact(), entry), "reakcja zablokowana")
@@ -330,7 +383,7 @@ registerAnonymousEventHandler("sysLoadEvent", function()
         log("installPackage=" .. tostring(ok) .. " " .. tostring(err))
       end
     end
-    maybeReady()
+    pollReady()
     tick()
   end)
 end)

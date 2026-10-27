@@ -158,12 +158,16 @@ class NativeRun:
             if process.poll() is not None:
                 raise RuntimeError(f"Mudlet {role} zakończył się przy starcie, RC={process.returncode}")
 
-    def command(self, role: str, command: str, timeout: float = 90) -> str:
+    def issue(self, role: str, command: str) -> str:
         self.counter += 1
         command_id = f"{self.phase}-{self.counter:03d}"
         prefix = self.control / role
-        done = Path(str(prefix) + ".done")
         Path(str(prefix) + ".command").write_text(f"{command_id} {command}\n", "utf-8")
+        return command_id
+
+    def wait_command(self, role: str, command: str, command_id: str,
+                     timeout: float = 90) -> str:
+        done = Path(str(self.control / role) + ".done")
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if done.exists():
@@ -177,6 +181,10 @@ class NativeRun:
                 raise RuntimeError(f"Mudlet {role} zakończył się podczas {command}, RC={process.returncode}")
             time.sleep(0.1)
         raise TimeoutError(f"timeout {role}/{command} po {timeout:.0f}s")
+
+    def command(self, role: str, command: str, timeout: float = 90) -> str:
+        command_id = self.issue(role, command)
+        return self.wait_command(role, command, command_id, timeout)
 
     def both(self, command: str, timeout: float = 90) -> None:
         # Komendy niezależne są wydawane obu profilom przed oczekiwaniem.
@@ -259,6 +267,7 @@ class NativeRun:
         self.command("Bob", "expect_voice", 180)
         self.command("Bob", "phase_reaction")
         self.command("Alice", "expect_reaction")
+        self.command("Bob", "expect_queue", 90)
         self.command("Alice", "phase_ttl", 60)
         self.command("Bob", "expect_ttl", 60)
         self.both("restart_prepare")
@@ -272,6 +281,9 @@ class NativeRun:
         self.both("phase_restart")
         self.command("Alice", "post_restart_text native-after-restart")
         self.command("Bob", "expect_text native-after-restart")
+        wipe_waiter = self.issue("Bob", "expect_wipe")
+        self.command("Alice", "phase_wipe")
+        self.wait_command("Bob", "expect_wipe", wipe_waiter, 90)
         self.both("stop_helper")
         remove_helpers(self.home)
         self.both("phase_fallback")
@@ -283,7 +295,8 @@ class NativeRun:
         result = {
             "ok": True, "mudlet": "5.0.1", "profiles": list(PROFILES),
             "phases": ["pair", "text", "image", "voice", "reaction", "ttl",
-                       "restart", "post-restart-text", "fallback", "recovery"],
+                       "restart", "post-restart-text", "queue", "wipe",
+                       "fallback", "recovery"],
             "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
             "physicalPlayback": False,
         }

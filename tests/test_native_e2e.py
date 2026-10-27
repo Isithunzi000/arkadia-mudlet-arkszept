@@ -51,6 +51,23 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn('root .. "/expect-restart"', runner)
         self.assertNotIn('control .. "/expect-restart"', runner)
 
+    def test_native_ready_waits_for_persisted_package_and_gmcp(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        self.assertIn("local function pollReady()", runner)
+        self.assertIn("tempTimer(0.1, pollReady)", runner)
+        self.assertIn("pollReady()\n    tick()", runner)
+
+    def test_native_covers_sequential_voice_queue_and_wipe(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        self.assertIn("expect_queue", runner)
+        self.assertIn("queueObserved", runner)
+        self.assertIn("receiver:enqueue", runner)
+        self.assertIn("phase_wipe", runner)
+        self.assertIn("expect_wipe", runner)
+        self.assertNotIn("queue.wav", orchestrator)
+        self.assertIn('"queue", "wipe"', orchestrator)
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.0.1")
     def test_native_mudlet_5_0_1(self):

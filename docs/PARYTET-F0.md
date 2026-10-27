@@ -186,7 +186,7 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 | PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | BRAK | inspekcja paczki i notices, F4/F10 |
 | PLAT-009 | Brak helpera daje jasną degradację i nie reklamuje VoS/AVIF/diet | GOTOWE | baza `0x12`, negatywy capabilities i zachowanie sesji/historii, F8 |
 | PLAT-010 | Cross-client Mudlet ↔ `dg`/WWW: głos, AVIF, WebP i reakcje | GOTOWE | produkcyjne oba klienty, prawdziwy helper/WASM, 7/7 w harnessie F8 |
-| PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | F9A: media, reakcje, TTL, restart, fallback/recovery; PTT, kolejka, WIPE i żywa Arkadia w F9B |
+| PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | F9A/F9B automatycznie: media, reakcje, kolejka, TTL, WIPE, restart, fallback/recovery; fizyczny PTT/mikrofon/odsłuch i żywa Arkadia nadal w F9B |
 | PLAT-012 | Żywa Arkadia, pełne bramki, wersja i GitHub Release jako jedno | BRAK | F9/F10 |
 
 ## 7. Zamrożona kolejność wykonania

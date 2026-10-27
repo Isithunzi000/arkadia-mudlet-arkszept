@@ -883,6 +883,13 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     fallback caps `0x12` i recovery `0x37`; bez fizycznego mikrofonu/odsłuchu,
     żywej Arkadii i drugiego klienta F9B oraz wersji/release/F10;
     WERYFIKACJE §70)
+  - [ ] F9B fizyczny sprzęt, żywa Arkadia i drugi klient — automatyczna część
+    gotowa 2026-10-27 (gotowość restartu bez ponownego `sysInstallPackage`,
+    sekwencyjna kolejka VoS `playing+1` i jej opróżnienie, obustronne WIPE
+    z zachowaniem sesji, pełny natywny przebieg RC=0; WERYFIKACJE §71).
+    Pozostają rzeczywiste dowody mikrofonu, odsłuchu, PTT keyup/modyfikatora,
+    powtórzonego keydown, blur/fokusu oraz żywej Arkadii z drugim klientem
+    według `docs/F9B-PROTOKOL.md`; bez odhaczenia przed ich otrzymaniem.
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
   - [x] M8a aktualizator paczki (updater.lua) — gotowe 2026-10-07:
   kontrakt 1:1 KONWENCJE §7 (stałe module-scoped, auto-check throttle

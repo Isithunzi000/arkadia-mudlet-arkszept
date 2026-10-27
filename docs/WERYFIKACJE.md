@@ -2761,3 +2761,35 @@ rzeczywisty komunikat `QProcess`, przez co log nie rozróżnial ścieżki, upraw
 formatu wykonania. Focused test wymagający zachowania komunikatu `execve` dał lokalne
 RED na starym loaderze; po zachowaniu ostatniego błędu `spawn()` test jest GREEN.
 To zmiana diagnostyczna — nie zmienia scenariusza, timeoutów ani asercji E2E.
+
+
+## §71 — FALA 9B: natywna kolejka VoS, WIPE i gotowość restartu (2026-10-27)
+
+Pierwszy strażnik na starym drzewie dał lokalne RED: natywny scenariusz nie zawierał
+kolejki VoS ani WIPE. Drugi niezależny RED wykazał jednorazowe sprawdzenie gotowości
+po `sysLoadEvent`. Po restarcie paczka jest już zapisana w profilu, więc
+`sysInstallPackage` nie musi wystąpić ponownie; `pollReady()` odpytuje teraz warunek
+co 100 ms aż do jednorazowego zapisu gotowości. Trzeci strażnik dał RED, ponieważ
+początkowy scenariusz kolejki nie używał produkcyjnego `receiver:enqueue()`.
+
+Natywny przebieg wykazał także dwa błędy samego scenariusza, bez luzowania produkcyjnych
+kontraktów. Próba wysłania dwóch nowych głosówek pod rząd została prawidłowo zatrzymana
+przez cooldown 120 s. Test kolejki używa zatem dwukrotnie rzeczywiste odebranego wcześniej
+wpisu VoS przez produkcyjne API odbiorcy; transport VoS jest dowiedziony osobno. Druga
+próba umieszczała kolejkę po restarcie, mimo że bitstream VoS jest celowo RAM-only.
+Kolejka została przeniesiona przed TTL i restart, bez zmiany persistencji głosu.
+
+Końcowy test potwierdza drugi wpis w stanie `playing+1`, następnie opróżnienie kolejki.
+Nie zastępuje on osobnych testów cap 4 z F6. WIPE wykonano po restarcie i nowej wiadomości:
+nadawca ma pustą historię i zatrzymaną kolejkę, odbiorca nie ma wiadomości, ma jeden wpis
+informacyjny oraz zachowaną aktywną sesję i pustą kolejkę. Restart nadal potwierdza
+`contact_after_restart`, `session_after_restart`, `history_after_restart`,
+`settings_after_restart` i nową wiadomość po restarcie.
+
+Formalny natywny przebieg zakończył się RC=0. Wynik JSON obejmuje fazy: pair, text,
+image, voice, reaction, ttl, restart, post-restart-text, queue, wipe, fallback i recovery.
+Nadal opisuje syntetyczny serwer Telnet/GMCP i jawnie zawiera
+`physicalMicrophone=false` oraz `physicalPlayback=false`. Nie jest dowodem fizycznego
+mikrofonu, fizycznego odsłuchu, PTT/fokusu, żywej Arkadii ani drugiego klienta.
+Protokół tych dowodów znajduje się w `docs/F9B-PROTOKOL.md`. F9B pozostaje otwarte;
+wersja pozostaje `1.1.1`, a paczka wydania i GitHub Release należą do F10.
