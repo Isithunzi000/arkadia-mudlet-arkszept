@@ -112,6 +112,7 @@ function M.probe(options, callback)
   local index = 0
   local finished = false
   local permissionDenied = false
+  local lastSpawnError = nil
   local function nextAttempt()
     if finished then return end
     index = index + 1
@@ -123,7 +124,8 @@ function M.probe(options, callback)
           "System odmowil uruchomienia helpera; sprawdz uprawnienia pliku"))
       else
         callback(nil, failure("MISSING_HELPER",
-          "Nie znaleziono dzialajacego helpera dla tego systemu"))
+          "Nie znaleziono dzialajacego helpera dla tego systemu; ostatni spawn: "
+          .. tostring(lastSpawnError or "brak szczegolow")))
       end
       return
     end
@@ -133,6 +135,7 @@ function M.probe(options, callback)
       called = true
       if err then
         if err.code == "SPAWN" then
+          lastSpawnError = tostring(err.message or "nieznany blad")
           if isPermissionError(err) then permissionDenied = true end
           nextAttempt()
         else

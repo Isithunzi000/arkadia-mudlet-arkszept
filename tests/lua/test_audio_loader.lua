@@ -79,11 +79,15 @@ test("zly wynik nie uruchamia drugiej proby ani innego binarium", function()
 end)
 
 test("brak helpera i nieznany OS maja stabilne kody", function()
+  local missingInfo, missingError
   loader.probe({ os = "linux", home = "/p", run = function(candidate, path, done)
-    done(nil, { code = "SPAWN", message = "brak pliku" })
+    done(nil, { code = "SPAWN", message = "execve: No such file or directory" })
   end }, function(info, err)
-    eq(info, nil); eq(err.code, "MISSING_HELPER")
+    missingInfo, missingError = info, err
   end)
+  eq(missingInfo, nil); eq(missingError.code, "MISSING_HELPER")
+  assert(missingError.message:find("execve: No such file or directory", 1, true),
+    "loader musi zachowac rzeczywisty blad QProcess/spawn")
   loader.probe({ os = "plan9", home = "/p", run = function()
     error("runner nie moze zostac wywolany")
   end }, function(info, err)

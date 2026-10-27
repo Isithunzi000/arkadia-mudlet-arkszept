@@ -2754,3 +2754,10 @@ systemowego i parsowanie YAML przechodzą focused GREEN. Nie zmieniono scenarius
 ani asercji E2E. Kolejny run `40497563799` przeszedł instalację OpenGL, ale start
 wymagał jeszcze `libEGL.so.1`. Strażnik zestawu `libegl1` + `libgl1` dał lokalne
 RED; uzupełnienie zależności GL przechodzi focused GREEN i parsowanie YAML.
+
+Run `40498623773` uruchomił już Mudleta, ale samodzielny `probe` helpera był GREEN,
+a probe przez `spawn()` zakończył się jako `MISSING_HELPER`. Stary loader usuwal
+rzeczywisty komunikat `QProcess`, przez co log nie rozróżnial ścieżki, uprawnień ani
+formatu wykonania. Focused test wymagający zachowania komunikatu `execve` dał lokalne
+RED na starym loaderze; po zachowaniu ostatniego błędu `spawn()` test jest GREEN.
+To zmiana diagnostyczna — nie zmienia scenariusza, timeoutów ani asercji E2E.
