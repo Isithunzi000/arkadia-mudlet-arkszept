@@ -2795,7 +2795,7 @@ Protokół tych dowodów znajduje się w `docs/F9B-PROTOKOL.md`. F9B pozostaje o
 wersja pozostaje `1.1.1`, a paczka wydania i GitHub Release należą do F10.
 
 
-## §72 — FALA 10: przygotowanie release 1.2.0 (2026-10-27)
+## §72 — FALA 10: release 1.2.0 (2026-10-27)
 
 Właściciel zielonym światłem zmienił kolejność końcówki: release F10 poprzedza
 fizyczne testy właścicielskie F9B. Nie zamyka to F9B i nie zmienia automatycznych
@@ -2815,6 +2815,26 @@ piny oraz źródła rebuild/relink. Dwa kolejne buildy dały identyczny SHA-256 
 SHA-256 XML to `8911ec811d93b86c8d97a84e06ae5cd8dabe6bfd24452e8f71ce6b18a77c48a5`.
 Inspekcja ZIP i walidacja XML przechodzą. Notatki wydania są w `docs/RELEASE-1.2.0.md`.
 
-Tag `v1.2.0`, GitHub Release i readback assetów pozostają jednostką wykonywaną po pełnych
-lokalnych bramkach i zielonym CI. Fizyczny mikrofon/odsłuch, PTT/fokus oraz żywa Arkadia
-z drugim klientem pozostają otwarte w F9B również po release.
+Pełne lokalne bramki przed publikacją zakończyły się RC=0: higiena, build i walidacja XML,
+Lua 47/47, Node 24 46/46, Python 36 testów z jednym planowanym skipem oraz helper 37/37.
+Po pierwszym przebiegu Node wykrył utratę wymaganego zastrzeżenia README, że release nie
+jest jeszcze pełnym portem 1:1. Przywrócenie zdania dało focused GREEN 6/6, a następnie
+ponownie pełny zestaw RC=0; kod produkcyjny nie był zmieniany.
+
+Formalny natywny test dwóch procesów Mudleta 5.0.1 zakończył się RC=0. Obejmował fazy pair,
+text, image, voice, reaction, ttl, restart, post-restart-text, queue, wipe, fallback i
+recovery. Restart potwierdził kontakt, sesję, historię, ustawienia i nową wiadomość. Wynik
+nadal opisuje syntetyczny Telnet/GMCP oraz `physicalMicrophone=false` i
+`physicalPlayback=false`.
+
+Commit release `6121672ca865b8d439782fea34d27b20a4fd0eb5` ma rodzica
+`8c1ad91c854b0fe15bee0995cef8d91d8309ff7a`; komunikat, drzewo, dziewięć ścieżek, tryby
+i zawartość zweryfikowano przez Git Data API. Tests `40560688859`, Validate XML
+`40560688692` i Native Mudlet E2E `40560688736` zakończyły się sukcesem. Tag `v1.2.0`
+wskazuje dokładnie commit release, a Release workflow `40561217187` jest zielony.
+
+GitHub Release `ArkSzept v1.2.0` (ID `425842100`) jest opublikowany, nie jest draftem ani
+prerelease i ma treść dokładnie zgodną z `docs/RELEASE-1.2.0.md`. Readback pobrał dokładnie
+dwa assety i porównał je bajtowo z lokalnymi buildami: `.mpackage` 32688034 B oraz XML
+511519 B; oba rozmiary i sumy SHA-256 są zgodne z powyższymi. F10 jest zamknięte. Fizyczny
+mikrofon/odsłuch, PTT/fokus oraz żywa Arkadia z drugim klientem pozostają otwarte w F9B.

@@ -890,11 +890,11 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     Pozostają rzeczywiste dowody mikrofonu, odsłuchu, PTT keyup/modyfikatora,
     powtórzonego keydown, blur/fokusu oraz żywej Arkadii z drugim klientem
     według `docs/F9B-PROTOKOL.md`; bez odhaczenia przed ich otrzymaniem.
-  - [ ] F10 wersja, paczka i GitHub Release 1.2.0 — przygotowanie gotowe
-    2026-10-27 po lokalnym RED→GREEN wersji, audycie czterech helperów,
-    źródeł i deterministycznego builda. Tag, release i weryfikacja assetów
-    następują po pełnych bramkach oraz zielonym CI. Wydanie nie zamyka
-    fizycznego F9B; WERYFIKACJE §72.
+  - [x] F10 wersja, paczka i GitHub Release 1.2.0 — opublikowane 2026-10-27:
+    commit `6121672ca865b8d439782fea34d27b20a4fd0eb5`, tag `v1.2.0`,
+    zielone CI oraz Release workflow, pełne notatki i dwa assety potwierdzone
+    bajtowo przez readback. Pełne lokalne bramki i formalny natywny przebieg
+    zakończyły się RC=0. Wydanie nie zamyka fizycznego F9B; WERYFIKACJE §72.
 - [ ] M8 TTL/wipe/timed + release 1.0.0 (zielone światło: __)
   - [x] M8a aktualizator paczki (updater.lua) — gotowe 2026-10-07:
   kontrakt 1:1 KONWENCJE §7 (stałe module-scoped, auto-check throttle
