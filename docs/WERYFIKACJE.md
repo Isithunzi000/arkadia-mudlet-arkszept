@@ -2693,3 +2693,56 @@ Pełne lokalne GREEN przed publikacją: Lua 46/46 plików, Node 24 46/46, Python
 dynamiczne caps oraz cross-client. Nie obejmuje
 natywnych E2E, fizycznego mikrofonu/odsłuchu i żywej Arkadii (F9) ani wersji,
 paczki i release (F10); wersja nadal wynosi `1.1.1`.
+
+## §70 — FALA 9A: natywne automatyczne E2E w Mudlecie 5.0.1 (2026-10-27)
+
+Pierwszy kontrakt na starym drzewie dał lokalne RED: 1 failure, 1 error i planowany
+skip wykonania bez binarium; brakowało `tests/native/run_native.py` oraz workflow
+`native-e2e.yml`. Docelowy runner instaluje produkcyjny `dist/arkadia_mudlet_arkszept.xml`
+w dwóch izolowanych profilach i procesach oficjalnego Mudleta 5.0.1. Syntetyczne są
+wyłącznie serwer Telnet/GMCP i granica transportu. Paczka, API Mudleta, triggery,
+`send()`, helper, storage, `saveProfile()` i restart procesu są rzeczywiste. AppImage
+pochodzi z oficjalnego tagu `Mudlet-5.0.1`; tar ma 107335680 bajtów, a SHA-256
+rozpakowanego `Mudlet.AppImage` to
+`fb0d5a0aca3f0f09ed0279598dbc5832122ae7c6a9c17b898a4b3be28288e667`.
+
+Natywne przebiegi RED wykryły i zamknęły kolejno: wyszukiwanie odbioru wyłącznie po
+nocie `entry.text` zamiast także po `entry.payload`, oczekiwanie statusu `sent` zamiast
+`delivered`, reakcję spoza palety zamiast identyfikatora `0` (👍), nieobsługiwany TTL
+1 s zamiast presetu 30 s oraz bierne oczekiwanie na fallback po `stopAll()` zamiast
+nowego probe. Osobny strażnik dał RED dla rozjazdu ścieżki markera restartu; runner
+i orchestrator używają teraz jednego `<root>/expect-restart`. Strażnik workflow dał
+RED, ponieważ CI musi zbudować helper ze źródeł zamiast polegać na artefaktach
+checkout; workflow buduje go, czyści katalog docelowy przed bundlingiem i wykonuje
+`probe` przed E2E. Drugi
+strażnik wykazał RED: zdalne drzewo nie zawiera ignorowanego `dist/`, a workflow nie
+generował paczki. Krok `scripts/build_xml.py` + `scripts/validate_xml.py` przed E2E
+zamyka ten brak; focused test i parsowanie YAML są GREEN.
+
+Dwie produkcyjne adaptacje mają focused RED→GREEN. `getOS()` zastępuje założenie o
+istnieniu `mudlet.os` w Mudlecie 5.0.1. `getEpoch()` zwraca sekundy z częścią
+ułamkową, więc `logic.nowMs()` mnoży je przez 1000; na starym kodzie test zwrócił
+`1793067829.995` zamiast `1793067829995` (RC=1), a po fixie `NOWMS OK`. Testy i fixy
+są jedną jednostką zmiany. XML został przebudowany i zawiera poprawiony zegar.
+
+Formalny natywny unittest bez instrumentacji zakończył się GREEN w 83,115 s. Wynik
+JSON potwierdza Mudleta 5.0.1, profile `F9A-Alice` i `F9A-Bob` oraz fazy: pair, text,
+image, voice, reaction, ttl, restart, post-restart-text, fallback i recovery. IoS
+przechodzi decode → re-encode → wysyłkę → odbiór; VoS używa prawdziwego WAV i
+Opus-diet. Reakcja 👍 działa w protokole. TTL 30 s wygasza wpis u nadawcy oraz po
+reveal u odbiorcy. Po `saveProfile()`, zamknięciu i nowym procesie test odzyskuje
+kontakt, aktywną sesję, historię, TTL 30 i `voiceMuted=true`, a następnie odbiera nową
+wiadomość w odzyskanej sesji. Usunięcie binarium i nowy probe dają caps `0x12`;
+przywrócenie helpera i probe przywracają `0x37`.
+
+Pełne lokalne bramki po zmianach: higiena 459 plików, build i walidacja XML GREEN,
+Lua 5.1.5 47/47 plików, Node 24 46/46, Python 34/34 z jednym planowanym skipem
+natywnego wykonania w zwykłym discover oraz helper 37/37 (CLI 22, HA0 7, deps 7,
+Release OFF 1). Testy procesów używają osobnego buildu z hakami testowymi; strażnik
+binarium Release używa artefaktu z `ARKSZEPT_TEST_HOOKS=OFF`. Formalny natywny test
+wykonano osobno z właściwym Mudletem i helperem.
+
+F9A nie jest dowodem fizycznego mikrofonu ani fizycznego odsłuchu; wynik jawnie ma
+`physicalMicrophone=false` i `physicalPlayback=false`. Nie obejmuje też żywej Arkadii,
+drugiego klienta ani scenariuszy F9B. Wersja pozostaje `1.1.1`; paczka wydania i
+GitHub Release należą do F10.

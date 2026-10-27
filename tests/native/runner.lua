@@ -1,0 +1,336 @@
+-- Natywny scenariusz F9A. Wykonywany przez prawdziwy Mudlet 5.0.1/Lua 5.1.
+-- Sterowanie plikami nie zastępuje API klienta: wszystkie operacje pluginu
+-- przechodzą przez produkcyjne wiring/logic/ios_preview/vos_controller.
+local root = [=[__ROOT__]=]
+local packagePath = [=[__PACKAGE__]=]
+local role = getProfileName():gsub("^F9A%-", "")
+local peer = role == "Alice" and "Bob" or "Alice"
+local control = root .. "/" .. role
+local lastCommand, completed = "", {}
+local readyWritten = false
+local started = false
+
+local function append(path, text)
+  local f = assert(io.open(path, "ab"))
+  f:write(text)
+  f:close()
+end
+
+local function log(message)
+  append(root .. "/native-" .. role .. ".log", tostring(message) .. "\n")
+  print("F9A[" .. role .. "] " .. tostring(message))
+end
+
+local function finish(id, ok, detail)
+  if completed[id] then return end
+  completed[id] = true
+  local status = ok and "OK" or "FAIL"
+  append(control .. ".done", id .. " " .. status .. " " .. tostring(detail or "") .. "\n")
+  log(id .. " " .. status .. " " .. tostring(detail or ""))
+end
+
+local function protected(id, fn)
+  local ok, err = xpcall(fn, debug.traceback)
+  if not ok then finish(id, false, err) end
+end
+
+local function waitFor(id, predicate, timeout)
+  local started = os.time()
+  local function poll()
+    if completed[id] then return end
+    protected(id, function()
+      if predicate() then finish(id, true, "wait") return end
+      if os.time() - started > (timeout or 30) then
+        if type(getLines) == "function" and type(getLineNumber) == "function" then
+          local lines = getLines(math.max(0, getLineNumber() - 8), getLineNumber())
+          for _, line in ipairs(lines or {}) do log("RECENT " .. tostring(line)) end
+        end
+        error("timeout warunku natywnego; ingest=" .. tostring(arkszept.wiring.lastIngestError))
+      end
+      tempTimer(0.1, poll)
+    end)
+  end
+  poll()
+end
+
+local function wiring()
+  return assert(arkszept and arkszept.wiring, "brak wiring")
+end
+
+local function logic()
+  return assert(arkszept and arkszept.logic, "brak logic")
+end
+
+local function contact()
+  return assert(wiring().find(peer), "brak kontaktu " .. peer)
+end
+
+local function active(c)
+  return c and c.machine and c.machine.state == "sparowany"
+    and c.machine.session and c.machine.session.active
+end
+
+local function findEntry(c, text, direction)
+  for i = #(c.history or {}), 1, -1 do
+    local entry = c.history[i]
+    if (entry.text == text or entry.payload == text)
+        and (not direction or entry.dir == direction) then
+      return entry
+    end
+  end
+  return nil
+end
+
+local function sendLogin()
+  if send then send("f9a-login " .. role, false) end
+end
+
+local function maybeReady()
+  if readyWritten then return end
+  local g = rawget(_G, "gmcp")
+  local W = arkszept and arkszept.wiring
+  if not W or not (g and g.Char and g.Char.Name and g.Char.Name.name) then return end
+  readyWritten = true
+  local ok, err = pcall(function()
+    assert(_VERSION == "Lua 5.1", _VERSION)
+    assert(wiring().currentCaps)
+    assert(type(arkszept.transport) == "table")
+    assert(type(arkszept.vos) == "table" and type(arkszept.ios) == "table")
+    assert(type(wiring().vosController) == "table")
+    assert(type(wiring().iosPreview) == "table")
+    append(control .. ".ready", getProfileName() .. " " .. _VERSION .. "\n")
+    log("READY gmcp.Char.Name=" .. tostring(g.Char.Name.name))
+  end)
+  if not ok then
+    append(control .. ".done", "boot FAIL " .. tostring(err) .. "\n")
+    log(err)
+  end
+end
+
+local function pair(id)
+  local c = wiring().addContact(peer, peer == "Bob" and "Boba" or "Alicji",
+    peer == "Bob" and "Bobowi" or "Alicji")
+  if role == "Alice" then
+    local frame, err = logic().doPairClick(c)
+    assert(frame, tostring(err))
+    waitFor(id, function() return active(contact()) end)
+  else
+    waitFor(id, function()
+      if active(c) then return true end
+      if c.machine.incoming then
+        local frame, err = logic().doAcceptClick(c)
+        assert(frame, tostring(err))
+      end
+      return false
+    end)
+  end
+end
+
+local function sendImage(id, path)
+  local c = contact()
+  local started, err = wiring().iosPreview:startFile(c, path, function(preview, previewErr)
+    protected(id, function()
+      assert(preview, previewErr and previewErr.message or tostring(previewErr))
+      assert(preview.bytes and #preview.bytes > 0)
+      local result = wiring().iosPreview:send()
+      assert(result and result.ok, result and result.reason or "brak wyniku IoS")
+      log("phase_media image.decode image.encode format=" .. tostring(preview.format))
+      waitFor(id, function()
+        for _, candidate in ipairs(c.history) do
+          if candidate.dir == "out" and candidate.image and candidate.status == "delivered" then
+            return true
+          end
+        end
+        return false
+      end)
+    end)
+  end)
+  if not started then error(err and err.message or tostring(err)) end
+end
+
+local function sendVoice(id, path)
+  local c = contact()
+  local controller = wiring().vosController
+  local started, err = controller:processFile(path, "solo", function(preview, processErr)
+    protected(id, function()
+      assert(preview, processErr and processErr.message or tostring(processErr))
+      assert(controller:setCaption("natywny glos"))
+      log("phase_media audio.decode audio.encode duration=" .. tostring(preview.durationMs))
+      local result = logic().sendVosPreview(c, controller, { peer }, function(sendResult)
+        protected(id, function()
+          assert(sendResult and sendResult.ok, sendResult and sendResult.reason or "blad VoS")
+          finish(id, true, "voice")
+        end)
+      end)
+      assert(result and result.ok, result and result.reason or "brak wyniku VoS")
+      if result.entry then finish(id, true, "voice") end
+    end)
+  end)
+  if not started then error(err and err.message or tostring(err)) end
+end
+
+local function verifyRestart(id)
+  protected(id, function()
+    local c = contact()
+    log("contact_after_restart=" .. tostring(c.name))
+    assert(active(c), "session_after_restart: brak aktywnej sesji")
+    log("session_after_restart=" .. tostring(c.machine.state))
+    assert(findEntry(c, "native-basic", "in") or findEntry(c, "native-basic", "out"),
+      "history_after_restart: brak historii")
+    log("history_after_restart=" .. tostring(#c.history))
+    local storage = require("arkszept.storage")
+    assert(storage.loadTtlSec(peer) == 30, "settings_after_restart: TTL")
+    assert(c.voiceMuted == true, "settings_after_restart: voiceMuted")
+    log("settings_after_restart=TTL30,voiceMuted")
+    storage.saveTtlSec(peer, nil)
+    finish(id, true, "phase_restart")
+  end)
+end
+
+local function execute(id, command)
+  if completed[id] then return end
+  protected(id, function()
+    local action, argument = command:match("^(%S+)%s*(.*)$")
+    local M, L = wiring(), logic()
+    if action == "phase_fallback" then
+      -- Po stopAll stan to "stopped"; usuniecie binarium trzeba zweryfikowac
+      -- nowym probe, a nie czekac biernie na stan "unavailable".
+      if M.audio.state ~= "unavailable" then M.audio:start() end
+      waitFor(id, function()
+        if M.audio and M.audio.state == "unavailable" then
+          assert(M.currentCaps() == 0x12, "caps bez helpera")
+          log("phase_fallback=" .. tostring(M.currentCaps()))
+          return true
+        end
+        return false
+      end)
+    elseif action == "phase_helper" then
+      M.audio:start()
+      waitFor(id, function()
+        if M.audio.state == "ready" then
+          assert(M.currentCaps() == 0x37, "caps po probe")
+          assert(M.audio:supports("avif") and M.audio:supports("audioDecode"))
+          assert(M.audio:supports("opus") and M.audio:supports("diet"))
+          return true
+        end
+        return false
+      end)
+    elseif action == "phase_pair" then
+      pair(id)
+    elseif action == "phase_text" or action == "post_restart_text" then
+      local result = L.sendText(contact(), argument)
+      assert(result and result.ok, result and result.reason or "brak wyniku")
+      finish(id, true, action)
+    elseif action == "expect_text" then
+      waitFor(id, function() return findEntry(contact(), argument, "in") ~= nil end)
+    elseif action == "phase_image" then
+      sendImage(id, argument)
+    elseif action == "expect_image" then
+      waitFor(id, function()
+        for _, entry in ipairs(contact().history) do
+          if entry.dir == "in" and entry.image and entry.image.path then
+            local f = io.open(entry.image.path, "rb")
+            if f then local data = f:read("*a"); f:close(); assert(#data > 0) end
+            return true
+          end
+        end
+        return false
+      end)
+    elseif action == "phase_voice" then
+      sendVoice(id, argument)
+    elseif action == "expect_voice" then
+      waitFor(id, function()
+        for _, entry in ipairs(contact().history) do
+          if entry.dir == "in" and entry.voice then
+            assert(entry.voice.codecId == 6, "nie wybrano Opus-diet")
+            assert(entry.voice.bitstream and #entry.voice.bitstream > 0)
+            return true
+          end
+        end
+        return false
+      end)
+    elseif action == "phase_reaction" then
+      local entry = assert(findEntry(contact(), "native-basic", "in"))
+      assert(L.canReact(contact(), entry), "reakcja zablokowana")
+      L.sendReaction(contact(), entry, 0) -- 👍, identyfikator 0 z palety WIRE-v2
+      finish(id, true, "reaction")
+    elseif action == "expect_reaction" then
+      waitFor(id, function()
+        local entry = findEntry(contact(), "native-basic", "out")
+        return entry and entry.reactions and #entry.reactions > 0
+      end)
+    elseif action == "phase_ttl" then
+      require("arkszept.storage").saveTtlSec(peer, 30)
+      local result = L.sendText(contact(), "native-ttl")
+      assert(result and result.ok and result.entry.ttlSec == 30)
+      waitFor(id, function() return findEntry(contact(), "native-ttl") == nil end, 40)
+    elseif action == "expect_ttl" then
+      local revealed = false
+      waitFor(id, function()
+        local entry = findEntry(contact(), "native-ttl", "in")
+        if entry and not revealed then L.revealTimed(contact(), entry); revealed = true end
+        return revealed and entry == nil and findEntry(contact(), "native-ttl", "in") == nil
+      end, 40)
+    elseif action == "restart_prepare" then
+      local c = contact()
+      c.voiceMuted = true
+      require("arkszept.storage").saveTtlSec(peer, 30)
+      require("arkszept.storage").saveContacts(M.contacts)
+      finish(id, true, "settings")
+    elseif action == "phase_restart" then
+      verifyRestart(id)
+    elseif action == "stop_helper" then
+      M.audio:stopAll("native-fallback")
+      assert(M.currentCaps() == 0x12)
+      finish(id, true, "stopped")
+    elseif action == "save" then
+      local ok, path = saveProfile()
+      assert(ok, tostring(path))
+      log("saveProfile=" .. tostring(path))
+      finish(id, true, path)
+    elseif action == "close" then
+      assert(saveProfile())
+      finish(id, true, "close")
+      tempTimer(2, function() closeMudlet() end)
+    else
+      error("nieznana komenda: " .. tostring(action))
+    end
+  end)
+end
+
+local function tick()
+  local f = io.open(control .. ".command", "rb")
+  if f then
+    local value = f:read("*a"); f:close()
+    if value ~= "" and value ~= lastCommand then
+      lastCommand = value
+      local id, command = value:match("^(%S+)%s+(.+)$")
+      if id then execute(id, command:gsub("%s+$", "")) end
+    end
+  end
+  tempTimer(0.1, tick)
+end
+
+registerAnonymousEventHandler("sysConnectionEvent", sendLogin)
+registerAnonymousEventHandler("sysInstallPackage", function()
+  tempTimer(0.5, maybeReady)
+end)
+registerAnonymousEventHandler("sysLoadEvent", function()
+  if started then return end
+  started = true
+  tempTimer(0.2, function()
+    sendLogin()
+    local marker = io.open(root .. "/expect-restart", "rb")
+    if marker then marker:close() end
+    if not (arkszept and arkszept.wiring) then
+      if marker then
+        append(control .. ".done", "boot FAIL paczka nie zostala zachowana w profilu\n")
+      else
+        local ok, err = installPackage(packagePath)
+        log("installPackage=" .. tostring(ok) .. " " .. tostring(err))
+      end
+    end
+    maybeReady()
+    tick()
+  end)
+end)

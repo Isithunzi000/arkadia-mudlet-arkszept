@@ -2,9 +2,10 @@
 
 ArkSzept — szeptnik szyfrowany end-to-end (X25519 + ratchet v2) dla klienta
 Mudlet na Arkadii MUD (arkadia.rpg.pl). Stabilne wydanie 1.1.1 nie jest jeszcze pełnym portem 1:1 pluginu `arkadia-dargoth-arkszept` v4.0.15. Bieżące drzewo robocze
-po F8 zawiera także produkcyjny VoS, pełny pipeline IoS z helperem oraz
-dynamiczne caps zależne od rzeczywistych możliwości helpera; natywne E2E
-i kolejne wydanie pozostają osobnymi falami. Wiążący audyt i plan domknięcia:
+po F9A zawiera także produkcyjny VoS, pełny pipeline IoS z helperem, dynamiczne
+caps oraz zielone natywne E2E dwóch instancji Mudleta 5.0.1 z syntetycznym
+Telnet/GMCP. Fizyczny mikrofon/odsłuch, żywa Arkadia, drugi klient i kolejne
+wydanie pozostają osobnymi falami. Wiążący audyt i plan domknięcia:
 `docs/PARYTET-F0.md`; kontrakt helpera: `docs/HELPER-AUDIO.md`.
 
 Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD

@@ -1,0 +1,65 @@
+"""Kontrakt natywnego E2E F9A; wykonanie wymaga prawdziwego Mudleta 5.0.1."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+NATIVE = ROOT / "tests" / "native"
+
+
+class NativeE2EContractTest(unittest.TestCase):
+    def test_runner_covers_two_profiles_media_restart_and_fallback(self):
+        for name in ("run_native.py", "runner.lua", "fake_arkadia.py"):
+            self.assertTrue((NATIVE / name).is_file(), f"brak tests/native/{name}")
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        for marker in (
+            "sysInstallPackage", "sysLoadEvent", "gmcp.Char.Name",
+            "phase_pair", "phase_media", "phase_restart", "phase_fallback",
+            "saveProfile", "contact_after_restart", "session_after_restart",
+            "history_after_restart", "settings_after_restart",
+            "image.decode", "audio.decode", "audio.encode",
+        ):
+            self.assertIn(marker, runner)
+
+    def test_native_workflow_uses_pinned_mudlet_and_local_gate(self):
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        self.assertIn("Mudlet-5.0.1-linux-x64.AppImage.tar", workflow)
+        self.assertIn("SHA256SUMS.txt", workflow)
+        self.assertIn("sha256sum -c", workflow)
+        self.assertIn("xvfb-run", workflow)
+        self.assertIn("tests/test_native_e2e.py", workflow)
+        self.assertIn("ARKSZEPT_MUDLET_BINARY", workflow)
+        self.assertIn("scripts/build_xml.py", workflow)
+        self.assertIn("scripts/validate_xml.py", workflow)
+        # CI buduje helper ze zrodel w czystym katalogu, nie uzywa artefaktow checkout.
+        self.assertIn("rm -rf helper-artifacts/linux-x86_64", workflow)
+        self.assertIn("helper/ha0/fetch_deps.py", workflow)
+        self.assertIn("cmake --build", workflow)
+        self.assertIn("scripts/bundle_helper.py", workflow)
+        self.assertIn("helper-artifacts/linux-x86_64", workflow)
+        self.assertIn("arkszept-audio\" probe", workflow)
+
+    def test_restart_marker_has_one_shared_path(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        self.assertIn('self.control / "expect-restart"', orchestrator)
+        self.assertIn('root .. "/expect-restart"', runner)
+        self.assertNotIn('control .. "/expect-restart"', runner)
+
+    @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
+                         "wymaga sciezki do prawdziwego Mudleta 5.0.1")
+    def test_native_mudlet_5_0_1(self):
+        env = os.environ.copy()
+        env["ARKSZEPT_NATIVE_E2E"] = "1"
+        result = subprocess.run(
+            [sys.executable, str(NATIVE / "run_native.py"),
+             "--mudlet", os.environ["ARKSZEPT_MUDLET_BINARY"]],
+            cwd=ROOT, env=env, timeout=1200,
+        )
+        self.assertEqual(result.returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

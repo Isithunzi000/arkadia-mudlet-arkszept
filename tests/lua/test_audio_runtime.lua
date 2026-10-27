@@ -123,6 +123,23 @@ test("brak API hosta jest degradacja, nie wyjatkiem ladowania", function()
   eq(r.error.code, "HOST_UNAVAILABLE")
 end)
 
+test("natywny Mudlet bez mudlet.os uzywa getOS do probe helpera", function()
+  local oldMudlet, oldGetOS = rawget(_G, "mudlet"), rawget(_G, "getOS")
+  _G.mudlet = {}
+  _G.getOS = function() return "linux" end
+  local supervisor = {}
+  function supervisor:start(path, args, options, callback)
+    callback(probeResult())
+    return { resultPath = "/profil/probe.json" }
+  end
+  local r = runtimeModule.new({ home = "/p", supervisor = supervisor })
+  local ok, err = pcall(function() r:start() end)
+  _G.mudlet, _G.getOS = oldMudlet, oldGetOS
+  eq(ok, true, tostring(err))
+  eq(r.state, "ready", "Mudlet 5.0.1 udostepnia getOS(), nie mudlet.os")
+  eq(r.info.id, "linux-x86_64")
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS audio-runtime/" .. t.name) end
   print("AUDIO RUNTIME OK: " .. #tests .. " grup")

@@ -130,7 +130,7 @@ Arkadia pozostają w F9.
 | VOS-026 | Cooldown 120 s wspólny dla mic/file, start po udanej nodze | GOTOWE | persist + clamp + negatywy, F5 |
 | VOS-027 | Odbiór tworzy wpis z bitstreamem i dekoduje codec 0/1/2/6 | GOTOWE | ramka VOICE, decode→play i goldeny helpera, F6 |
 | VOS-028 | autoplay domyślnie ON; zapisane OFF blokuje wyłącznie automatyczne odtwarzanie | GOTOWE | RED→GREEN loadera, F6 |
-| VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | CZĘŚCIOWE | mute + ręczny replay gotowe F6; natywny restart F9 |
+| VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | GOTOWE | mute + ręczny replay F6; natywny restart odzyskuje voiceMuted F9A |
 | VOS-030 | Sekwencyjna kolejka odtwarzania, cap 4 z grającym wpisem | GOTOWE | kolejka, błąd bez retry i kontynuacja, F6 |
 | VOS-031 | ręczny replay omija cap, mute i autoplay | GOTOWE | replay po odrzuceniu auto i przy pełnej kolejce, F6 |
 | VOS-032 | Zmiana kontaktu, WIPE i teardown przerywają właściwe odtwarzanie | CZĘŚCIOWE | abort/purge i późne callbacki F6; natywny teardown F9 |
@@ -174,7 +174,7 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 
 ## 6. Helper, platforma, dystrybucja i końcowe dowody
 
-| ID | Funkcja ground truth | Stan po F8 | Dowód / zakres |
+| ID | Funkcja ground truth | Stan po F9A | Dowód / zakres |
 |---|---|---|---|
 | PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | GOTOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
 | PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | GOTOWE | build + golden F2; capture miniaudio bez fizycznego urządzenia, odsłuch ownera F9 |
@@ -186,7 +186,7 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 | PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | BRAK | inspekcja paczki i notices, F4/F10 |
 | PLAT-009 | Brak helpera daje jasną degradację i nie reklamuje VoS/AVIF/diet | GOTOWE | baza `0x12`, negatywy capabilities i zachowanie sesji/historii, F8 |
 | PLAT-010 | Cross-client Mudlet ↔ `dg`/WWW: głos, AVIF, WebP i reakcje | GOTOWE | produkcyjne oba klienty, prawdziwy helper/WASM, 7/7 w harnessie F8 |
-| PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | pełny E2E po F9; obecny restart obejmuje bazę |
+| PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | F9A: media, reakcje, TTL, restart, fallback/recovery; PTT, kolejka, WIPE i żywa Arkadia w F9B |
 | PLAT-012 | Żywa Arkadia, pełne bramki, wersja i GitHub Release jako jedno | BRAK | F9/F10 |
 
 ## 7. Zamrożona kolejność wykonania
@@ -199,7 +199,7 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 6. **F6** — odbiór VoS: wpisy RAM-only, autoplay ON, kolejka i replay.
 7. **F7** — pełny IoS: decode/re-encode, AVIF/WebP, preview, gray i TTL.
 8. **F8** — caps `0x37` dopiero po funkcjach oraz cross-client.
-9. **F9** — natywne E2E, restart i żywa Arkadia.
+9. **F9A/F9B** — natywne E2E i restart; następnie fizyczny sprzęt, żywa Arkadia i drugi klient.
 10. **F10** — wersja, paczka, release i raport zamknięcia.
 
 Każda fala zaczyna się od lokalnego RED na starym kodzie, a kończy pełnym

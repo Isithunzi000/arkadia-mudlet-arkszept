@@ -1,0 +1,81 @@
+name: Native Mudlet E2E
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "helper/ha0/**"
+      - "scripts/bundle_helper.py"
+      - "tests/native/**"
+      - "tests/test_native_e2e.py"
+      - "dist/**"
+      - ".github/workflows/native-e2e.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "helper/ha0/**"
+      - "scripts/bundle_helper.py"
+      - "tests/native/**"
+      - "tests/test_native_e2e.py"
+      - "dist/**"
+      - ".github/workflows/native-e2e.yml"
+  workflow_dispatch:
+
+jobs:
+  native-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: XML paczki ze zrodel
+        run: |
+          python3 scripts/build_xml.py
+          python3 scripts/validate_xml.py
+
+      - name: System GUI dla prawdziwego Mudleta
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libxkbcommon-x11-0 libxcb-cursor0 \
+            cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev
+
+      - name: Helper Linux ze zrodel repo
+        run: |
+          set -euo pipefail
+          python3 helper/ha0/fetch_deps.py --dir "$RUNNER_TEMP/arkszept-deps" > "$RUNNER_TEMP/deps-output.txt"
+          args=()
+          while IFS= read -r line; do args+=("-D$line"); done < <(grep -E '^[A-Z0-9_]+=' "$RUNNER_TEMP/deps-output.txt")
+          cmake -S helper/ha0 -B helper/ha0/build-ci \
+            -DCMAKE_BUILD_TYPE=Release -DARKSZEPT_TEST_HOOKS=OFF "${args[@]}"
+          cmake --build helper/ha0/build-ci --parallel 2
+          rm -rf helper-artifacts/linux-x86_64
+          python3 scripts/bundle_helper.py --platform linux \
+            --binary helper/ha0/build-ci/arkszept-audio --output helper-artifacts/linux-x86_64
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$PWD/helper-artifacts/linux-x86_64/arkszept-audio" probe
+
+      - name: Oficjalny Mudlet 5.0.1 AppImage
+        run: |
+          base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.0.1"
+          curl -fL --retry 3 -o Mudlet-5.0.1-linux-x64.AppImage.tar \
+            "$base/Mudlet-5.0.1-linux-x64.AppImage.tar"
+          curl -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
+          sha256sum -c SHA256SUMS.txt --ignore-missing
+          tar -xf Mudlet-5.0.1-linux-x64.AppImage.tar
+          chmod +x Mudlet.AppImage
+          ./Mudlet.AppImage --appimage-extract
+          xvfb-run -a "$PWD/squashfs-root/AppRun" --version
+
+      - name: Natywne E2E dwóch profili
+        env:
+          ARKSZEPT_MUDLET_BINARY: ${{ github.workspace }}/squashfs-root/AppRun
+        run: python3 -m unittest -v tests.test_native_e2e.NativeE2EContractTest.test_native_mudlet_5_0_1
+
+      - name: Logi natywnego E2E po błędzie
+        if: failure()
+        # actions/upload-artifact v4.4.3
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808
+        with:
+          name: native-e2e-logs
+          path: /tmp/arkszept-f9a-native-*
+          if-no-files-found: ignore

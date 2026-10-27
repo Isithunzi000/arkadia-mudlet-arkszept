@@ -496,9 +496,9 @@ end
 -- ======================= A1/A2: echa i kontrolki =======================
 
 -- Zegar milisekundowy (okno SEND_ERROR_WINDOW_MS). Adaptacja (M4-D6):
--- rp ma Date.now(); w Mudlecie najblizej getEpoch() z birnikiem.
+-- rp ma Date.now(); getEpoch() w Mudlecie zwraca sekundy z ulamkiem.
 function M.nowMs()
-  if type(getEpoch) == "function" then return getEpoch() end
+  if type(getEpoch) == "function" then return getEpoch() * 1000 end
   return os.time() * 1000
 end
 

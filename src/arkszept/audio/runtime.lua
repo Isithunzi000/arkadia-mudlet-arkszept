@@ -27,7 +27,16 @@ end
 
 local function defaultOs()
   local mudlet = rawget(_G, "mudlet")
-  return type(mudlet) == "table" and mudlet.os or ""
+  if type(mudlet) == "table" and type(mudlet.os) == "string" and mudlet.os ~= "" then
+    return mudlet.os
+  end
+  -- Mudlet 5.0.1 ma globalne getOS(); mudlet.os nie jest ustawiane.
+  local getOS = globalFunction("getOS")
+  if getOS then
+    local ok, value = pcall(getOS)
+    if ok and type(value) == "string" then return value end
+  end
+  return ""
 end
 
 local function defaultDecode()
