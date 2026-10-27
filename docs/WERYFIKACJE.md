@@ -2746,3 +2746,9 @@ F9A nie jest dowodem fizycznego mikrofonu ani fizycznego odsłuchu; wynik jawnie
 `physicalMicrophone=false` i `physicalPlayback=false`. Nie obejmuje też żywej Arkadii,
 drugiego klienta ani scenariuszy F9B. Wersja pozostaje `1.1.1`; paczka wydania i
 GitHub Release należą do F10.
+
+Pierwszy natywny run CI `40496836529` dotarł do oficjalnego AppImage, ale czyste
+Ubuntu 24.04 odrzuciło start przez brak `libOpenGL.so.0` (exit 127 przed E2E).
+Nowy strażnik dał lokalne RED na braku `libopengl0` w workflow; dodanie pakietu
+systemowego i parsowanie YAML przechodzą focused GREEN. Nie zmieniono scenariusza
+ani asercji E2E.
