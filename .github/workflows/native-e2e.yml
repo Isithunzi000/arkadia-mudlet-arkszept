@@ -38,7 +38,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth libxkbcommon-x11-0 libxcb-cursor0 \
-            cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev libopengl0
+            cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev libopengl0 libegl1 libgl1
 
       - name: Helper Linux ze zrodel repo
         run: |

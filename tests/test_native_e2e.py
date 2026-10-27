@@ -30,6 +30,8 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("sha256sum -c", workflow)
         self.assertIn("xvfb-run", workflow)
         self.assertIn("libopengl0", workflow)
+        self.assertIn("libegl1", workflow)
+        self.assertIn("libgl1", workflow)
         self.assertIn("tests/test_native_e2e.py", workflow)
         self.assertIn("ARKSZEPT_MUDLET_BINARY", workflow)
         self.assertIn("scripts/build_xml.py", workflow)

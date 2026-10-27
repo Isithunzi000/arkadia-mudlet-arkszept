@@ -2751,4 +2751,6 @@ Pierwszy natywny run CI `40496836529` dotarł do oficjalnego AppImage, ale czyst
 Ubuntu 24.04 odrzuciło start przez brak `libOpenGL.so.0` (exit 127 przed E2E).
 Nowy strażnik dał lokalne RED na braku `libopengl0` w workflow; dodanie pakietu
 systemowego i parsowanie YAML przechodzą focused GREEN. Nie zmieniono scenariusza
-ani asercji E2E.
+ani asercji E2E. Kolejny run `40497563799` przeszedł instalację OpenGL, ale start
+wymagał jeszcze `libEGL.so.1`. Strażnik zestawu `libegl1` + `libgl1` dał lokalne
+RED; uzupełnienie zależności GL przechodzi focused GREEN i parsowanie YAML.
