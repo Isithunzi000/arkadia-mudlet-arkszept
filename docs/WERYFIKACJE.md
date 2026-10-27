@@ -2793,3 +2793,28 @@ Nadal opisuje syntetyczny serwer Telnet/GMCP i jawnie zawiera
 mikrofonu, fizycznego odsłuchu, PTT/fokusu, żywej Arkadii ani drugiego klienta.
 Protokół tych dowodów znajduje się w `docs/F9B-PROTOKOL.md`. F9B pozostaje otwarte;
 wersja pozostaje `1.1.1`, a paczka wydania i GitHub Release należą do F10.
+
+
+## §72 — FALA 10: przygotowanie release 1.2.0 (2026-10-27)
+
+Właściciel zielonym światłem zmienił kolejność końcówki: release F10 poprzedza
+fizyczne testy właścicielskie F9B. Nie zamyka to F9B i nie zmienia automatycznych
+wyników w dowody sprzętowe. Punkt wyjścia to HEAD
+`8c1ad91c854b0fe15bee0995cef8d91d8309ff7a`, mirror zgodny ze zdalnym drzewem
+oraz zielone Tests, Validate XML i Native Mudlet E2E.
+
+Strażnik `TestReleaseVersion.test_version_is_release` zmieniono najpierw na oczekiwanie
+1.2.0 i uruchomiono na starym kodzie. Lokalny RED: `AssertionError: '1.1.1' != '1.2.0'`,
+RC=1. Następnie `version.lua` otrzymało 1.2.0, a stempel builda 27-10-2026. Oba testy
+wersji są GREEN; wersja w `config.lua` i `PLUGIN_VERSION` pochodzi z tego samego źródła.
+
+Audyt artefaktów potwierdził 68 plików w czterech platformach. Rozmiar i SHA-256 każdego
+pliku są zgodne z manifestem runu `40390286001`; paczka zawiera biblioteki, licencje,
+piny oraz źródła rebuild/relink. Dwa kolejne buildy dały identyczny SHA-256 `.mpackage`
+`a3bb2bf20ce1e5f8af3eba72c2df92faa55301bcdaf2fa42be2394d270d67baa`.
+SHA-256 XML to `8911ec811d93b86c8d97a84e06ae5cd8dabe6bfd24452e8f71ce6b18a77c48a5`.
+Inspekcja ZIP i walidacja XML przechodzą. Notatki wydania są w `docs/RELEASE-1.2.0.md`.
+
+Tag `v1.2.0`, GitHub Release i readback assetów pozostają jednostką wykonywaną po pełnych
+lokalnych bramkach i zielonym CI. Fizyczny mikrofon/odsłuch, PTT/fokus oraz żywa Arkadia
+z drugim klientem pozostają otwarte w F9B również po release.

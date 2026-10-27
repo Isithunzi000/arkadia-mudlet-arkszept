@@ -53,5 +53,6 @@ Pełne standardowe teksty Apache-2.0, Artistic, CC0-1.0, GFDL-1.2, GPL-2,
 GPL-3 i LGPL-3 znajdują się obok informacji copyright, także gdy oryginalny
 plik pakietu systemowego zawiera jedynie odsyłacz do takiego tekstu.
 
-Ten materiał należy do etapu HA2, ale sam nie zamyka integracji HA2.
-Publiczne caps pozostają `0x12`; obecność helpera nie oznacza gotowego VoS.
+Integracja HA2 jest zakończona. Caps są dynamiczne: `0x12` bez gotowego
+helpera oraz `0x37` dopiero po potwierdzeniu wymaganych możliwości przez probe.
+Obecność binarium bez udanego probe nie włącza VoS, AVIF ani Opus-diet.

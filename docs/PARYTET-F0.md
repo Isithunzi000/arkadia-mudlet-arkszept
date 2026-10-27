@@ -1,8 +1,9 @@
 # FALA 0 — macierz parzystości ArkSzept `dg` 4.0.15 ↔ Mudlet
 
-Data audytu: 2026-10-24. Dokument wykonawczy dla fal F1–F10; nie jest
-deklaracją, że opisane funkcje już działają. Bieżący port 1.1.1 jest bazą
-stabilizacyjną, nie ukończonym portem 1:1.
+Data audytu: 2026-10-24; aktualizacja release F10: 2026-10-27. Dokument
+wykonawczy dla fal F1–F10; nie jest deklaracją, że opisane funkcje już działają.
+Wydanie 1.2.0 zawiera zielone automatyczne dowody portu, ale fizyczne F9B pozostaje
+otwarte, więc nie jest jeszcze deklaracją końcowego, sprzętowo zweryfikowanego 1:1.
 
 Ground truth: `Isithunzi000/arkadia-dargoth-arkszept` v4.0.15, commit
 `6050cd8a2c1e26746c532155aaa241a5205ddb35`. Podstawa audytu: `index.ts`,
@@ -30,7 +31,9 @@ Pozycje GOTOWE pozostają objęte regresją; pozostałe mają przypisaną falę.
 
 Port jest ukończony dopiero po przejściu wszystkich pozycji, pełnych bramek,
 testów dwóch natywnych instancji, restartu, cross-client z `dg`/WWW i żywej
-Arkadii. Release pełnego portu jest odrębną, ostatnią jednostką F10.
+Arkadii. F10 dostarcza wersję, paczkę i release 1.2.0; zgodnie z decyzją właściciela
+fizyczne testy F9B mogą nastąpić po tym wydaniu, lecz pozostają warunkiem zamknięcia
+pełnego portu i nie są zastępowane przez automatyczne E2E.
 
 ## 2. Rdzeń, protokół i transport
 
@@ -133,8 +136,8 @@ Arkadia pozostają w F9.
 | VOS-029 | Mute per kontakt persistowane; blokuje tylko autoplay | GOTOWE | mute + ręczny replay F6; natywny restart odzyskuje voiceMuted F9A |
 | VOS-030 | Sekwencyjna kolejka odtwarzania, cap 4 z grającym wpisem | GOTOWE | kolejka, błąd bez retry i kontynuacja, F6 |
 | VOS-031 | ręczny replay omija cap, mute i autoplay | GOTOWE | replay po odrzuceniu auto i przy pełnej kolejce, F6 |
-| VOS-032 | Zmiana kontaktu, WIPE i teardown przerywają właściwe odtwarzanie | CZĘŚCIOWE | abort/purge i późne callbacki F6; natywny teardown F9 |
-| VOS-033 | Wpisy i bitstreamy głosu są RAM-only; nie wolno ich persistować | CZĘŚCIOWE | zapis bez voice i zachowany replay w RAM F6; natywny restart F9 |
+| VOS-032 | Zmiana kontaktu, WIPE i teardown przerywają właściwe odtwarzanie | GOTOWE | abort/purge i późne callbacki F6; natywne WIPE i teardown F9 |
+| VOS-033 | Wpisy i bitstreamy głosu są RAM-only; nie wolno ich persistować | GOTOWE | zapis bez voice i replay w RAM F6; natywny restart F9A/F9B |
 | VOS-034 | TTL nigdy nie usuwa głosu; WIPE czyści wpisy i bitstreamy natychmiast | GOTOWE | TTL/WIPE/reload, F6 |
 | VOS-035 | Replay dostępny dowolnie w ramach bieżącej sesji | GOTOWE | wielokrotny replay tego samego wpisu, F6 |
 
@@ -174,20 +177,20 @@ Pełne drabinki presetów, pipeline pluginu i wysyłka pozostają w F3/F7.
 
 ## 6. Helper, platforma, dystrybucja i końcowe dowody
 
-| ID | Funkcja ground truth | Stan po F9A | Dowód / zakres |
+| ID | Funkcja ground truth | Stan F9/F10 | Dowód / zakres |
 |---|---|---|---|
 | PLAT-001 | Jeden CLI `arkszept-audio` zamiast rozproszonych binariów | GOTOWE | natywny spike i probe F2; pełny produkcyjny CLI F3 |
 | PLAT-002 | HA0: natywny spike mikrofonu, kodeków i obrazów | GOTOWE | build + golden F2; capture miniaudio bez fizycznego urządzenia, odsłuch ownera F9 |
 | PLAT-003 | Produkcyjny helper: miniaudio, codec2, libopus, libwebp, libavif | GOTOWE | pełne komendy i testy, F3 |
-| PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | CZĘŚCIOWE | artefakty per OS/arch, F3/F10 |
-| PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | CZĘŚCIOWE | adaptery OS + negatywy, F3/F9 |
-| PLAT-006 | Loader wykrywa OS/arch, wersję i możliwości bez shell injection | BRAK | probe + błędy + timeout, F4 |
+| PLAT-004 | Windows x86_64, Linux x86_64, macOS arm64 i macOS x86_64 | GOTOWE | cztery kompletne artefakty, manifesty i inspekcja paczki F10 |
+| PLAT-005 | PTT release, focus/blur, schowek binarny i limity procesów | CZĘŚCIOWE | adaptery OS + negatywy F3/F5; fizyczny PTT/fokus pozostaje w F9B |
+| PLAT-006 | Loader wykrywa OS/arch, wersję i możliwości bez shell injection | GOTOWE | probe, błędy, timeout i degradacja F4; diagnostyka spawn F9A |
 | PLAT-007 | Dynamiczne caps wynikają z realnych możliwości | GOTOWE | macierz probe, degradacja/recovery i PAIR `0x37`, F8 |
-| PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | BRAK | inspekcja paczki i notices, F4/F10 |
+| PLAT-008 | Pakiet zawiera właściwe binaria, licencje i ofertę źródeł LGPL | GOTOWE | inspekcja paczki, notices, piny i źródła rebuild/relink F4/F10 |
 | PLAT-009 | Brak helpera daje jasną degradację i nie reklamuje VoS/AVIF/diet | GOTOWE | baza `0x12`, negatywy capabilities i zachowanie sesji/historii, F8 |
 | PLAT-010 | Cross-client Mudlet ↔ `dg`/WWW: głos, AVIF, WebP i reakcje | GOTOWE | produkcyjne oba klienty, prawdziwy helper/WASM, 7/7 w harnessie F8 |
 | PLAT-011 | Dwie natywne instancje: media, PTT, kolejka, TTL, WIPE i restart | CZĘŚCIOWE | F9A/F9B automatycznie: media, reakcje, kolejka, TTL, WIPE, restart, fallback/recovery; fizyczny PTT/mikrofon/odsłuch i żywa Arkadia nadal w F9B |
-| PLAT-012 | Żywa Arkadia, pełne bramki, wersja i GitHub Release jako jedno | BRAK | F9/F10 |
+| PLAT-012 | Żywa Arkadia, pełne bramki, wersja i GitHub Release jako jedno | CZĘŚCIOWE | F10: wersja, paczka, bramki i release; żywa Arkadia pozostaje otwartym F9B |
 
 ## 7. Zamrożona kolejność wykonania
 

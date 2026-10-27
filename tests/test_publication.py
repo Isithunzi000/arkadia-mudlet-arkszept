@@ -83,7 +83,8 @@ class TestPublicationReady(unittest.TestCase):
 class TestReleaseVersion(unittest.TestCase):
     """Wersja wydania: version.lua to jedyne zrodlo prawdy; generowany
     XML (PLUGIN_VERSION) i config.lua w paczce musza sie zgadzac; wersja
-    == 1.1.0 (PLAN.md M12c-5: pelna parzystosc z dg 4.0.15 poza VoS)."""
+    == 1.2.0 (F10: release z pelnym VoS/IoS i natywnym E2E; fizyczne F9B
+    pozostaje osobnym dowodem wlascicielskim)."""
 
     @classmethod
     def setUpClass(cls):
@@ -110,7 +111,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.1.1")
+        self.assertEqual(self.version, "1.2.0")
 
 
 class TestThirdPartyNotices(unittest.TestCase):
