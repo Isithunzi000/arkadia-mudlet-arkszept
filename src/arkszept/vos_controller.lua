@@ -6,6 +6,45 @@ local utf8 = require("arkszept.utf8")
 local M = {}
 local function failure(code, message) return { code = code, message = message } end
 
+-- =================== F1: brzmienia kanoniczne panelu VoS ===================
+-- Sekcja paritetu tekstow 1:1 z katalogiem 332 (dg 4.0.25 / www 1.5.16),
+-- znak w znak. Kontroler jest warstwa wewnetrzna (komunikaty ASCII —
+-- patrz failure() ponizej); powierzchnie uzytkownika tych brzmien
+-- (statusy, tooltipy, placeholder podgladu) dochodza z logika Fal 2-4.
+-- Kolejnosc: komunikaty statusu, tooltipy, etykiety podgladu, kody
+-- powodow wewnetrznych (www reason), placeholder.
+-- ---------------------------------------------------------------------------
+local VOS_TEXTS = {
+  -- statusy nagrywania/preview (dg index.ts:6402-6790, www logic)
+  MIC_DENIED = "Brak dostępu do mikrofonu — sprawdź uprawnienia przeglądarki", -- dg 6402; www 2248
+  REC_ERROR = "Błąd nagrywania",                        -- dg 6476; www 2274
+  PREVIEW_PLAY_ERROR = "Błąd odtwarzania podglądu",     -- dg 6589; www 2359
+  DECODE_UNSUPPORTED = "Format nieobsługiwany — nie da się zdekodować pliku audio", -- dg 6783; www 2518
+  NO_AUDIO_ADAPTER = "Głos niedostępny — brak adaptera audio", -- www 2181
+  REC_UNAVAILABLE = "Nagrywanie niedostępne",           -- dg 2078; www 4053
+  CANCELLED = "Wiadomość głosowa anulowana",            -- dg 6736; www 2305
+  TOO_QUIET_FILE = "Za cicho — plik nie zawiera słyszalnego dźwięku", -- dg 6790
+  NEEDS_ENCRYPTION = "Wiadomości głosowe wymagają szyfrowania — włącz „Szyfruj szepty”", -- dg 4894; www 2177
+  -- wskazniki nagrywania (dg 6438-6439; www 2238-2239)
+  REC_TOGGLE = "Nagrywanie… kliknij ponownie 🎤, aby zakończyć (",
+  REC_PTT = "Nagrywanie… puść klawisz, aby zakończyć (",
+  -- tooltipy i przyciski panelu (dg 6880-6976; www panel)
+  CUT_TO = "Nagranie przycięte do",                     -- dg 6880; www 3016
+  DISCARD = "Porzuć nagranie",                          -- dg 6976; www 3107
+  PREVIEW_TITLE = "Wiadomość głosowa — podgląd",        -- dg 6851
+  SEND_TIP = "Wyślij wiadomość głosową do wskazanych odbiorców", -- dg 6965; www 3094
+  CAPTION_PLACEHOLDER = "np. atakujemy o świcie",       -- dg 6918; www 3054
+  -- etykiety podgladu (dg 6889; www 3024/2235)
+  QUALITY_SUFFIX = "s · jakość:",
+  MULTI_SUFFIX = "s — wielu odbiorców",
+  -- kody powodow wewnetrznych (www logic — runBusy/status)
+  REASON_NO_PREVIEW = "brak podglądu",                  -- www 2366
+  REASON_REC_ERROR = "błąd nagrywania",                 -- www 2275
+  REASON_UNSUPPORTED = "format nieobsługiwany",         -- www 2519
+  REASON_CRYPTO_OFF = "szyfrowanie wyłączone",          -- www 2178
+}
+M.VOS_TEXTS = VOS_TEXTS
+
 local function defaultNextPath(directory)
   local n = 0
   return function()

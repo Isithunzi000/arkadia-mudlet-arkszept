@@ -240,8 +240,7 @@ local function renderBanner(c)
       text = text,
       title = text, -- ellipsis ucina — pelna tresc do tooltipu (W1)
       action = "Napraw szyfrowanie",
-      actionTooltip = "Wysyła do rozmówcy sygnał naprawy i kasuje parowanie"
-        .. " po Twojej stronie",
+      actionTooltip = "Wysyła do rozmówcy sygnał naprawy i kasuje parowanie po Twojej stronie", -- 1 linia: brzmienie F1 (dg 3912)
       qss = QSS.banner,
     }
   end
@@ -259,8 +258,7 @@ local function renderBanner(c)
         -- B6: jawne odrzucenie oferty — rozmowca dostaje PAIR_REJECT
         -- (rp baner oferty, index.ts:3958-3963; tooltipe werbatim)
         action2 = "Odrzuć",
-        action2Tooltip = "Odrzucasz ofertę parowania — rozmówca dowie się"
-          .. " o odrzuceniu",
+        action2Tooltip = "Odrzucasz ofertę parowania — rozmówca dowie się o odrzuceniu", -- 1 linia: F1 (dg 3935)
         qss = QSS.bannerOffer,
       }
     end
@@ -919,7 +917,8 @@ end
 local function renderContactList()
   local parts = {
     '<input class="arkszept-search" aria-label="Szukaj kontaktu"/>',
-    '<div class="arkszept-contact-list" role="listbox" aria-label="Kontakty">',
+    -- 1:1 dg index.ts:8125 / www panel.js:769 — brzmienie katalogowe F1.
+    '<div class="arkszept-contact-list" role="listbox" aria-label="Lista kontaktów">',
   }
   for i = 1, #M.contacts do
     local c = M.contacts[i]
@@ -1340,6 +1339,59 @@ local TOOL_TTL_TIP = "Znikające wiadomości — wybierz czas"
 local TOOL_TTL_TIP_GATE =
   "Znikające wiadomości wymagają szyfrowania — włącz „Szyfruj szepty”"
 
+-- =================== F1: brzmienia kanoniczne panelu (332) ===================
+-- Sekcja paritetu tekstowego 1:1 z katalogiem 332 (dg 4.0.25 / www
+-- 1.5.16), znak w znak. Część brzmień ma już żywe powierzchnie w tym
+-- module (tooltipy banerów, aria-label listy, walidacja formularza —
+-- wlutowane wprost); reszta czeka na swoje powierzchnie z logiką
+-- kolejnych fal (nagrywanie VoS, podgląd IoS, bindy, stopka). Stałe
+-- poniżej zamrażają brzmienia — podmiana na żywe powierzchnie wymaga
+-- logiki danej fali, nie jest wolna zmiana tekstu.
+-- ---------------------------------------------------------------------------
+local UI_TEXTS = {
+  -- banery strefy rozmowy (dg index.ts:3953, 3356, 8186, 8247)
+  VERIFY_BANNER = "Kod bezpieczeństwa do sprawdzenia — porównaj go z rozmówcą poza grą.", -- dg 3953
+  CHAN_ENCRYPTED_TIP = "Wiadomość szyfrowana",           -- dg 3356; www 2648
+  TTL_CHIP_TIP = "Znikające wiadomości — kliknij, aby zmienić", -- dg 8186; www 866
+  NEW_BELOW = "nowe poniżej",                           -- dg 8247
+  -- akapity pomocy (dg index.ts:4304-4306; www panel.js:1179-1181)
+  HELP_PAIRING = "Sparowanie ustala wspólne klucze szyfrowania z rozmówcą. Od tej chwili wiadomości są szyfrowane — serwer gry nie widzi ich treści.",
+  HELP_CODE = "Kod bezpieczeństwa to 16 cyfr wyliczonych z kluczy obu stron. Porównaj go z rozmówcą poza grą — zgodność kodów potwierdza, że nikt się nie podszywa pod rozmowę.",
+  HELP_ACTIONS = "„Wyczyść rozmowę” usuwa historię u obu stron. „Usuń parowanie” kasuje klucze — rozmowa przestaje być szyfrowana. „Napraw szyfrowanie” naprawia rozjazd kluczy.",
+  -- kompozer (dg index.ts:8259; www panel.js:1984)
+  COMPOSER_PLACEHOLDER = "Treść szeptu",                -- dg 8259; www 1984
+  -- VoS: bramki i wskaźniki (dg index.ts:4890-4901, 2974, 4208, 7332; www)
+  VOS_NEED_PAIR = "Wiadomości głosowe — sparuj najpierw", -- dg 4890; www 3383
+  VOS_PEER_OLD = "Rozmówca ma starszą wersję pluginu bez głosu — sparujcie się ponownie po aktualizacji", -- dg 4892; www 3385
+  VOS_COOLDOWN_PREFIX = "Kolejna wiadomość głosowa za", -- dg 4901; www 3392
+  TTL_TOOL_RECORDING = "Dostępne po zakończeniu nagrywania", -- dg 2974; www 3317
+  IMG_TOOL_RECORDING = "Obrazy — dostępne po zakończeniu nagrywania", -- dg 7332; www 3497
+  SETTINGS_RECORDING = "Ustawienia — dostępne po zakończeniu nagrywania", -- dg 4208; www 1371
+  MIC_ARIA = "Nagraj wiadomość głosową",                -- dg 8045; www 1998
+  -- VoS: podgląd przed wysyłką (dg index.ts:6897-6898, 3542; www 3029-3030)
+  PLAY = "Odtwórz",                                     -- dg 6897; www 3029
+  PLAY_VARIANT_PREFIX = "Odtwórz (",                    -- dg 6897; www 3029
+  PLAY_TIP = "Odsłuch zdekodowanej wiadomości — dokładnie to usłyszy odbiorca", -- dg 6898; www 3030
+  REPLAY = "Odtwórz ponownie",                          -- dg 3542; www 2860
+  -- IoS: tooltipy (www panel.js:3509, 3731)
+  IMG_TOOL_TELEPATHY = "Przez telepatię: max 2 linie",  -- dg 7346; www 3509
+  IMG_OVERLAY_ARIA = "Podgląd obrazu",                  -- dg 7873; www 3731
+  -- multicast: akcje na nodze (dg index.ts:3599; www 2475)
+  MC_DELETE_LEG = "Usuń u odbiorcy",                    -- dg 3599; www 2475
+  -- ustawienia: stopka i bind (dg index.ts:8355-8369, 5188-5229; www)
+  ENCRYPT_LABEL_TIP = "Wyłącza tylko szyfrowanie wychodzące; ustawienie chwilowe (po restarcie klienta zawsze włączone)", -- dg 8355; www 971
+  ENTER_SENDS = "Enter wysyła",                         -- dg 8369
+  BIND_CAPTURE_LABEL = "Ustawianie — naciśnij kombinację klawiszy (Esc anuluje)…", -- dg 5188; www 3871
+  BIND_SET_TIP = "Przechwycenie następnej kombinacji klawiszy", -- dg 5191; www 3874
+  BIND_CLEAR = "Wyczyść bind",                          -- dg 5198; www 3880
+  PTT_MODE_TOGGLE = "Przełącznik",                      -- dg 5217; www 3893
+  PTT_MODE_TIP = "Tryb przełącznika: naciśnij, aby nagrać, i ponownie, aby zakończyć. PTT: przytrzymaj klawisz i mów — puszczenie kończy nagrywanie", -- dg 5224; www 3899
+  PTT_TOGGLED_OFF = "Tryb bindu: przełącznik",         -- dg 5229; www 3904
+  -- kontakty: potwierdzenie usunięcia (dg index.ts:5616; www 1544)
+  CONTACT_DELETE_CONFIRM = "Usunąć kontakt",            -- dg 5616; www 1544
+}
+M.UI_TEXTS = UI_TEXTS
+
 local function renderMicGate()
   -- bramka VoS (caps): obecnosc gate'u pilnowana, disabled runtime
   return '<span class="arkszept-gate" data-gate="mic"></span>'
@@ -1650,7 +1702,7 @@ local function renderPicker()
   parts[#parts + 1] = '<button class="arkszept-picker-radio"'
     .. ' data-event="mc-radio-current" aria-checked="'
     .. (curSel and "true" or "false") .. '">'
-    .. (curSel and "● " or "○ ") .. "Bieżący kontakt (" .. c.name .. ")</button>"
+    .. (curSel and "● Bieżący kontakt (" or "○ Bieżący kontakt (") .. c.name .. ")</button>"
   parts[#parts + 1] = '<button class="arkszept-picker-radio"'
     .. ' data-event="mc-radio-picked" aria-checked="'
     .. (not curSel and "true" or "false") .. '">'
@@ -2426,7 +2478,11 @@ function M.validateContactFields(fields)
   local parts = {}
   if #missing > 0 then parts[#parts + 1] = "Uzupełnij: " .. table.concat(missing, ", ") end
   for _, l in ipairs(invalid) do
-    parts[#parts + 1] = l .. ": tylko litery, bez polskich znaków i spacji (a–z)"
+    -- Imię wprost: brzmienie katalogowe F1 znak w znak (www panel.js:1676;
+    -- runtime identyczny z konkatenacją etykieta + przyrostek).
+    parts[#parts + 1] = (l == "Imię"
+        and "Imię: tylko litery, bez polskich znaków i spacji (a–z)")
+      or (l .. ": tylko litery, bez polskich znaków i spacji (a–z)")
   end
   return false, table.concat(parts, "; ")
 end

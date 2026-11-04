@@ -30,6 +30,14 @@ local ZIP_MAGIC_EOCD = "PK" .. string.char(5, 6)  -- end of central dir
 -- pakietu na podstawie zawartosci, nie nazwy pliku.
 local UPDATE_OWN_XML = "arkadia_mudlet_arkszept.xml"
 
+-- F1: brzmienia kanoniczne banera aktualizacji www (arkszept.js:397,430)
+-- — znak w znak z katalogiem 332. Port powiadamia w konsoli gry (inny
+-- klient, inny UX); powierzchnia banera HTML nie istnieje — stałe
+-- trzymaja brzmienia do czasu ewentualnej wlasnej wersji banera.
+local UPDATE_BANNER_HINT =
+  "Pobierz ZIP, rozpakuj do tego samego folderu, odśwież rozszerzenie."
+local UPDATE_BANNER_LATER = "Później"
+
 local dlHandlers = {}
 local metaPath = nil
 local pkgPath = nil

@@ -5,6 +5,50 @@ local ios = require("arkszept.ios")
 
 local M = {}
 
+-- =================== F1: brzmienia kanoniczne panelu IoS ===================
+-- Sekcja paritetu tekstowego 1:1 z katalogiem 332 (dg 4.0.25 / www
+-- 1.5.16), znak w znak. Kontroler jest warstwa wewnetrzna (komunikaty
+-- ASCII — failure() ponizej); powierzchnie uzytkownika tych brzmien
+-- (statusy, tooltipy, etykiety podgladu) dochodza z logika Fal 3.
+-- Kolejnosc: statusy, tooltipy/przyciski, stany podgladu postepowego
+-- (ios_state.js), kody powodow wewnetrznych (www reason), etykiety.
+-- ---------------------------------------------------------------------------
+local IOS_TEXTS = {
+  -- statusy kompresji/dekodowania (dg index.ts:7396-7750, www logic)
+  COMPRESS_ERROR = "Błąd kompresji obrazu",             -- dg 7464; www 2733
+  DECODE_UNSUPPORTED = "Format nieobsługiwany — nie da się zdekodować obrazu", -- dg 7396
+  COOLDOWN_WAIT = "Kolejny obraz możesz wysłać po zakończeniu odliczania", -- dg 7750; www 2788
+  RETRY_KEEP_LAST = "Nie udało się przetworzyć obrazu. Ostatni dobry podgląd jest zachowany — możesz wybrać obraz ponownie.", -- ios_state.js:27
+  RETRY_DROP = "Nie udało się przetworzyć obrazu. Spróbuj wybrać go ponownie.", -- ios_state.js:29
+  TOO_LARGE = "Obraz jest za duży — nie mieści się w limicie nawet po kompresji", -- dg 7471; www 2742
+  NO_ADAPTER = "Obrazy niedostępne — brak adaptera obrazowego", -- www 2629
+  ONE_RECIPIENT = "Obrazy wysyłasz zawsze do jednej osoby — do bieżącego kontaktu", -- dg 7704; www 3683
+  SCALE_NO_FIT = "W tej skali obraz nie mieści się w limicie linii", -- dg 7573; www 2741
+  -- tooltipy i przyciski panelu (dg index.ts:7611-7720; www panel)
+  PREVIEW_ALT = "Obraz — podgląd",                       -- dg 7611; www 3576
+  PREVIEW_COMPRESSED = "Podgląd obrazu po kompresji",   -- dg 7631; www 3597
+  DISCARD = "Porzuć obraz",                             -- dg 7720; www 3699
+  SEND_TIP = "Wyślij obraz do rozmówcy",                -- dg 7710; www 3690
+  SEND_GRAY = "Wyślij w skali szarości (mniej linii)",  -- dg 7666; www 3641
+  -- stany podgladu postepowego (dg/www ios_state.js)
+  FULL_PENDING = "Poczekaj na obraz pełnej jakości",    -- ios_state.js:25
+  GRAY_RECALC = "Przeliczam na wersję szarą — to chwilę potrwa…", -- ios_state.js:23
+  FAST_PREVIEW = "Szybki podgląd — obraz pełnej jakości jeszcze się przetwarza…", -- ios_state.js:21
+  -- kody powodow wewnetrznych (www logic — runBusy/status)
+  REASON_NO_FINAL = "brak finalnego podglądu",          -- www 2642
+  REASON_COMPRESS = "błąd kompresji",                   -- www 2734
+  REASON_FRAME = "błąd ramki",                          -- www 2811
+  REASON_TELEPATHY = "na telepatię",                    -- dg 7776; www 2818
+  REASON_CAPTION = "podpis za długi",                   -- www 2796
+  REASON_SEND = "wysyłka obrazu",                       -- www 2847
+  REASON_TOO_LARGE = "za duży obraz",                   -- www 2743
+  -- etykiety podgladu (dg/www ios_state.js:151-154, 2819)
+  QUALITY_MARK = "· jakość",                            -- ios_state.js:154
+  GRAY_MARK = "· skala szarości",                       -- ios_state.js:151
+  SHRINK_HINT = "— zmniejsz obraz lub usuń podpis",     -- dg 7776; www 2819
+}
+M.IOS_TEXTS = IOS_TEXTS
+
 local MULTICAST_NOTE = "IoS jest zawsze 1-do-1; picker multicastu jest ignorowany."
 
 local function failure(code, message)

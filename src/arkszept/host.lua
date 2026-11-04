@@ -30,6 +30,13 @@ end
 
 local M = {}
 
+-- F1: brzmienia kanoniczne tooltipow gripu zmiany rozmiaru (www
+-- arkszept_panel.js:4672-4673) — znak w znak z katalogiem 332. Port
+-- uzywa okna natywnego Mudleta (brak gripu HTML); stałe trzymaja
+-- brzmienia na wypadek wlasnej powierzchni zmiany rozmiaru.
+local GRIP_TIP_RESIZE = "Zmień rozmiar"
+local GRIP_TIP_RESIZE_WINDOW = "Zmień rozmiar okna"
+
 -- =================== Prefs (globalne loadPrefs/savePrefs) ===================
 
 local PREFS_FILE = "prefs.lua"

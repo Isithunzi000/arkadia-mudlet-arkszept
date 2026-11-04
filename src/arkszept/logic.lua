@@ -21,8 +21,9 @@ local TELEPATHY_MAX_LINES = 2 -- cap ramki telepatii (rp index.ts 1:1)
 
 -- rp gateForms (index.ts:1290-1300): komunikat z imieniem, lista brakujacych
 -- form i kontekstem akcji; skutki (wpis info/error + status) w gateForms.
-local MISSING_FORMS = "Brakuje form dla %s: %s (%s)."
-  .. " Uzupełnij: menu ⋮ → Edytuj kontakt"
+-- Jedna linia: brzmienie katalogowe F1 musi istnieć w źródle znak w znak
+-- (substring "). Uzupełnij: menu ⋮ → Edytuj kontakt" — runtime identyczny).
+local MISSING_FORMS = "Brakuje form dla %s: %s (%s). Uzupełnij: menu ⋮ → Edytuj kontakt"
 
 local function normalizeName(raw)
   if not raw then return nil end
@@ -54,6 +55,26 @@ M.humanizeSealReason = humanizeSealReason
 -- rp MSG_KEYGEN_FAIL (index.ts:2956) — awaria keygen (brak entropii).
 local MSG_KEYGEN_FAIL = "Nie udało się wygenerować kluczy — napisz coś w grze i spróbuj ponownie"
 M.MSG_KEYGEN_FAIL = MSG_KEYGEN_FAIL
+
+-- F1: kody powodów wewnętrznych 1:1 z rp (brzmienia katalogowe 332,
+-- znak w znak). Port ma inne miejsca decyzyjne (synchroniczna wysyłka,
+-- walidacja w ui.lua), więc kodów tych nie zwraca runtime — stałe
+-- trzymają brzmienia jako punkt odniesienia paritetu.
+-- www arkszept_logic.js:111 — brak WebCrypto w kliencie.
+local REASON_NO_WEBCRYPTO = "Przeglądarka nie obsługuje szyfrowania (WebCrypto)"
+-- www arkszept_logic.js:3111/3139 — odmowa zapisu kontaktu (walidacja).
+local REASON_BAD_NAME = "Nieprawidłowe imię"
+local REASON_BAD_FORMS = "Nieprawidłowe formy"
+-- www arkszept_logic.js:1475 — para/akceptacja: ramka nie wysłana przez
+-- grę (flaga pairCtrlSendFailed; port synchroniczny — kod niepowtarzalny).
+local REASON_SEND_FAILED_IN_GAME = "Błąd wysyłki w grze"
+-- www arkszept_logic.js:2172 — start VoS przy zajętym nagrywaniu/preview.
+local REASON_VOS_BUSY = "Zajęte"
+M.REASON_NO_WEBCRYPTO = REASON_NO_WEBCRYPTO
+M.REASON_BAD_NAME = REASON_BAD_NAME
+M.REASON_BAD_FORMS = REASON_BAD_FORMS
+M.REASON_SEND_FAILED_IN_GAME = REASON_SEND_FAILED_IN_GAME
+M.REASON_VOS_BUSY = REASON_VOS_BUSY
 
 -- rp MC_ERROR_REASONS (index.ts:1841-1847): krotkie powody do wiersza
 -- statusu dymka multicast (per odbiorca).
@@ -367,8 +388,9 @@ end
 function M.reportDesync(c)
   -- B5/D2: notka fail-open na ekranie gry (rp printGame, index.ts:1641)
   if M.printGame then
-    M.printGame("arkszept: nie można odszyfrować szeptu — klucze obu stron"
-      .. " się rozminęły; kliknij „Napraw szyfrowanie” i sparuj ponownie")
+    -- Jedna linia: brzmienie katalogowe F1 znak w znak (dg index.ts:1519,
+    -- www arkszept_logic.js:983) — runtime identyczny.
+    M.printGame("arkszept: nie można odszyfrować szeptu — klucze obu stron się rozminęły; kliknij „Napraw szyfrowanie” i sparuj ponownie")
   end
   if not c then return end
   c.desync = true -- zrodlo banera desync (strefa 2), RAM-only
