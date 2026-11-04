@@ -1,11 +1,16 @@
 # arkadia-mudlet-arkszept
 
 ArkSzept — szeptnik szyfrowany end-to-end (X25519 + ratchet v2) dla klienta
-Mudlet na Arkadii MUD (arkadia.rpg.pl). Wydanie 1.2.0 zawiera produkcyjny VoS,
+Mudlet na Arkadii MUD (arkadia.rpg.pl). Wydanie 1.2.1 zawiera produkcyjny VoS,
 pełny pipeline IoS z helperem, dynamiczne caps oraz zielone natywne E2E dwóch
 instancji Mudleta 5.0.1 z syntetycznym Telnet/GMCP, w tym kolejkę VoS, restart
-i obustronne WIPE. Fizyczny mikrofon/odsłuch, PTT/fokus oraz żywa Arkadia z drugim
-klientem pozostają otwartymi dowodami F9B również po tym wydaniu.
+i obustronne WIPE. Od 1.2.0 dochodzi: dieta audio VoS zgodna co do bajta z
+normą (Opus CBR per tier, limit czasu nagrania, resampling FIR w helperze)
+oraz maszyna stanów podglądu IoS z prowizorką WebP 480/q30, twardą blokadą
+wysyłki z prowizorki i re-enkodem szarości ze starym finalem (1:1 z normą
+dg 4.0.25 / www 1.5.16). Fizyczny mikrofon/odsłuch, PTT/fokus oraz żywa
+Arkadia z drugim klientem pozostają otwartymi dowodami F9B również po tym
+wydaniu.
 Release nie jest jeszcze pełnym portem 1:1 ani deklaracją ich wykonania.
 Protokół właścicielski: `docs/F9B-PROTOKOL.md`.
 Wiążący audyt i plan domknięcia: `docs/PARYTET-F0.md`; kontrakt helpera:
