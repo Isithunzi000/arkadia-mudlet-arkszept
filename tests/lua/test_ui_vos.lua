@@ -24,8 +24,8 @@ local function fixture()
     self.preview = { durationMs = 1000, caption = "", pcmPath = "/x.wav" }
     done(self.preview, nil); return true
   end
-  function f.controller:processFile(path, mode, done)
-    f.files[#f.files + 1] = { path = path, mode = mode }
+  function f.controller:processFile(path, mode, done, dietPlan)
+    f.files[#f.files + 1] = { path = path, mode = mode, dietPlan = dietPlan }
     self.preview = { durationMs = 1000, caption = "", sourceName = "z pliku: a.wav" }
     done(self.preview, nil); return true
   end
@@ -68,6 +68,24 @@ test("plik uzywa wspolnego pipeline i cooldown blokuje wejscie", function()
   ui.cancelVosPreview(); f.cooldown = 1000
   local result, err = ui.vosProcessFile("/wejscie/b.mp3")
   eq(result, nil); assert(err); eq(#f.files, 1)
+end)
+
+test("fala 2: plan diety liczony z celow i przekazywany do kontrolera", function()
+  local f = fixture()
+  eq(ui.vosToggleRecording(), true)
+  eq(f.starts[1].dietPlan.bitrateBps, 12000)
+  eq(f.starts[1].dietPlan.capMs, 8720)
+  eq(ui.vosToggleRecording(), true)
+  eq(ui.vosProcessFile("/wejscie/a.mp3"), true)
+  eq(f.files[1].dietPlan.capMs, 8720)
+end)
+
+test("fala 2: telepatia solo ma budzet 2 linie — dieta fizycznie nie wchodzi", function()
+  local f = fixture()
+  ui.activeContact.bearer = "telepatia"
+  eq(ui.vosToggleRecording(), true)
+  eq(f.starts[1].dietPlan, nil)
+  ui.activeContact.bearer = "szept"
 end)
 
 test("caption odsluch wysylka i anulowanie sa osobnymi swiadomymi akcjami", function()

@@ -61,13 +61,18 @@ function M.new(dependencies)
   local controller = { recording = false, preparing = false, preview = nil }
   local generation = 0
 
-  local function buildPreview(decoded, mode, sourceName, token, done)
+  local function buildPreview(decoded, mode, sourceName, token, done, diet)
     if token ~= generation then return end
     local ok, result, buildErr = pcall(function()
       local trimmed = vos.trimSilence(decoded.pcm, decoded.sampleRate)
       if trimmed.durationMs < 1 then return nil, failure("SILENCE", "Za cicho — brak slyszalnego dzwieku") end
-      local capped = vos.cutVoiceCap(trimmed.pcm, decoded.sampleRate, mode)
-      local capMs = mode == "multi" and vos.VOICE_HARD_STOP_MS or vos.VOICE_HARD_STOP_SOLO_MS
+      -- fala 2 (dieta): cap z planu diety (solo 8720 / duo 6320 / trio
+      -- 5140 ms); bez planu sufit v1.8 per tryb. 1:1 z finish/
+      -- vosProcessAudioFile (index.ts 4.0.25).
+      local capMs = diet and diet.capMs
+        or (mode == "multi" and vos.VOICE_HARD_STOP_MS or vos.VOICE_HARD_STOP_SOLO_MS)
+      local capped = vos.cutVoiceCap(trimmed.pcm, decoded.sampleRate, mode,
+        diet and diet.capMs or nil)
       local pcmPath = nextPath()
       wav.write(pcmPath, capped.pcm, decoded.sampleRate, deps.wavOptions)
       return {
@@ -82,10 +87,14 @@ function M.new(dependencies)
     if not preview then done(nil, buildErr); return end
     if token ~= generation then return end
     controller.preview = preview
-    if preview.durationMs > 2600 then done(preview, nil); return end
+    -- fala 2: z planem diety kandydat Opus idzie ZAWSZE (przed fala próg
+    -- ~2,6 s odcinal dluzsze nagrania od Opusa); bez planu stary próg.
+    if not diet and preview.durationMs > 2600 then done(preview, nil); return end
     -- Opus jest tylko kandydatem. Awaria kodowania konczy sie drabinka Codec2,
     -- bez ponawiania operacji i bez blokowania podgladu.
-    local started = audio:encode({ codecId = 6, input = preview.pcmPath },
+    local encOptions = { codecId = 6, input = preview.pcmPath }
+    if diet then encOptions.bitrateBps = diet.bitrateBps end
+    local started = audio:encode(encOptions,
       function(data)
         if token ~= generation then return end
         if data and data.output then preview.dietPath = data.output end
@@ -98,10 +107,17 @@ function M.new(dependencies)
     if self.recording or self.preparing or self.preview then
       return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
     end
-    local session, err = audio:startRecording(options)
+    options = type(options) == "table" and options or {}
+    -- fala 2: plan diety z ui (bitrate + cap); cap jedzie do helpera jako
+    -- twardy stop nagrywania (stopTimer w normie, --max-ms w porcie).
+    self.dietPlan = options.dietPlan or nil
+    local audioOptions = {}
+    for k, v in pairs(options) do audioOptions[k] = v end
+    if self.dietPlan then audioOptions.maxMs = self.dietPlan.capMs end
+    local session, err = audio:startRecording(audioOptions)
     if not session then return nil, err end
     self.recording = true
-    self.recordingMode = options and options.mode or "solo"
+    self.recordingMode = options.mode or "solo"
     return session
   end
 
@@ -125,16 +141,17 @@ function M.new(dependencies)
       if stopErr then finish(nil, stopErr); return end
       local ok, decoded = pcall(wav.read, data.output, deps.wavOptions)
       if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
-      buildPreview(decoded, mode, nil, token, finish)
+      buildPreview(decoded, mode, nil, token, finish, self.dietPlan)
     end)
     if not started then finish(nil, err); return nil, err end
     return true
   end
 
-  function controller:processFile(path, mode, done)
+  function controller:processFile(path, mode, done, dietPlan)
     if self.recording or self.preparing or self.preview then
       return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
     end
+    self.dietPlan = dietPlan or nil
     self.preparing = true
     generation = generation + 1
     local token = generation
@@ -153,7 +170,7 @@ function M.new(dependencies)
       local ok, decoded = pcall(wav.read, data.output, deps.wavOptions)
       if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
       buildPreview(decoded, mode == "multi" and "multi" or "solo",
-        "z pliku: " .. name, token, finish)
+        "z pliku: " .. name, token, finish, self.dietPlan)
     end)
     if not started then finish(nil, err); return nil, err end
     return true

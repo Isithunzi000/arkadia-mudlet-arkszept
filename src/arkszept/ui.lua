@@ -6,6 +6,10 @@ local ok, wire = pcall(require, "arkszept.wire")
 if not ok then
   return { _error = "arkszept.ui: brak arkszept.wire" }
 end
+local okVos, vos = pcall(require, "arkszept.vos")
+if not okVos then
+  return { _error = "arkszept.ui: brak arkszept.vos" }
+end
 
 local M = {}
 
@@ -2020,6 +2024,24 @@ local function vosTargets()
   return { c.name }, "solo"
 end
 
+-- fala 2: plan diety z aktualnych celow glosowych (1:1 z vosDietPlan +
+-- vosDietLines, index.ts 6366-6379): liczba odbiorcow -> tier linii ->
+-- budzet -> cap/bitrate; solo-telepatia ma budzet TELEPATHY_MAX_LINES,
+-- wiec dieta fizycznie nie wchodzi (cap ponizej podlogi 5 s -> nil).
+local function currentVosDietPlan()
+  local names = vosTargets()
+  local n = #names
+  if n == 0 then return nil end
+  local lines = vos.voiceTierLines(n)
+  if n == 1 and M.activeContact
+      and (M.activeContact.bearer or "szept") == "telepatia" then
+    local lg = logic()
+    local maxLines = lg and lg.TELEPATHY_MAX_LINES or 2
+    lines = math.min(lines, maxLines)
+  end
+  return vos.voiceDietPlan(n, wire.voiceBudgetBytes(lines))
+end
+
 local function vosEntryError()
   local lg = logic()
   local left = lg and lg.vosCooldownLeft and lg.vosCooldownLeft() or 0
@@ -2055,7 +2077,7 @@ local function startVosRecording(options)
   local _, mode = vosTargets()
   local session, err = vosController:startRecording({
     mode = mode, ptt = options.ptt == true, watchFocus = true,
-    bind = options.bind or "F5",
+    bind = options.bind or "F5", dietPlan = currentVosDietPlan(),
   })
   if not session then
     setStatus(err and err.message or tostring(err or "Nie udało się rozpocząć nagrywania"))
@@ -2117,7 +2139,7 @@ function M.vosProcessFile(path)
   local started, err = vosController:processFile(path, mode, function(_, processErr)
     if processErr then setStatus(processErr.message or tostring(processErr)) end
     notify("vos")
-  end)
+  end, currentVosDietPlan())
   if not started then
     setStatus(err and err.message or tostring(err or "Nie udało się przetworzyć pliku"))
     return nil, err

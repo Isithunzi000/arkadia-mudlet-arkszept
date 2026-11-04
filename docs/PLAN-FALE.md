@@ -25,93 +25,6 @@ port Mudlet v1.2.0 (`f603181d`). Kontrakt kanoniczny: kopia www
 - Stringi 332/332 — ZAMROŻONE w Fali 1 (strażnik `tests/lua/test_teksty_parity.lua`);
   fale poniżej tylko podpinają logikę pod istniejące brzmienia.
 
-## Fala 2 — dieta VoS (aktualna; plan szczegółowy zatwierdzony 2026-11-05)
-
-Cel: likwidacja 5 rozjazdów z audytu etapu 0 (E0.2), potwierdzonych
-ponownie w pełnym audycie 2026-11-05:
-
-1. Bitrate/mode: helper koduje dietę sztywno 6000 VBR (arkszept_audio.cpp:336-337);
-   norma CBR per tier 12 000/8 000/6 400 bps (vos.js:25).
-2. Brak capów per tier i przycinania: norma 8 720/6 320/5 140 ms z podłogą
-   5 s (vos.js:43, VOICE_DIET_FLOOR_MS; złote caps tests/vos-diet-cap.test.mjs:26-40);
-   port tnie tylko 30 s/10 s (vos.lua:116-121).
-3. Brak jawnego wykluczenia N≥4 od diety (norma: N≥4 → Codec2 1300; port
-   pickCodec bez tego warunku).
-4. Resampling plikowy: norma FIR windowed-sinc (Blackman, cutoff 3,6 kHz;
-   vos.js:212-239, FIR_CUTOFF_HZ/FIR_M); helper liniowy (arkszept_audio.cpp:945).
-5. Podgląd Codec2 >8 kHz: norma FIR antyaliasing (index.ts:6561-6573);
-   port zawsze lerp (vos.lua:98-110).
-
-### F2.0 — rekoncyliacja (read-only, przed jakimkolwiek kodem)
-
-- Ponowny bajt-check normy: `vos.js`, `index.ts` (fragmenty vosDietPlan
-  6366, start 6404, stopTimer 6428-6432, cut label 6880, preview FIR 6561-6573)
-  po stronie dg i www — musi być IDENTYCZNY z pinami audytu.
-- Weryfikacja pinu libopus helpera (dependencies.json: snapshot 2026-09-11,
-  commit 503d81b1…) vs biblioteka normy — wektor ryzyka R1.
-- Ustalenie miejsc podpięcia w porcie (z audytu): `vos.lua` (voiceDietCapMs,
-  opusDietBytes, guard N≥4), `vos_controller.lua` (plan diety → bitrate +
-  capMs + etykieta CUT_TO), `vos_io.lua` (przekazanie bitrate do helpera;
-  `--max-ms` już podpinane, l.52-57).
-
-### F2.1 — RED: testy Lua
-
-Port pięciu plików normy (`dg/tests/`): vos-diet.test.mjs, vos-diet-cap.test.mjs,
-vos-index-diet.test.mjs, vos-file-tor.test.mjs, vos-tier.test.mjs
-→ `tests/lua/test_vos_diet.lua` (jeden plik, sekcje 1:1 do źródeł) +
-`tests/lua/test_vos_diet_plik.lua` (ścieżka plikowa TOR). Zakres:
-
-- voiceDietCapMs: solo 8 720 ms / 12 kbps (budżet 13 980 B), duo 6 320 / 8 kbps
-  (6 975 B), trio 5 140 / 6,4 kbps (4 640 B); podłoga 5 000 ms; N≥4 → brak diety;
-  captionLen wpływa na budżet.
-- Formuła budżetu identyczna z wire: lines*2335-30 (wire.lua:441 / wire.js:486),
-  VOICE_MAX_BODY=2305.
-- Kontener diety: 2 B nagłówka + 2 B/pakiet (równowartość packDiet helpera).
-- cutVoiceCap z jawny capMs + etykieta „Nagranie przycięte do … s"
-  (VOS_TEXTS.CUT_TO już zamrożone, vos_controller.lua:32 — test konsumpcji).
-- Wektory złote wyliczone lokalnie node z normy dg (deterministycznie),
-  osadzone w teście jako stałe.
-
-Wykonanie RED: `lua5.1 tests/lua/run.lua` w sandboxzie (PUC 5.1.5) —
-nowe testy padają na starym kodzie. Dowód RED lokalny, nigdy przez CI.
-
-### F2.2 — GREEN: implementacja Lua
-
-- `vos.lua`: `voiceDietCapMs(n, budgetBytes, captionLen)`, tabela tierów
-  {1:12000, 2:8000, 3:6400}, podłoga 5000, jawny nil dla N≥4; `opusDietBytes`.
-- `vos_controller.lua`: plan diety per liczba odbiorców; startRecording z
-  bitrateBps (dieta) lub 6000 (brak diety); stopTimer z capMs; konsumpcja
-  CUT_TO w UI.
-- `vos_io.lua`: przekazanie bitrate do sesji helpera.
-- GREEN: pełna macierz lokalna (suite Lua + testy portu + luajit gdy dotyczy).
-
-### F2.3 — RED→GREEN: FIR w helperze (C++, helper/ha0)
-
-- RED: test natywny z wektorami złotymi (impuls + znany sygnał) dla
-  resampleTo8k FIR, wyliczonymi node z `firKernelFor`/`firKernel` normy
-  (FIR_CUTOFF_HZ=3600, FIR_M). Test pada na liniowym resamplePcm.
-- GREEN: windowed-sinc Blackman w arkszept_audio.cpp; ścieżka plikowa
-  (decode→48k→encode 8k) oraz podgląd >8 kHz przez helper (port synchroniczny
-  — resampling w C++, nie w Lua); przebudowa helpera; natywne E2E Mudlet 5.1.1
-  na zielono.
-
-### F2.4 — zamknięcie fali
-
-- Pełne bramki lokalne: suite Lua, natywne E2E, testy portu, skan wulgaryzmów/PII.
-- Wersja v1.2.0 → v1.2.1 + GitHub Release jako jedna jednostka (osobne
-  zielone światło na wydanie, zgodnie z zasadami fal).
-
-### Ryzyka F2 (z audytu)
-
-- R1: pin libopus helpera vs build normy — CBR per tier wymaga konfiguracji
-  bitrate per sesja (obecnie sztywne 6000); weryfikacja parametrów strumienia
-  (aplikacja VOIP, ramka 20 ms) przed F2.2.
-- R2: parzystość bajtowa ścieżki mikrofonu niemożliwa (przechwyt 8 kHz
-  w Lua vs graf WebAudio normy) — różnica architektoniczna zaakceptowana,
-  dokumentowana w release.
-- R3: FIR w C++ musi odtworzyć normę co do próbki na wektorach złotych;
-  tolerancja w teście: 0 (integer golden) lub zgodna z normą.
-
 ## Fala 3 — maszyna stanów IoS + rung-0 wariant A
 
 Zakres potwierdzony audytem 2026-11-05: port ma licznik generacji z
@@ -166,6 +79,10 @@ emscripten; kopia www poprawna, z klasyfikacją www-web-only-opus-glue).
 Mikrofon, odsłuch, PTT, żywa Arkadia, drugi klient — wg docs/F9B-PROTOKOL.md.
 
 ## Zamknięte (historia w git/handoffach, nie tu)
+
+- Fala 2 (dieta VoS): zielone lokalnie 2026-11-05 — Lua 50/50, helper
+  FIR 4/4 + regresje 7/7 i 22/22; złote wektory 1:1 z normą
+  (>=99.9% identycznych, <=1 LSB); commit w tej samej zmianie.
 
 - Etap 0 (audyt): dokument `ArkSzept-Mudlet-etap0-2026-11-04`.
 - Re-vendoring mirrora testy: commit `2f5dabd4` (pin `f603181d`).

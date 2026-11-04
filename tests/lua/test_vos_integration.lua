@@ -91,6 +91,18 @@ local function lastCall()
   return audioFake.calls[#audioFake.calls]
 end
 
+-- fala 2: plan diety wymusza enkod kandydata Opus po zatrzymaniu nagrania
+-- lub zdekodowaniu pliku; fixture musi domknac wywolanie helpera, inaczej
+-- adapter zostaje w stanie processing i blokuje kolejne operacje.
+local function settlePreviewEncode()
+  local c = lastCall()
+  if c and c.args and c.args[1] == "audio" and c.args[2] == "encode" then
+    local diet = VOS_DIR .. "/candidate.diet"
+    local f = assert(io.open(diet, "wb")); f:write(string.char(1, 2, 3, 4, 5, 6)); f:close()
+    complete(c, { output = diet, outputSha256 = "test" })
+  end
+end
+
 local function argValue(args, name)
   for i = 1, #args - 1 do if args[i] == name then return args[i + 1] end end
 end
@@ -119,6 +131,7 @@ local function stopAndConfirmMic()
   local output = VOS_DIR .. "/recorded.wav"
   makeVoiceWav(output)
   complete(call, { output = output, samples = 24000, outputSha256 = "test" })
+  settlePreviewEncode()
   return call
 end
 
@@ -188,8 +201,11 @@ local function t_native_mic_preview_and_explicit_actions()
   local beforePlay = #audioFake.calls
   assert(stub.click(WIN .. "/vos/play"), "klik odsluchu")
   assert(#audioFake.calls == beforePlay + 1, "odsluch uruchamia wariant kodeka")
-  complete(lastCall(), { output = VOS_DIR .. "/preview.bit" })
-  assert(lastCall().args[2] == "decode", "odsluch dekoduje dokladny wariant")
+  -- fala 2: dieta zawsze enkoduje kandydata, wiec odsłuch ma bitstream
+  -- gotowy i dekoduje wariant 1:1 (bez kroku encode z PCM jak w Codec2).
+  assert(lastCall().args[2] == "decode"
+    and argValue(lastCall().args, "--codec") == "opus",
+    "odsluch dekoduje dokladny wariant")
   complete(lastCall(), { output = VOS_DIR .. "/preview-play.wav" })
   assert(lastCall().args[2] == "play", "odsluch odtwarza zdekodowany WAV")
   complete(lastCall(), { finished = true })
@@ -216,6 +232,7 @@ local function t_file_dialog_drop_and_cooldown()
   assert(#audioFake.calls == before + 1 and lastCall().args[2] == "decode",
     "wybor pliku uruchamia wspolny decode")
   complete(lastCall(), { output = input })
+  settlePreviewEncode()
   assert(wiring.vosController.preview
     and wiring.vosController.preview.sourceName == "z pliku: input.audio",
     "podglad pochodzi z wybranego pliku")
@@ -226,6 +243,7 @@ local function t_file_dialog_drop_and_cooldown()
   assert(#audioFake.calls == before + 1 and lastCall().args[2] == "decode",
     "sysDropEvent uzywa tego samego pipeline")
   complete(lastCall(), { output = input })
+  settlePreviewEncode()
   assert(wiring.vosController.preview ~= nil)
   assert(stub.click(WIN .. "/vos/cancel"))
 
@@ -253,6 +271,7 @@ local function t_ptt_focus_and_teardown()
   assert(ui.vosPttUp("F5"), "keyup konczy wlasciwy PTT")
   assert(lastCall().args[2] == "stop")
   complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
   assert(ui.vosPttUp("F5") == false, "pozny keyup jest idempotentny")
 
@@ -263,6 +282,7 @@ local function t_ptt_focus_and_teardown()
     and argValue(lastCall().args, "--reason") == "blur",
     "utrata fokusu zatrzymuje nagrywanie z powodem blur")
   complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
 
   host.teardown()
@@ -295,6 +315,7 @@ local function t_reload_exit_uninstall_invalidate_late_results()
   assert(exitController.recording == false and exitController.preparing == false,
     "exit czysci stan kontrolera")
   complete(lateStop, { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  settlePreviewEncode()
   assert(exitController.preview == nil and ui.viewState().vosPreview == nil,
     "pozny WAV po exit nie odtwarza podgladu")
 

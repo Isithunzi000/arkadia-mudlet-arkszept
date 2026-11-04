@@ -181,13 +181,12 @@ struct Pcm {
     std::vector<int16_t> samples;
 };
 
-static Pcm decodeAudio(const std::string& path, uint32_t rate) {
-    ma_decoder_config config = ma_decoder_config_init(ma_format_s16, 1, rate);
+static Pcm decodeAudioNative(const std::string& path) {
+    ma_decoder_config config = ma_decoder_config_init(ma_format_s16, 1, 0);
     ma_decoder decoder;
     ma_result result = ma_decoder_init_file(path.c_str(), &config, &decoder);
     require(result == MA_SUCCESS, "nie mozna zdekodowac audio", "INVALID_DATA", 6);
     Pcm pcm;
-    pcm.rate = rate;
     int16_t buffer[4096];
     for (;;) {
         ma_uint64 frames = 0;
@@ -196,8 +195,14 @@ static Pcm decodeAudio(const std::string& path, uint32_t rate) {
         if (result == MA_AT_END) break;
         require(result == MA_SUCCESS, "blad odczytu audio", "INVALID_DATA", 6);
     }
-    ma_decoder_uninit(&decoder);
     require(!pcm.samples.empty(), "puste audio");
+    ma_format format = ma_format_s16;
+    ma_uint32 channels = 1;
+    ma_uint32 rate = 0;
+    result = ma_decoder_get_data_format(&decoder, &format, &channels, &rate, nullptr, 0);
+    ma_decoder_uninit(&decoder);
+    require(result == MA_SUCCESS && rate > 0, "nie mozna odczytac probkowania", "INVALID_DATA", 6);
+    pcm.rate = rate;
     return pcm;
 }
 
@@ -328,13 +333,13 @@ static Pcm codec2Decode(const std::string& codec, const Bytes& input) {
     return pcm;
 }
 
-static Packets opusEncode(const Pcm& pcm) {
+static Packets opusEncode(const Pcm& pcm, int bitrateBps, bool vbr) {
     require(pcm.rate == 48000, "Opus wymaga PCM 48 kHz");
     int error = OPUS_OK;
     OpusEncoder* encoder = opus_encoder_create(48000, 1, OPUS_APPLICATION_VOIP, &error);
     require(encoder && error == OPUS_OK, "opus_encoder_create nie powiodl sie", "INTERNAL", 8);
-    require(opus_encoder_ctl(encoder, OPUS_SET_BITRATE(6000)) == OPUS_OK &&
-            opus_encoder_ctl(encoder, OPUS_SET_VBR(1)) == OPUS_OK,
+    require(opus_encoder_ctl(encoder, OPUS_SET_BITRATE(bitrateBps)) == OPUS_OK &&
+            opus_encoder_ctl(encoder, OPUS_SET_VBR(vbr ? 1 : 0)) == OPUS_OK,
             "konfiguracja Opus nie powiodla sie", "INTERNAL", 8);
     size_t frames = pcm.samples.size() / 960;
     require(frames > 0, "audio krotsze niz 20 ms");
@@ -908,6 +913,10 @@ static double number(const Arguments& args, const std::string& name) {
     return result;
 }
 
+// Deklaracja wprzodu: production_playback.h uzywa decodeAudio (definicja nizej,
+// po sekcji resamplingu FIR).
+static Pcm decodeAudio(const std::string& path, uint32_t rate);
+
 #include "platform_adapters.h"
 #include "production_record.h"
 #include "production_playback.h"
@@ -942,24 +951,126 @@ static void probe() {
     success("probe", data);
 }
 
+// ---------------------------------------------------------------------------
+// Resampling FIR windowed-sinc 1:1 z norma (dg 4.0.25 vos.js resampleTo8k /
+// resampleTo48k, fala 2). Rdzen: windowed-sinc low-pass + Blackman, suma
+// znormalizowana do 1 (jednostkowe DC). Konwersja int16 -> float = /32768
+// (tak jak miniaudio/AudioWorklet normy), wyjscie round(clamp * 32767).
+// ---------------------------------------------------------------------------
+static const int FIR_M = 16;
+static const double FIR_CUTOFF_HZ = 3600.0;
+
+static const std::vector<double>& firKernelFor(uint32_t fromRate,
+                                               double cutoffHz,
+                                               int halfM) {
+    static std::mutex mutex;
+    static std::map<std::string, std::vector<double>> cache;
+    std::string key = std::to_string(fromRate) + ":" + std::to_string(cutoffHz) +
+                      ":" + std::to_string(halfM);
+    std::lock_guard<std::mutex> lock(mutex);
+    auto found = cache.find(key);
+    if (found != cache.end()) return found->second;
+    double normCut = cutoffHz / static_cast<double>(fromRate);
+    std::vector<double> kernel(2 * halfM + 1);
+    double sum = 0.0;
+    for (int i = 0; i <= 2 * halfM; ++i) {
+        int t = i - halfM;
+        double win = 0.42 + 0.5 * std::cos(M_PI * t / halfM) +
+                     0.08 * std::cos(2.0 * M_PI * t / halfM);
+        double s = t == 0 ? 2.0 * normCut
+                          : std::sin(2.0 * M_PI * normCut * t) / (M_PI * t);
+        kernel[i] = s * win;
+        sum += kernel[i];
+    }
+    for (int i = 0; i <= 2 * halfM; ++i) kernel[i] /= sum;
+    return cache.emplace(key, std::move(kernel)).first->second;
+}
+
+// Konwolucja z frakcyjnym przesunieciem fazowym (lerp miedzy k[t-1] a k[t],
+// deterministyczny blad fazy << 1 probki wejscia) — identyczna petla jak
+// w normie. Probki brzegowe klonowane (clamp), jak w vos.js.
+static int16_t firSample(const std::vector<double>& kernel, int halfM,
+                         const int16_t* samples, size_t length,
+                         uint64_t positionTimesNum, uint64_t positionDen) {
+    uint64_t posScaled = positionTimesNum / positionDen;
+    double frac = static_cast<double>(positionTimesNum % positionDen) /
+                  static_cast<double>(positionDen);
+    size_t base = static_cast<size_t>(posScaled);
+    double acc = 0.0;
+    for (int t = 0; t <= 2 * halfM; ++t) {
+        const double k0 = kernel[t - 1 < 0 ? 0 : t - 1];
+        const double k1 = kernel[t];
+        double w = k0 * frac + k1 * (1.0 - frac);
+        int64_t idx = static_cast<int64_t>(base) + t - halfM;
+        double sample = idx < 0 ? samples[0]
+                        : idx >= static_cast<int64_t>(length) ? samples[length - 1]
+                        : static_cast<double>(samples[idx]);
+        acc += w * sample;
+    }
+    acc /= 32768.0;
+    if (acc > 1.0) acc = 1.0;
+    if (acc < -1.0) acc = -1.0;
+    return static_cast<int16_t>(std::lround(acc * 32767.0));
+}
+
 static Pcm resamplePcm(const Pcm& source, uint32_t targetRate) {
     require(source.rate > 0 && !source.samples.empty(), "puste audio");
     if (source.rate == targetRate) return source;
     Pcm output;
     output.rate = targetRate;
+    const size_t length = source.samples.size();
+    if (targetRate == 8000 && source.rate <= 8000) {
+        // up-sampling liniowy (brak obrazow do tloczenia) — 1:1 z norma
+        double ratio = static_cast<double>(source.rate) / 8000.0;
+        size_t frames = static_cast<size_t>(length / ratio);
+        require(frames > 0, "audio krotsze niz ramka wyjscia");
+        output.samples.resize(frames);
+        for (size_t i = 0; i < frames; ++i) {
+            double position = static_cast<double>(i) * ratio;
+            size_t left = std::min(static_cast<size_t>(position), length - 1);
+            size_t right = std::min(left + 1, length - 1);
+            double fraction = position - left;
+            double v = (source.samples[left] * (1.0 - fraction) +
+                        source.samples[right] * fraction) / 32768.0;
+            output.samples[i] = static_cast<int16_t>(std::lround(v * 32767.0));
+        }
+        return output;
+    }
+    // windowed-sinc: do 8 kHz cutoff 3,6 kHz / FIR_M; do 48 kHz cutoff
+    // 90% Nyquista strony wejscia, przy upsamplingu FIR_M skalowane w gore.
+    double cutoff;
+    int halfM;
+    if (targetRate == 8000) {
+        require(source.rate > 8000, "nieobsługiwany kierunek resamplingu");
+        cutoff = FIR_CUTOFF_HZ;
+        halfM = FIR_M;
+    } else if (targetRate == 48000) {
+        double lowSide = std::min<uint32_t>(source.rate, 48000);
+        cutoff = (lowSide / 2.0) * 0.9;
+        halfM = source.rate < 48000
+                    ? std::min(128, std::max(FIR_M,
+                          static_cast<int>(std::ceil(
+                              static_cast<double>(FIR_M) * 48000 / source.rate))))
+                    : FIR_M;
+    } else {
+        throw Failure("UNSUPPORTED", "nieobslugiwane probkowanie wyjscia", 3);
+    }
+    const std::vector<double>& kernel = firKernelFor(source.rate, cutoff, halfM);
     size_t frames = static_cast<size_t>(
-        static_cast<uint64_t>(source.samples.size()) * targetRate / source.rate);
+        static_cast<uint64_t>(length) * targetRate / source.rate);
     require(frames > 0, "audio krotsze niz ramka wyjscia");
     output.samples.resize(frames);
     for (size_t i = 0; i < frames; ++i) {
-        double position = static_cast<double>(i) * source.rate / targetRate;
-        size_t left = std::min(static_cast<size_t>(position), source.samples.size() - 1);
-        size_t right = std::min(left + 1, source.samples.size() - 1);
-        double fraction = position - left;
-        output.samples[i] = static_cast<int16_t>(std::lround(
-            source.samples[left] * (1.0 - fraction) + source.samples[right] * fraction));
+        output.samples[i] = firSample(kernel, halfM, source.samples.data(),
+                                      length,
+                                      static_cast<uint64_t>(i) * source.rate,
+                                      targetRate);
     }
     return output;
+}
+
+static Pcm decodeAudio(const std::string& path, uint32_t rate) {
+    return resamplePcm(decodeAudioNative(path), rate);
 }
 
 static void sourceAudioInfo(const std::string& path, uint32_t& rate, uint32_t& channels) {
@@ -994,13 +1105,35 @@ static void audioCommand(const Arguments& args) {
     if (action == "stop") { audioStop(args); return; }
     std::string input = required(args, "--input");
     std::string output = required(args, "--output");
+#ifdef ARKSZEPT_TEST_HOOKS
+    if (action == "resample") {
+        uint32_t rate = static_cast<uint32_t>(number(args, "--sample-rate"));
+        require(rate == 8000 || rate == 48000,
+                "resample testowy: --sample-rate 8000|48000", "ARGUMENT", 2);
+        writeWav(output, rate,
+                 resamplePcm(decodeAudioNative(input), rate).samples);
+        success("audio resample", outputData(output));
+        return;
+    }
+#endif
     if (action == "encode") {
         std::string codec = required(args, "--codec");
         if (codec.rfind("c2-", 0) == 0) {
             writeFile(output, codec2Encode(codec, decodeAudio(input, 8000)));
         } else if (codec == "opus") {
             std::string container = required(args, "--container");
-            Packets packets = opusEncode(decodeAudio(input, 48000));
+            // fala 2 (dieta): CBR z bitrate tieru z planu diety; domyslnie
+            // 6000 VBR (stara sciezka, N >= 4 / brak diety).
+            int bitrateBps = 6000;
+            bool vbr = true;
+            if (args.options.count("--bitrate")) {
+                bitrateBps = static_cast<int>(number(args, "--bitrate"));
+                require(bitrateBps >= 500 && bitrateBps <= 512000,
+                        "bitrate Opus poza zakresem", "ARGUMENT", 2);
+                vbr = false; // jawny bitrate = tor diety CBR (jak w normie)
+            }
+            if (args.options.count("--vbr")) vbr = number(args, "--vbr") != 0;
+            Packets packets = opusEncode(decodeAudio(input, 48000), bitrateBps, vbr);
             if (container == "diet") writeFile(output, packDiet(packets));
             else if (container == "webm") writeFile(output, muxWebM(packets));
             else throw Failure("UNSUPPORTED", "nieobslugiwany kontener Opus", 3);

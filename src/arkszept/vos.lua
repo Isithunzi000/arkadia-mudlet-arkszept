@@ -7,6 +7,11 @@ local M = {}
 
 M.VOICE_HARD_STOP_MS = 10000
 M.VOICE_HARD_STOP_SOLO_MS = 30000
+-- fala 2 (dieta, 1:1 z vos.js 4.0.25): Opus CBR per tier; ramka 20 ms =
+-- bitrate/400 B; kontener diet = 2 B naglowka + 2 B/pakiet. Ponizej
+-- podlogi 5 s dieta nie wchodzi (N >= 4 zawsze dostaje Codec2 1300).
+M.VOICE_DIET_BITRATE_BPS = { [1] = 12000, [2] = 8000, [3] = 6400 }
+M.VOICE_DIET_FLOOR_MS = 5000
 M.VOICE_TIER_LINES = { [1] = 6, [2] = 3, [3] = 2 }
 M.CODEC_LABELS = {
   [6] = "komunikatorowa",
@@ -111,8 +116,40 @@ function M.resampleTo8k(pcm, fromRate)
   return out
 end
 
-function M.cutVoiceCap(pcm, sampleRate, mode)
-  local capMs = mode == "solo" and M.VOICE_HARD_STOP_SOLO_MS or M.VOICE_HARD_STOP_MS
+-- Rozmiar kontenera diet dla CBR: ceil(d/20) ramek x (bajty+2) + 2.
+-- 1:1 z opusDietBytes (vos.js).
+function M.opusDietBytes(bitrateBps, durationMs)
+  local frame = bitrateBps / 400
+  local frames = math.ceil(durationMs / 20)
+  return frames * (frame + 2) + 2
+end
+
+-- Najdluzsze nagranie mieszczace sie w budzecie jako dieta CBR
+-- (naglowek kontenera + caption odejmowane przed podzialem).
+-- cap w ms albo nil (tier bez diety). 1:1 z voiceDietCapMs (vos.js).
+function M.voiceDietCapMs(n, budgetBytes, captionLen)
+  local br = n >= 4 and nil or M.VOICE_DIET_BITRATE_BPS[n]
+  if not br then return nil end
+  captionLen = captionLen or 0
+  local frame = br / 400
+  local frames = floor((budgetBytes - captionLen - 2) / (frame + 2))
+  local capMs = frames * 20
+  return capMs >= M.VOICE_DIET_FLOOR_MS and capMs or nil
+end
+
+-- Plan diety dla nagrywania/wysylki: bitrate CBR tieru + cap czasu.
+-- 1:1 z vosDietPlan (index.ts 4.0.25); nil = brak diety (Codec2).
+function M.voiceDietPlan(n, budgetBytes)
+  local capMs = M.voiceDietCapMs(n, budgetBytes)
+  if not capMs then return nil end
+  local br = M.VOICE_DIET_BITRATE_BPS[n <= 1 and 1 or (n == 2 and 2 or 3)]
+  return { bitrateBps = br, capMs = capMs }
+end
+
+function M.cutVoiceCap(pcm, sampleRate, mode, capMs)
+  if capMs == nil then
+    capMs = mode == "solo" and M.VOICE_HARD_STOP_SOLO_MS or M.VOICE_HARD_STOP_MS
+  end
   local max = capMs * sampleRate / 1000
   if #pcm <= max then return { pcm = pcm, cut = false } end
   return { pcm = slice(pcm, 0, max), cut = true }

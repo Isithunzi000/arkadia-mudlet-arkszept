@@ -51,11 +51,16 @@ function M.new(dependencies)
       return nil, failure("RECORD_UNAVAILABLE", "Helper nie obsluguje nagrywania")
     end
     local mode = options.mode == "multi" and "multi" or "solo"
+    -- fala 2: twardy stop z planu diety (capMs tieru) zamiast sufitu trybu.
+    local maxMs = tonumber(options.maxMs)
+    if not maxMs or maxMs < 1 then
+      maxMs = mode == "multi" and vos.VOICE_HARD_STOP_MS
+        or vos.VOICE_HARD_STOP_SOLO_MS
+    end
     local session = nextSession()
     local args = {
       "record", "start", "--session", session, "--dir", directory,
-      "--max-ms", tostring(mode == "multi" and vos.VOICE_HARD_STOP_MS
-        or vos.VOICE_HARD_STOP_SOLO_MS),
+      "--max-ms", tostring(maxMs),
       "--bind", tostring(options.bind or "F5"),
     }
     if options.ptt then args[#args + 1] = "--ptt" end
@@ -165,6 +170,11 @@ function M.new(dependencies)
     local args = { "audio", "encode", "--codec", codec.name }
     if codec.container then
       args[#args + 1] = "--container"; args[#args + 1] = codec.container
+    end
+    -- Dieta VoS: Opus CBR z bitrate tieru (1:1 z norma); bez bitrate
+    -- helper jedzie domyslnie 6000 VBR.
+    if codec.name == "opus" and type(options.bitrateBps) == "number" then
+      args[#args + 1] = "--bitrate"; args[#args + 1] = tostring(options.bitrateBps)
     end
     args[#args + 1] = "--input"; args[#args + 1] = tostring(options.input)
     args[#args + 1] = "--output"; args[#args + 1] = output
