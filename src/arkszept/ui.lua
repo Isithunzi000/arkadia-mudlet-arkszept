@@ -2007,6 +2007,94 @@ end
 M.loadVoicePtt = loadVoicePtt
 M.saveVoicePtt = saveVoicePtt
 
+-- F4/D1: bind nagrywania 1:1 z norma (dg index.ts:2032-2086 / www logic
+-- 1909-1930). Pref globalny; ksztalt {code,ctrl,alt,shift}; load odrzuca
+-- brak/zly code (nie-string lub pusty), pola boolowskie przymuszone;
+-- save(nil) kasuje zapis.
+local VOICE_BIND_KEY = "arkszept.voice_bind"
+local function loadVoiceBind()
+  local raw = loadPrefs and loadPrefs(VOICE_BIND_KEY) or nil
+  if type(raw) ~= "table" then return nil end
+  if type(raw.code) ~= "string" or raw.code == "" then return nil end
+  -- koercja truthy jak w normie (!!p.ctrl): dowolna wartosc logiczna
+  return { code = raw.code, ctrl = not not raw.ctrl, alt = not not raw.alt,
+    shift = not not raw.shift }
+end
+
+local function saveVoiceBind(b)
+  if not savePrefs then return end
+  if b == nil then
+    savePrefs(VOICE_BIND_KEY, nil)
+    return
+  end
+  -- zapis normalizowany; walidacja code nalezy do load (jak w normie)
+  savePrefs(VOICE_BIND_KEY, { code = b.code, ctrl = not not b.ctrl,
+    alt = not not b.alt, shift = not not b.shift })
+end
+
+-- formatVoiceBind 1:1 (dg 2075-2086 / www panel 3782-3793): "brak";
+-- strip przedrostkow Digit/Key; kolejnosc CTRL+ALT+SHIFT; join "+".
+local function formatVoiceBind(b)
+  if not b then return "brak" end
+  local key = tostring(b.code or "")
+  if string.sub(key, 1, 5) == "Digit" then key = string.sub(key, 6)
+  elseif string.sub(key, 1, 3) == "Key" then key = string.sub(key, 4) end
+  local parts = {}
+  if b.ctrl then parts[#parts + 1] = "CTRL" end
+  if b.alt then parts[#parts + 1] = "ALT" end
+  if b.shift then parts[#parts + 1] = "SHIFT" end
+  parts[#parts + 1] = key
+  return table.concat(parts, "+")
+end
+
+M.loadVoiceBind = loadVoiceBind
+M.saveVoiceBind = saveVoiceBind
+M.formatVoiceBind = formatVoiceBind
+
+-- F4/D3: stan przechwycenia bindu w Ustawieniach. Wachlarz tempKey
+-- rejestruje host (warstwa natywna); tu tylko flaga dla renderu i dispatchu.
+local voiceBindCaptureOn = false
+local function setVoiceBindCapture(on)
+  voiceBindCaptureOn = on == true
+end
+local function voiceBindCapture()
+  return voiceBindCaptureOn
+end
+M.setVoiceBindCapture = setVoiceBindCapture
+M.voiceBindCapture = voiceBindCapture
+
+-- F4/D6: "Enter wysyla" — globalny pref, domyslnie true (dg index.ts:
+-- 2011-2027 / www logic 1985-1997). Natywnie pole komend jest
+-- jednoliniowe: brak Ctrl/Shift+Enter i nowej linii (R3), wiec
+-- enterSends=false oznacza Enter bez wysylki, tekst zostaje.
+local ENTER_SENDS_KEY = "arkszept.enter_sends"
+local function loadEnterSends()
+  local v = loadPrefs and loadPrefs(ENTER_SENDS_KEY)
+  if v == nil then return true end
+  return v == true
+end
+
+local function saveEnterSends(v)
+  if savePrefs then savePrefs(ENTER_SENDS_KEY, v == true) end
+end
+
+M.loadEnterSends = loadEnterSends
+M.saveEnterSends = saveEnterSends
+
+-- F4/D4+D7: guard modalny dispatchu bindu (dg 2280-2304 / www 4062-4074).
+-- Warstwy przejmujace klawiature: picker reakcji, confirm usuwania wpisu,
+-- tryb confirmDelete formularza, overlay sciezki obrazu IoS. Menu i emoji
+-- celowo NIE (niemodalne w normie). Guard niezapisanych zmian formularza
+-- dolozy fala 6 (inlineGuardAction). Guard pol tekstowych (TEXTAREA/INPUT)
+-- jest nieosiagalny natywnie — brak API fokusu (R4/D7).
+function M.modalBlock()
+  if reactPickerFor ~= nil then return true end
+  if delConfirmEntry ~= nil then return true end
+  if inlineMode == "confirmDelete" then return true end
+  if imgPathOpen then return true end
+  return false
+end
+
 local vosController = nil
 vosReceiver = nil
 local vosRecording = false
@@ -2227,9 +2315,11 @@ local function onRootKeydown(ev)
   return false
 end
 
--- mysz zawsze przelacznikiem; tryb PTT (przytrzymaj) tylko z bindu
+-- mysz zawsze przelacznikiem; tryb PTT (przytrzymaj) tylko z bindu.
+-- F4/D4: prawdziwy toggle (dg voiceBindToggle / www 4062-4074): nagrywa
+-- albo konczy — ta sama bramka co kontrolka mikrofonu (vosToggleRecording).
 local function voiceBindToggle()
-  return loadVoicePtt()
+  return M.vosToggleRecording()
 end
 M.voiceBindToggle = voiceBindToggle
 
@@ -2245,7 +2335,9 @@ M.AUTOPLAY_TIP_PREFIX = AUTOPLAY_TIP_PREFIX
 -- adapter nasluchow (mudlet-web): podmieniany na eventy Mudleta
 local function connect(ev, fn) end
 connect("blur", onWindowBlur)
-connect("keyup", onRootKeydown)
+-- F4/D5: Mudlet nie dostarcza zdarzen keyup ani stanu zwyklego klawisza —
+-- puszczenie PTT wykrywa natywny watchdog ciszy/auto-powtorzen +
+-- holdingModifiers (host.lua), ktory domyka nagrywanie przez vosPttUp.
 M.onRootKeydown = onRootKeydown
 
 -- autoGrow: 4 sciezki — input, obie sciezki sendText, emoji (multicast

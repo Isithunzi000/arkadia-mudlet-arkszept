@@ -37,11 +37,19 @@ local function freshState()
       cmdactions = {},  -- setCmdLineAction: name -> fn
       timers = {},      -- tempTimer: {{delay=, fn=},...}
     },
+    -- F4: powierzchnia klawiatury (tempKey/killKey/holdingModifiers)
+    keys = {
+      registered = {},   -- kolejnosc rejestracji: {id, modifier, keycode, fn}
+      byId = {},         -- id -> rekord (killKey usuwa z obu)
+      nextKeyId = 500,
+      modifiersHeld = 0, -- bitmask z holdingModifiers(), sterowany z testu
+    },
     config = {
       mainW = 1200, mainH = 800,           -- getMainWindowSize
       home = "/tmp/mudlet_stub_home",      -- getMudletHomeDir
       bgResult = true,                     -- wynik setBackgroundImage
       sizeHint = nil,                      -- wymuszone getLabelSizeHint
+      clock = 1000.0,                      -- F4: zegar getEpoch (watchdog PTT)
     },
   }
 end
@@ -511,6 +519,43 @@ function M.install()
     table.insert(W().timers, { delay = delay, fn = fn })
     return #W().timers
   end
+  -- F4: klawiatura. Kontrakt API Mudlet: tempKey([modifier], keycode, fn) —
+  -- wywolanie 2-argumentowe oznacza brak modyfikatorow; suma modyfikatorow
+  -- z mudlet.keymodifier. holdingModifiers (4.18+) raportuje bitmask
+  -- trzymanych modyfikatorow (stub: wartosc sterowana z testu).
+  _G.mudlet = _G.mudlet or {}
+  _G.mudlet.keymodifier = {
+    None = 0, Shift = 33554432, Control = 67108864, Alt = 134217728,
+    Meta = 268435456, Keypad = 536870912, GroupSwitch = 1073741824,
+  }
+  _G.mudlet.key = {
+    F5 = 116, V = 86, B = 66, C = 67, ["5"] = 53, Escape = 27,
+    Control = 17, Alt = 18, Shift = 16,
+  }
+  _G.tempKey = function(a, b, c)
+    local modifier, keycode, fn
+    if c == nil then modifier, keycode, fn = 0, a, b
+    else modifier, keycode, fn = a, b, c end
+    state.keys.nextKeyId = state.keys.nextKeyId + 1
+    local rec = { id = state.keys.nextKeyId, modifier = modifier or 0,
+      keycode = keycode, fn = fn }
+    table.insert(state.keys.registered, rec)
+    state.keys.byId[rec.id] = rec
+    return rec.id
+  end
+  _G.killKey = function(id)
+    state.keys.byId[id] = nil
+    for i = #state.keys.registered, 1, -1 do
+      if state.keys.registered[i].id == id then
+        table.remove(state.keys.registered, i)
+      end
+    end
+    return true
+  end
+  _G.holdingModifiers = function()
+    return state.keys.modifiersHeld
+  end
+  _G.getEpoch = function() return state.config.clock end
   -- downloadFile (API Mudleta): noop — testy nie wychodza w siec; auto-check
   -- updatera (wiring.start, tempTimer 10 s) odpala sie w runTimers i bez
   -- tej atrap wywalal pompy timerow w scenariuszach timeoutow echa.
@@ -634,6 +679,29 @@ end
 
 -- cmdText: odczyt biezacego tekstu linii komend.
 function M.cmdText(name) return state.widgets.cmdtext[name] or "" end
+
+-- keys: rejestr tempKey (F4).
+function M.keys() return state.keys end
+
+-- setModifiers: ustaw bitmask trzymanych modyfikatorow (holdingModifiers).
+function M.setModifiers(mask) state.keys.modifiersHeld = mask or 0 end
+
+-- advanceClock/setClock: sterowanie zegarem getEpoch (watchdog PTT, F4).
+function M.advanceClock(sec) state.config.clock = state.config.clock + sec end
+function M.setClock(v) state.config.clock = v end
+
+-- fireKey: symuluj wscisniecie klawisza — dokladne dopasowanie
+-- (keycode + suma modyfikatorow), jak dispatcher Mudleta. Zwraca liczbe
+-- odpalonych rejestracji.
+function M.fireKey(keycode, modifier)
+  local fired = 0
+  for _, rec in ipairs(state.keys.registered) do
+    if rec.keycode == keycode and rec.modifier == (modifier or 0) then
+      rec.fn(); fired = fired + 1
+    end
+  end
+  return fired
+end
 
 -- runTimers: odpal zarejestrowane tempTimery (w kolejnosci, raz).
 function M.runTimers()

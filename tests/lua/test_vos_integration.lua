@@ -45,8 +45,17 @@ package.loaded["arkszept.audio.runtime"] = nil
 local keyBindings, killedKeys = {}, {}
 _G.mudlet = _G.mudlet or {}
 _G.mudlet.key = _G.mudlet.key or { F5 = 115 }
-_G.tempKey = function(key, fn)
-  local item = { id = #keyBindings + 1, key = key, fn = fn }
+-- F4: kontrakt tempKey([modifier], keycode, fn) — suma modyfikatorow
+-- z mudlet.keymodifier; wywolanie 2-argumentowe = bez modyfikatora.
+_G.mudlet.keymodifier = _G.mudlet.keymodifier or {
+  None = 0, Shift = 33554432, Control = 67108864, Alt = 134217728,
+}
+_G.tempKey = function(a, b, c)
+  local modifier, keycode, fn
+  if c == nil then modifier, keycode, fn = 0, a, b
+  else modifier, keycode, fn = a, b, c end
+  local item = { id = #keyBindings + 1, modifier = modifier, key = keycode,
+    fn = fn }
   keyBindings[#keyBindings + 1] = item
   return item.id
 end
@@ -261,7 +270,12 @@ end
 local function t_ptt_focus_and_teardown()
   openConversation()
   savePrefs("arkszept.voice_ptt", true)
-  assert(#keyBindings == 1 and keyBindings[1].key == 115, "jeden natywny bind F5")
+  -- F4/D2: bind z prefow — bez zapisu brak hotkeyu; tu scenariusz PTT
+  -- ustawia F5 jawnie, jak uzytkownik po capture.
+  savePrefs("arkszept.voice_bind", { code = "F5" })
+  host.applyVoiceBind()
+  assert(#keyBindings == 1 and keyBindings[1].key == mudlet.key.F5
+    and keyBindings[1].modifier == 0, "jeden natywny bind F5")
   local before = #audioFake.calls
   keyBindings[1].fn()
   assert(#audioFake.calls == before + 1, "keydown PTT uruchamia nagrywanie")

@@ -171,7 +171,14 @@ local filterText = ""   -- UI-D2: filtr listy (alias /arkszept szukaj)
 local pendingConfirm = nil -- akcja menu czekajaca na Tak/Nie (host-side)
 local formMirror = {}   -- mirror pol formularza (brak getCommandLine na <4.15)
 local imgPreviewPath = nil
+-- F4/D2-D5: natywny bind glosowy. voiceBindKeyId — zarejestrowany tempKey
+-- bindu; voiceBindCaptureIds — wachlarz capture; pttWatch* — watchdog PTT.
 local pttKeyId = nil
+local voiceBindKeyId = nil
+local voiceBindCaptureIds = nil
+local pttWatchId = nil
+local pttWatchCode = nil
+local pttLastPress = nil
 local vosRecordingSince = nil
 local vosTimerActive = false
 local vosCaptionPreview = nil
@@ -933,6 +940,18 @@ local function paintComposer(x0, y, w)
     M.repaint()
   end)
   x = x + 82
+  -- F4/D6: checkbox "Enter wysyla" obok "Szyfruj" (dg 8364-8372 /
+  -- www panel 987-989), globalny pref; klik przełącza i przemalowuje.
+  local ensOn = ui.loadEnterSends and ui.loadEnterSends() or false
+  local ens = ensureLabel(zone, WIN .. "/comp/enter", x, y + 4, 88, 22,
+    (ensOn and "[x] " or "[ ] ")
+      .. (ui.UI_TEXTS and ui.UI_TEXTS.ENTER_SENDS or "Enter wysyła"),
+    qssButton(ensOn and TOK.accent or TOK.textDim, TOK.surface))
+  setLabelClickCallback(ens, function()
+    ui.saveEnterSends(not ensOn)
+    M.repaint()
+  end)
+  x = x + 94
   local bw = 26
   local sendW = 64
   local cmdW = w - (x - x0) - bw * 2 - sendW - 16
@@ -942,6 +961,9 @@ local function paintComposer(x0, y, w)
   if not M._composerActionSet then
     M._composerActionSet = true
     setCmdLineAction(CMD_COMPOSER, function(text)
+      -- F4/D6: "Enter wysyla" (dg 8553-8564 / www 4388-4396) — sam Enter
+      -- wysyla iff enterSends; off = Enter bez wysylki, tekst zostaje.
+      if ui.loadEnterSends and not ui.loadEnterSends() then return end
       submitComposer(type(text) == "string" and text or nil)
     end)
   end
@@ -1316,21 +1338,49 @@ local function paintSettingsView(x0, y0, w)
   end)
   ensureLabel(zone, WIN .. "/settings/bindh", x0 + 8, y0 + 70, w - 16, 20,
     "Bind nagrywania", qssLabel(TOK.text, TOK.bg, "font-weight: bold;"))
-  ensureLabel(zone, WIN .. "/settings/bind", x0 + 8, y0 + 92, w - 16, 40,
+  -- F4/D1-D3: etykieta stanu — capture albo "Aktualny: " + format 1:1.
+  -- Etykieta capture bez "Esc anuluje": goły Escape jest zarezerwowany
+  -- w Mudlecie i nie daje się bindować (R2); anuluje ponowny klik.
+  local captureOn = ui.voiceBindCapture and ui.voiceBindCapture() or false
+  local bindLabel = captureOn
+    and "Ustawianie — naciśnij kombinację klawiszy (klik anuluje)…"
+    or ("Aktualny: " .. ui.formatVoiceBind(ui.loadVoiceBind()))
+  ensureLabel(zone, WIN .. "/settings/bind", x0 + 8, y0 + 92, w - 16, 20,
+    bindLabel, qssLabel(TOK.text, TOK.bg))
+  ensureLabel(zone, WIN .. "/settings/bindhelp", x0 + 8, y0 + 112, w - 16, 16,
     "„" .. ui.VOICE_BIND_HELP .. "”",
     qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+  local setBtn = ensureLabel(zone, WIN .. "/settings/bindset", x0 + 8,
+    y0 + 134, 96, 24, "Ustaw bind",
+    qssButton(captureOn and TOK.accent or TOK.text, TOK.surface))
+  setLabelToolTip(setBtn, ui.UI_TEXTS and ui.UI_TEXTS.BIND_SET_TIP or "")
+  setLabelClickCallback(setBtn, function()
+    M.startVoiceBindCapture()
+    M.repaint()
+  end)
+  if ui.loadVoiceBind() then
+    local clearBtn = ensureLabel(zone, WIN .. "/settings/bindclear",
+      x0 + 112, y0 + 134, 110, 24,
+      (ui.UI_TEXTS and ui.UI_TEXTS.BIND_CLEAR or "Wyczyść bind"),
+      qssButton(TOK.text, TOK.surface))
+    setLabelClickCallback(clearBtn, function()
+      ui.saveVoiceBind(nil)
+      M.applyVoiceBind()
+      M.repaint()
+    end)
+  end
   local ptt = ui.loadVoicePtt()
-  local pttBtn = ensureLabel(zone, WIN .. "/settings/ptt", x0 + 8, y0 + 136,
-    w - 16, 26, (ptt and "[x] " or "[ ] ") .. "Push-to-talk: F5",
+  local pttBtn = ensureLabel(zone, WIN .. "/settings/ptt", x0 + 8, y0 + 166,
+    w - 16, 26, (ptt and "[x] " or "[ ] ") .. "Tryb bindu: "
+      .. (ptt and ui.VOICE_PTT_LABEL
+        or (ui.UI_TEXTS and ui.UI_TEXTS.PTT_MODE_TOGGLE or "Przełącznik")),
     qssButton(ptt and TOK.accent or TOK.text, TOK.surface))
-  setLabelToolTip(pttBtn, ptt
-    and "F5 nagrywa po naciśnięciu; zwolnienie lub utrata fokusu kończy"
-    or "F5 przełącza nagrywanie; włącz, aby nagrywać tylko podczas trzymania")
+  setLabelToolTip(pttBtn, ui.UI_TEXTS and ui.UI_TEXTS.PTT_MODE_TIP or "")
   setLabelClickCallback(pttBtn, function()
     ui.saveVoicePtt(not ptt)
     M.repaint()
   end)
-  ensureLabel(zone, WIN .. "/settings/ptt-help", x0 + 8, y0 + 166, w - 16, 34,
+  ensureLabel(zone, WIN .. "/settings/ptt-help", x0 + 8, y0 + 196, w - 16, 34,
     "Mysz zawsze działa przełącznikowo. Zwolnienie PTT i utrata fokusu"
       .. " kończą nagrywanie.",
     qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
@@ -1912,6 +1962,204 @@ local function hasWidgetApi()
 end
 M._hasWidgetApi = hasWidgetApi
 
+-- --- F4: natywny bind glosowy (D1-D5, plan docs/PLAN-FALE.md) ---
+
+local function keyModifierBits()
+  if type(mudlet) == "table" and type(mudlet.keymodifier) == "table" then
+    return mudlet.keymodifier
+  end
+  return { Control = 67108864, Alt = 134217728, Shift = 33554432 }
+end
+
+local function hasBit(mask, bit)
+  return math.floor(mask / bit) % 2 == 1
+end
+
+-- Suma modyfikatorow bindu (kontrakt tempKey/permKey: suma
+-- mudlet.keymodifier; dg zapisuje boole, Mudlet dostaje bitmase).
+local function voiceBindModifierSum(b)
+  local km = keyModifierBits()
+  local sum = 0
+  if b.ctrl then sum = sum + (km.Control or 67108864) end
+  if b.alt then sum = sum + (km.Alt or 134217728) end
+  if b.shift then sum = sum + (km.Shift or 33554432) end
+  return sum
+end
+
+-- Czy wszystkie wymagane modyfikatory bindu sa wciaz trzymane (B5c:
+-- puszczenie DOWOLNEGO skladnika kombinacji konczy PTT). Bez
+-- holdingModifiers (Mudlet <4.18) nie do sprawdzenia — zwraca true.
+local function voiceBindModifiersHeld(b)
+  if not (b and (b.ctrl or b.alt or b.shift)) then return true end
+  if type(holdingModifiers) ~= "function" then return true end
+  local ok, mask = pcall(holdingModifiers)
+  if not ok or type(mask) ~= "number" then return true end
+  local km = keyModifierBits()
+  if b.ctrl and not hasBit(mask, km.Control or 67108864) then return false end
+  if b.alt and not hasBit(mask, km.Alt or 134217728) then return false end
+  if b.shift and not hasBit(mask, km.Shift or 33554432) then return false end
+  return true
+end
+
+local function voiceBindNow()
+  if type(getEpoch) == "function" then
+    local ok, v = pcall(getEpoch)
+    if ok and type(v) == "number" then return v end
+  end
+  return os.clock()
+end
+
+-- Watchdog PTT (D5): Mudlet nie dostarcza keyup, wiec puszczenie klawisza
+-- wykrywamy po (a) ciszy auto-powtorzen >0,5 s albo (b) puszczonym
+-- wymaganym modyfikatorze. Tick co 0,1 s, przesuwany sam przez siebie.
+local function pttWatchTick()
+  pttWatchId = nil
+  local vs = ui.viewState()
+  if not vs.vosPttActive then
+    pttWatchCode = nil
+    return
+  end
+  local released = not voiceBindModifiersHeld(ui.loadVoiceBind())
+  if not released and pttLastPress ~= nil
+      and (voiceBindNow() - pttLastPress) > 0.5 then
+    released = true
+  end
+  if released then
+    if pttWatchCode ~= nil then ui.vosPttUp(pttWatchCode) end
+    pttWatchCode = nil
+    M.repaint()
+    return
+  end
+  if type(tempTimer) == "function" then
+    pttWatchId = tempTimer(0.1, pttWatchTick)
+  end
+end
+
+local function pttWatchStart(code)
+  pttWatchCode = code
+  pttLastPress = voiceBindNow()
+  if pttWatchId == nil and type(tempTimer) == "function" then
+    pttWatchId = tempTimer(0.1, pttWatchTick)
+  end
+end
+
+-- Dispatch bindu (D4): guard modalny (host pendingConfirm + ui.modalBlock —
+-- warstwy przejmujace klawiature; menu/emoji niemodalne zostaja), potem
+-- tryb PTT -> vosPttDown + watchdog, przełącznik -> vosToggleRecording.
+-- Bramka wejscia (cooldown/kontakt/helper) pilnuje startVosRecording.
+local function onVoiceBindKey(code)
+  pttLastPress = voiceBindNow()
+  if pendingConfirm ~= nil then return end
+  if ui.voiceBindCapture and ui.voiceBindCapture() then return end
+  if ui.modalBlock and ui.modalBlock() then return end
+  if ui.loadVoicePtt() then
+    local started = ui.vosPttDown(code)
+    if started then pttWatchStart(code) end
+  else
+    ui.vosToggleRecording()
+  end
+  M.repaint()
+end
+
+-- Zastosowanie zapisane bindu: killKey poprzednika, tempKey z sumy
+-- modyfikatorow. Brak bindu (D2) = brak hotkeyu, jak w normie.
+function M.applyVoiceBind()
+  if voiceBindKeyId ~= nil and type(killKey) == "function" then
+    pcall(killKey, voiceBindKeyId)
+  end
+  voiceBindKeyId = nil
+  local b = ui.loadVoiceBind and ui.loadVoiceBind() or nil
+  if not b then return false end
+  if type(tempKey) ~= "function" or type(mudlet) ~= "table"
+      or type(mudlet.key) ~= "table" then
+    return false
+  end
+  local keycode = mudlet.key[b.code]
+  if type(keycode) ~= "number" then return false end
+  local code = b.code
+  local ok, id = pcall(tempKey, voiceBindModifierSum(b), keycode,
+    function() onVoiceBindKey(code) end)
+  if ok and id ~= nil and id ~= false then
+    voiceBindKeyId = id
+    return true
+  end
+  return false
+end
+
+-- Capture bindu (D3): wachlarz tempKey po wszystkich wpisach mudlet.key x
+-- 8 sum modyfikatorow (samodyfikatory pomijane jako klucz glowne). Suma
+-- odpalonego slotu = dokladna kombinacja — z niej pochodza ctrl/alt/shift.
+local VOICE_CAPTURE_SKIP = { Control = true, Alt = true, Shift = true }
+
+local function voiceCaptureEnd()
+  if voiceBindCaptureIds ~= nil then
+    if type(killKey) == "function" then
+      for _, id in ipairs(voiceBindCaptureIds) do pcall(killKey, id) end
+    end
+    voiceBindCaptureIds = nil
+  end
+  ui.setVoiceBindCapture(false)
+end
+
+local function voiceCaptureKey(code, sum)
+  local km = keyModifierBits()
+  local ctrl = hasBit(sum, km.Control or 67108864)
+  local alt = hasBit(sum, km.Alt or 134217728)
+  local shift = hasBit(sum, km.Shift or 33554432)
+  voiceCaptureEnd()
+  -- Norma 2262-2276 / www 4015-4034: Escape anuluje capture.
+  if code == "Escape" then
+    M.repaint()
+    return
+  end
+  ui.saveVoiceBind({ code = code, ctrl = ctrl, alt = alt, shift = shift })
+  M.applyVoiceBind()
+  M.repaint()
+end
+
+-- Start capture; ponowne wywolanie anuluje (D3/R2: goły Escape jest
+-- zarezerwowany w Mudlecie, wiec anulowanie idzie kliknięciem).
+function M.startVoiceBindCapture()
+  if type(tempKey) ~= "function" or type(mudlet) ~= "table"
+      or type(mudlet.key) ~= "table" then
+    return false
+  end
+  if voiceBindCaptureIds ~= nil then
+    voiceCaptureEnd()
+    M.repaint()
+    return false
+  end
+  local km = keyModifierBits()
+  local sums = {}
+  for _, ctrl in ipairs({ false, true }) do
+    for _, alt in ipairs({ false, true }) do
+      for _, shift in ipairs({ false, true }) do
+        local s = 0
+        if ctrl then s = s + (km.Control or 67108864) end
+        if alt then s = s + (km.Alt or 134217728) end
+        if shift then s = s + (km.Shift or 33554432) end
+        sums[#sums + 1] = s
+      end
+    end
+  end
+  voiceBindCaptureIds = {}
+  for name, keycode in pairs(mudlet.key) do
+    if not VOICE_CAPTURE_SKIP[name] and type(keycode) == "number" then
+      for _, s in ipairs(sums) do
+        local captured = name
+        local ok, id = pcall(tempKey, s, keycode,
+          function() voiceCaptureKey(captured, s) end)
+        if ok and id ~= nil and id ~= false then
+          voiceBindCaptureIds[#voiceBindCaptureIds + 1] = id
+        end
+      end
+    end
+  end
+  ui.setVoiceBindCapture(true)
+  M.repaint()
+  return true
+end
+
 function M.attach()
   if attached then return true end
   if not hasWidgetApi() then return false end
@@ -1945,15 +2193,9 @@ function M.attach()
       end
     end)
   end
-  if pttKeyId == nil and type(tempKey) == "function"
-      and type(mudlet) == "table" and mudlet.key and mudlet.key.F5 ~= nil then
-    local ok, id = pcall(tempKey, mudlet.key.F5, function()
-      if ui.loadVoicePtt() then ui.vosPttDown("F5")
-      else ui.vosToggleRecording() end
-      M.repaint()
-    end)
-    if ok and id ~= nil and id ~= false then pttKeyId = id end
-  end
+  -- F4/D2: bind z prefow (brak = brak hotkeyu, jak w normie) — zamiast
+  -- dawnego sztywnego F5.
+  M.applyVoiceBind()
   attached = true
   return true
 end
@@ -1965,6 +2207,16 @@ function M.teardown()
     pcall(killKey, pttKeyId)
   end
   pttKeyId = nil
+  if voiceBindKeyId ~= nil and type(killKey) == "function" then
+    pcall(killKey, voiceBindKeyId)
+  end
+  voiceBindKeyId = nil
+  voiceCaptureEnd()
+  if pttWatchId ~= nil and type(killTimer) == "function" then
+    pcall(killTimer, pttWatchId)
+  end
+  pttWatchId = nil
+  pttWatchCode = nil
   if winCreated then
     pcall(closeUserWindow, WIN)
   end
