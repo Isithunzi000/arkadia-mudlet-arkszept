@@ -77,6 +77,8 @@ function M.new(dependencies)
   local controller = {
     status = "idle", preview = nil, lastError = nil,
     work = nil, _generation = 0,
+    encoding = false,   -- fala 3: drabinka/encode w toku (1:1 ios_state.js)
+    grayRecalc = false, -- fala 3: re-enkod szarosci w toku, stary final zostaje
   }
 
   local function currentLines(work, byteCount)
@@ -92,11 +94,33 @@ function M.new(dependencies)
     return true
   end
 
+  -- Fala 3 (1:1 z fail() ios_state.js): porażka drabinki. Prowizorka bez
+  -- finalu leci do pustki z RETRY_DROP; przy żywym finalu stary podgląd
+  -- zostaje z RETRY_KEEP_LAST (re-enkod szarości / podpis).
   local function finishError(generation, err)
     if generation ~= controller._generation then return end
-    controller.status, controller.lastError = "error", err
-    controller.preview = nil
+    controller.encoding = false
+    controller.grayRecalc = false
     local done = controller.work and controller.work.onDone
+    if controller.preview and controller.preview.provisional then
+      controller.preview = nil
+      controller.status = "error"
+      controller.lastError = failure(err.code or "ENCODE_FAILED", IOS_TEXTS.RETRY_DROP)
+      if done then pcall(done, nil, controller.lastError) end
+      return
+    end
+    if controller.preview then
+      controller.status = "ready"
+      if controller.work and controller.work.grayPrev ~= nil then
+        controller.work.gray = controller.work.grayPrev
+        controller.work.grayPrev = nil
+      end
+      if controller.work then controller.work.grayTarget = nil end
+      controller.lastError = failure(err.code or "ENCODE_FAILED", IOS_TEXTS.RETRY_KEEP_LAST)
+      if done then pcall(done, nil, controller.lastError) end
+      return
+    end
+    controller.status, controller.lastError = "error", err
     if done then pcall(done, nil, err) end
   end
 
@@ -111,6 +135,48 @@ function M.new(dependencies)
     local work = controller.work
     work.decodedPath = data.output
     work.sourceWidth, work.sourceHeight = data.width, data.height
+    -- Fala 3 (1:1 z norma index.ts:7401-7430): rung-0 wyłącznie przy
+    -- finalnym formacie AVIF — natychmiastowa prowizorka WebP 480/q30,
+    -- best-effort (awaria nie blokuje drabinki finalnej).
+    if work.format == ios.IMAGE_FORMAT_AVIF then
+      local provOk = io:encode({
+        input = work.decodedPath, format = ios.IMAGE_FORMAT_WEBP,
+        maxDim = 480, quality = 30, gray = work.gray,
+      }, function(provData, provErr)
+        if generation ~= controller._generation or controller.work ~= work then return end
+        if not provData or type(provData.bytes) ~= "table" then
+          runLadder(generation); return
+        end
+        local provLines = ios.imageLines(25 + 8 + #provData.bytes)
+        local thumbOk = io:decode({ input = provData.output },
+          function(provPreview, provPreviewErr)
+            if generation ~= controller._generation or controller.work ~= work then return end
+            if not provPreview or not provPreview.output then
+              runLadder(generation); return
+            end
+            local scale = math.min(1, 480 / math.max(work.sourceWidth, work.sourceHeight))
+            controller.preview = {
+              source = work.source, contact = work.contact,
+              decodedPath = work.decodedPath, encodedPath = provData.output,
+              previewPath = provPreview.output,
+              bytes = provData.bytes, format = ios.IMAGE_FORMAT_WEBP,
+              width = math.max(1, math.floor(work.sourceWidth * scale + 0.5)),
+              height = math.max(1, math.floor(work.sourceHeight * scale + 0.5)),
+              quality = 30, maxDim = 480, gray = work.gray,
+              caption = work.caption, captionBytes = #work.caption,
+              lines = provLines, etaSeconds = math.max(1, math.ceil(provLines * 0.65)),
+              multicastNote = MULTICAST_NOTE,
+              provisional = true,
+            }
+            controller.status = "provisional"
+            if work.onDone then pcall(work.onDone, controller.preview, nil) end
+            runLadder(generation)
+          end)
+        if not thumbOk then runLadder(generation) end
+      end)
+      if not provOk then runLadder(generation) end
+      return
+    end
     runLadder(generation)
   end
 
@@ -118,7 +184,11 @@ function M.new(dependencies)
     if generation ~= controller._generation then return end
     local work = controller.work
     if not work or not work.decodedPath then return end
-    controller.status, controller.lastError, controller.preview = "processing", nil, nil
+    -- Fala 3: widoczny podgląd (prowizorka albo stary final przy
+    -- re-enkodzie) ZOSTAJE na ekranie przez całą drabinkę.
+    controller.lastError = nil
+    controller.encoding = true
+    if not controller.preview then controller.status = "processing" end
     work.presetIndex = 1
 
     local function attempt()
@@ -167,6 +237,13 @@ function M.new(dependencies)
             lines = lines, etaSeconds = math.max(1, math.ceil(lines * 0.65)),
             multicastNote = MULTICAST_NOTE,
           }
+          controller.encoding = false
+          controller.grayRecalc = false
+          if work.grayTarget ~= nil then
+            if type(deps.saveGray) == "function" then deps.saveGray(work.gray) end
+            work.grayTarget = nil
+            work.grayPrev = nil
+          end
           controller.status, controller.lastError = "ready", nil
           if work.onDone then pcall(work.onDone, controller.preview, nil) end
         end)
@@ -183,6 +260,7 @@ function M.new(dependencies)
     controller._generation = controller._generation + 1
     local generation = controller._generation
     controller.status, controller.lastError, controller.preview = "processing", nil, nil
+    controller.encoding, controller.grayRecalc = true, false
     controller.work = {
       contact = contact, source = source, caption = "",
       gray = type(deps.loadGray) == "function" and deps.loadGray() == true or false,
@@ -228,7 +306,10 @@ function M.new(dependencies)
 
   function controller:setCaption(caption, callback)
     local work, preview = self.work, self.preview
-    if not work or self.status ~= "ready" or not preview then
+    -- Fala 3: podpis dozwolony też na prowizorce (norma B6 — użytkownik
+    -- wpisuje podpis na prowizorce, final go przejmuje).
+    if not work or (self.status ~= "ready" and self.status ~= "provisional")
+        or not preview then
       return nil, failure("NOT_READY", "Podglad obrazu nie jest gotowy")
     end
     caption = tostring(caption or "")
@@ -239,6 +320,11 @@ function M.new(dependencies)
     preview.caption, preview.captionBytes = caption, #caption
     preview.lines = currentLines(work, #preview.bytes)
     preview.etaSeconds = math.max(1, math.ceil(preview.lines * 0.65))
+    if self.status == "provisional" then
+      -- Budżet waliduje finalna drabinka; prowizorka tylko przelicza etykietę.
+      if callback then callback(preview, nil) end
+      return true
+    end
     if fits(work, #preview.bytes) then
       if callback then callback(preview, nil) end
       return true
@@ -255,9 +341,21 @@ function M.new(dependencies)
       return nil, failure("NOT_READY", "Brak zdekodowanego obrazu")
     end
     gray = gray == true
-    if work.gray == gray and self.status == "ready" then return true end
-    work.gray, work.onDone = gray, callback
-    if type(deps.saveGray) == "function" then deps.saveGray(gray) end
+    -- Fala 3 (1:1 z beginGrayRecalc ios_state.js): ten sam cel w toku =
+    -- no-op maszyny (B5 — restart osieracałby bieżący enkod na wolnym
+    -- silniku); spokojny final bez zmiany = no-op.
+    if self.grayRecalc and work.grayTarget == gray then return true end
+    if work.gray == gray and self.status == "ready" and not self.grayRecalc then
+      return true
+    end
+    work.grayPrev = work.gray
+    work.grayTarget = gray
+    work.gray = gray
+    work.onDone = callback
+    self.grayRecalc = true
+    -- Nowa generacja: ewentualny w locie enkod z poprzedniej fazy
+    -- zostaje sierotą i nie opublikuje się ponad stary final.
+    self._generation = self._generation + 1
     runLadder(self._generation)
     if self.status == "error" then return nil, self.lastError end
     return true
@@ -278,7 +376,12 @@ function M.new(dependencies)
 
   function controller:send()
     local p = self.preview
-    if self.status ~= "ready" or not p then
+    -- Fala 3 (1:1 z index.ts:7739): wysyłka tylko ze spokojnego GOTOWY;
+    -- z prowizorki lub w trakcie przeliczania — kontraktowa notka.
+    if self.status ~= "ready" or self.encoding or not p then
+      if self.status == "provisional" or self.encoding then
+        return nil, failure("NOT_READY", IOS_TEXTS.FULL_PENDING)
+      end
       return nil, failure("NOT_READY", "Podglad obrazu nie jest gotowy")
     end
     return sendImage(p.contact, {
@@ -296,6 +399,7 @@ function M.new(dependencies)
     self._generation = self._generation + 1
     self.work, self.preview, self.lastError = nil, nil, nil
     self.status = "idle"
+    self.encoding, self.grayRecalc = false, false
     return true
   end
 
@@ -305,11 +409,19 @@ function M.new(dependencies)
     io:cleanup()
     self.work, self.preview, self.lastError = nil, nil, nil
     self.status = "idle"
+    self.encoding, self.grayRecalc = false, false
     return true
   end
 
+  -- Fala 3 (1:1 z snapshot() ios_state.js): zamrożona migawka wyłącznie
+  -- ze spokojnego GOTOWY; mutacja kopii nie rusza stanu kontrolera.
   function controller:snapshot()
-    return self.preview
+    local p = self.preview
+    if self.status ~= "ready" or self.encoding or not p then return nil end
+    local copy = {}
+    for k, v in pairs(p) do copy[k] = v end
+    copy.bytes = copyBytes(p.bytes)
+    return copy
   end
 
   return controller

@@ -28,6 +28,10 @@ if not okU then
   return { _error = "arkszept.host: brak arkszept.ui" }
 end
 
+-- Fala 3: zamrożone brzmienia notek IoS (IOS_TEXTS = ios_state.js 1:1).
+local okIosPrev, iosPreviewModule = pcall(require, "arkszept.ios_preview")
+local IOS_TEXTS = okIosPrev and iosPreviewModule.IOS_TEXTS or {}
+
 local M = {}
 
 -- F1: brzmienia kanoniczne tooltipow gripu zmiany rozmiaru (www
@@ -1702,6 +1706,13 @@ local function paintImgPath(x0, y0, w, vs)
     info, qssLabel(TOK.text, TOK.bg, "font-size: 11px;"))
   local recipient = preview.contact and preview.contact.name or "—"
   local note = "Odbiorca: " .. recipient .. " · " .. (preview.multicastNote or "")
+  -- Fala 3 (kontrakt ios_state.js): notka przetwarzania POD podglądem —
+  -- prowizorka czeka na final, re-enkod szarości zostawia stary final.
+  if vs.iosGrayRecalc then
+    note = IOS_TEXTS.GRAY_RECALC or note
+  elseif preview.provisional then
+    note = IOS_TEXTS.FAST_PREVIEW or note
+  end
   ensureLabel(zone, WIN .. "/ios/note", x0 + 124, y0 + 80, w - 128, 38,
     note, qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
 
@@ -1736,9 +1747,14 @@ local function paintImgPath(x0, y0, w, vs)
     64, 24, tostring(preview.captionBytes or 0) .. "/100 B",
     qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
   setLabelToolTip(captionInfo, "Bajty UTF-8 podpisu; limit jest blokowany przed wysyłką")
+  -- Fala 3: wysyłka możliwa tylko ze spokojnego GOTOWY — poza nim przycisk
+  -- wyszarzony z kontraktową notką (twardy guard i tak siedzi w send()).
+  local sendReady = vs.iosStatus == "ready" and not vs.iosEncoding
   local send = ensureLabel(zone, WIN .. "/ios/send", x0 + w - 170, y0 + 152,
-    96, 24, "Wyślij obraz", qssButton(TOK.bg, TOK.accent))
-  setLabelToolTip(send, "Wyślij dokładnie bajty pokazane w tym podglądzie")
+    96, 24, "Wyślij obraz",
+    sendReady and qssButton(TOK.bg, TOK.accent) or qssButton(TOK.bg, TOK.surface2))
+  setLabelToolTip(send, sendReady and "Wyślij dokładnie bajty pokazane w tym podglądzie"
+    or (IOS_TEXTS.FULL_PENDING or "Poczekaj na obraz pełnej jakości"))
   setLabelClickCallback(send, function()
     ui.onComposerEvent("img-send-preview"); M.repaint()
   end)
