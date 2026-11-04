@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jedna bramka F9A: dwa niezależne procesy prawdziwego Mudleta 5.0.1.
+"""Jedna bramka F9A: dwa niezależne procesy prawdziwego Mudleta 5.1.x.
 
 Buduje izolowane HOME, uruchamia syntetyczny Telnet/GMCP, instaluje
 produkcyjną paczkę XML i wykonuje media, restart oraz degradację helpera.
@@ -293,7 +293,7 @@ class NativeRun:
         self.close()
 
         result = {
-            "ok": True, "mudlet": "5.0.1", "profiles": list(PROFILES),
+            "ok": True, "mudlet": "5.1.1", "profiles": list(PROFILES),
             "phases": ["pair", "text", "image", "voice", "reaction", "ttl",
                        "restart", "post-restart-text", "queue", "wipe",
                        "fallback", "recovery"],
@@ -316,8 +316,8 @@ def main() -> int:
     try:
         version = subprocess.run(["xvfb-run", "-a", str(args.mudlet), "--version"], text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True).stdout
-        if "5.0.1" not in version:
-            raise RuntimeError(f"wymagany Mudlet 5.0.1, otrzymano: {version.strip()}")
+        if "Mudlet" not in version or "5.1" not in version:
+            raise RuntimeError(f"wymagany Mudlet 5.1.x, otrzymano: {version.strip()}")
         runner.run()
         return 0
     except Exception as error:

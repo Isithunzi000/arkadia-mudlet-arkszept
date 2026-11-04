@@ -11,10 +11,10 @@ jobs:
       # sha-pin zweryfikowany: git ls-remote actions/checkout v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
+      # Lua 5.1.5 (pin PLAN.md §11) — apt ubuntu-24.04 dostarcza 5.1.5-9,
+      # ten sam silnik PUC; budowanie z tarballa lua.org pada na timeoutach upstream.
       - name: Lua 5.1.5 (pin PLAN.md §11)
-        uses: leafo/gh-actions-lua@v8
-        with:
-          luaVersion: "5.1.5"
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
 
       - name: Node 24 (pin PLAN.md §11)
         uses: actions/setup-node@v4
@@ -29,8 +29,8 @@ jobs:
           python3 scripts/build_xml.py
           python3 scripts/validate_xml.py
 
-      - name: Testy Lua (stdlib runner; action gh-actions-lua dostarcza binarkę 'lua' = 5.1.5 z pinu)
-        run: lua tests/lua/run.lua
+      - name: Testy Lua (stdlib runner; apt dostarcza binarkę 'lua5.1' = 5.1.5 z pinu)
+        run: lua5.1 tests/lua/run.lua
 
       - name: Testy node + strażnicy M0
         run: node --test tests/node/*.test.mjs

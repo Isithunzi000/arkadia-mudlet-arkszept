@@ -1,4 +1,4 @@
--- Natywny scenariusz F9A. Wykonywany przez prawdziwy Mudlet 5.0.1/Lua 5.1.
+-- Natywny scenariusz F9A. Wykonywany przez prawdziwy Mudlet 5.1.x/Lua 5.1.
 -- Sterowanie plikami nie zastępuje API klienta: wszystkie operacje pluginu
 -- przechodzą przez produkcyjne wiring/logic/ios_preview/vos_controller.
 local root = [=[__ROOT__]=]

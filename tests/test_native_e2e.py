@@ -1,4 +1,4 @@
-"""Kontrakt natywnego E2E F9A; wykonanie wymaga prawdziwego Mudleta 5.0.1."""
+"""Kontrakt natywnego E2E F9A; wykonanie wymaga prawdziwego Mudleta 5.1.x."""
 import os
 from pathlib import Path
 import subprocess
@@ -25,7 +25,7 @@ class NativeE2EContractTest(unittest.TestCase):
 
     def test_native_workflow_uses_pinned_mudlet_and_local_gate(self):
         workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
-        self.assertIn("Mudlet-5.0.1-linux-x64.AppImage.tar", workflow)
+        self.assertIn("Mudlet-5.1.1-linux-x64.AppImage.tar", workflow)
         self.assertIn("SHA256SUMS.txt", workflow)
         self.assertIn("sha256sum -c", workflow)
         self.assertIn("xvfb-run", workflow)
@@ -69,8 +69,8 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn('"queue", "wipe"', orchestrator)
 
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
-                         "wymaga sciezki do prawdziwego Mudleta 5.0.1")
-    def test_native_mudlet_5_0_1(self):
+                         "wymaga sciezki do prawdziwego Mudleta 5.1.x")
+    def test_native_mudlet_5_1_1(self):
         env = os.environ.copy()
         env["ARKSZEPT_NATIVE_E2E"] = "1"
         result = subprocess.run(

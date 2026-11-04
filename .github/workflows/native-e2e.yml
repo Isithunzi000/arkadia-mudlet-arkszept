@@ -54,14 +54,14 @@ jobs:
             --binary helper/ha0/build-ci/arkszept-audio --output helper-artifacts/linux-x86_64
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$PWD/helper-artifacts/linux-x86_64/arkszept-audio" probe
 
-      - name: Oficjalny Mudlet 5.0.1 AppImage
+      - name: Oficjalny Mudlet 5.1.1 AppImage
         run: |
-          base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.0.1"
-          curl -fL --retry 3 -o Mudlet-5.0.1-linux-x64.AppImage.tar \
-            "$base/Mudlet-5.0.1-linux-x64.AppImage.tar"
+          base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
+          curl -fL --retry 3 -o Mudlet-5.1.1-linux-x64.AppImage.tar \
+            "$base/Mudlet-5.1.1-linux-x64.AppImage.tar"
           curl -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
           sha256sum -c SHA256SUMS.txt --ignore-missing
-          tar -xf Mudlet-5.0.1-linux-x64.AppImage.tar
+          tar -xf Mudlet-5.1.1-linux-x64.AppImage.tar
           chmod +x Mudlet.AppImage
           ./Mudlet.AppImage --appimage-extract
           xvfb-run -a "$PWD/squashfs-root/AppRun" --version
@@ -69,7 +69,7 @@ jobs:
       - name: Natywne E2E dwóch profili
         env:
           ARKSZEPT_MUDLET_BINARY: ${{ github.workspace }}/squashfs-root/AppRun
-        run: python3 -m unittest -v tests.test_native_e2e.NativeE2EContractTest.test_native_mudlet_5_0_1
+        run: python3 -m unittest -v tests.test_native_e2e.NativeE2EContractTest.test_native_mudlet_5_1_1
 
       - name: Logi natywnego E2E po błędzie
         if: failure()
