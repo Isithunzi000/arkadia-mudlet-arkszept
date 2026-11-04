@@ -27,15 +27,115 @@ port Mudlet v1.2.1 (`6fd764f`). Kontrakt kanoniczny: kopia www
 
 ## Fala 6 — przejścia/outside-click
 
-Zakres po audycie 2026-11-05: outside-click zamykanie (norma: pointerdown
-poza, index.ts:309, 596, 8695-8701) jest różnicą hostową — port to natywne
-okno Mudleta, odpowiednikiem utrata fokusu (już obsługowana); zamknięcie
-przyciskiem (hideWindow, host.lua:188, 1886). ROZJAZD do likwidacji:
-strażnik niezapisanych zmian (norma: showInlineGuard index.ts:5369, tekst
-„Masz niezapisane zmiany.", wyzwalacze: menu l.3849/4054, tarcza l.4104) —
-port ma tryby inlineMode add/edit (ui.lua:333, 427-430) bez guarda i bez
-śladu stringów. Do F6 wchodzi implementacja guarda z wektorami testowymi
-z normy.
+Plan szczegółowy dopisany 2026-11-05 po rekonesansie 100% w kodzie obu norm
+(dg 4.0.25 `14c831e4` — index.ts; www 1.5.16 — arkszept_panel.js).
+
+### F6.0 Rekonesans (dowody file:line)
+
+JUŻ W PORCIE (zachowane): formularze add/edit z pełną walidacją i zapisem
+(ui.submitAddForm/submitEditForm, ui.lua:2596-2670; host paintForm +
+formMirror, host.lua:1478-1555); outside-click jako taka jest różnicą
+hostową (natywne okno; odpowiednikiem utrata fokusu — obsługowana, i guziki
+zamknięcia) — wypada z zakresu z audytu 2026-11-05.
+
+NORMA — strażnik niezapisanych zmian (obie strony zweryfikowane):
+- dirty: dg 5500 (add: dowolne pole niepuste) i 5586 (edit: genitive/dative
+  != zapisane); www editIsDirty/addIsDirty (panel 1447-1457) — semantycznie
+  identycznie.
+- guard: dg showInlineGuard 5369-5429 / www showFormGuard 1462-1500 —
+  pasek „Masz niezapisane zmiany." (aria „Niezapisane zmiany") + Zapisz /
+  Odrzuć / Wróć. Zapisz = submit aktywnego formularza; sukces (forma sama
+  się zamknęła) → wykonaj akcję odłożoną; porażka walidacji → guard znika,
+  forma z błędami zostaje. Odrzuć = porzucenie zmian + akcja. Wróć = zostaje
+  (remove guard). cancelInline czyści guard (dg 5333-5335); guard trzyma
+  wartości formy nietknięte.
+- triggery: dg 2227 (Escape: brudno → guard(cancelInline)), 3850 (tarcza),
+  4056/4105 (menu), 4321 (TTL), 4689 (switchTo), 4739 (back-to-list),
+  5246 (ustawienia); www guardDirtyForm 1627-1633: TTL 1095, tarcza 1247,
+  remove-confirm 1533, 1696, 1773/1823/1898 (Escape), bearer 1946, menu 1959.
+- guard jest w guardach modalnych dispatchu bindu: dg 2295 (inlineGuardAction)
+  i www 4050 (form-guard) — bind nie strzela nad guardem.
+
+PORT — obecny stan rozjazdów: jedyny strażnik to własny wsteczny guzik
+formularza (host overlayBack: jakieś pole mirror niepuste → pendingConfirm
+„cancel-inline" → Tak/Nie „Na pewno?", host.lua:1481-1492 i 1457-1476) —
+inna treść niż norma, brak opcji Zapisz, brak triggerów Escape/
+przełączeń; ui.setInlineMode/switchTo/openSettingsView/openTtlView/
+onShieldClick/toggleMenu bez guardu (ui.lua:2563-2564, 892, 1062, 1266,
+2334); onRootKeydown bez gałęzi inline (ui.lua:2185-2211 — Escape nie zamyka
+formularza); ui.modalBlock ma wyłącznie hak pod guard (ui.lua:2088).
+
+### Decyzje
+
+- E1 model guardu w ui.lua: ui.setInlineValues(mode, wartości) — host
+  zgłasza wartości przy otwarciu formy i każdej zmianie mirrora; ui liczy
+  dirty jednoźródłowo jak norma (add: dowolne pole niepuste po trim;
+  edit: pola != zapisane po trim+lower — port submit normalizuje, więc
+  dirty porównuje znormalizowane wartości, R2). API: showInlineGuard(after),
+  removeInlineGuard, guardActive, guardDirtyForm(fn) (true = guard przejął).
+- E2 render guardu w warstwie formularza (host paintForm): pasek 1:1 z
+  normą zamiast dotychczasowego Tak/Nie „Na pewno?" — wektor regresji;
+  „Na pewno?" zostaje dla pozostałych akcji menu. Zapisz = submit z mirrora
+  (jak OK); sukces → akcja odłożona; porażka → removeInlineGuard + forma
+  z błędami. Odrzuć = discard + cancelInline + akcja. Wróć = removeInlineGuard.
+- E3 triggery 1:1 z normy, co osiągalne natywnie: overlayBack formy
+  (zastępuje cancel-inline), Escape w onRootKeydown (brudno → guard;
+  czysto → cancelInline), setInlineMode, switchTo, openSettingsView,
+  openTtlView, onShieldClick, toggleMenu — wszystkie przez guardDirtyForm.
+  Back-to-list (dg 4739) nieosiągalny natywnie (panel jednookienkowy) —
+  odchyłka R3 udokumentowana.
+- E4 modalBlock rozszerzony o guardActive() — domyka hak z Fali 4
+  (ui.lua:2088); bind nie strzela nad guardem (dg 2295 / www 4050).
+- E5 istniejące odchyłki platformowe (cmdline mirror bez zdarzeń pola,
+  UI-MUDLET §4) bez zmian.
+
+### F6.1 RED — testy na starym kodzie (tests/lua/test_f6_guard.lua)
+
+Grupy (każda czerwona na kodzie bez guardu):
+1. Dirty: add puste → czysto, wpisane → brudno; edit zgodne → czysto,
+   zmienione → brudno (po trim+lower).
+2. Model: showInlineGuard ustawia akcję; ponowny show podmienia akcję
+   (jeden stan); removeInlineGuard czyści; cancelInline czyści.
+3. Zapisz: brudna forma + walidacja nieprzechodząca → guard znika, forma
+   zostaje (inlineMode bez zmian); walidacja przechodząca → akcja odłożona
+   wykonana, forma zamknięta.
+4. Odrzuć: zmiany porzucone (mirror czysty), forma zamknięta, akcja wykonana.
+5. Wróć: forma i zmiany zostają, guard zniknięty.
+6. Triggery: setInlineMode/switchTo z brudną formą → guard zamiast akcji
+   (tryb/kontakt bez zmian); z czystą → normalnie. Escape: brudno → guard,
+   czysto → cancelInline.
+7. modalBlock: przy aktywnym guardzie → true; bez guardu → false.
+
+### F6.2 GREEN — implementacja
+
+- ui.lua: stan guardu + dirty (E1), guardDirtyForm, gałąź Escape i guardy
+  w setInlineMode/switchTo/openSettingsView/openTtlView/onShieldClick/
+  toggleMenu (E3), modalBlock += guardActive (E4).
+- host.lua: zgłaszanie wartości do ui.setInlineValues (otwarcie formy +
+  akcje pól), pasek guardu w paintForm (E2), overlayBack przez guardDirtyForm,
+  usunięcie ścieżki cancel-inline.
+
+### F6.3 Bramki
+
+Pełny zestaw lokalny: Lua (run.lua, całość), helper FIR 4/4, ha0 7/7,
+produkcja 23/23 + binarium release, tests/ (całość), test_publication.py,
+skan higieny. Push dopiero po 100% zielonym.
+
+### F6.4 Zamknięcie
+
+Jeden commit: testy + implementacja + plan → przeniesienie Fali 6 do
+"Zamknięte" z metrykami. Bez wydania, bez marketplace.
+
+### Ryzyka
+
+- R1 wektor regresji: cancel-inline (Tak/Nie) zastąpiony paskiem 1:1 z
+  normy; inne użycia „Na pewno?" nietknięte.
+- R2 dirty edit porównuje wartości znormalizowane (trim+lower) — norma
+  porównuje surowe; bez tego guard kłamałby po zapisie (E5 w planie).
+- R3 back-to-list nieosiągalny natywnie — odchyłka udokumentowana.
+- R4 zgłaszanie wartości zależy od mirrora cmdline (istniejąca odchyłka
+  platformowa; bez zdarzeń pola dirty liczy się od ostatniego Entera w
+  polu — jak cała reszta formularza).
 
 ## Fala 7 — pełny audyt/macierz końcowa
 
