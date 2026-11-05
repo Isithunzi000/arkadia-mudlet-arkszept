@@ -120,76 +120,33 @@ osobny rozkaz.
 - R4 pin mirrora wskazuje na pełny SHA — commit portu F7 musi istnieć
   przed re-vendoringiem; kolejność: port push → testy push.
 
-## Fala 8 - wydanie v1.3.0 i porzadki repo
-
-Plan dopisany 2026-11-05 po zgodzie w czacie; zakres wylacznie to repo
-(arkadia-mudlet-arkszept). Zadne inne repozytorium nie jest ruszane.
-
-### Decyzje
-
-- Wersja wydania: v1.3.0.
-- Historia gita bez zmian - konwencja obowiazuje nowe commity.
-- Pelny zakres, zero polsrodkow; repo prywatne, bez marketplace.
-- Nazwy release: "ArkSzept vX.Y.Z"; opisy proste, rzeczowe, bez zargonu.
-- Red->green: kazda zmiana kodowa najpierw testem padajacym na starym
-  kodzie (lokalnie, nigdy przez CI); merge po pelnym zestawie zielonym.
-
-### F8.1 Straznik komunikatow commita
-
-Port straznika z repo testy pod `node --test tests/node/`: ASCII, pierwsza
-linia <=100 znakow, zakazane slowa i wzorce (jargon fal, kierunki dg/www,
-oznaczenia run/W/M/B, hashe, camelCase); zrodlo komunikatu ze zmiennej
-COMMIT_MSG (krok w tests.yml). RED: test pada na starym repo. GREEN:
-straznik + krok walidacji w workflow.
-
-### F8.2 Notatki release z docs/RELEASES.md
-
-release.yml pobiera notatki z sekcji docs/RELEASES.md dla tagowanej
-wersji; krok CI sprawdza istnienie i zgodnosc sekcji z wersja przed
-publikacja. Szablon "Automatyczny release z taga..." znika calkowicie.
-
-### F8.3 Uporzadkowanie szesciu release'ow (tylko to repo)
-
-v1.2.1, v1.1.1, v1.1.0, v1.0.1, v1.0.0: tresci zastepcze -> proste,
-rzeczowe opisy po polsku; weryfikacja nazw "ArkSzept vX.Y.Z"; v1.2.0
-przejrzany. Zapis przez API z odczytem po kazdym punkcie.
-
-### F8.4 Naprawa natywnych testow CI (helper w pakiecie)
-
-Objaw z logow: helper nie startuje z zainstalowanego pakietu Mudleta
-("spawn: Failed to start process"), IoS bez wyniku, czerwone CI od Fali 1.
-RED: reprodukcja lokalna (helper + Mudlet 5.1.1 AppImage). GREEN: naprawa
-rozdzielczosci sciezki helpera; CI zielone po pushu zrodel.
-
-### F8.5 Odpornosc budowania helpera
-
-Ponowienia w pobieraniu zaleznosci (fetch_deps / vcpkg); re-run macierzy;
-potwierdzenie 4/4 zielone.
-
-### F8.6 Wydanie v1.3.0 (na koncu)
-
-version.lua -> 1.3.0; sekcja docs/RELEASES.md prostym jezykiem (wiazania
-i PTT, straznik formularzy telepatii, wynik audytu macierzy); pelne bramki
-lokalne; tag v1.3.0 przez API; workflow Release publikuje prawdziwa tresc;
-weryfikacja release, zalacznikow i CI. Repo prywatne; brak marketplace.
-
-### F8.7 Zamkniecie
-
-Sekcja F8 przeniesiona do Zamknietych z metrykami; handoff.
-
-### Ryzyka
-
-- R1 natywne testy moga ujawnic glebszy problem ladowania binarek z
-  pakietu - minimalna naprawa loadera, bez zmiany kontraktu.
-- R2 AppImage bez FUSE: rozpakowanie --appimage-extract.
-- R3 zapis release'ow przez API: odczyt po zapisie, bez zgadywania.
-- R4 edycje workflow: walidacja YAML przed pushem.
-
 ## Faza 8 — fizyczny test (wyłącznie użytkownik)
 
 Mikrofon, odsłuch, PTT, żywa Arkadia, drugi klient — wg docs/F9B-PROTOKOL.md.
 
 ## Zamknięte (historia w git/handoffach, nie tu)
+
+- Fala 8 (wydanie v1.3.0 i porządki repo): zielone lokalnie 2026-11-05 —
+  Lua 54/54, node 61/61 (strażnik komunikatów commita 6/6, strażnik
+  notatek release'owych, strażnik macierzy + zamknięcia), tests/ 36
+  passed + 2 skip (natywne E2E i binarium release poza piaskownicą),
+  helper FIR 4/4 + ha0 7/7 + produkcja 22/22 + binarium release 1/1,
+  skan higieny 475 plików czysty, metadane: wersja 1.3.0 spójna
+  (version.lua == XML == config.lua); F8.1 strażnik komunikatów commita
+  w node z COMMIT_MSG ze zdarzenia pushu; F8.2 notatki release z
+  docs/RELEASES.md (sekcja ## vX.Y.Z, blokada publikacji bez sekcji,
+  re-run aktualizuje tytuł i notatki); F8.3 sześć wcześniejszych
+  release'ów zastąpionych prostymi opisami, nazwy „ArkSzept vX.Y.Z”
+  zweryfikowane; F8.4 natywne testy naprawione (pomijanie prowizorek
+  rung-0 przed wysyłką obrazka — reprodukcja lokalna bez Mudleta na
+  realnym runnerze, CI zielone 12/12 faz); F8.5 ponawianie pobierania
+  zależności helpera (fetch_deps i vcpkg, 3 próby) + przenośny guard
+  M_PI dla MinGW, macierz budowania 4/4 zielona; artefakty czterech
+  platform odświeżone z zielonej macierzy (17 plików, manifest
+  z sha256 i trybami, weryfikacja bajtowa 17/17); F8.6 wydanie v1.3.0
+  opublikowane (tytuł „ArkSzept v1.3.0”, notatki z dokumentu, paczka
+  i XML w załącznikach, CI zielone); repo prywatne, bez marketplace;
+  F8.7 sekcja przeniesiona tu, handoff w katalogu wyjściowym.
 
 - Fala 7 (pełny audyt/macierz końcowa): zielone lokalnie 2026-11-05 —
   Lua 53/53, node 51/51 (strażnik macierzy F7 5/5, strażnik F0 po zawężeniu

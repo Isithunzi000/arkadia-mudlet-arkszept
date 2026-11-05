@@ -119,3 +119,16 @@ test("macierz F7: PLAN-FALE odnotowuje zamknięcie F7 z metrykami", () => {
     "Zamknięte zawiera wpis Fali 7 z metrykami"
   );
 });
+
+test("PLAN-FALE odnotowuje zamknięcie F8 z metrykami", () => {
+  const plan = readFileSync(join(ROOT, "docs", "PLAN-FALE.md"), "utf-8");
+  const zamkniete = plan.match(
+    /^## Zamknięte[^\n]*\n([\s\S]*)$/m
+  );
+  assert.ok(zamkniete, "sekcja Zamknięte istnieje");
+  assert.match(
+    zamkniete[1],
+    /Fala 8[^\n]*v1\.3\.0[^\n]*zielone lokalnie 2026-11-05/i,
+    "Zamknięte zawiera wpis Fali 8 z metrykami"
+  );
+});
