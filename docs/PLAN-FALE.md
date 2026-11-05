@@ -6,6 +6,9 @@
 Szczegółowy plan F2 dopisany 2026-11-05 po pełnym audycie ponownym
 (rdzeń współdzielony dg↔www zweryfikowany bajtowo; zakresy F3–F6
 potwierdzone w kodzie z dowodami file:line).
+Plan Fali 8 dopisany 2026-11-05 (wydanie v1.3.0, strażnik komunikatów
+commitów, notatki release z dokumentu, natywne testy CI, porządki
+release'ów) po zgodzie w czacie; zakres wyłącznie to repo.
 
 Norma: dg v4.0.25 (`14c831e4`), www v1.5.16 (`aa44b9f0`), testy (`e39aee78`),
 port Mudlet v1.2.1 (`6fd764f`). Kontrakt kanoniczny: kopia www
@@ -116,6 +119,71 @@ osobny rozkaz.
   strażnik pinu lokalnie, a scenariusze przez CI (odchyłka udokumentowana).
 - R4 pin mirrora wskazuje na pełny SHA — commit portu F7 musi istnieć
   przed re-vendoringiem; kolejność: port push → testy push.
+
+## Fala 8 - wydanie v1.3.0 i porzadki repo
+
+Plan dopisany 2026-11-05 po zgodzie w czacie; zakres wylacznie to repo
+(arkadia-mudlet-arkszept). Zadne inne repozytorium nie jest ruszane.
+
+### Decyzje
+
+- Wersja wydania: v1.3.0.
+- Historia gita bez zmian - konwencja obowiazuje nowe commity.
+- Pelny zakres, zero polsrodkow; repo prywatne, bez marketplace.
+- Nazwy release: "ArkSzept vX.Y.Z"; opisy proste, rzeczowe, bez zargonu.
+- Red->green: kazda zmiana kodowa najpierw testem padajacym na starym
+  kodzie (lokalnie, nigdy przez CI); merge po pelnym zestawie zielonym.
+
+### F8.1 Straznik komunikatow commita
+
+Port straznika z repo testy pod `node --test tests/node/`: ASCII, pierwsza
+linia <=100 znakow, zakazane slowa i wzorce (jargon fal, kierunki dg/www,
+oznaczenia run/W/M/B, hashe, camelCase); zrodlo komunikatu ze zmiennej
+COMMIT_MSG (krok w tests.yml). RED: test pada na starym repo. GREEN:
+straznik + krok walidacji w workflow.
+
+### F8.2 Notatki release z docs/RELEASES.md
+
+release.yml pobiera notatki z sekcji docs/RELEASES.md dla tagowanej
+wersji; krok CI sprawdza istnienie i zgodnosc sekcji z wersja przed
+publikacja. Szablon "Automatyczny release z taga..." znika calkowicie.
+
+### F8.3 Uporzadkowanie szesciu release'ow (tylko to repo)
+
+v1.2.1, v1.1.1, v1.1.0, v1.0.1, v1.0.0: tresci zastepcze -> proste,
+rzeczowe opisy po polsku; weryfikacja nazw "ArkSzept vX.Y.Z"; v1.2.0
+przejrzany. Zapis przez API z odczytem po kazdym punkcie.
+
+### F8.4 Naprawa natywnych testow CI (helper w pakiecie)
+
+Objaw z logow: helper nie startuje z zainstalowanego pakietu Mudleta
+("spawn: Failed to start process"), IoS bez wyniku, czerwone CI od Fali 1.
+RED: reprodukcja lokalna (helper + Mudlet 5.1.1 AppImage). GREEN: naprawa
+rozdzielczosci sciezki helpera; CI zielone po pushu zrodel.
+
+### F8.5 Odpornosc budowania helpera
+
+Ponowienia w pobieraniu zaleznosci (fetch_deps / vcpkg); re-run macierzy;
+potwierdzenie 4/4 zielone.
+
+### F8.6 Wydanie v1.3.0 (na koncu)
+
+version.lua -> 1.3.0; sekcja docs/RELEASES.md prostym jezykiem (wiazania
+i PTT, straznik formularzy telepatii, wynik audytu macierzy); pelne bramki
+lokalne; tag v1.3.0 przez API; workflow Release publikuje prawdziwa tresc;
+weryfikacja release, zalacznikow i CI. Repo prywatne; brak marketplace.
+
+### F8.7 Zamkniecie
+
+Sekcja F8 przeniesiona do Zamknietych z metrykami; handoff.
+
+### Ryzyka
+
+- R1 natywne testy moga ujawnic glebszy problem ladowania binarek z
+  pakietu - minimalna naprawa loadera, bez zmiany kontraktu.
+- R2 AppImage bez FUSE: rozpakowanie --appimage-extract.
+- R3 zapis release'ow przez API: odczyt po zapisie, bez zgadywania.
+- R4 edycje workflow: walidacja YAML przed pushem.
 
 ## Faza 8 — fizyczny test (wyłącznie użytkownik)
 
