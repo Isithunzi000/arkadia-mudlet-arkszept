@@ -17,6 +17,11 @@ extern "C" {
 #include <chrono>
 #include <cctype>
 #include <cmath>
+// MinGW zgodny ze scislym C++17 nie deklaruje M_PI (Linux maskuje to przez
+// _GNU_SOURCE) — guard przenosny, bez zmiany wartosci ani precyzji.
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>

@@ -24,6 +24,10 @@ test('F3: natywne adaptery PTT, focus i schowka sa w jednym CLI', () => {
   assert.match(mac, /NSPasteboard/);
   assert.match(read('helper/ha0/CMakeLists.txt'), /option\(ARKSZEPT_TEST_HOOKS .* OFF\)/);
   assert.match(read('helper/ha0/CMakeLists.txt'), /PkgConfig::JPEG/);
+  // MinGW ze scislym C++17 nie deklaruje M_PI — guard obowiazkowy (build
+  // Windows macierzy padl na tym po naprawie sieci; Linux maskuje przez _GNU_SOURCE).
+  assert.match(main, /#ifndef M_PI\s*\n#define M_PI 3\.14159265358979323846/,
+    'brak przenosnego guarda M_PI (MinGW)');
   assert.match(main, /decodeJpeg/);
   assert.match(read('src/arkszept/caps.lua'), /ARKSZEPT_CAPS\s*=\s*0x12/);
   assert.match(read('src/arkszept/caps.lua'), /function M\.forRuntime\s*\(/);
