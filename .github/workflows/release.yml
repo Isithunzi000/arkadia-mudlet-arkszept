@@ -50,6 +50,28 @@ jobs:
             exit 1
           fi
 
+      - name: "Notatki z docs/RELEASES.md (blokada bez sekcji dla wersji)"
+        id: notes
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          VER="${TAG#v}"
+          NOTES=$(awk -v ver="$VER" '
+            $0 == "## v" ver { found=1; next }
+            /^## / { if (found) exit }
+            found { print }
+          ' docs/RELEASES.md)
+          if [ -z "${NOTES//[[:space:]]/}" ]; then
+            echo "BLAD: brak sekcji ## v$VER w docs/RELEASES.md" >&2
+            exit 1
+          fi
+          {
+            echo "notes<<RELEASES_EOF"
+            printf '%s\n' "$NOTES"
+            echo "RELEASES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: "Generacja XML ze zrodel (dist/ nie jest w repo)"
         run: python3 scripts/build_xml.py
 
@@ -73,12 +95,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          NOTES: ${{ steps.notes.outputs.notes }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage --clobber
+            gh release edit "$TAG" --title "ArkSzept $TAG" --notes "$NOTES"
           else
             gh release create "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage \
               --title "ArkSzept $TAG" \
-              --notes "Automatyczny release z taga $TAG. Historia zmian w commitach; pelna instrukcja w README."
+              --notes "$NOTES"
           fi

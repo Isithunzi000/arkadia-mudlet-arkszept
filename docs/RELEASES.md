@@ -1,0 +1,71 @@
+# Notatki wydań ArkSzept dla Mudleta
+
+Źródło treści notatek przy wydaniach. Sekcja `## vX.Y.Z` na wydanie;
+workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
+publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
+co poprawione, bez skrótów wewnętrznych.
+
+## v1.2.1
+
+Data wydania: 2026-11-04.
+
+- Kompresja głosowa zgodna z pozostałymi klientami: dźwięk po przetworzeniu
+  identyczny co do pojedynczych próbek.
+- Obrazki w szeptach: jasny stan przygotowania (pusty / wersja robocza /
+  gotowy), twardy zakaz wysyłki wersji roboczej, przesyłka w odcieniach
+  szarości bez zmian.
+- Wszystkie teksty pluginu (332 brzmienia) zgodne słowo w słowo z klientem
+  Dargoth i z klientem przeglądarkowym.
+- Środowisko testów: Mudlet 5.1.1 i Lua 5.1.5.
+
+## v1.2.0
+
+Data wydania: 2026-10-27.
+
+- Wiadomości głosowe: nagrywanie z przyciskiem rozmownym, podgląd i odsłuch
+  przed wysłaniem, odbiór z kolejką i powtórkami, ściszenie i automatyczne
+  odtwarzanie.
+- Obrazki w szeptach: kompresja do nowoczesnych formatów, podgląd przed
+  wysłaniem, presety jakości.
+- Pomocnik audio dla Linuksa, Windows i macOS: wybór właściwej wersji przy
+  starcie, nadzór nad procesem i sprzątanie po sobie, pakiety źródeł z
+  instrukcją odtworzenia.
+- Testy dwóch równoczesnych instancji klienta.
+
+## v1.1.1
+
+Data wydania: 2026-10-23.
+
+- Poprawki stabilności po wydaniu 1.1.0: natywne okno użytkownika Mudleta,
+  przywracanie zapisanych tabel, losowanie klucza parowania systemowym
+  generatorem losowym, odświeżanie kontaktów przy starcie pluginu, zapis
+  historii przy każdej zmianie.
+
+## v1.1.0
+
+Data wydania: 2026-10-23.
+
+- Ikony panelu: 20 ikon, każda w 2 wariantach i 3 rozmiarach, ze sumami
+  kontrolnymi zamiast ponownego rysowania w testach.
+- Fizyczne przypięcie interfejsu do okna gry (przewijanie, szerokość
+  ustawiana aliasem).
+- Jawne odrzucenie oferty szeptu przez drugą stronę.
+- Znacznik „nowe poniżej” i licznik nieprzeczytanych zgodne z klientem
+  Dargoth.
+- Porządki interfejsu oraz synchronizacja logiki i wyglądu z wersją 4.0.15
+  klienta Dargoth.
+
+## v1.0.1
+
+Data wydania: 2026-10-06.
+
+- Poprawka ładowania modułów w zainstalowanym pakiecie Mudleta.
+- Poprawka kolejności kroków w procesie wydania: generacja pliku XML przed
+  jego sprawdzeniem.
+
+## v1.0.0
+
+Data wydania: 2026-10-06.
+
+- Pierwsze wydanie pluginu ArkSzept dla Mudleta: szyfrowane szeptowanie
+  między graczami z parowaniem kontaktów i historią rozmów.
