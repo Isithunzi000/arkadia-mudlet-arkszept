@@ -36,9 +36,29 @@ test("F0: caps rozróżnia wartość bieżącą, docelową i dopuszczalną przez
 
 test("F0: macierz ma komplet identyfikatorów i przypisane fale", () => {
   const s = read("docs/PARYTET-F0.md");
-  const ids = [...s.matchAll(/^\| ((?:CORE|UI|VOS|IOS|PLAT)-\d{3}) \|/gm)].map(m => m[1]);
+  // Unikalność ID obowiązuje w obrębie jednej tabeli; sekcja końcowa F7
+  // (audyt 2026-11-05) powtarza te same 105 identyfikatorów jako stan
+  // końcowy, więc sprawdzamy blokami tabel, nie całym dokumentem.
+  const blocks = [];
+  let cur = [];
+  for (const ln of s.split("\n")) {
+    if (ln.startsWith("|")) cur.push(ln);
+    else if (cur.length) { blocks.push(cur); cur = []; }
+  }
+  if (cur.length) blocks.push(cur);
+  const ids = [];
+  for (const b of blocks) {
+    const bid = b
+      .map((l) => l.match(/^\| ((?:CORE|UI|VOS|IOS|PLAT)-\d{3}) \|/)?.[1])
+      .filter(Boolean);
+    assert.equal(
+      new Set(bid).size,
+      bid.length,
+      "identyfikatory macierzy muszą być unikalne w tabeli"
+    );
+    ids.push(...bid);
+  }
   assert.ok(ids.length >= 70, `za mało pozycji macierzy: ${ids.length}`);
-  assert.equal(new Set(ids).size, ids.length, "identyfikatory macierzy muszą być unikalne");
   for (const prefix of ["CORE-", "UI-", "VOS-", "IOS-", "PLAT-"]) {
     assert.ok(ids.some(id => id.startsWith(prefix)), `brak grupy ${prefix}`);
   }
