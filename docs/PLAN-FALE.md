@@ -137,8 +137,9 @@ Mikrofon, odsłuch, PTT, żywa Arkadia, drugi klient — wg docs/F9B-PROTOKOL.md
   Faza 8, wyłącznie użytkownik; dg PARITY bez zmian kodowych (synchronizacja
   potwierdzona, sha 03b2d4d0); strażnik F0: unikalność ID per tabela, bo
   sekcja końcowa legalnie powtarza ID jako stan końcowy (intencja bez
-  zmian); re-vendor mirrora testy w osobnym commicie, pin do commitu F7
-  (R4); bez wydania, bez marketplace — wydanie dopiero na osobny rozkaz.
+  zmian); re-vendor mirrora testy w osobnym commicie `b1a4ef30` (na bazie
+  `610a6ef`, pin do commitu F7, R4); bez wydania, bez marketplace — wydanie
+  dopiero na osobny rozkaz.
 
 - Fala 6 (przejścia/outside-click — strażnik niezapisanych zmian formularza):
   zielone lokalnie 2026-11-05 — Lua 53/53 (5 nowych grup: dirty add/edit
