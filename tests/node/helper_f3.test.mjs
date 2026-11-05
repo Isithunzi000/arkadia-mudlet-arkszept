@@ -74,6 +74,20 @@ test('F4C1: artefakty POSIX maja zaleznosci, RPATH i probe po bundlingu', () => 
     'Linux probe nie moze poprzedzac bundlingu');
 });
 
+test('F8.5: kroki sieciowe macierzy maja proby ponowne', () => {
+  // vcpkg (Windows) i fetch_deps (POSIX) padaly wyłacznie na chwilowych
+  // bledach sieci (SSL mirrorow, timeouty odczytu) — ponawiamy trzy razy.
+  const workflow = read('.github/workflows/helper-build.yml');
+  assert.match(workflow, /for i in 1 2 3/, 'fetch_deps bez petli prob');
+  assert.match(workflow, /fetch_deps nie powiodl sie po 3 probach/);
+  assert.match(workflow, /for \(\$i = 1; \$i -le 3; \$i\+\+\)/, 'vcpkg bez petli prob');
+  assert.match(workflow, /vcpkg install nie powiodl sie po 3 probach/);
+  const fromBuild = workflow.slice(workflow.indexOf('Zbuduj helper POSIX'));
+  const buildBlock = fromBuild.slice(0, fromBuild.indexOf('      - name:', 10));
+  assert.ok(!buildBlock.includes('fetch_deps.py'),
+    'krok budowania nie moze pobierac zaleznosci (osobny krok z probami)');
+});
+
 test('F3: CLI ma testy procesow i produkcyjny build bez hakow', () => {
   const tests = read('helper/ha0/test_production.py');
   for (const scenario of ['busy', 'permission', 'start-hang', 'killed', 'uninstall',

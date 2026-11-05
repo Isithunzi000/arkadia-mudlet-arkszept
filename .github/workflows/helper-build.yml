@@ -47,14 +47,44 @@ jobs:
 
       - name: Zaleznosci systemowe Windows
         if: runner.os == 'Windows'
-        run: vcpkg install libwebp libavif libpng libjpeg-turbo --triplet x64-mingw-dynamic
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # F8.5: chwilowe bledy sieci (SSL mirrorow) nie maja przerywac buildu.
+          $installed = $false
+          for ($i = 1; $i -le 3; $i++) {
+            vcpkg install libwebp libavif libpng libjpeg-turbo --triplet x64-mingw-dynamic
+            if ($LASTEXITCODE -eq 0) { $installed = $true; break }
+            Write-Host "vcpkg install: proba $i nieudana (kod $LASTEXITCODE), ponawiam"
+            Start-Sleep -Seconds 20
+          }
+          if (-not $installed) { throw 'vcpkg install nie powiodl sie po 3 probach' }
 
-      - name: Zbuduj przypiete zaleznosci i helper POSIX
+      - name: Zaleznosci przypiete (fetch_deps, proby ponowne)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          # F8.5: timeouty odczytu przy pobieraniu zrodel — trzy proby.
+          ok=""
+          for i in 1 2 3; do
+            if python3 helper/ha0/fetch_deps.py --dir "$RUNNER_TEMP/arkszept-deps" > "$RUNNER_TEMP/deps-output.txt"; then
+              ok=1
+              break
+            fi
+            echo "fetch_deps: proba $i nieudana, ponawiam"
+            sleep 15
+          done
+          if [ -z "$ok" ]; then
+            echo "fetch_deps nie powiodl sie po 3 probach" >&2
+            exit 1
+          fi
+
+      - name: Zbuduj helper POSIX
         if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
-          python3 helper/ha0/fetch_deps.py --dir "$RUNNER_TEMP/arkszept-deps" > "$RUNNER_TEMP/deps-output.txt"
           args=()
           while IFS= read -r line; do args+=("-D$line"); done < <(grep -E '^[A-Z0-9_]+=' "$RUNNER_TEMP/deps-output.txt")
           cmake -S helper/ha0 -B helper/ha0/build-ci \
