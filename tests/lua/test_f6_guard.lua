@@ -1,0 +1,212 @@
+-- Testy F6 — straznik niezapisanych zmian formularza 1:1 z norma.
+-- Kontrakt: plan docs/PLAN-FALE.md (F6.0-F6.2, decyzje E1-E5).
+-- Zachowania: dirty (add/edit per norma), model guardu (show/remove/
+-- cancel czysci, ponowny show podmienia akcje), Zapisz (submit ->
+-- akcja odlozona albo guard znika przy walidacji), Odrzuc (discard +
+-- akcja), Wroc (zostaje), triggery (setInlineMode/switchTo/Escape),
+-- modalBlock widzi guard. Runner: tests/lua/run.lua.
+
+local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
+stub.install()
+_G.arkszept = { crypto = {} }
+
+local function loadCrypto(name)
+  return assert(loadfile("src/arkszept/crypto_lua/"..name))()
+end
+_G.arkszept.crypto.sha256 = loadCrypto("sha256.lua")
+_G.SHA256_MODULE = setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.sha256[k] end })
+_G.arkszept.crypto.hmac = loadCrypto("hmac.lua")
+_G.HMAC_MODULE = setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.hmac[k] end })
+_G.arkszept.crypto.hkdf = loadCrypto("hkdf.lua")
+_G.arkszept.crypto.aes_gcm = loadCrypto("aes_gcm.lua")
+_G.arkszept.crypto.x25519 = loadCrypto("x25519.lua")
+
+package.preload["arkszept.audio.runtime"] = function()
+  return { new = function() return {} end }
+end
+package.loaded["arkszept.audio.runtime"] = nil
+
+os.execute('rm -rf "' .. stub.state().config.home .. '"')
+
+local MODULES = { "version", "base32", "utf8", "caps", "emoji",
+  "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
+  "transport", "wav", "vos_io", "vos_controller", "vos_receiver", "logic", "ui",
+  "host", "updater", "wiring" }
+for _, name in ipairs(MODULES) do
+  package.loaded["arkszept." .. name] = nil
+end
+for _, name in ipairs(MODULES) do
+  package.preload["arkszept." .. name] = function()
+    return assert(loadfile("src/arkszept/" .. name .. ".lua"))()
+  end
+end
+local loaded = {}
+for _, name in ipairs(MODULES) do
+  local m = require("arkszept." .. name)
+  assert(m ~= nil, "modul " .. name .. " zwrocil nil")
+  loaded[name] = m
+  _G.arkszept[name] = m
+end
+
+local ui = loaded.ui
+
+local function cleanForm()
+  ui.cancelInline()
+  ui.removeInlineGuard()
+  ui.setInlineValues(nil, nil)
+end
+
+-- --- G1: dirty per norma (add: dowolne pole niepuste; edit: != zapisane) ---
+local function t_dirty()
+  cleanForm()
+  ui.setInlineMode("add")
+  ui.setInlineValues("add", { name = "  ", genitive = "", dative = "" })
+  assert(ui.inlineDirty() == false, "add: puste pola = czysto (po trim)")
+  ui.setInlineValues("add", { name = "", genitive = "kazika", dative = "" })
+  assert(ui.inlineDirty() == true, "add: wpisane pole = brudno")
+  cleanForm()
+  ui.setInlineMode("edit")
+  ui.activeContact = { name = "Kazik", genitive = "kazika", dative = "kazikowi" }
+  ui.setInlineValues("edit", { genitive = "kazika", dative = "kazikowi" })
+  assert(ui.inlineDirty() == false, "edit: wartosci zgodne z zapisanymi = czysto")
+  ui.setInlineValues("edit", { genitive = " Kazika ", dative = "kazikowi" })
+  assert(ui.inlineDirty() == true, "edit: zmiana = brudno (po trim+lower)")
+  ui.setInlineValues("edit", { genitive = "KAZIKA", dative = "kazikowi" })
+  assert(ui.inlineDirty() == false,
+    "edit: roznic a tylko wielkosc = czysto po normalizacji (E5/R2)")
+  ui.activeContact = nil
+end
+
+-- --- G2: model guardu — show/remove/cancel, podmiana akcji ---
+local function t_guard_model()
+  cleanForm()
+  assert(ui.guardActive() == false, "brak guardu na czysto")
+  local ran1, ran2 = false, false
+  ui.showInlineGuard(function() ran1 = true end)
+  assert(ui.guardActive() == true, "show ustawia guard")
+  ui.showInlineGuard(function() ran2 = true end)
+  assert(ui.guardActive() == true, "ponowny show: nadal jeden guard")
+  local a = ui.guardAction()
+  assert(type(a) == "function", "guardAction zwraca akcje")
+  a()
+  assert(ran2 == true and ran1 == false, "akcja podmieniona, nie dopisana")
+  ui.removeInlineGuard()
+  assert(ui.guardActive() == false, "remove czysci guard")
+  ui.showInlineGuard(function() ran1 = true end)
+  ui.cancelInline()
+  assert(ui.guardActive() == false, "cancelInline czysci guard (dg 5333-5335)")
+end
+
+-- --- G3/G4/G5: Zapisz / Odrzuc / Wroc przez guardDirtyForm + akcje ---
+local function t_guard_buttons()
+  -- brudna forma, walidacja przechodzi -> submit zamyka forme -> akcja
+  cleanForm()
+  ui.setInlineMode("add")
+  ui.setInlineValues("add", { name = "Piotr", genitive = "piotra",
+    dative = "piotrowi" })
+  local done = false
+  local blocked = ui.guardDirtyForm(function() done = true end)
+  assert(blocked == true, "guardDirtyForm blokuje i pokazuje guard")
+  assert(done == false, "akcja odlozona, nie wykonana")
+  assert(ui.guardActive() == true, "guard widoczny")
+  -- Zapisz: submit przechodzi (pola poprawne) -> forma zamknieta -> akcja
+  local ok, err = ui.submitAddForm("Piotr", "piotra", "piotrowi")
+  assert(ok == true, "submit z guardu przechodzi: " .. tostring(err))
+  -- submitAddForm robi cancelInline -> guard czysty; akcja do wykonania
+  -- przez warstwe hosta (Zapisz): po sukcesie wywoluje zachowana akcje
+  if ui.guardActive() == false then
+    local a = ui.guardAction()
+    if a then a() end
+  end
+  assert(done == true, "Zapisz: akcja odlozona wykonana po sukcesie")
+  assert(ui.inlineDirty() == false, "Zapisz: forma zamknieta, brak dirty")
+  -- Odrzuc: brudna forma -> odrzucenie porzuca zmiany i wykonuje akcje
+  cleanForm()
+  ui.setInlineMode("edit")
+  ui.activeContact = { name = "Kazik", genitive = "kazika", dative = "kazikowi" }
+  ui.setInlineValues("edit", { genitive = "inna", dative = "kazikowi" })
+  local dropped = false
+  ui.guardDirtyForm(function() dropped = true end)
+  local a = ui.guardAction()
+  ui.discardInlineChanges()
+  ui.cancelInline()
+  if a then a() end
+  assert(dropped == true, "Odrzuc: akcja wykonana")
+  assert(ui.inlineDirty() == false, "Odrzuc: zmiany porzucone")
+  ui.activeContact = nil
+  -- Wroc: brudna forma zostaje, guard znika
+  cleanForm()
+  ui.setInlineMode("add")
+  ui.setInlineValues("add", { name = "X", genitive = "", dative = "" })
+  ui.guardDirtyForm(function() end)
+  ui.removeInlineGuard()
+  assert(ui.guardActive() == false, "Wroc: guard znikniety")
+  assert(ui.inlineDirty() == true, "Wroc: forma i zmiany zostaja")
+end
+
+-- --- G6: triggery — setInlineMode / switchTo / Escape ---
+local function t_triggers()
+  -- setInlineMode z brudnym formem -> guard zamiast przełączenia
+  cleanForm()
+  ui.setInlineMode("edit")
+  ui.activeContact = { name = "Kazik", genitive = "kazika", dative = "kazikowi" }
+  ui.setInlineValues("edit", { genitive = "zmienione", dative = "kazikowi" })
+  ui.setInlineMode("add")
+  assert(ui.guardActive() == true, "setInlineMode: brudno -> guard")
+  ui.removeInlineGuard()
+  ui.setInlineValues("edit", { genitive = "kazika", dative = "kazikowi" })
+  ui.setInlineMode("add")
+  assert(ui.inlineDirty() == false, "setInlineMode: czysto -> przełączenie")
+  assert(ui.guardActive() == false, "setInlineMode: czysto -> bez guardu")
+  -- switchTo z brudnym formem -> guard
+  ui.setInlineValues("add", { name = "Nowy", genitive = "", dative = "" })
+  local switched = false
+  ui.contacts[#ui.contacts + 1] = { name = "Ala", genitive = "ali",
+    dative = "ali", history = {}, machine = nil }
+  local realSwitch = ui.switchTo
+  ui.switchTo("Ala", false)
+  assert(ui.guardActive() == true, "switchTo: brudno -> guard")
+  assert(ui.activeContact and ui.activeContact.name ~= "Ala"
+    or ui.activeContact == nil, "switchTo: guard blokuje przełączenie")
+  ui.removeInlineGuard()
+  ui.setInlineValues("add", { name = "", genitive = "", dative = "" })
+  ui.switchTo("Ala", false)
+  assert(ui.activeContact and ui.activeContact.name == "Ala",
+    "switchTo: czysto -> przełączenie")
+  -- Escape: brudno -> guard; czysto -> cancelInline
+  ui.setInlineMode("edit")
+  ui.activeContact = { name = "Kazik", genitive = "kazika", dative = "kazikowi" }
+  ui.setInlineValues("edit", { genitive = "x", dative = "kazikowi" })
+  local handled = ui.onRootKeydown({ key = "Escape" })
+  assert(handled == true, "Escape: brudny formularz obsłużony")
+  assert(ui.guardActive() == true, "Escape: brudno -> guard")
+  ui.removeInlineGuard()
+  ui.setInlineValues("edit", { genitive = "kazika", dative = "kazikowi" })
+  handled = ui.onRootKeydown({ key = "Escape" })
+  assert(handled == true, "Escape: czysty formularz obsłużony")
+  assert(ui.guardActive() == false, "Escape: czysto -> bez guardu")
+  ui.activeContact = nil
+end
+
+-- --- G7: modalBlock widzi guard (hak z Fali 4, dg 2295 / www 4050) ---
+local function t_modal_block()
+  cleanForm()
+  assert(ui.modalBlock() == false, "modalBlock bez guardu")
+  ui.setInlineMode("add")
+  ui.setInlineValues("add", { name = "X", genitive = "", dative = "" })
+  ui.guardDirtyForm(function() end)
+  assert(ui.modalBlock() == true, "modalBlock z guardem = true")
+  ui.removeInlineGuard()
+  ui.cancelInline()
+  assert(ui.modalBlock() == false, "modalBlock po zamknieciu = false")
+end
+
+return function()
+  t_dirty()
+  t_guard_model()
+  t_guard_buttons()
+  t_triggers()
+  t_modal_block()
+end

@@ -336,6 +336,105 @@ end
 -- --- Historia rozmowy z gauntletem empty state ---
 local inlineMode = nil -- "add" | "edit" | nil (formularz kontaktu w strefie historii, W3b)
 
+-- F6/E1: straznik niezapisanych zmian formularza 1:1 z norma (dg
+-- showInlineGuard 5369-5429 / www showFormGuard 1462-1500). Wartosci pol
+-- zgłasza host przez setInlineValues (mirror cmdline, R4); dirty liczy sie
+-- jednozrodlowo tu, jak w normie. Wlasny trim, bo trimEdges jest niżej.
+local inlineValues = nil -- {name=..., genitive=..., dative=...} zgłoszone przez host
+local inlineGuardAction = nil -- akcja odlozona (wykona sie po Zapisz/Odrzuć)
+local inlineGuardShown = false
+
+local function trimF6(s)
+  return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Host zgłasza wartosci formy przy otwarciu i kazdej zmianie mirrora.
+function M.setInlineValues(mode, values)
+  if values == nil then
+    inlineValues = nil
+    return
+  end
+  inlineValues = {
+    name = tostring(values.name or ""),
+    genitive = tostring(values.genitive or ""),
+    dative = tostring(values.dative or ""),
+  }
+end
+
+-- F6: add = dowolne pole niepuste po trim (dg 5500 / www addIsDirty 1450);
+-- edit = pola != zapisane po trim+lower (dg 5586 / www editIsDirty 1443;
+-- port submit normalizuje trim+lower, wiec dirty tez — R2). Odstępy
+-- brzegowe same w sobie tez oznaczaja zmiane formy (norma tez je flaguje,
+-- u siebie przez wrazliwosc na wielkosc liter po trim).
+function M.inlineDirty()
+  if inlineMode ~= "add" and inlineMode ~= "edit" then return false end
+  local v = inlineValues or {}
+  if inlineMode == "add" then
+    return trimF6(v.name) ~= "" or trimF6(v.genitive) ~= ""
+      or trimF6(v.dative) ~= ""
+  end
+  local c = M.activeContact
+  if not c then return false end
+  local g = tostring(v.genitive or "")
+  local d = tostring(v.dative or "")
+  local gNorm = string.lower(trimF6(g))
+  local dNorm = string.lower(trimF6(d))
+  local gSave = string.lower(trimF6(tostring(c.genitive or "")))
+  local dSave = string.lower(trimF6(tostring(c.dative or "")))
+  if gNorm ~= gSave or dNorm ~= dSave then return true end
+  return g ~= trimF6(g) or d ~= trimF6(d)
+end
+
+-- Guard: pasek „Masz niezapisane zmiany." + Zapisz/Odrzuć/Wróć (E2 render
+-- w paintForm). Ponowny show podmienia akcje — jeden stan naraz, jak w
+-- normie (formGuardAction pojedynczy).
+function M.showInlineGuard(afterAction)
+  inlineGuardAction = afterAction or nil
+  inlineGuardShown = true
+end
+
+function M.removeInlineGuard()
+  inlineGuardAction = nil
+  inlineGuardShown = false
+end
+
+function M.guardActive()
+  return inlineGuardShown
+end
+
+-- Podglad akcji odlozonej (hak dla Zapisz: submit zamyka forme/czysci
+-- guard, a akcja zostaje do wywolania przez warstwe hosta).
+function M.guardAction()
+  return inlineGuardAction
+end
+
+-- F6/E3: bramka przejsc — brudno -> guard zamiast akcji (true = guard
+-- przejal); czysto -> false, wywolujacy wykonuje akcje normalnie
+-- (www guardDirtyForm 1627-1633).
+function M.guardDirtyForm(afterAction)
+  if M.inlineDirty() then
+    M.showInlineGuard(afterAction)
+    return true
+  end
+  return false
+end
+
+-- Odrzuć: porzucenie zmian = przywrocenie wartosci zapisanych (edit) albo
+-- pustych (add); forma zostaje otwarta, zamknie ja wywolujacy (norma:
+-- closeAddForm/closeEditForm przed akcja).
+function M.discardInlineChanges()
+  local c = M.activeContact
+  if inlineMode == "edit" and c then
+    inlineValues = {
+      name = tostring(c.name or ""),
+      genitive = tostring(c.genitive or ""),
+      dative = tostring(c.dative or ""),
+    }
+  else
+    inlineValues = { name = "", genitive = "", dative = "" }
+  end
+end
+
 local function buildAddInline(host)
   -- pelny widok w strefie historii (nie pasek inline nad banerem)
   return '<div class="arkszept-contact-form" data-mode="add">'
@@ -890,6 +989,11 @@ M.activeContact = nil
 local vosReceiver = nil
 
 function M.switchTo(name, startPair)
+  -- F6/E3 (dg 4689): brudna forma blokuje przełaczenie rozmowy — guard z
+  -- odlozonym przełaczeniem, jak w normie.
+  if M.guardDirtyForm(function() M.switchTo(name, startPair) end) then
+    return nil
+  end
   local previous = M.activeContact
   for i = 1, #M.contacts do
     if M.contacts[i].name == name then
@@ -1055,10 +1159,17 @@ local function onMenuBtn()
     helpOpen = true
     return
   end
+  -- F6/E3 (dg 4056/4105, www 1959): otwarcie menu nad brudna forma =
+  -- guard z odlozonym otwarciem; zamykanie otwartego menu przechodzi.
+  if not menuOpen then
+    if M.guardDirtyForm(function() onMenuBtn() end) then return end
+  end
   menuOpen = not menuOpen
 end
 
 local function openSettingsView()
+  -- F6/E3 (dg 5246): ustawienia nad brudna forma = guard.
+  if M.guardDirtyForm(function() openSettingsView() end) then return end
   settingsOpen = true
 end
 
@@ -1259,6 +1370,8 @@ M.renderTtlChip = renderTtlChip
 local function openTtlView()
   local c = M.activeContact
   if not c then return end
+  -- F6/E3 (dg 4321 / www 1095): preset TTL nad brudna forma = guard.
+  if M.guardDirtyForm(function() openTtlView() end) then return end
   settingsOpen = false
   closeMenu()
   ttlMenuOpen = true
@@ -2085,13 +2198,17 @@ M.saveEnterSends = saveEnterSends
 -- Warstwy przejmujace klawiature: picker reakcji, confirm usuwania wpisu,
 -- tryb confirmDelete formularza, overlay sciezki obrazu IoS. Menu i emoji
 -- celowo NIE (niemodalne w normie). Guard niezapisanych zmian formularza
--- dolozy fala 6 (inlineGuardAction). Guard pol tekstowych (TEXTAREA/INPUT)
--- jest nieosiagalny natywnie — brak API fokusu (R4/D7).
+-- (fala 6, inlineGuardShown) tez blokuje — dg 2295 / www 4050.
+-- Guard pol tekstowych (TEXTAREA/INPUT) jest nieosiagalny natywnie —
+-- brak API fokusu (R4/D7).
 function M.modalBlock()
   if reactPickerFor ~= nil then return true end
   if delConfirmEntry ~= nil then return true end
   if inlineMode == "confirmDelete" then return true end
   if imgPathOpen then return true end
+  -- F6/E4: guard niezapisanych zmian domyka hak z Fali 4 (dg 2295 /
+  -- www 4050) — bind glosowy nie strzela nad guardem.
+  if inlineGuardShown then return true end
   return false
 end
 
@@ -2311,6 +2428,19 @@ local function onRootKeydown(ev)
       if ev.stopPropagation then ev.stopPropagation() end
       return true
     end
+    if inlineMode == "add" or inlineMode == "edit" then
+      -- F6/E3 (dg 2227 / www 1773/1823): brudno -> guard zamiast zamykania;
+      -- czysto -> cancelInline. Guard widoczny -> Escape dziala jak Wróć.
+      if inlineGuardShown then
+        M.removeInlineGuard()
+      elseif M.inlineDirty() then
+        M.showInlineGuard(function() end)
+      else
+        M.cancelInline()
+      end
+      if ev.stopPropagation then ev.stopPropagation() end
+      return true
+    end
   end
   return false
 end
@@ -2413,6 +2543,8 @@ M.closeSasView = closeSasView
 local function onShieldClick(c)
   c = c or M.activeContact
   if not c or not c.machine then return end
+  -- F6/E3 (dg 3850 / www 1247): widok SAS nad brudna forma = guard.
+  if M.guardDirtyForm(function() onShieldClick(c) end) then return end
   if sasViewOpen then closeSasView() return end
   local m = c.machine
   local paired = m.state == "sparowany" and logic() ~= nil
@@ -2560,8 +2692,22 @@ end
 function M.toggleMenu() onMenuBtn() end
 M.openSettingsView = openSettingsView
 M.closeSettingsView = closeSettingsView
-function M.setInlineMode(mode) inlineMode = mode end
-function M.cancelInline() inlineMode = nil end
+-- F6/E3: przełaczenie trybu formy z brudnym stanem = guard z odlozonym
+-- przełaczeniem (rekurencja przez akcje, jak dg 5338-5342); czysto ->
+-- normalnie, swieza forma zaczyna od pustych wartosci.
+function M.setInlineMode(mode)
+  if M.guardDirtyForm(function() M.setInlineMode(mode) end) then return end
+  inlineMode = mode
+  inlineValues = nil
+end
+
+-- F6 (dg 5333-5335): cancel czyści guard; akcja odlozona zostaje — zuzywa
+-- ja warstwa hosta (Zapisz: submit juz zamknal forme, akcje trzeba
+-- wykonac), a removeInlineGuard kasuje ja wprost (Wróć).
+function M.cancelInline()
+  inlineMode = nil
+  inlineGuardShown = false
+end
 
 -- --- Formularze kontaktu 1:1 z rp (index.ts buildAddInline /
 -- buildEditInline / confirmAddContact / confirmEditContact /

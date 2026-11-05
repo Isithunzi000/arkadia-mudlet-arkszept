@@ -1220,9 +1220,7 @@ local function paintMenu(x0, y0, w, h)
     setLabelClickCallback(yes, function()
       local action = pendingConfirm
       pendingConfirm = nil
-      if action == "cancel-inline" then
-        ui.cancelInline()
-      elseif c then
+      if c then
         execMenuAction(c, action)
       end
       ui.closeMenu()
@@ -1447,45 +1445,105 @@ end
 -- (albo getCommandLine na 4.15+). To odchylenie platformowe udokumentowane
 -- w UI-MUDLET (brak sysCommandLineEvent), zachowanie zapisu 1:1.
 
+-- F6/E1: zgłoszenie wartosci formy do ui (dirty liczy sie jednozrodlowo
+-- po stronie ui, jak w normie). Mirror pusty przy edycji = pola jeszcze
+-- nietknięte — zgłaszamy wartosci zapisane, zeby swieza forma nie była
+-- falsely brudna (R4: mirror od ostatniego Entera w polu).
+local function reportFormValues(mode)
+  ui.setInlineValues(mode, {
+    name = formMirror[CMD_FORM_NAME] or "",
+    genitive = formMirror[CMD_FORM_GEN] or "",
+    dative = formMirror[CMD_FORM_DAT] or "",
+  })
+end
+
 local function paintForm(x0, y0, w, mode)
   local zone = "form"
   hideZone(zone)
   local c = ui.activeContact
   local isEdit = mode == "edit"
-  -- Dirty guard (rp showInlineGuard, UI-v3 §12): wyjscie z niezapisanego
-  -- formularza wymaga potwierdzenia — renderowane w warstwie formularza
-  if pendingConfirm == "cancel-inline" then
+  -- F6/E1+R4: mirror edycji startuje od wartosci zapisanych (pola jeszcze
+  -- nietknięte nie sa brudne); potem biezace wartosci trafiaja do ui.
+  if isEdit then
+    if formMirror[CMD_FORM_GEN] == nil then
+      formMirror[CMD_FORM_GEN] = c and c.genitive or ""
+    end
+    if formMirror[CMD_FORM_DAT] == nil then
+      formMirror[CMD_FORM_DAT] = c and c.dative or ""
+    end
+  end
+  reportFormValues(mode)
+  -- F6/E2: guard niezapisanych zmian 1:1 z norma (www showFormGuard
+  -- 1462-1500) — pasek „Masz niezapisane zmiany." + Zapisz/Odrzuć/Wróć
+  -- zamiast dawnego Tak/Nie „Na pewno?" (wektor regresji R1).
+  if ui.guardActive() then
     overlayBack(zone, x0, y0, function()
-      pendingConfirm = nil
+      ui.removeInlineGuard()
+      M.repaint()
     end, isEdit and "Edycja kontaktu" or "Dodaj kontakt")
-    ensureLabel(zone, WIN .. "/form/confirm", x0 + 8, y0 + 40, w - 16, 22,
-      ui.MENU_CONFIRM_TEXT, qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
-    local yes = ensureLabel(zone, WIN .. "/form/yes", x0 + 8, y0 + 66, 70, 22,
-      "Tak", qssButton(TOK.bg, TOK.danger))
-    setLabelClickCallback(yes, function()
-      pendingConfirm = nil
-      formMirror = {}
-      M._formError = nil
-      ui.cancelInline()
+    ensureLabel(zone, WIN .. "/form/guard", x0 + 8, y0 + 40, w - 16, 22,
+      "Masz niezapisane zmiany.",
+      qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
+    local save = ensureLabel(zone, WIN .. "/form/guard-save", x0 + 8, y0 + 66,
+      70, 22, "Zapisz", qssButton(TOK.bg, TOK.accent))
+    setLabelToolTip(save, "Zapisz formularz i kontynuuj")
+    setLabelClickCallback(save, function()
+      -- norma: submit aktywnego formularza; sukces (forma sama sie
+      -- zamknęła) -> akcja odlozona; porażka walidacji -> guard znika,
+      -- forma z błędami zostaje.
+      local a = ui.guardAction()
+      local okR, err
+      if isEdit then
+        okR, err = ui.submitEditForm(c, readCmd(CMD_FORM_GEN),
+          readCmd(CMD_FORM_DAT))
+      else
+        okR, err = ui.submitAddForm(readCmd(CMD_FORM_NAME),
+          readCmd(CMD_FORM_GEN), readCmd(CMD_FORM_DAT))
+      end
+      M._formError = okR and nil or err
+      if okR then
+        formMirror = {}
+        ui.removeInlineGuard()
+        if a then a() end
+      else
+        ui.removeInlineGuard()
+      end
       M.repaint()
     end)
-    local no = ensureLabel(zone, WIN .. "/form/no", x0 + 84, y0 + 66, 70, 22,
-      "Nie", qssButton(TOK.text, TOK.surface2))
-    setLabelClickCallback(no, function()
-      pendingConfirm = nil
+    local discard = ensureLabel(zone, WIN .. "/form/guard-discard",
+      x0 + 84, y0 + 66, 70, 22, "Odrzuć", qssButton(TOK.bg, TOK.danger))
+    setLabelToolTip(discard, "Porzuć niezapisane zmiany i kontynuuj")
+    setLabelClickCallback(discard, function()
+      local a = ui.guardAction()
+      ui.discardInlineChanges()
+      ui.cancelInline()
+      ui.removeInlineGuard()
+      formMirror = {}
+      M._formError = nil
+      if a then a() end
+      M.repaint()
+    end)
+    local back = ensureLabel(zone, WIN .. "/form/guard-back", x0 + 160,
+      y0 + 66, 70, 22, "Wróć", qssButton(TOK.text, TOK.surface2))
+    setLabelToolTip(back, "Zostań przy formularzu")
+    setLabelClickCallback(back, function()
+      ui.removeInlineGuard()
       M.repaint()
     end)
     return
   end
+  -- F6/E3: wsteczny guzik formy przez guardDirtyForm — brudno -> guard z
+  -- odlozonym zamknięciem; czysto -> zamknij od razu.
   overlayBack(zone, x0, y0, function()
-    local dirty = (formMirror[CMD_FORM_NAME] or "") ~= ""
-      or (formMirror[CMD_FORM_GEN] or "") ~= ""
-      or (formMirror[CMD_FORM_DAT] or "") ~= ""
-    if dirty then
-      pendingConfirm = "cancel-inline"
-      M.repaint()
-    else
+    local function leaveForm()
       ui.cancelInline()
+      formMirror = {}
+      M._formError = nil
+      M.repaint()
+    end
+    if not ui.guardDirtyForm(leaveForm) then
+      leaveForm()
+    else
       M.repaint()
     end
   end, isEdit and ("Edycja: " .. (c and c.name or "") .. " (imię bez zmian)")
@@ -1515,6 +1573,7 @@ local function paintForm(x0, y0, w, mode)
       setCmdLineAction(f.key, function(text)
         formMirror[f.key] = type(text) == "string" and text or ""
         clearCmdLine(f.key)
+        reportFormValues(mode)
       end)
     end
     y = y + 44
