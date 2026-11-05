@@ -137,6 +137,9 @@ end
 local function sendImage(id, path)
   local c = contact()
   local started, err = wiring().iosPreview:startFile(c, path, function(preview, previewErr)
+    -- Rung-0 (F3): onDone przychodzi dwa razy — prowizorka, potem final.
+    -- Wysyłka z prowizorki jest kontraktowo blokowana; czekamy na final.
+    if preview and preview.provisional then return end
     protected(id, function()
       assert(preview, previewErr and previewErr.message or tostring(previewErr))
       assert(preview.bytes and #preview.bytes > 0)
