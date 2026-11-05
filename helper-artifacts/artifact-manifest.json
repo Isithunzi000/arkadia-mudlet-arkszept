@@ -4,8 +4,8 @@
       "files": [
         {
           "path": "arkszept-audio",
-          "sha256": "ce2b588f3e75b302b4fe55b032120b76445b92cb790b1d080f4d9a4162d1d70c",
-          "size": 1948608,
+          "sha256": "814c467aa75ed28e2e199c6d37edebebe1227389484407951792f9d4a6c7f707",
+          "size": 1956816,
           "zipMode": "0o100755"
         },
         {
@@ -207,15 +207,117 @@
           "zipMode": "0o100644"
         }
       ],
-      "id": 12683305489,
-      "zipSha256": "ab92a28aca1160dc9a03a50345fd0e9ece98a0f494378a2ad2a0a7828bdf9794"
+      "id": 13387755104,
+      "zipSha256": "683fdd9e23ea221c88a0ab641d9cc1908284596243b119072adf06a70449edde"
+    },
+    "windows-x86_64": {
+      "files": [
+        {
+          "path": "arkszept-audio.exe",
+          "sha256": "129a66a9249b6724d9ef0e040bc70e3d722dfef8515202ba5feb8fdda56b0001",
+          "size": 2125604,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libavif.dll",
+          "sha256": "608e7b8e66a198d970971967b1e02aa830b86421d72be2db8c92c133b51af7de",
+          "size": 327205,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libgcc_s_seh-1.dll",
+          "sha256": "9e48a39710d35d506edcb0b12707872416ae8fd2ed8e92088eef0c5c2375a264",
+          "size": 140800,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libjpeg-62.dll",
+          "sha256": "87153771799301f631849f009051c4550c0a478ce7818ebfc142db6d9bd910a2",
+          "size": 1072131,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libpng16.dll",
+          "sha256": "2b3ca76da9b766e738a3a4bcbbde7fc2665d187cde49a5a50e99c45d35a9c44e",
+          "size": 368724,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libsharpyuv.dll",
+          "sha256": "3247eb26e37aa24391ebe460d664a00d68a2546fe6d6688bf06c8fefe71e305b",
+          "size": 77878,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libspng.dll",
+          "sha256": "cefc7c9a165fe71842331db63413e11eda739b57e89d76bcd98bbe2b2d31b021",
+          "size": 122375,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libstdc++-6.dll",
+          "sha256": "497687deb0f1d5fd7aac7f42fb37e30e5b826be7ea9313b6ecf73740e3108a84",
+          "size": 2320384,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libturbojpeg.dll",
+          "sha256": "deb1d0464074578012d2a9846364179afb556e4dbad53e9cd96001c0cac5a6f5",
+          "size": 1328108,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libwebp.dll",
+          "sha256": "a9ef0d2bdf580a451424abd39a8daaf8a72fa3f68b029d679071586315e25354",
+          "size": 862160,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libwebpdecoder.dll",
+          "sha256": "45948cd84aec47f66781e5a765f6669b82fcce638fb107b80594120c5c5975ca",
+          "size": 523780,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libwebpdemux.dll",
+          "sha256": "34a9ce6e78323d0ba11b6ae5a59367f419931fc61e8253bce397ec3476c1c033",
+          "size": 54494,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libwebpmux.dll",
+          "sha256": "d71ee8294444d4160a1cff707477294f2536362241609f4bc0a7547834cea4c8",
+          "size": 85689,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libwinpthread-1.dll",
+          "sha256": "55774e39fda420143ea05738f4fc22a3142e35d3ca65ed1c81cea26d1bb670af",
+          "size": 57344,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libyuv.dll",
+          "sha256": "585dee95a3daaeae1670c6da24193d4b0d8e3122b8f38a44e78fd51c0f3288a5",
+          "size": 1163994,
+          "zipMode": "0o100666"
+        },
+        {
+          "path": "libz.dll",
+          "sha256": "8cb0afd45c4677d284d95785e78ab6c42b101252e389f296fe3f45b4862c2603",
+          "size": 161649,
+          "zipMode": "0o100666"
+        }
+      ],
+      "id": 13387053324,
+      "zipSha256": "a762be3b0ff6710a83785e60b8e12646e0a9f5b4bb86cd58e77abd57ae14c0e5"
     },
     "macos-arm64": {
       "files": [
         {
           "path": "arkszept-audio",
-          "sha256": "d3def9ecc0fd7859ae7b3bb99e7815793b421e6a11c838e7311c180621d5727c",
-          "size": 1524272,
+          "sha256": "7bed9031fd958521a9d43f584c9b8ce08ffd7c99a8d744d47a2b462369ab0bd6",
+          "size": 1525712,
           "zipMode": "0o100755"
         },
         {
@@ -267,15 +369,15 @@
           "zipMode": "0o100444"
         }
       ],
-      "id": 12682870956,
-      "zipSha256": "9da1161d570f357e521807c7e6bcf100476b710bbbe0f6030d3f4f5414e2ec52"
+      "id": 13387416778,
+      "zipSha256": "a9a3ec48a5d5cb19d7d9cf3b5a57738ddc7d039db0fd2258eedf63baf3fba232"
     },
     "macos-x86_64": {
       "files": [
         {
           "path": "arkszept-audio",
-          "sha256": "d5ea29928b3031d7235aecefceab9e9b6043cac360de80bca88eb1ab348850e3",
-          "size": 1718960,
+          "sha256": "28c22ed95fbb900b1e7b3ddd8b4bdf5c5bf9fef7eaa6c55817ce445c96fbd988",
+          "size": 1724720,
           "zipMode": "0o100755"
         },
         {
@@ -327,112 +429,10 @@
           "zipMode": "0o100444"
         }
       ],
-      "id": 12683535328,
-      "zipSha256": "767ed6a12162ebfefc8f5ec779f6b94c5d2ea92f8126ec589b8998392c291c80"
-    },
-    "windows-x86_64": {
-      "files": [
-        {
-          "path": "arkszept-audio.exe",
-          "sha256": "3f3fbb2e9a2bfe4dbac8ed45c6a59b721da8d35dad51a87811c961a295abbf18",
-          "size": 2113197,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libavif.dll",
-          "sha256": "7bffa0f1e8d9726411bd72b8988c104bb7729d514718e2a979871bec0e21cfbc",
-          "size": 327205,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libgcc_s_seh-1.dll",
-          "sha256": "9e48a39710d35d506edcb0b12707872416ae8fd2ed8e92088eef0c5c2375a264",
-          "size": 140800,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libjpeg-62.dll",
-          "sha256": "95860d8df5cbd0a81d10939da016507f93944495162648b1fbda1ff474f31544",
-          "size": 1072131,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libpng16.dll",
-          "sha256": "703214e378ca2a882e29f5a69a4548855ad8d3b8ff3c4f22684ad38cda835632",
-          "size": 368724,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libsharpyuv.dll",
-          "sha256": "3c2935eb23fe3d5e7b64953a36cdbb0d2b116ad4f981a6e5a6474705dd4fa992",
-          "size": 77878,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libspng.dll",
-          "sha256": "9dd5e228d7f193ae7fb90ed775dbc5e8287e9054ee52934d8037423641d03392",
-          "size": 122375,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libstdc++-6.dll",
-          "sha256": "497687deb0f1d5fd7aac7f42fb37e30e5b826be7ea9313b6ecf73740e3108a84",
-          "size": 2320384,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libturbojpeg.dll",
-          "sha256": "03e2fa8188e4d84077a6f94c2f1d575e65370b467d66860e822f6d5009bb7c55",
-          "size": 1328108,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebp.dll",
-          "sha256": "be8996833d71b880cae86404e595fd53623f610d77ae21c9d227123490c320b4",
-          "size": 862160,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebpdecoder.dll",
-          "sha256": "efdeb1ce3c1c35f07ad336f8da356dbe609faf172557aad9aa002ceac8c69304",
-          "size": 523780,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebpdemux.dll",
-          "sha256": "290a1398d247b00d84c936c6beb80a997334f28cc749a9eecf33f8ead0237005",
-          "size": 54494,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebpmux.dll",
-          "sha256": "a5537781aedd7b065ccea3e5d68de9261ae0a77145df4b50761f1ffdef410552",
-          "size": 85689,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwinpthread-1.dll",
-          "sha256": "55774e39fda420143ea05738f4fc22a3142e35d3ca65ed1c81cea26d1bb670af",
-          "size": 57344,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libyuv.dll",
-          "sha256": "b88217ca194478e56e01a6c62c9453b834d42b1d2ae998447185fb7148caeb86",
-          "size": 1163994,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libz.dll",
-          "sha256": "093792a7921dd8ae8b2c6f9a809873a7061536600a7c5f1b1b1aab45c1ac4054",
-          "size": 161649,
-          "zipMode": "0o100666"
-        }
-      ],
-      "id": 12684400704,
-      "zipSha256": "68375f07c7478ec6cc33aae426a17c26a94a879bcc753db6a48059588d91a708"
+      "id": 13387795176,
+      "zipSha256": "fe85a564187c132b509437b442b10a18fe578c00867e3278cdfebde2c554915d"
     }
   },
-  "headSha": "db7aa216c4eddfd90d78d452b0b2379a64ebd545",
-  "run": "40390286001"
+  "headSha": "8cf4b9a620e12550f206cebeb48ccd01ea513294",
+  "run": "41965121058"
 }
