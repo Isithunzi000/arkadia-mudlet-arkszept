@@ -5,6 +5,21 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.3.0
+
+Data wydania: 2026-11-05.
+
+- Bind głosowy zgodny z pozostałymi klientami: nagrywanie, wysyłka
+  przyciskiem enter, czujnik zablokowanego przycisku rozmownego.
+- Strażnik niezapisanych zmian w formularzach telepatii (wiadomości
+  i listy): ostrzeżenie przed utratą treści przy zamykaniu lub
+  przełączaniu zakładki.
+- Odświeżone programy pomocnicze dla Linuksa, Windows i macOS:
+  poprawka budowania pod Windows, ponawianie pobierania zależności
+  przy budowaniu.
+- Uporządkowane notatki wcześniejszych wydań oraz strażnik komunikatów
+  zatwierdzeń w repozytorium.
+
 ## v1.2.1
 
 Data wydania: 2026-11-04.
