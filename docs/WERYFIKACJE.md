@@ -2838,3 +2838,36 @@ prerelease i ma treść dokładnie zgodną z `docs/RELEASE-1.2.0.md`. Readback p
 dwa assety i porównał je bajtowo z lokalnymi buildami: `.mpackage` 32688034 B oraz XML
 511519 B; oba rozmiary i sumy SHA-256 są zgodne z powyższymi. F10 jest zamknięte. Fizyczny
 mikrofon/odsłuch, PTT/fokus oraz żywa Arkadia z drugim klientem pozostają otwarte w F9B.
+
+
+## §73 — Jednoznaczny kierunek REACTION i zgodność z WWW (2026-11-20)
+
+Centralny test współpracy wykrył, że Mudlet odrzucał rozszerzoną ramkę REACTION
+z WWW. Poprzedni parser akceptował wyłącznie 6 bajtów, natomiast nowa ramka ma
+7 bajtów i przenosi kierunek wpisu reagującego. Bez tego pola kolidowały wpisy
+przychodzące i wychodzące o tym samym liczniku oraz tej samej epoce.
+
+Każda zmiana produkcyjna ma lokalny dowód RED→GREEN. Builder na starym kodzie
+zwrócił 6 elementów zamiast 7; parser oznaczył poprawną ramkę 7-bajtową jako
+`unknown`; test kolizji wykazał reakcję na właśnym wpisie odbiorcy zamiast na
+wpisie przychodzącym nadawcy. Kolejne kontrole wykazały brak kierunku przy
+wysyłce oraz brak przekazania `r.dir` i `frame.dir` w obu ścieżkach odbioru.
+Odpowiednie testy i poprawki dodano w `test_wire.lua`, `test_reactions.lua`,
+wspólnych fixtures oraz strażniku vendorowanego `wire.js`.
+
+Nowy format to `0x07 || emoji_id(1) || counter(4B BE) || dir(1)`; `dir=0`
+oznacza wpis wychodzący reagującego, a `dir=1` przychodzący. Odbiorca odwraca
+kierunek przed wyszukaniem celu. Stary format 6-bajtowy pozostaje akceptowany
+z dotychczasowym fallbackiem, w tym dla multicastu. Nieprawidłowa wartość
+kierunku jest odrzucana jako `unknown`.
+
+Centralny mirror zawiera bajtowo zgodne `wire.lua`, `logic.lua` i `wiring.lua`.
+Testy `arkszept-mudlet-mirror-sync` oraz `arkszept-f8-cross-client` przeszły
+łącznie 10/10, w tym wszystkie 7 scenariuszy współpracy oraz reakcje w obu
+kierunkach przy zgodnym liczniku.
+
+Pełne lokalne kontrole przed commitem: higiena 475 plików, build i walidacja XML,
+Lua 54/54 pliki, Node 24 62/62 testy, Python 36 testów z jednym planowanym
+pominięciem natywnego wykonania. Dwa kolejne buildy `.mpackage` dały identyczny
+SHA-256 `9b76b0f2bfde388300ff9d05d34f24a93caf02f22c799c750b08c142fcfe0202`.
+Wersja pozostaje `1.3.0` do osobnego commita wydania.

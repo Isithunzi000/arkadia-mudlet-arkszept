@@ -1688,7 +1688,7 @@ function M.sendReaction(c, e, emoji)
   if not c or not c.machine or not e or e.counter == nil then return end
   if not (c.machine.session and c.machine.session.active) then return end
   M.toggleReactionLocal(e, emoji, "ja")
-  local sealed = c.machine.session.seal(wire.buildReactionInner(emoji, e.counter))
+  local sealed = c.machine.session.seal(wire.buildReactionInner(emoji, e.counter, e.dir))
   if not sealed.ok then
     M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
     return
@@ -1708,12 +1708,13 @@ end
 -- (idempotentne, replay-safe, zero odpowiedzi na drut — jak DELETE).
 -- C3: ramka od odbiorcy niesie counter RAMKI, ktora dostal; u nadawcy
 -- lookup trafia w NOGE wpisu grupowego (counter+epoch per noga z C1).
-function M.reactionIncoming(contact, emoji, counter)
+function M.reactionIncoming(contact, emoji, counter, sourceDir)
   if not contact or not contact.machine then return end
   local fp = M.epochOf(contact)
   if not fp then return end
+  local targetDir = sourceDir == "in" and "out" or sourceDir == "out" and "in" or nil
   for _, e in ipairs(contact.history or {}) do
-    if e.counter == counter and e.epoch == fp then
+    if (targetDir == nil or e.dir == targetDir) and e.counter == counter and e.epoch == fp then
       M.toggleReactionLocal(e, emoji, contact.name)
       if M.onMulticastChanged then M.onMulticastChanged() end
       return

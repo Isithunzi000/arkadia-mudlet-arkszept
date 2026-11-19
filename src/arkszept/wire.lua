@@ -289,18 +289,23 @@ local function parseVoiceInner(inner)
   return { codecId = codecId, durationMs = durationMs, caption = caption, bitstream = bitstream }
 end
 
-local function buildReactionInner(emojiId, counter)
+local function buildReactionInner(emojiId, counter, dir)
   if not isInteger(emojiId) or emojiId < 0 or emojiId >= #REACTION_EMOJIS then
     error("REACTION: emoji_id poza paleta", 2)
   end
   if not isSafeInteger(counter) or counter < 0 or counter > 4294967295 then
     error("REACTION: counter poza zakresem uint32", 2)
   end
-  return {
+  if dir ~= nil and dir ~= "out" and dir ~= "in" then
+    error("REACTION: kierunek poza zakresem", 2)
+  end
+  local inner = {
     INNER2_REACTION, emojiId,
     floor(counter / 16777216) % 256, floor(counter / 65536) % 256,
     floor(counter / 256) % 256, counter % 256,
   }
+  if dir ~= nil then inner[7] = dir == "in" and 1 or 0 end
+  return inner
 end
 
 local function buildImageInner(opts)
@@ -1273,12 +1278,15 @@ local function newContactMachine2(opts)
       return { kind = "image", image = rec }
     end
     if inner[1] == INNER2_REACTION then
-      if #inner ~= 6 or inner[2] >= #REACTION_EMOJIS then
+      if (#inner ~= 6 and #inner ~= 7) or inner[2] >= #REACTION_EMOJIS or
+          (#inner == 7 and inner[7] > 1) then
         return { kind = "unknown" }
       end
       local counter = ((inner[2 + 1] * 16777216) + (inner[3 + 1] * 65536)
         + (inner[4 + 1] * 256) + inner[5 + 1])
-      return { kind = "reaction", emoji = inner[2], counter = counter }
+      local result = { kind = "reaction", emoji = inner[2], counter = counter }
+      if #inner == 7 then result.dir = inner[7] == 1 and "in" or "out" end
+      return result
     end
     if inner[1] == INNER2_TEXT then
       return { kind = "text", text = arkszept.utf8.decode(sliceBytes(inner, 2)) }

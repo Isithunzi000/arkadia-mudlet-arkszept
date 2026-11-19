@@ -947,20 +947,24 @@ export const IMAGE_CAPTION_MAX_BYTES_WIRE = 100; // pkt. 15.2
  * @param {number} counter licznik ramki MSG celu (uint32)
  * @returns {Uint8Array}
  */
-export function buildReactionInner(emojiId, counter) {
+export function buildReactionInner(emojiId, counter, dir) {
     if (!Number.isInteger(emojiId) || emojiId < 0 || emojiId >= REACTION_EMOJIS.length) {
         throw new Error("REACTION: emoji_id poza paleta");
     }
     if (!Number.isSafeInteger(counter) || counter < 0 || counter > 0xffffffff) {
         throw new Error("REACTION: counter poza zakresem uint32");
     }
-    const inner = new Uint8Array(6);
+    if (dir !== undefined && dir !== "out" && dir !== "in") {
+        throw new Error("REACTION: kierunek poza zakresem");
+    }
+    const inner = new Uint8Array(dir === undefined ? 6 : 7);
     inner[0] = INNER2_REACTION;
     inner[1] = emojiId;
     inner[2] = (counter >>> 24) & 0xff;
     inner[3] = (counter >>> 16) & 0xff;
     inner[4] = (counter >>> 8) & 0xff;
     inner[5] = counter & 0xff;
+    if (dir !== undefined) inner[6] = dir === "in" ? 1 : 0;
     return inner;
 }
 
@@ -1890,12 +1894,15 @@ export class ContactMachine2 {
             return { kind: "image", image: rec };
         }
         if (inner[0] === INNER2_REACTION) {
-            if (inner.length !== 6 || inner[1] >= REACTION_EMOJIS.length) {
+            if ((inner.length !== 6 && inner.length !== 7) || inner[1] >= REACTION_EMOJIS.length ||
+                (inner.length === 7 && inner[6] > 1)) {
                 return { kind: "unknown" };
             }
             const counter =
                 (((inner[2] << 24) | (inner[3] << 16) | (inner[4] << 8) | inner[5]) >>> 0);
-            return { kind: "reaction", emoji: inner[1], counter };
+            const result = { kind: "reaction", emoji: inner[1], counter };
+            if (inner.length === 7) result.dir = inner[6] === 1 ? "in" : "out";
+            return result;
         }
         if (inner[0] === INNER2_TEXT) {
             return { kind: "text", text: new TextDecoder().decode(inner.slice(1)) };

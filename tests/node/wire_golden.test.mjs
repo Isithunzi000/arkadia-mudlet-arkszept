@@ -146,7 +146,7 @@ const DISPATCH = {
   buildVoiceInner: (a) => W.buildVoiceInner(a.codecId, a.durationMs,
     typeof a.caption === "string" ? strBytes(a.caption) : a.caption, a.bitstream),
   parseVoiceInner: (a) => W.parseVoiceInner(a.inner),
-  buildReactionInner: (a) => W.buildReactionInner(a.emojiId, a.counter),
+  buildReactionInner: (a) => W.buildReactionInner(a.emojiId, a.counter, a.dir),
   estimateMsgLines: (a) => W.estimateMsgLines(a.textBytes, a.timed),
   bufferKey: (a) => W.bufferKey(a.sender, a.msgId),
   noticeIncoming: (a) => W.noticeIncoming(a.sender),

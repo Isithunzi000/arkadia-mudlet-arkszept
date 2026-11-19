@@ -512,7 +512,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
   end
   if r.kind == "reaction" then
     -- U6c: reakcja odbierana cicho (toggle na wpisie, zero odpowiedzi)
-    logic.reactionIncoming(contact, r.emoji, r.counter)
+    logic.reactionIncoming(contact, r.emoji, r.counter, r.dir)
     return
   end
   -- nieznany typ wewnetrzny (np. ramka z innej wersji): cicho polkniety
@@ -697,7 +697,7 @@ local function onFrame(name, pub, frame)
   elseif frame.kind == "reaction" then
     -- U6c: reakcja odbierana cicho (toggle na wpisie/nodze, zero
     -- odpowiedzi na drut); lookup counter+epoka w logice
-    logic.reactionIncoming(c, frame.emoji, frame.counter)
+    logic.reactionIncoming(c, frame.emoji, frame.counter, frame.dir)
   elseif frame.kind == "image" then
     -- IoS (M7a): obraz jak reakcja — cicho, zero odpowiedzi na drut;
     -- logika sklada wpis, adapter (attach) zapisuje bajty do profilu

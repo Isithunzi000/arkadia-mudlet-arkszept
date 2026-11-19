@@ -1195,6 +1195,9 @@ def delDeformedA: hex:040200000005
 def delDeformedB: hex:0400
 def delDeformedC: hex:04010000
 def innerReact47: hex:070400000007
+def innerReact47Out: hex:07040000000700
+def innerReact47In: hex:07040000000701
+def innerReact47BadDir: hex:07040000000702
 def innerZero2: hex:007a65726f
 def innerJeden2: hex:006a6564656e
 def fC0: hex:03000000000000000078fd2cb1c68bb51afd06d779cdfd4d0f856a44dab5
@@ -1257,6 +1260,15 @@ opt.caps: 31
 expect last.kind: reaction
 expect last.emoji: 4
 expect last.counter: 7
+expect last.dir: null
+> call applyInner @innerReact47Out
+expect last.kind: reaction
+expect last.dir: str:out
+> call applyInner @innerReact47In
+expect last.kind: reaction
+expect last.dir: str:in
+> call applyInner @innerReact47BadDir
+expect last.kind: unknown
 > call applyInner hex:0700
 expect last.kind: unknown
 > call applyInner hex:0901

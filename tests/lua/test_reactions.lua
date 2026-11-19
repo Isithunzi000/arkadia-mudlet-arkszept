@@ -249,6 +249,55 @@ local function t_reaction_incoming_1na1_i_noga()
     "reactionIncoming: noga multicastu")
 end
 
+local function t_send_reaction_przenosi_kierunek()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  local sealedInner
+  peer.machine.session.seal = function(inner)
+    sealedInner = inner
+    return { ok = true, frame = { 9 } }
+  end
+  local entry = { counter = 5, epoch = "ab", dir = "in" }
+  lg.sendReaction(peer, entry, 2)
+  assert(sealedInner and #sealedInner == 7 and sealedInner[7] == 1,
+    "wysylka reakcji musi przenosic kierunek wpisu przychodzacego")
+
+  entry.dir = "out"
+  lg.sendReaction(peer, entry, 2)
+  assert(sealedInner and #sealedInner == 7 and sealedInner[7] == 0,
+    "wysylka reakcji musi przenosic kierunek wlasnego wpisu")
+end
+
+local function t_wiring_przekazuje_kierunek()
+  assertIn("logic.reactionIncoming(contact, r.emoji, r.counter, r.dir)", SRC.wiring,
+    "odbior przez sesje")
+  assertIn("logic.reactionIncoming(c, frame.emoji, frame.counter, frame.dir)", SRC.wiring,
+    "odbior ramki")
+end
+
+local function t_reaction_incoming_kierunek_przy_kolizji()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  local outgoing = { counter = 5, epoch = "ab", dir = "out" }
+  local incoming = { counter = 5, epoch = "ab", dir = "in" }
+  peer.history = { outgoing, incoming }
+
+  lg.reactionIncoming(peer, 3, 5, "out")
+  assert(outgoing.reactions == nil,
+    "reakcja na wpis przychodzacy nadawcy nie moze trafic we wlasny wpis odbiorcy")
+  assert(incoming.reactions and #incoming.reactions == 1
+    and incoming.reactions[1].emoji == 3,
+    "reakcja nadawcy musi trafic w jego wpis przychodzacy u odbiorcy")
+
+  peer.history = { incoming, outgoing }
+  lg.reactionIncoming(peer, 4, 5, "in")
+  assert(outgoing.reactions and #outgoing.reactions == 1
+    and outgoing.reactions[1].emoji == 4,
+    "reakcja odbiorcy musi trafic we wlasny wpis nadawcy")
+  assert(#incoming.reactions == 1,
+    "drugi kierunek nie moze zmienic reakcji na wpisie przychodzacym")
+end
+
 local function t_reakcja_na_zwyklym_tekscie_bez_ttl()
   local lg = loadLogic()
   local peer = mkContact("Peer")
@@ -302,6 +351,9 @@ return function()
   t_c2_mcdelete()
   t_toggle_semantyka()
   t_reaction_incoming_1na1_i_noga()
+  t_send_reaction_przenosi_kierunek()
+  t_wiring_przekazuje_kierunek()
+  t_reaction_incoming_kierunek_przy_kolizji()
   t_reakcja_na_zwyklym_tekscie_bez_ttl()
   t_mcdelete_c2_szeregowo()
 end

@@ -11,6 +11,13 @@ arg.emojiId: 2
 arg.counter: 300
 want: hex:07020000012c
 
+# Kierunek wpisu reagujacego: out=0, in=1; stary format bez kierunku zostaje.
+fn: buildReactionInner
+arg.emojiId: 2
+arg.counter: 300
+arg.dir: str:out
+want: hex:07020000012c00
+
 # --- walidacja: emoji_id poza zakresem i counter poza uint32 odrzucane ---
 fn: buildReactionInner
 arg.emojiId: -1

@@ -293,7 +293,7 @@ local DISPATCH = {
     local caption = type(a.caption) == "string" and strBytes(a.caption) or a.caption
     return W.buildVoiceInner(a.codecId, a.durationMs, caption, a.bitstream) end,
   parseVoiceInner = function(a) return W.parseVoiceInner(a.inner) end,
-  buildReactionInner = function(a) return W.buildReactionInner(a.emojiId, a.counter) end,
+  buildReactionInner = function(a) return W.buildReactionInner(a.emojiId, a.counter, a.dir) end,
   estimateMsgLines = function(a) return W.estimateMsgLines(a.textBytes, a.timed) end,
   bufferKey = function(a) return W.bufferKey(a.sender, a.msgId) end,
   noticeIncoming = function(a) return W.noticeIncoming(a.sender) end,
