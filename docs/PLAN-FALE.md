@@ -137,17 +137,6 @@ Poniższa lista jest punktem startowym testów, nie zastępuje macierzy wymagań
 
 ## 5. Etapy wykonania
 
-### MP-00 — kontrakt, inwentaryzacja i trwały plan
-
-- Zweryfikować 1:1 lokalne kopie wszystkich czterech repozytoriów względem pinów.
-- Zapisać ten plan i stwierdzone różnice w repo Mudleta.
-- Utworzyć jednolitą macierz wymagań: identyfikator, źródło normy, powierzchnia,
-  wymagane zachowanie, test negatywny, test pozytywny, klasa dowodu i status.
-- Utworzyć manifest wszystkich plików produkcyjnych z rozmiarem, SHA-256, językiem,
-  platformą i przeznaczeniem. Nowy plik bez wpisu ma blokować kontrolę.
-- Rozdzielić wymagania wspólne, adaptery hosta i ograniczenia fizyczne.
-- Wynik: kompletny, automatycznie sprawdzany punkt odniesienia dla dalszych etapów.
-
 ### MP-01 — wiarygodne pokrycie i adapter testowy
 
 - Najpierw wykazać lokalnie, że nowa kontrola odrzuca niepełny lub sfałszowany
