@@ -2906,3 +2906,62 @@ Końcowy readback przez API i przekierowanie pobrał oba assety z możliwością
 wznowienia. Każdy ma rozmiar i SHA-256 zgodny z lokalnym buildem oraz jest z nim
 bajtowo identyczny. Nie ponawiano uploadu. Opis release ma formę ASCII i zawiera
 sumy obu plików.
+
+
+## §75 — Rzeczywisty natywny raport bazowy MP-01 (2026-11-21)
+
+Scalacz natywnego pokrycia dostał regresję dla wymaganego pliku bez danych.
+Na starym kodzie raport z pomiarem tylko `a.cpp` i całkowitym brakiem
+`missing.cpp` zwracał `complete=true`; lokalny test zakończył się RC=1 i
+`AssertionError: True is not false`. Po poprawce kompletność wymaga pomiaru
+co najmniej jednego systemu, niezerowej liczby linii i funkcji oraz pełnego
+pokrycia wszystkich obecnych liczników. Pusta lista eksportów jest odrzucana.
+
+Drugi lokalny RED wykazał, że komunikat o niepełnym raporcie nie wymieniał
+pliku pozbawionego pomiaru: `niepełne pokrycie natywne:` bez nazwy pliku.
+Po poprawce błąd wskazuje `helper/ha0/missing.cpp`. Pełny zestaw scalacza
+przechodzi 3/3. Test i implementacja są jedną zmianą.
+
+Raport bazowy powstał z rzeczywistego helpera, nie z syntetycznego programu
+kontrolnego. Środowisko: Linux x86-64, Clang/LLVM 14.0.6, CMake 3.25.1.
+`fetch_deps.py` użył przypiętych źródeł z `third_party/sources` i sprawdził
+ich SHA-256. Helper zbudowano z `ARKSZEPT_TEST_HOOKS=ON`, flagami
+`-fprofile-instr-generate -fcoverage-mapping` i instrumentacją konsolidatora.
+Build testowy nie jest artefaktem wydania.
+
+Oba zestawy wykonawcze zakończyły się kodem 0: `test_ha0.py` 7/7 oraz
+`test_production.py` 22/22. Każdy proces główny i potomny miał osobny wzorzec
+`LLVM_PROFILE_FILE` z `%p-%m.profraw`. Powstało 97 profili, scalonych przez
+`llvm-profdata merge -sparse`. Eksport `llvm-cov export -format=text` ma
+18 636 785 B. `native_coverage.py` ponownie zbudował raport z eksportu,
+sprawdził SHA-256 wszystkich źródeł względem manifestu i zwalidował zapisany
+wynik przed jego zatwierdzeniem.
+
+| Plik | Linie | Funkcje | Gałęzie |
+|---|---:|---:|---:|
+| `helper/ha0/arkszept_audio.cpp` | 340/379 — 89,71% | 65/69 — 94,20% | 275/418 — 65,79% |
+| `helper/ha0/platform_adapters.h` | 26/66 — 39,39% | 5/12 — 41,67% | 24/112 — 21,43% |
+| `helper/ha0/platform_clipboard.h` | 29/81 — 35,80% | 6/15 — 40,00% | 17/132 — 12,88% |
+| `helper/ha0/platform_macos.mm` | brak pomiaru | brak pomiaru | brak pomiaru |
+| `helper/ha0/production_playback.h` | 47/56 — 83,93% | 7/8 — 87,50% | 31/64 — 48,44% |
+| `helper/ha0/production_record.h` | 150/159 — 94,34% | 24/24 — 100% | 154/208 — 74,04% |
+| **Suma dostępnych liczników Linux** | **592/741 — 79,89%** | **107/128 — 83,59%** | **501/934 — 53,64%** |
+
+Trwały raport `docs/POKRYCIE-BAZOWE-NATYWNE-MP01.json` ma 176 837 B, SHA-256
+`0c3a567a4f7a0fb80a4b97dbcf1bb4bdab549e34bb7101be001988a77a0a381d`
+i `complete=false`. Zawiera wszystkie liczniki, braki oraz przypisanie do
+systemu per plik. Zerowe totale dla `platform_macos.mm` nie są dowodem 100%
+i nie czynią raportu kompletnym. Nie wykonano jeszcze pomiaru Windows ani
+macOS, więc nie jest to scalony raport trzech systemów.
+
+Odtworzenie wymaga tych samych przypiętych zależności, flag LLVM, obu zielonych
+zestawów, scalenia wszystkich profili procesów i wywołania
+`python3 scripts/native_coverage.py --export SYSTEM=llvm-export.json
+--output RAPORT.json --allow-incomplete`. Bez `--allow-incomplete` obecny wynik
+jest poprawnie odrzucany. Pełny eksport LLVM pozostaje artefaktem buildu;
+trwały raport zawiera dane potrzebne do planowania braków bez dodawania
+18 MB generowanego JSON do repozytorium.
+
+MP-01 pozostaje otwarty. Adapter Mudleta obsługuje na razie kontrolny smoke
+`offer`/`accept`, a nie pełne sekwencje modelu. Ten dokument nie zmienia stanu
+wymagań 100% pokrycia, trójproduktowego modelu, mutacji ani fizycznych F9B.

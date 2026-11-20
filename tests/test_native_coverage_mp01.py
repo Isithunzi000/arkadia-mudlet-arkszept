@@ -75,6 +75,24 @@ class NativeCoverageMergeTests(unittest.TestCase):
         with self.assertRaises(cov.CoverageError):
             cov.build_native_report(manifest, [("linux", report)], require_complete=False)
 
+    def test_missing_required_file_is_not_vacuously_complete(self):
+        cov = load_module()
+        manifest = {"files": [
+            {"path": "helper/ha0/a.cpp", "language": "C++",
+             "coverageRequired": True, "sha256": "1" * 64},
+            {"path": "helper/ha0/missing.cpp", "language": "C++",
+             "coverageRequired": True, "sha256": "2" * 64},
+        ]}
+        measured = export_for("/work/helper/ha0/a.cpp", {1: 1}, {("f", 1): 1}, {})
+        report = cov.build_native_report(
+            manifest, [("linux", measured)], require_complete=False)
+        self.assertFalse(report["complete"])
+        self.assertEqual(report["files"][1]["metrics"]["lines"]["total"], 0)
+        with self.assertRaisesRegex(cov.CoverageError, "missing.cpp"):
+            cov.build_native_report(manifest, [("linux", measured)])
+        with self.assertRaisesRegex(cov.CoverageError, "brak eksportów"):
+            cov.build_native_report(manifest, [], require_complete=False)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -143,8 +143,18 @@ def verify_sources(manifest, source_root):
             raise CoverageError("SHA-256 nie odpowiada manifestowi: " + item["path"])
 
 
+def file_complete(entry):
+    return bool(entry["platforms"]
+                and entry["metrics"]["lines"]["total"] > 0
+                and entry["metrics"]["functions"]["total"] > 0
+                and all(entry["metrics"][kind]["covered"] == entry["metrics"][kind]["total"]
+                        for kind in ("lines", "functions", "branches")))
+
+
 def build_native_report(manifest, reports, require_complete=True, source_root=None):
     verify_sources(manifest, source_root)
+    if not reports:
+        raise CoverageError("brak eksportów llvm-cov")
     state = {item["path"]: {"platforms": set(), "lines": {}, "functions": {}, "branches": {}}
              for item in required_files(manifest)}
     if not state:
@@ -164,16 +174,13 @@ def build_native_report(manifest, reports, require_complete=True, source_root=No
         files.append({"path": rel, "sha256": item["sha256"], "metrics": metrics,
                       "missing": missing, "platforms": sorted(target["platforms"])})
         raw[rel] = serialized_state(target)
-    complete = all(entry["metrics"][kind]["covered"] == entry["metrics"][kind]["total"]
-                   for entry in files for kind in ("lines", "functions", "branches"))
+    complete = all(file_complete(entry) for entry in files)
     report = {"schemaVersion": 1, "language": "native", "exporter": "llvm-cov",
               "files": files, "complete": complete, "coverage": raw,
               "coverageSha256": hashlib.sha256(canonical_json(raw).encode()).hexdigest()}
     if require_complete and not complete:
         raise CoverageError("niepełne pokrycie natywne: " + ", ".join(
-            entry["path"] for entry in files
-            if any(entry["metrics"][kind]["covered"] != entry["metrics"][kind]["total"]
-                   for kind in ("lines", "functions", "branches"))))
+            entry["path"] for entry in files if not file_complete(entry)))
     return report
 
 
