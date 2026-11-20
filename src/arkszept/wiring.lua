@@ -470,8 +470,8 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
     logic.appendHistory(contact, {
       kind = "msg", dir = "in",
       channel = bearer == "telepatia" and "tele" or "szept",
-      text = bearer == "telepatia" and wire.noticeTelepathy(sender)
-        or wire.noticeIncoming(sender),
+      -- UI renderuje text; payload zostaje dla zgodnosci z zapisem historii.
+      text = r.text,
       payload = r.text, counter = counter,
       epoch = logic.epochOf and logic.epochOf(contact),
       ttlSec = r.ttlSec, -- F9 nieretroaktywnosc: tylko z ramki 0x05

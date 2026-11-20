@@ -2965,3 +2965,33 @@ trwały raport zawiera dane potrzebne do planowania braków bez dodawania
 MP-01 pozostaje otwarty. Adapter Mudleta obsługuje na razie kontrolny smoke
 `offer`/`accept`, a nie pełne sekwencje modelu. Ten dokument nie zmienia stanu
 wymagań 100% pokrycia, trójproduktowego modelu, mutacji ani fizycznych F9B.
+
+
+## §76 — Odszyfrowana treść w historii odbiorcy (2026-11-21)
+
+Pierwsze rozszerzenie centralnego smoke modelu o zwykły, skuteczny `send`
+wykazało defekt produktu. Nadawca miał prawidłową historię i ramkę na drucie,
+ale obserwacja odbiorcy różniła się na `historyB.0.text`: model oczekiwał
+`pierwsza`, a Mudlet pokazywał `Ala szepcze do Ciebie tajemniczą wiadomość`.
+Czytnik nie został przełączony na `payload`, ponieważ ukryłoby to treść
+wyświetlaną przez rzeczywiste `ui.lua`, które renderuje `h.text`.
+
+Regresja w `tests/lua/test_ingest.lua` wymaga teraz, aby odebrany wpis miał
+odszyfrowane `text == "daj znac"`, zachował `payload == "daj znac"`, a okno
+gry otrzymało nadal osobną notatkę `noticeIncoming` bez treści wiadomości.
+Na starym `src/arkszept/wiring.lua` lokalny RED zakończył się RC=1 i komunikatem
+`tests/lua/test_ingest.lua:331: tekst widoczny w historii odszyfrowany 1:1`.
+Po zmianie produkt zapisuje `r.text` w obu polach historii, natomiast osobne
+`printGame(...)` pozostaje niezmienione. Test i poprawka są jedną zmianą.
+
+Oficjalny runner `lua5.1 tests/lua/run.lua` zakończył się wynikiem 54/54.
+Pierwszy przebieg po poprawce zgłosił jednorazowy błąd odczytu istniejącego
+`src/arkszept/ui.lua` w strażniku tekstów. Plik sprawdzono bezpośrednio po
+przebiegu: był obecny i miał niezmieniony SHA-256
+`915f50f3fef49603c0cf3dee83978ea2fa203371b310e44274433ae4ed9783e0`.
+Sam strażnik oraz powtórzony pełny runner zakończyły się sukcesem. Nie był to
+błąd asercji nowej regresji ani zmiana produktu.
+
+To domyka wyłącznie zwykły tekst w kontrolnym smoke modelu. Adapter nadal nie
+obsługuje pozostałych operacji i wyników, a MP-01, pełny model, 100% pokrycia,
+mutacje oraz fizyczne F9B pozostają otwarte.

@@ -318,6 +318,7 @@ end
 
 local function t_ing_ok_text_roundtrip()
   local wiring, _, contact, A, B = mkWorld()
+  local echoesBefore = #echoed
   local sealed = B.session.seal(textInner("daj znac"))
   assert(sealed.ok, "seal B")
   local lines = wire.armorPayload(sealed.frame, wire.msgIdFromCounter(0))
@@ -328,10 +329,16 @@ local function t_ing_ok_text_roundtrip()
     .. "/" .. #lines .. " hist=" .. #logicStub.history)
   assert(#logicStub.history == 1, "dokladnie jeden wpis")
   local e = logicStub.history[1].e
+  assert(e.text == "daj znac", "tekst widoczny w historii odszyfrowany 1:1")
   assert(e.payload == "daj znac", "payload odszyfrowany 1:1")
   assert(e.counter == 0, "licznik z ramki")
   assert(e.dir == "in", "wpis przychodzacy")
   assert(contact.unseenCount == 1, "unseen +1")
+  local notice = wire.noticeIncoming("Alojzy") .. "\n"
+  assert(#echoed == echoesBefore + 1 and echoed[#echoed] == notice,
+    "osobna notatka w grze bez zmiany")
+  assert(not string.find(echoed[#echoed] or "", "daj znac", 1, true),
+    "notatka w grze nie ujawnia tresci")
 end
 
 local function t_ing_plaintext_stays()

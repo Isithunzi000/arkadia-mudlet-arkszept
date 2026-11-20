@@ -1743,7 +1743,7 @@
       "sha256": "d5ba1c971f03e32d3b0a6ffa6b2d0ca8706a50181dc2e691820b744110741ead"
     },
     {
-      "bytes": 37320,
+      "bytes": 37311,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1755,7 +1755,7 @@
       "path": "src/arkszept/wiring.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "1750e65a95b67c428856a8f62ace68268ae6a35dfb41adf3ad61d06e8ac1d95f"
+      "sha256": "4b6a0ff84cb61420242b29916857058247c01dfdc4358c1646a8e09c7a992992"
     },
     {
       "bytes": 3098,
