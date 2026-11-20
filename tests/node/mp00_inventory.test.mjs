@@ -95,6 +95,8 @@ test("MP00: manifest zawiera dokladnie wszystkie pliki zakresu z poprawnym SHA-2
   const manifest = readJson(DOC("PRODUKCJA-MP.json"));
   const roots = ["src", "helper/ha0", "scripts"];
   const actual = roots.flatMap((root) => walk(join(ROOT, root)))
+    .filter((path) => !relative(ROOT, path).split(/[\\/]/).includes("__pycache__"))
+    .filter((path) => extname(path) !== ".pyc")
     .map((path) => relative(ROOT, path).replaceAll("\\", "/")).sort();
   const listed = manifest.files.map((item) => item.path).sort();
   assert.deepEqual(listed, actual);

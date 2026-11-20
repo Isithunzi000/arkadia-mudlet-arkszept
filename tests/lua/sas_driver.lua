@@ -117,6 +117,7 @@ elseif SIDE == "B" then
   local opened = machine.session.open(hexToBytes(hex))
   assert(opened.kind == "ok", "B: open nieudany: " .. tostring(opened.kind))
   send("MSGOK " .. bytesToHex(opened.inner))
-else
-  error("nieznana strona: " .. SIDE)
 end
+
+-- Driver kończy się naturalnie, więc zapis pokrycia wymaga jawnego wywołania.
+if _G.__cov_flush then _G.__cov_flush() end

@@ -1,4 +1,5 @@
 dist/
+build/
 helper-artifacts/
 helper/ha0/build/
 .name-blocklist

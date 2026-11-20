@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""Instrumentacja i raport pokrycia Lua 5.1 bez zmiany źródeł produktu."""
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from luaparser import ast
+from luaparser.astnodes import Node
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST_PATH = ROOT / "docs" / "PRODUKCJA-MP.json"
+
+
+class CoverageError(Exception):
+    pass
+
+
+def canonical_json(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def required_files(manifest, language=None):
+    result = []
+    for item in manifest["files"]:
+        if not item.get("coverageRequired"):
+            continue
+        item_language = item.get("language")
+        if language == "Lua" and item_language not in (None, "Lua"):
+            continue
+        if language == "Lua" and item_language is None and not item["path"].endswith(".lua"):
+            continue
+        result.append(item)
+    return sorted(result, key=lambda item: item["path"])
+
+
+def instrument_source(rel, source, start_id=1):
+    """Zwraca instrumentowany tekst, statyczne miejsca i następne wolne ID.
+
+    Wstawki nie zawierają znaków nowego wiersza. Warunki zachowują wartość i
+    leniwe liczenie; prawa strona and/or jest nadal wykonywana tylko wtedy,
+    gdy wymaga tego oryginalne wyrażenie.
+    """
+    tree = ast.parse(source)
+    edits = defaultdict(list)
+    sites = []
+    line_sites = {}
+    next_id = start_id
+    serial = 0
+    line_offsets = [0]
+    for index, char in enumerate(source):
+        if char == "\n":
+            line_offsets.append(index + 1)
+
+    def insert(position, order, text):
+        nonlocal serial
+        serial += 1
+        edits[position].append((order, serial, text))
+
+    def add_site(kind, line, outcomes, branch_type=None, logic=None):
+        nonlocal next_id
+        site = {"id": next_id, "kind": kind, "line": line, "outcomes": outcomes}
+        if branch_type:
+            site["branchType"] = branch_type
+        if logic:
+            site["logic"] = logic
+        sites.append(site)
+        next_id += 1
+        return site
+
+    def token_start(node):
+        if node is None or node._first_token is None:
+            raise CoverageError(f"brak pozycji AST w {rel}")
+        return node._first_token.start
+
+    def block_start(block):
+        return token_start(block)
+
+    def statement_start(block, index):
+        statement = block.body[index]
+        if type(statement).__name__ not in ("Call", "Invoke"):
+            return token_start(statement)
+        if index == 0:
+            return token_start(block)
+        previous_end = block.body[index - 1]._last_token
+        if previous_end is None:
+            position = line_offsets[statement._first_token.line - 1]
+            while position < len(source) and source[position] in " \t":
+                position += 1
+            return position
+        position = previous_end.stop + 1
+        while position < len(source) and (source[position].isspace() or source[position] == ";"):
+            position += 1
+        return position
+
+    def visit(node, logic_depth=0):
+        if node is None:
+            return
+        if isinstance(node, list):
+            for item in node:
+                visit(item, logic_depth)
+            return
+        if not isinstance(node, Node):
+            return
+        name = type(node).__name__
+
+        if name == "Chunk":
+            site = add_site("function", 1, ["hit"])
+            insert(0, 10, f'__cov_function({site["id"]});')
+            insert(0, 15, "local __cov_line,__cov_cond,__cov_logic_left,__cov_logic_right,"
+                          "__cov_for_enter,__cov_for_taken,__cov_for_exit="
+                          "__cov_line,__cov_cond,__cov_logic_left,__cov_logic_right,"
+                          "__cov_for_enter,__cov_for_taken,__cov_for_exit;")
+
+        if name == "Block":
+            for statement_index, statement in enumerate(node.body):
+                token = statement._first_token
+                if token is None:
+                    continue
+                line = token.line
+                if line not in line_sites:
+                    line_sites[line] = add_site("line", line, ["hit"])
+                insert(statement_start(node, statement_index), 50,
+                       f'__cov_line({line_sites[line]["id"]});')
+
+        if name in ("Function", "LocalFunction", "AnonymousFunction"):
+            site = add_site("function", node._first_token.line, ["hit"])
+            insert(block_start(node.body), 20, f'__cov_function({site["id"]});')
+
+        if name in ("If", "ElseIf", "While", "Repeat"):
+            site = add_site("branch", node._first_token.line, ["true", "false"], "condition")
+            insert(token_start(node.test), 100, f'__cov_cond({site["id"]},(')
+            insert(node.test._last_token.stop + 1, 1000, '))')
+
+        if name in ("Fornum", "Forin"):
+            site = add_site("branch", node._first_token.line, ["taken", "zero"], "for")
+            insert(node._first_token.start, 30, f'__cov_for_enter({site["id"]});')
+            insert(block_start(node.body), 25, f'__cov_for_taken({site["id"]});')
+            insert(node._last_token.stop + 1, 70, f' __cov_for_exit({site["id"]})')
+
+        is_logic = name in ("AndLoOp", "OrLoOp")
+        if is_logic:
+            logic = "and" if name == "AndLoOp" else "or"
+            site = add_site("branch", node._first_token.line,
+                            ["short-circuit", "evaluated"], "logic", logic)
+            prefix_order = 200 + logic_depth
+            suffix_order = 900 - logic_depth
+            insert(token_start(node.left), prefix_order,
+                   f'__cov_logic_left({site["id"]},{"true" if logic == "and" else "false"},(')
+            insert(node.left._last_token.stop + 1, suffix_order, '))')
+            insert(token_start(node.right), prefix_order,
+                   f'__cov_logic_right({site["id"]},(')
+            insert(node.right._last_token.stop + 1, suffix_order, '))')
+
+        child_depth = logic_depth + 1 if is_logic else logic_depth
+        for key, value in node.__dict__.items():
+            if key in ("_first_token", "_last_token", "comments"):
+                continue
+            if isinstance(value, (list, Node)):
+                visit(value, child_depth)
+
+    visit(tree)
+    output = source
+    for position in sorted(edits, reverse=True):
+        text = "".join(item[2] for item in sorted(edits[position]))
+        output = output[:position] + text + output[position:]
+    record = {
+        "path": rel,
+        "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
+        "sites": sorted(sites, key=lambda site: site["id"]),
+    }
+    return output, record, next_id
+
+
+def collect_static(root, manifest, instrumented_root=None):
+    records = []
+    next_id = 1
+    for item in required_files(manifest, "Lua"):
+        rel = item["path"]
+        source = (root / rel).read_text()
+        actual_hash = hashlib.sha256((root / rel).read_bytes()).hexdigest()
+        if actual_hash != item["sha256"]:
+            raise CoverageError(f"zmieniony plik bez aktualizacji manifestu: {rel}")
+        output, record, next_id = instrument_source(rel, source, next_id)
+        if record["sha256"] != item["sha256"]:
+            raise CoverageError(f"różne znaczenie tekstu i bajtów: {rel}")
+        records.append(record)
+        if instrumented_root:
+            target = instrumented_root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(output)
+    return {"schemaVersion": 1, "language": "Lua", "files": records}
+
+
+def static_index(static, manifest=None):
+    if static.get("schemaVersion") != 1 or static.get("language") != "Lua":
+        raise CoverageError("nieprawidłowy nagłówek statycznego pomiaru Lua")
+    files = static.get("files")
+    if not isinstance(files, list):
+        raise CoverageError("brak plików statycznego pomiaru")
+    paths = [item.get("path") for item in files]
+    if len(paths) != len(set(paths)):
+        raise CoverageError("zduplikowany plik statycznego pomiaru")
+    if manifest is not None:
+        expected = [item["path"] for item in required_files(manifest, "Lua")]
+        if sorted(paths) != expected:
+            raise CoverageError("statyczny pomiar nie odpowiada manifestowi")
+        by_path = {item["path"]: item for item in required_files(manifest, "Lua")}
+        for record in files:
+            if record.get("sha256") != by_path[record["path"]]["sha256"]:
+                raise CoverageError(f"SHA-256 nie odpowiada manifestowi: {record['path']}")
+    index = {}
+    for record in files:
+        if not isinstance(record.get("sites"), list) or not record["sites"]:
+            raise CoverageError(f"brak miejsc pomiaru: {record.get('path')}")
+        for site in record["sites"]:
+            site_id = site.get("id")
+            if not isinstance(site_id, int) or isinstance(site_id, bool) or site_id <= 0:
+                raise CoverageError("nieprawidłowy identyfikator pomiaru")
+            if site_id in index:
+                raise CoverageError(f"zduplikowany identyfikator pomiaru: {site_id}")
+            if site.get("kind") not in ("line", "function", "branch"):
+                raise CoverageError(f"nieznany rodzaj pomiaru: {site.get('kind')}")
+            outcomes = site.get("outcomes")
+            expected_count = 1 if site["kind"] in ("line", "function") else 2
+            if not isinstance(outcomes, list) or len(outcomes) != expected_count:
+                raise CoverageError(f"nieprawidłowe wyniki miejsca: {site_id}")
+            index[site_id] = (record, site)
+    return index
+
+
+def normalize_hits(hits, index):
+    normalized = {}
+    for raw_id, counts in hits.items():
+        try:
+            site_id = int(raw_id)
+        except (TypeError, ValueError):
+            raise CoverageError(f"nieprawidłowy licznik: {raw_id}")
+        if str(site_id) != str(raw_id) or site_id not in index:
+            raise CoverageError(f"nieznany licznik: {raw_id}")
+        outcomes = index[site_id][1]["outcomes"]
+        if not isinstance(counts, list) or len(counts) != len(outcomes):
+            raise CoverageError(f"nieprawidłowa długość licznika: {raw_id}")
+        for count in counts:
+            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise CoverageError(f"nieprawidłowa wartość licznika: {raw_id}")
+        normalized[str(site_id)] = list(counts)
+    for site_id in index:
+        normalized.setdefault(str(site_id), [0] * len(index[site_id][1]["outcomes"]))
+    return {key: normalized[key] for key in sorted(normalized, key=int)}
+
+
+def metric(sites, hits, kind):
+    selected = [site for site in sites if site["kind"] == kind]
+    missing = []
+    covered = 0
+    if kind == "branch":
+        total = sum(len(site["outcomes"]) for site in selected)
+        for site in selected:
+            counts = hits[str(site["id"])]
+            for index, outcome in enumerate(site["outcomes"]):
+                if counts[index] > 0:
+                    covered += 1
+                else:
+                    missing.append({"id": site["id"], "line": site["line"], "outcome": outcome})
+    else:
+        total = len(selected)
+        for site in selected:
+            if hits[str(site["id"])][0] > 0:
+                covered += 1
+            else:
+                missing.append({"id": site["id"], "line": site["line"], "outcome": "hit"})
+    percent = 100 if total == 0 else round(covered * 100 / total, 2)
+    return {"covered": covered, "total": total, "percent": percent, "missing": missing}
+
+
+def build_report(manifest, static, hits):
+    index = static_index(static, manifest)
+    normalized = normalize_hits(hits, index)
+    files = []
+    for record in sorted(static["files"], key=lambda item: item["path"]):
+        metrics = {metric_name: metric(record["sites"], normalized, site_kind)
+                   for metric_name, site_kind in
+                   (("lines", "line"), ("functions", "function"), ("branches", "branch"))}
+        files.append({"path": record["path"], "sha256": record["sha256"], "metrics": metrics})
+    summary = {}
+    for kind in ("lines", "functions", "branches"):
+        covered = sum(item["metrics"][kind]["covered"] for item in files)
+        total = sum(item["metrics"][kind]["total"] for item in files)
+        summary[kind] = {"covered": covered, "total": total,
+                         "percent": 100 if total == 0 else round(covered * 100 / total, 2)}
+    complete = all(item["metrics"][kind]["covered"] == item["metrics"][kind]["total"]
+                   for item in files for kind in ("lines", "functions", "branches"))
+    return {
+        "schemaVersion": 1, "language": "Lua", "files": files,
+        "summary": summary, "complete": complete,
+        "hits": normalized,
+        "hitsSha256": hashlib.sha256(canonical_json(normalized).encode()).hexdigest(),
+    }
+
+
+def validate_report(manifest, static, report, require_complete=True):
+    if report.get("schemaVersion") != 1 or report.get("language") != "Lua":
+        raise CoverageError("nieprawidłowy nagłówek raportu")
+    expected = build_report(manifest, static, report.get("hits", {}))
+    for key in ("files", "summary", "complete", "hitsSha256"):
+        if report.get(key) != expected[key]:
+            raise CoverageError(f"raport nie odpowiada surowym licznikom: {key}")
+    if require_complete and not report["complete"]:
+        incomplete = [item["path"] for item in report["files"]
+                      if any(item["metrics"][kind]["covered"] != item["metrics"][kind]["total"]
+                             for kind in ("lines", "functions", "branches"))]
+        raise CoverageError("niepełne pokrycie: " + ", ".join(incomplete))
+
+
+def compact_report(manifest, static, report):
+    validate_report(manifest, static, report, require_complete=False)
+    return {
+        "schemaVersion": 1,
+        "language": "Lua",
+        "files": report["files"],
+        "summary": report["summary"],
+        "complete": report["complete"],
+        "hitsSha256": report["hitsSha256"],
+        "staticSha256": hashlib.sha256(canonical_json(static).encode()).hexdigest(),
+    }
+
+
+def aggregate_hit_files(paths):
+    result = {}
+    for path in sorted(paths, key=lambda item: str(item)):
+        payload = json.loads(Path(path).read_text())
+        if payload.get("schemaVersion") != 1 or not isinstance(payload.get("hits"), dict):
+            raise CoverageError(f"nieprawidłowy plik liczników: {path}")
+        for site_id, counts in payload["hits"].items():
+            if site_id not in result:
+                result[site_id] = list(counts)
+            else:
+                if len(result[site_id]) != len(counts):
+                    raise CoverageError(f"różne długości licznika: {site_id}")
+                result[site_id] = [a + b for a, b in zip(result[site_id], counts)]
+    return result
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+
+
+def prepare(root, manifest, output):
+    instrumented = output / "instrumented"
+    if instrumented.exists():
+        shutil.rmtree(instrumented)
+    instrumented.mkdir(parents=True)
+    static = collect_static(root, manifest, instrumented)
+    write_json(output / "lua-static.json", static)
+    return static
+
+
+def run_suite(root, manifest, output, allow_incomplete):
+    output.mkdir(parents=True, exist_ok=True)
+    static = prepare(root, manifest, output)
+    hits_dir = output / "hits"
+    if hits_dir.exists():
+        shutil.rmtree(hits_dir)
+    hits_dir.mkdir()
+    runtime = root / "scripts" / "lua_coverage_runtime.lua"
+    env = os.environ.copy()
+    env["LUA_INIT"] = "@" + str(runtime)
+    env["ARKSZEPT_COVERAGE_ROOT"] = str(root)
+    env["ARKSZEPT_COVERAGE_INSTRUMENTED"] = str(output / "instrumented")
+    env["ARKSZEPT_COVERAGE_OUT"] = str(hits_dir)
+    commands = [["lua5.1", "tests/lua/run.lua"]]
+    if (root / "tests" / "node" / "sas_e2e.test.mjs").exists():
+        commands.append(["node", "--test", "tests/node/sas_e2e.test.mjs"])
+    for command in commands:
+        print("+ " + " ".join(command), flush=True)
+        subprocess.run(command, cwd=root, env=env, check=True)
+    hits = aggregate_hit_files(hits_dir.glob("*.json"))
+    report = build_report(manifest, static, hits)
+    validate_report(manifest, static, report, require_complete=not allow_incomplete)
+    write_json(output / "lua-report.json", report)
+    for kind in ("lines", "functions", "branches"):
+        value = report["summary"][kind]
+        print(f'{kind}: {value["covered"]}/{value["total"]} ({value["percent"]:.2f}%)')
+    print(f'plików z pełnym pokryciem: {sum(all(item["metrics"][k]["covered"] == item["metrics"][k]["total"] for k in ("lines", "functions", "branches")) for item in report["files"])}/{len(report["files"])}')
+    print("raport: " + str(output / "lua-report.json"))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+    prepare_parser = sub.add_parser("instrument")
+    run_parser = sub.add_parser("run")
+    run_parser.add_argument("--allow-incomplete", action="store_true")
+    validate_parser = sub.add_parser("validate")
+    validate_parser.add_argument("--allow-incomplete", action="store_true")
+    for item in (prepare_parser, run_parser):
+        item.add_argument("--root", type=Path, default=ROOT)
+        item.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
+        item.add_argument("--output", type=Path, default=ROOT / "build" / "coverage")
+    validate_parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
+    validate_parser.add_argument("--static", type=Path, required=True)
+    validate_parser.add_argument("--report", type=Path, required=True)
+    compact_parser = sub.add_parser("compact")
+    compact_parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
+    compact_parser.add_argument("--static", type=Path, required=True)
+    compact_parser.add_argument("--report", type=Path, required=True)
+    compact_parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    manifest = json.loads(args.manifest.read_text())
+    try:
+        if args.command == "instrument":
+            static = prepare(args.root.resolve(), manifest, args.output.resolve())
+            print(f"instrumentowano {len(static['files'])} plików")
+        elif args.command == "run":
+            run_suite(args.root.resolve(), manifest, args.output.resolve(), args.allow_incomplete)
+        elif args.command == "compact":
+            static = json.loads(args.static.read_text())
+            report = json.loads(args.report.read_text())
+            compact = compact_report(manifest, static, report)
+            write_json(args.output, compact)
+            print("zapisano raport bazowy: " + str(args.output))
+        else:
+            static = json.loads(args.static.read_text())
+            report = json.loads(args.report.read_text())
+            validate_report(manifest, static, report, not args.allow_incomplete)
+            print("raport poprawny" + ("" if report["complete"] else ", ale niepełny"))
+    except (CoverageError, subprocess.CalledProcessError) as exc:
+        print(f"BŁĄD: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

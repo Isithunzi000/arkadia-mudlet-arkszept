@@ -1934,56 +1934,6 @@
       "exclusionReason": "development-only test source; excluded from package"
     },
     {
-      "path": "scripts/__pycache__/build_icons.cpython-312.pyc",
-      "bytes": 8614,
-      "sha256": "d4f5fc2b88c17af33f6f695e582f3396184e0938eaf9c2c6933e2b433274dc58",
-      "language": "pyc",
-      "platform": "build-host",
-      "role": "build-tool",
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source"
-    },
-    {
-      "path": "scripts/__pycache__/build_mpackage.cpython-312.pyc",
-      "bytes": 23946,
-      "sha256": "884f6e507fdfb70bf3f453c3da011610c334671dba5294c5b40bde9b1195faaf",
-      "language": "pyc",
-      "platform": "build-host",
-      "role": "build-tool",
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source"
-    },
-    {
-      "path": "scripts/__pycache__/build_xml.cpython-312.pyc",
-      "bytes": 12337,
-      "sha256": "1f406c84d43bdcdd89481e6be0e8e7970dd072422e4467c6dc5954ca0446216b",
-      "language": "pyc",
-      "platform": "build-host",
-      "role": "build-tool",
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source"
-    },
-    {
-      "path": "scripts/__pycache__/bundle_helper.cpython-312.pyc",
-      "bytes": 13357,
-      "sha256": "98202160959682c06f403575f40e943cb400a48526ec9775743340081980d026",
-      "language": "pyc",
-      "platform": "build-host",
-      "role": "build-tool",
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source"
-    },
-    {
-      "path": "scripts/__pycache__/validate_xml.cpython-312.pyc",
-      "bytes": 2813,
-      "sha256": "ef8097dab54282c2671c72e57103cee2d0a8df63f467a30a77f23787d717371d",
-      "language": "pyc",
-      "platform": "build-host",
-      "role": "build-tool",
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source"
-    },
-    {
       "path": "scripts/build_icons.py",
       "bytes": 6651,
       "sha256": "f655ff618bd050bc93a60ef5379d50cbc995265b4c3e16b94096a736dd4d5f97",
@@ -2040,6 +1990,46 @@
       "language": "Python",
       "platform": "build-host",
       "role": "quality-tool",
+      "coverageRequired": false,
+      "exclusionReason": "not owned executable runtime source"
+    },
+    {
+      "path": "scripts/lua_coverage.py",
+      "bytes": 19547,
+      "sha256": "94152a12cbf30f07521f401b7171aba730a3432a0f0ef177366cfb6c627b0c62",
+      "language": "Python",
+      "platform": "build-host",
+      "role": "build-tool",
+      "coverageRequired": false,
+      "exclusionReason": "not owned executable runtime source"
+    },
+    {
+      "path": "scripts/lua_coverage_runtime.lua",
+      "bytes": 4484,
+      "sha256": "bbcb7da24a4d0260d512140e79c1eee1cb48adedcdea94168308d3916c7cccf0",
+      "language": "Lua",
+      "platform": "build-host",
+      "role": "build-tool",
+      "coverageRequired": false,
+      "exclusionReason": "not owned executable runtime source"
+    },
+    {
+      "path": "scripts/native_coverage.py",
+      "bytes": 9974,
+      "sha256": "eab3da0142d9278d9d78dbe564895d7ebbc9b313b46ec304c10c829201392fdf",
+      "language": "Python",
+      "platform": "build-host",
+      "role": "build-tool",
+      "coverageRequired": false,
+      "exclusionReason": "not owned executable runtime source"
+    },
+    {
+      "path": "scripts/requirements-coverage.txt",
+      "bytes": 17,
+      "sha256": "5884132ae33af3c27e0945bc203cf2110bf8d530d4ecace9d967575f3981bef4",
+      "language": "text",
+      "platform": "build-host",
+      "role": "build-tool",
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source"
     },

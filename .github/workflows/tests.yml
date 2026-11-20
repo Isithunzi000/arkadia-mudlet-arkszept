@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Zależność kontroli pokrycia Lua
+        run: python3 -m pip install -r scripts/requirements-coverage.txt
+
       - name: Hygiene (wulgaryzmy/sekrety/ścieżki/imiona)
         run: python3 scripts/check_hygiene.py
 
