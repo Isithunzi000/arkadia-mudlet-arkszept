@@ -2871,3 +2871,38 @@ Lua 54/54 pliki, Node 24 62/62 testy, Python 36 testów z jednym planowanym
 pominięciem natywnego wykonania. Dwa kolejne buildy `.mpackage` dały identyczny
 SHA-256 `9b76b0f2bfde388300ff9d05d34f24a93caf02f22c799c750b08c142fcfe0202`.
 Wersja pozostaje `1.3.0` do osobnego commita wydania.
+
+
+## §74 — Wydanie 1.3.1 (2026-11-20)
+
+Wydanie zawiera jednoznaczny kierunek REACTION oraz obsługę rozszerzonej,
+7-bajtowej ramki przy zachowaniu akceptacji starszego formatu. Strażniki wersji
+najpierw wykazały lokalny RED na wersji 1.3.0: Node zgłosił brak sekcji v1.3.1,
+a Python rozjazd wersji publikacji. Po zmianie wersji i notatek oba zestawy
+przeszły.
+
+Pełne lokalne kontrole przed commitem zakończyły się kodem 0: higiena 475
+plików, build i walidacja XML, Lua 54/54 pliki testowe, Node 24 62/62 testy,
+Python 36 testów z jednym planowanym pominięciem oraz strażnik komunikatu.
+Dwa buildy `.mpackage` dały identyczny SHA-256.
+
+Commit wydania `4b97398e36bb6e83819dddf925965e7fe077b3e3` ma komunikat
+`Wydaje ArkSzept 1.3.1`; cztery zmienione pliki zweryfikowano bajtowo przez
+Git Data API. Na `main` Tests `44734716136`, Validate XML `44734716161` i
+Native Mudlet E2E `44734716251` zakończyły się sukcesem. Tag `v1.3.1` wskazuje
+dokładnie commit wydania. Na tagu Tests `44735423513`, Validate XML
+`44735423349`, Native Mudlet E2E `44735423388` i Release `44735423258`
+zakończyły się sukcesem.
+
+GitHub Release `ArkSzept v1.3.1` (ID `452662938`) jest opublikowany i zawiera
+dokładnie dwa wymagane assety:
+
+- `arkadia_mudlet_arkszept.mpackage`, asset `771736452`, 32723882 B,
+  SHA-256 `17f1463de9eccb53de412cf812df777ebb2c5d89713b37298e19cf2f20dad0e4`;
+- `arkadia_mudlet_arkszept.xml`, asset `771736449`, 556284 B,
+  SHA-256 `fdf1a70c5cae8796d473fa0e563afc4ff022a23bff91e6d093060246575a24d2`.
+
+Końcowy readback przez API i przekierowanie pobrał oba assety z możliwością
+wznowienia. Każdy ma rozmiar i SHA-256 zgodny z lokalnym buildem oraz jest z nim
+bajtowo identyczny. Nie ponawiano uploadu. Opis release ma formę ASCII i zawiera
+sumy obu plików.
