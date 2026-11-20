@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const planPath = process.env.ARKSZEPT_PLAN_PATH || join(ROOT, "docs", "PLAN-FALE.md");
+const plan = readFileSync(planPath, "utf8");
+
+test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
+  for (const sha of [
+    "22035f5da6dbf7b20893a30ffcddf76d66f41d42",
+    "0e9633767e86ec373dd817a87a19046a5f80e6e8",
+    "0f4a8057aef7cbf4335a7aa1387eb5a06f5849b2",
+    "d6e3c734f8681c4f855d922c6f39ba9505ab31ea",
+  ]) assert.ok(plan.includes(sha), `brak pelnego SHA ${sha}`);
+  assert.match(plan, /WWW[^\n]*1\.7\.2/i);
+  assert.match(plan, /Dargoth[^\n]*4\.2\.2/i);
+  assert.match(plan, /PARYTET-F0\.md[^\n]*dokumentem historycznym/i);
+});
+
+test("aktywny plan zawiera wszystkie etapy i mierzalny warunek konca", () => {
+  for (let i = 0; i <= 9; i += 1) {
+    const id = `MP-${String(i).padStart(2, "0")}`;
+    assert.ok(plan.includes(`### ${id} `), `brak etapu ${id}`);
+  }
+  assert.match(plan, /100% linii, funkcji i gałęzi/i);
+  assert.match(plan, /per plik/i);
+  assert.match(plan, /Linuxa, Windowsa i macOS/i);
+  assert.match(plan, /trzecim produktem/i);
+  assert.match(plan, /100% zaplanowanych mutacji wykrytych/i);
+});
+
+test("aktywny plan chroni dowody i oddziela proby fizyczne", () => {
+  assert.match(plan, /lokalnie[\s\S]{0,180}kodzie sprzed poprawki/i);
+  assert.match(plan, /Test syntetyczny nie zastępuje/i);
+  for (const id of [
+    "F9B-MIC-01", "F9B-PLAY-01", "F9B-PTT-01", "F9B-PTT-02",
+    "F9B-FOCUS-01", "F9B-LIVE-01", "F9B-LIVE-02",
+  ]) assert.ok(plan.includes(id), `brak ${id}`);
+  assert.match(plan, /GitHub Release odpowiada najnowszemu `main`/i);
+  assert.match(plan, /Bez odrębnego, jawnego polecenia/i);
+});
+
+test("aktywny plan nie przenosi zakonczonych historycznych etapow", () => {
+  assert.doesNotMatch(plan, /^## Zamknięte/m);
+  assert.doesNotMatch(plan, /^### F[0-9]+/m);
+  assert.doesNotMatch(plan, /Norma: dg v4\.0\.25/);
+});

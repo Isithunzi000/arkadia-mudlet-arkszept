@@ -1,217 +1,286 @@
-# PLAN FAL — paritet ArkSzept Mudlet z normą dg 4.0.25 / www 1.5.16
+# Plan pełnego parytetu ArkSzept Mudlet
 
-Źródło prawdy o aktywnym zakresie fal. Aktualizowany po każdej zamkniętej fali
-(zamknięta fala wypada z dokumentu). Zatwierdzony 2026-11-04 w czacie
-„Analiza ArkSzept dla Mudlet" (zielone światło na F1.0–F1.6 tamże).
-Szczegółowy plan F2 dopisany 2026-11-05 po pełnym audycie ponownym
-(rdzeń współdzielony dg↔www zweryfikowany bajtowo; zakresy F3–F6
-potwierdzone w kodzie z dowodami file:line).
-Plan Fali 8 dopisany 2026-11-05 (wydanie v1.3.0, strażnik komunikatów
-commitów, notatki release z dokumentu, natywne testy CI, porządki
-release'ów) po zgodzie w czacie; zakres wyłącznie to repo.
+Dokument jest jedynym aktywnym planem prac. Zastępuje zakończone plany F1–F9A.
+Wykonane etapy są usuwane z tego dokumentu, a ich wyniki pozostają w historii
+Git, dokumentacji wymagań i raportach weryfikacji.
 
-Norma: dg v4.0.25 (`14c831e4`), www v1.5.16 (`aa44b9f0`), testy (`e39aee78`),
-port Mudlet v1.2.1 (`6fd764f`). Kontrakt kanoniczny: kopia www
-`docs/PARITY-v1.json` (`c8c68204`).
+Zatwierdzenie: 2026-11-21, jedno jawne zatwierdzenie całego zakresu MP-00–MP-09.
 
-## Zasady (bez zmian)
+## 1. Norma i punkt startowy
 
-- Każda fala osobno pod jawne zielone światło; red→green lokalnie (test pada
-  na starym kodzie w sandboxzie, nigdy RED przez CI); test + fix w jednym
-  commicie; pełny lokalny GREEN przed pushem.
-- Commity wyłącznie przez Git Data API; weryfikacja ref + drzewa + blob SHA
-  po każdym commicie; potem CI. Bez force-push.
-- Fala kończy się: pełnym zestawem bramek lokalnych + wersją + GitHub Release
-  (jedna jednostka pracy) + zielonym CI.
-- Zero wulgaryzmów i danych wrażliwych w repo; pełny skan przed każdym release.
-- Publikacja marketplace — wyłącznie osobny rozkaz.
-- Stringi 332/332 — ZAMROŻONE w Fali 1 (strażnik `tests/lua/test_teksty_parity.lua`);
-  fale poniżej tylko podpinają logikę pod istniejące brzmienia.
+Normą zachowania są najnowsze wydania WWW i Dargoth, nie dawna macierz F0:
 
-## Fala 7 — pełny audyt/macierz końcowa
+| Repozytorium | Wersja | Commit | Drzewo |
+|---|---:|---|---|
+| `Isithunzi000/www-arkadia_arkszept` | 1.7.2 | `22035f5da6dbf7b20893a30ffcddf76d66f41d42` | `de00e748fcc60f425bd7065216adff9f80dda01e` |
+| `Isithunzi000/arkadia-dargoth-arkszept` | 4.2.2 | `0e9633767e86ec373dd817a87a19046a5f80e6e8` | `d8e9d58f4c1adea62ceed7bab8e06f26f454fa40` |
+| `Isithunzi000/arkadia-dargoth-testy` | norma testowa | `0f4a8057aef7cbf4335a7aa1387eb5a06f5849b2` | `9f2ebda0e3fe2c1c2538e8df49e1458589a3a2b6` |
+| `Isithunzi000/arkadia-mudlet-arkszept` | 1.3.1, baza prac | `d6e3c734f8681c4f855d922c6f39ba9505ab31ea` | `5badb874d7292ac236f8ef619602ac0b3da3caf6` |
 
-Plan szczegółowy dopisany 2026-11-05 po rekonesansie 100% (etap0
-`ArkSzept-Mudlet-etap0-2026-11-04` §5-6 = E0.5; `docs/PARYTET-F0.md`
-= macierz 105 pozycji; repo testy = harness wymiany).
+Wszystkie cztery commity bazowe mają zielone kontrole przypisane do ich pełnych
+SHA. Kontakt kanoniczny to `docs/PARITY-v1.json` z normy WWW, uzupełniony o
+reguły transportu z `docs/ZASADY-TRANSPORTU.md` oraz wymagania specyficzne dla
+Mudleta. `docs/PARYTET-F0.md` pozostaje dokumentem historycznym dla Dargotha
+4.0.15 i nie stanowi dowodu zgodności z normą 1.7.2/4.2.2.
 
-### F7.0 Rekonesans (dowody)
+Zmiana normy WWW lub Dargoth w trakcie prac wymaga nowej inwentaryzacji różnic.
+Nie wolno po cichu mieszać zachowań z różnych wersji.
 
-- Kontrakt PARITY dg↔www: **JUŻ ZSYNCHRONIZOWANY** — kopie
-  `docs/PARITY-v1.json` w dg i www bajtowo identyczne (sha `03b2d4d0…`,
-  weryfikacja REST API 2026-11-05; opus.js sklasyfikowany jako glue
-  hostowy po stronie www). Punkt planu zamknięty bez zmian kodu.
-- Macierz `docs/PARYTET-F0.md`: 105 pozycji (18 CORE, 18 UI, 35 VoS,
-  22 IoS, 12 PLAT), statusy ze STAREJ numeracji fal (M/F); pozycje
-  CZĘŚCIOWE/BRAK/BŁĄD były przypisane do starych F5-F7, które realnie
-  domknęły nowe fale F2-F6 (dieta VoS, IoS+run g-0, klawiatura, strażnik
-  formularza). Wymaga re-audytu pozycja po pozycji z dowodem z aktualnych
-  testów.
-- Noga Mudlet w repo testy: `engine/arkszept-mudlet-leg.mjs` + scenariusze
-  `tests/arkszept-mudlet-*.test.mjs` (panel-reject, updater, ios-mudlet-www,
-  bind, mirror-sync); pin mirrora `MUDLET_PINNED = ea1d2e98` (F1) — port
-  do przodu o F2-F6 (HEAD `57131511`). Mirror `engines/arkadia-mudlet-arkszept`
-  + `VENDOR_MANIFEST.json` wymaga re-vendoringu, jak w F1 (procedura
-  `scripts/vendor-mudlet-port.py` — do potwierdzenia w repo testy).
-- Bramki portu aktualnie zielone: Lua 53/53, pytest 35+1 skip, node guards,
-  helper FIR 4/4 + ha0 7/7 + produkcja 22/22 + release 1/1, higiena czysta.
+## 2. Definicja ukończenia
 
-### Decyzje
+Prace są zakończone dopiero, gdy jednocześnie spełnione są wszystkie warunki:
 
-- F1 dokument, nie nowy: macierz pozostaje `docs/PARYTET-F0.md`
-  (historia + kompletność), dopisana sekcja **Stan końcowy po F7**
-  per pozycja + kolumna **www 1.5.16** (dowód file:line z
-  `src/arkadia_arkszept/arkszept_logic.js` / `arkszept_panel.js`),
-  klasyfikacja paritetu: 1:1 / adapter / odchyłka udokumentowana
-  (z ryzyka zamkniętych fal). Status fizycznych pozycji F9B (PLAT-005,
-  PLAT-011 fizyczna część, PLAT-012 żywa Arkadia) = **OTWARTE (Faza 8,
-  wyłącznie użytkownik)** — nie zastępowane automatyzmem.
-- F2 strażnik macierzy: `tests/node/macierz_f7.test.mjs` — pilnuje:
-  sekcja stanu końcowego istnieje i ma 105 pozycji; każda pozycja ma
-  dowód (test/file:line) albo jawne OTWARTE z uzasadnieniem; kolumna www
-  niepusta; datę audytu; spójność ID z sekcją Zamknięte w PLAN-FALE.
-- F3 re-audyt pozycji: dowód = istniejąca zielona grupa testów albo
-  file:line w kodzie portu; pozycja bez dowodu dostaje test red→green
-  w tej fali albo status Otwarte z uzasadnieniem (zero domysłów).
-- F4 wymiana testowa (E0.5): re-vendor mirrora testy do HEAD F7
-  (źródła src/ + helper-artifacts bez zmian, binarka ta sama co F6),
-  bump pinu + manifestu sha256, lokalne odpalenie strażnika mirrora
-  i nogi Mudlet (wasmoon); osobny commit w repo testy, odnotowany tu.
-- F5 bramki: pełny zestaw portu + node guards (w tym nowy strażnik
-  macierzy) + strażnik mirrora i noga Mudlet w klonie testy.
+1. Każde wymaganie normy ma identyfikator, właściciela implementacji, co najmniej
+   jeden test i aktualny wynik. Nie ma pozycji bez dowodu.
+2. Dla każdego pliku produkcyjnego Lua, JavaScript/TypeScript wchodzącego w zakres
+   oraz C/C++ osiągnięto 100% linii, funkcji i gałęzi. Raport podaje wynik per
+   plik i sumę kontrolną; średnia globalna nie może maskować braków.
+3. Nie ma ukrytych wyłączeń pomiaru. Wykluczenie jest dopuszczalne wyłącznie dla
+   pliku niewchodzącego w produkt, z nazwą, powodem i strażnikiem zakazu dostawy.
+4. Wszystkie zdefiniowane klasy scenariuszy przechodzą: pojedynczy klient,
+   restart, odrzucenie, wyścigi, błędy zależności, współpraca między klientami
+   oraz kontrolowane mutacje.
+5. Mudlet jest trzecim produktem w niezależnym modelu referencyjnym i testach
+   porównawczych. Własny snapshot Mudleta nie jest wystarczającym dowodem.
+6. Wszystkie zaplanowane mutacje są wykryte. Błąd infrastruktury nie jest liczony
+   jako wykrycie mutacji.
+7. Rzeczywisty natywny interfejs Mudleta jest testowany osobno od modelu `ui.lua`.
+   Test samego modelu nie dowodzi obecności ani działania kontrolki natywnej.
+8. Raporty C/C++ z Linuxa, Windowsa i macOS są scalone. Kod zależny od systemu
+   nie jest wyłączany z pomiaru z powodu niewykonywania się na jednym hoście.
+9. Fizyczne próby mikrofonu, odsłuchu, PTT, fokusu i żywej Arkadii są wykonane
+   według `docs/F9B-PROTOKOL.md`. Test syntetyczny nie zastępuje tych prób.
+10. Dokumentacja i README opisują dostarczony stan, pełna macierz końcowa działa
+    na dokładnym commicie kandydata, a GitHub Release odpowiada najnowszemu `main`.
 
-### F7.1 RED — strażnik macierzy na starym dokumencie
+„100% na ile się da” oznacza maksymalny parytet zachowania produktu. Różnice
+architektury hosta są dozwolone tylko wtedy, gdy nie zmieniają obserwowalnego
+kontraktu albo są jawnie opisane jako ograniczenie fizyczne platformy.
 
-`tests/node/macierz_f7.test.mjs` pisany pierwszy; pada na PARYTET-F0
-w stanie sprzed F7 (brak sekcji stanu końcowego / kolumny www).
+## 3. Zasady wykonania
 
-### F7.2 GREEN — re-audyt i macierz końcowa
+- Każda poprawka produktu zaczyna się od testu, który lokalnie przechodzi na
+  poprawionym kodzie i zawodzi na kodzie sprzed poprawki. Test i poprawka trafiają
+  do jednego commita. Kontrola GitHub potwierdza wynik, ale nie służy do dowodu
+  początkowego niepowodzenia.
+- Testy wyłącznie zwiększające pokrycie poprawnego zachowania są oznaczane jako
+  coverage-only. Ich skuteczność potwierdza kontrolna mutacja; nie są przedstawiane
+  jako naprawa defektu.
+- Przed każdym commitem uruchamiane są wszystkie szybkie kontrole wymagane przez
+  dany zakres: higiena, testy Lua, testy Node, testy Python, budowanie i walidacja
+  XML oraz właściwe kontrole helpera. Przy zmianie TypeScript obowiązuje pełne
+  `tsc --noEmit` niezależnie od bundlera.
+- Pełnych macierzy natywnych i przeglądarkowych nie uruchamia się lokalnie. Pełna
+  macierz końcowa jest wymagana na kandydacie do wydania.
+- Przed zapisem pobierany jest świeży zdalny `main`. Zapis odbywa się przez Git
+  Data API bez force-push. Po zapisie sprawdzane są: HEAD, komunikat, drzewo,
+  ścieżki, tryby, rozmiary i SHA blobów.
+- Po błędzie 504 lub przekroczeniu czasu najpierw odczytywany jest stan zdalny lub
+  lokalny. Żaden zapis nie jest ponawiany bez sprawdzenia, czy już się wykonał.
+- Edycje jednego pliku są sekwencyjne i mają kontrolne asercje oraz odczyt po
+  zmianie. Skrypty pomocnicze są wznowieniowe i nie duplikują wykonanej pracy.
+- Repo nie może zawierać wulgaryzmów, sekretów, danych wrażliwych, prawdziwych
+  nazw postaci ani ścieżek środowiska wykonawczego.
+- Zmiana wersji, tag, GitHub Release i assety są jedną jednostką pracy. Release
+  musi wskazywać kod najnowszego `main`.
+- Bez odrębnego, jawnego polecenia nie wolno publikować ani sondować katalogu
+  Dargoth, marketplace, Vercel ani innych usług zewnętrznych. Dozwolone są zapisy
+  w GitHub opisane w tym planie.
 
-Pozycja po pozycji (105): weryfikacja w kodzie portu @ HEAD fali,
-aktualizacja statusu, dopisanie dowodu i kolumny www. Luki
-funkcjonalne wykryte po drodze: test red→green jak w każdej fali.
+## 4. Stwierdzone różnice w kodzie bazowym
 
-### F7.3 Wymiana testowa
+Poniższa lista jest punktem startowym testów, nie zastępuje macierzy wymagań:
 
-Klon testy (token z uploadu, wyłącznie lokalnie), re-vendor mirroru do
-HEAD F7, bump pin+manifest, `node --test` strażnika i nogi Mudlet;
-push osobnym commitem (weryfikacja bajtowa), odnotowanie w PLAN-FALE.
+1. `logic.lua` zmienia lokalne wysłanie w `delivered` po echu i w `failed` po
+   upływie czasu. Norma traktuje sukces jako lokalny, echo nie jest dowodem
+   dostarczenia, a timeout nie unieważnia wysłanej wiadomości.
+2. Korelacja błędu korzysta z globalnej ostatniej wysyłki. Norma wymaga nośnika,
+   operacji, kontaktu i referencji; obsługiwany jest też komunikat o nieobecności
+   adresata.
+3. Kompozytor w `host.lua` i `ui.lua` czyści tekst przed sprawdzeniem wyniku.
+   Szkic może zostać usunięty tylko po zaakceptowanej wysyłce; `ok=false` i wyjątek
+   zachowują tekst oraz wersję operacji.
+4. `wire.lua` przechowuje do ośmiu ofert parowania, automatycznie usuwa najstarszą
+   i ignoruje wynik zapisu. Norma dopuszcza najwyżej jedną własną oczekującą ofertę
+   na kontakt i wymaga świadomego zastąpienia poprzedniej.
+5. UNPAIR usuwa lokalny stan przed zaakceptowaniem transportu, także po błędzie
+   seal lub zapisu. Nie wolno tracić możliwości odszyfrowania historii przy
+   niedostarczonym rozparowaniu.
+6. Limit licznika wysyłkowego jest zgodny z JavaScript safe integer zamiast uint32.
+   Kolejny seal po wyczerpaniu `0xffffffff` musi zostać zablokowany bez zawinięcia.
+7. TTL jest zawijane modulo 2^32. Nieprawidłowa lub przekraczająca zakres wartość
+   musi zostać odrzucona jawnie.
+8. Bufor składania wiadomości jest kluczowany tylko nadawcą i `msgId`. Klucz musi
+   obejmować właściciela/postać, epokę, nośnik, nadawcę i `msgId`.
+9. Magazyn jest per profil Mudleta, a nie per postać. Zmiana GMCP postaci nie
+   przełącza bezpiecznie kontaktów, sesji, szkiców ani stanu kryptograficznego.
+10. Telepatia nie ma natywnego licznika dwóch linii, wczesnej blokady ani właściwego
+    komunikatu. Model UI i natywny kompozytor różnią się zachowaniem.
+11. Zamknięcie okna nie anuluje oczekującego startu nagrania i nie kończy aktywnego
+    nagrania do podglądu. Późny callback może rozpocząć nagranie po utracie fokusu,
+    zwolnieniu PTT, Escape lub zamknięciu.
+12. Publiczne anulowanie pending start nie zatrzymuje kompletnego cyklu procesu.
+    Wymagana jest jedna operacja abort skuteczna dla wszystkich późnych wyników.
+13. Ustawienia i warstwy nie respektują wszystkich blokad nagrywania oraz jednej
+    najwyższej warstwy dla Escape. Blokada przechwytywania bindu jest niepełna.
+14. Natywny wskaźnik zawiera dodatkowy tekst, a przycisk ma sztywne `PTT F5`.
+    Norma wymaga czerwonej kropki, czasu i kanonicznego tekstu blokady transkrypcji.
+15. Minikonsola jest automatycznie przewijana na dół. Nie ma dowodu pamięci scrolla
+    per kontakt ani wskaźnika „nowe poniżej”.
+16. `tests/lua/test_host.lua` działa na stubach i zawiera oczekiwanie starego,
+    bezwarunkowego czyszczenia kompozytora. `tests/native/runner.lua` omija rzeczywiste
+    klikanie panelu i oczekuje starego statusu obrazu.
+17. Model referencyjny i testy porównawcze w centralnym repo obejmują WWW i Dargotha,
+    ale nie Mudleta. Istniejące scenariusze współpracy nie zamykają pełnego parytetu.
+18. README i część dokumentacji opisują stare wydanie i starą normę. Wymagają
+    aktualizacji dopiero po dostarczeniu odpowiadającego im kodu.
 
-### F7.4 Bramki
+## 5. Etapy wykonania
 
-Port: Lua całość, pytest całość, node --test tests/node, helper
-FIR/ha0/produkcja/release, higiena. Testy: strażnik mirrora + scenariusze
-Mudlet zielone lokalnie.
+### MP-00 — kontrakt, inwentaryzacja i trwały plan
 
-### F7.5 Zamknięcie
+- Zweryfikować 1:1 lokalne kopie wszystkich czterech repozytoriów względem pinów.
+- Zapisać ten plan i stwierdzone różnice w repo Mudleta.
+- Utworzyć jednolitą macierz wymagań: identyfikator, źródło normy, powierzchnia,
+  wymagane zachowanie, test negatywny, test pozytywny, klasa dowodu i status.
+- Utworzyć manifest wszystkich plików produkcyjnych z rozmiarem, SHA-256, językiem,
+  platformą i przeznaczeniem. Nowy plik bez wpisu ma blokować kontrolę.
+- Rozdzielić wymagania wspólne, adaptery hosta i ograniczenia fizyczne.
+- Wynik: kompletny, automatycznie sprawdzany punkt odniesienia dla dalszych etapów.
 
-Jeden commit port (strażnik + macierz + plan → Zamknięte); osobny commit
-testy (mirror). Bez wydania, bez marketplace — wydanie F7 dopiero na
-osobny rozkaz.
+### MP-01 — wiarygodne pokrycie i adapter testowy
 
-### Ryzyka
+- Najpierw wykazać lokalnie, że nowa kontrola odrzuca niepełny lub sfałszowany
+  raport pokrycia; dopiero potem dostarczyć implementację pomiaru.
+- Mierzyć osobno linie, funkcje i gałęzie dla każdego pliku. LuaCov/CLuaCov może
+  wspierać linie, ale funkcje i gałęzie wymagają sprawdzonej instrumentacji lub
+  równoważnego narzędzia.
+- Dla C/C++ zastosować source-based coverage i `llvm-cov` lub równoważne narzędzie;
+  przygotować scalanie raportów systemowych bez podwójnego liczenia wspólnych plików.
+- Dodać kontrolny manifest wyłączeń, sumy plików i zakaz raportu z nieznanym plikiem.
+- Dodać stabilny adapter uruchamiający produkcyjny Mudlet w modelu referencyjnym,
+  z deterministycznym zegarem, magazynem, transportem, procesami i zdarzeniami hosta.
+- Wynik: powtarzalny raport bazowy oraz działająca trzecia noga testów, bez zawyżania
+  wyniku przez pliki testowe, generowane lub niedostarczane.
 
-- R1 re-audyt 105 pozycji to praca weryfikacyjna duża — porządek: sekcje
-  po kolei, dowód natychmiast przy pozycji, brak dowodu = Otwarte.
-- R2 vendorowanie testy przez API jest ciężkie (setka plików) — klon
-  git z tokenem przez credential helper (token nigdy nie w cmdline/logu).
-- R3 scenariusze nogi Mudlet mogą wymagać wasmoon z npm — sandbox ma
-  node 20; jeśli npm nie doinstaluje, noga zostaje zweryfikowana przez
-  strażnik pinu lokalnie, a scenariusze przez CI (odchyłka udokumentowana).
-- R4 pin mirrora wskazuje na pełny SHA — commit portu F7 musi istnieć
-  przed re-vendoringiem; kolejność: port push → testy push.
+### MP-02 — transport i wyniki operacji
 
-## Faza 8 — fizyczny test (wyłącznie użytkownik)
+- Usunąć semantykę dostarczenia z echa i semantykę niepowodzenia z samego timeoutu.
+- Wprowadzić identyfikator operacji, epokę, kontakt, nośnik i wersję szkicu przez cały
+  cykl życia; korelacja błędu nie może używać globalnej ostatniej wysyłki.
+- Obsłużyć wynik częściowy multicastu, niezależne nogi, późne zdarzenia, duplikaty,
+  restart i zdarzenia z poprzedniej epoki.
+- Zachować stan „wysłano”, „wysłano częściowo” i błąd lokalny zgodnie z normą, bez
+  twierdzenia o dostarczeniu przez odbiorcę.
+- Dodać brakujący komunikat gry o nieobecnym adresacie i regresje wyścigów.
+- Wynik: identyczne obserwowalne wyniki dla tekstu, telepatii, IoS, VoS i multicastu.
 
-Mikrofon, odsłuch, PTT, żywa Arkadia, drugi klient — wg docs/F9B-PROTOKOL.md.
+### MP-03 — kryptografia, parowanie, magazyn i składanie
 
-## Zamknięte (historia w git/handoffach, nie tu)
+- Jedna własna oczekująca oferta na kontakt; zastąpienie jest jawną operacją i nie
+  może cicho usuwać starszej oferty przy błędzie zapisu.
+- UNPAIR dopiero po zaakceptowanej operacji zgodnie z normą; błąd seal, persist lub
+  transportu zachowuje bezpieczny stan i daje możliwość ponowienia.
+- Blokada uint32 bez zawinięcia; pełna walidacja TTL; zero cichych korekt wejścia.
+- Klucz składania: właściciel/postać, epoka, nośnik, nadawca, `msgId`; regresje dla
+  kolizji, restartu, późnych części i zmiany postaci.
+- Izolacja storage i sesji per postać albo bezpieczna reinicjalizacja przy zmianie
+  postaci, obejmująca kontakty, szkice, oferty, bufory, timery i podglądy.
+- Każdy wynik persist jest sprawdzany; błąd zapisu nie może być przedstawiony jako
+  trwały sukces.
+- Wynik: zgodność z normą kryptograficzną i brak utraty danych przy negatywach.
 
-- Fala 8 (wydanie v1.3.0 i porządki repo): zielone lokalnie 2026-11-05 —
-  Lua 54/54, node 61/61 (strażnik komunikatów commita 6/6, strażnik
-  notatek release'owych, strażnik macierzy + zamknięcia), tests/ 36
-  passed + 2 skip (natywne E2E i binarium release poza piaskownicą),
-  helper FIR 4/4 + ha0 7/7 + produkcja 22/22 + binarium release 1/1,
-  skan higieny 475 plików czysty, metadane: wersja 1.3.0 spójna
-  (version.lua == XML == config.lua); F8.1 strażnik komunikatów commita
-  w node z COMMIT_MSG ze zdarzenia pushu; F8.2 notatki release z
-  docs/RELEASES.md (sekcja ## vX.Y.Z, blokada publikacji bez sekcji,
-  re-run aktualizuje tytuł i notatki); F8.3 sześć wcześniejszych
-  release'ów zastąpionych prostymi opisami, nazwy „ArkSzept vX.Y.Z”
-  zweryfikowane; F8.4 natywne testy naprawione (pomijanie prowizorek
-  rung-0 przed wysyłką obrazka — reprodukcja lokalna bez Mudleta na
-  realnym runnerze, CI zielone 12/12 faz); F8.5 ponawianie pobierania
-  zależności helpera (fetch_deps i vcpkg, 3 próby) + przenośny guard
-  M_PI dla MinGW, macierz budowania 4/4 zielona; artefakty czterech
-  platform odświeżone z zielonej macierzy (17 plików, manifest
-  z sha256 i trybami, weryfikacja bajtowa 17/17); F8.6 wydanie v1.3.0
-  opublikowane (tytuł „ArkSzept v1.3.0”, notatki z dokumentu, paczka
-  i XML w załącznikach, CI zielone); repo prywatne, bez marketplace;
-  F8.7 sekcja przeniesiona tu, handoff w katalogu wyjściowym.
+### MP-04 — natywny kompozytor, telepatia i warstwy
 
-- Fala 7 (pełny audyt/macierz końcowa): zielone lokalnie 2026-11-05 —
-  Lua 53/53, node 51/51 (strażnik macierzy F7 5/5, strażnik F0 po zawężeniu
-  unikalności ID do tabeli), helper FIR 4/4 + ha0 7/7 + produkcja 22/22 +
-  binarium release 1/1, tests/ 35 passed + 1 skip (natywne E2E bez
-  ARKSZEPT_MUDLET_BINARY), skan higieny w strażniku node czysty; sekcja
-  „Stan końcowy po F7" w PARYTET-F0:
-  macierz końcowa 105/105 pozycji (18 CORE, 18 UI, 35 VoS, 22 IoS, 12 PLAT)
-  ze zdjęciem na 2026-11-05: każda pozycja z dowodem zielonym (grupa testów
-  albo file:line w porcie) albo OTWARTE z uzasadnieniem fizyczności, każda z
-  kolumną www 1.5.16 (aa44b9f0) i klasyfikacją 1:1/adapter/odchyłka;
-  OTWARTE wyłącznie PLAT-005, PLAT-011 (część fizyczna) i PLAT-012 —
-  Faza 8, wyłącznie użytkownik; dg PARITY bez zmian kodowych (synchronizacja
-  potwierdzona, sha 03b2d4d0); strażnik F0: unikalność ID per tabela, bo
-  sekcja końcowa legalnie powtarza ID jako stan końcowy (intencja bez
-  zmian); re-vendor mirrora testy w osobnym commicie `b1a4ef30` (na bazie
-  `610a6ef`, pin do commitu F7, R4); bez wydania, bez marketplace — wydanie
-  dopiero na osobny rozkaz.
+- Szkic jest czyszczony dopiero po zaakceptowanej wysyłce. `ok=false`, wyjątek,
+  częściowy wynik i późna odpowiedź zachowują właściwy tekst i kontakt.
+- Natywny licznik telepatii, blokada ponad dwiema liniami, tooltip/komunikat i brak
+  wysłania niezgodnego tekstu; identyczna reguła w modelu i hoście.
+- Jedna najwyższa warstwa na Escape, pełny dirty guard, potwierdzenia, picker reakcji
+  oraz blokada przechwytywania bindu przez zoom i pozostałe warstwy.
+- Kontrolki ustawień respektują stan nagrywania i normę fokusu.
+- Testy najpierw na starym kodzie wykazują każdą różnicę, następnie sprawdzają zarówno
+  model, jak i rzeczywisty adapter natywny.
+- Wynik: brak rozjazdu między `ui.lua` i `host.lua` dla całego kompozytora i warstw.
 
-- Fala 6 (przejścia/outside-click — strażnik niezapisanych zmian formularza):
-  zielone lokalnie 2026-11-05 — Lua 53/53 (5 nowych grup: dirty add/edit
-  per norma, model guardu, Zapisz/Odrzuć/Wróć, triggery setInlineMode/
-  switchTo/Escape, modalBlock), helper FIR 4/4 + ha0 7/7, produkcja 22/22
-  + binarium release 1/1, tests/ 35 passed, skan higieny 399 plików czysty;
-  guard 1:1 z normą (dg showInlineGuard 5369-5429 / www showFormGuard
-  1462-1500): pasek „Masz niezapisane zmiany." + Zapisz/Odrzuć/Wróć, dirty
-  liczone jednoźródłowo w ui z wartości zgłaszanych przez host (mirror
-  cmdline), triggery 1:1 co osiągalne natywnie (Escape, setInlineMode,
-  switchTo, ustawienia, TTL, tarcza, menu, wsteczny guzik), modalBlock
-  domknięty (hak z Fali 4); dawny Tak/Nie „Na pewno?" formularza zastąpiony
-  paskiem z normy (R1, pozostałe „Na pewno?" nietknięte); odchyłki
-  udokumentowane w planie: R2 (dirty edit po trim+lower jak normalizacja
-  submitu; odstępy brzegowe same oznaczają zmianę — norma też je flaguje,
-  u siebie przez wrażliwość na wielkość liter), R3 (back-to-list
-  nieosiągalny natywnie), R4 (dirty od ostatniego Entera w polu — mirror
-  cmdline bez zdarzeń pola); commit w tej samej zmianie.
+### MP-05 — VoS, IoS i cykl życia mediów
 
-- Fala 4 (klawiatura/bind/PTT/Enter): zielone lokalnie 2026-11-05 —
-  Lua 52/52 (7 nowych grup: model bindu, apply, dispatch, watchdog PTT,
-  capture, enter-sends, wiersz ustawien), helper FIR 4/4 + ha0 7/7,
-  produkcja 23/23 + binarium release 1/1, tests/ 35 passed,
-  skan higieny 468 plikow czysty; bind 1:1 z norma (pref voice_bind,
-  capture wachlarzem 8 sum x klucze, PTT watchdogiem ciszy 0,5 s +
-  holdingModifiers, enter-sends domyslnie true, guard modalny); odchyłki
-  udokumentowane: brak domyslnego bindu (R5), anulowanie capture kliknieciem
-  (R2), brak Ctrl/Shift+Enter (R3), guard pol tekstowych nieosiagalny (R4);
-  wektor regresji test_vos_integration zaktualizowany (kontrakt tempKey
-  3-arg, F5 jawnie ustawiane); commit w tej samej zmianie.
+- Pending start jest przerywany przez PTT release, blur, Escape i zamknięcie; późne
+  zakończenie startu nie może rozpocząć nagrania.
+- Aktywne nagranie przy zamknięciu przechodzi do podglądu. Ponowne otwarcie zachowuje
+  podglądy i stan zgodnie z normą.
+- Jeden publiczny abort obejmuje generację, proces helpera, timery, zdarzenia i pliki
+  tymczasowe; brak zombie procesów i późnych zmian stanu.
+- Cooldown 120 s, TTL, kolejka, autoplay, ręczny replay, WIPE, RAM-only i transkrypcja
+  z kanonicznym tekstem `Dostępne po zakończeniu nagrywania`.
+- Wskaźnik: czerwona kropka i czas bez dodatkowej etykiety; bind nie jest sztywno
+  opisany jako F5.
+- Dla IoS zachować jeden pipeline dekodowania, re-enkodowania, podglądu i wysyłki oraz
+  wszystkie negatywy formatów, limitów i prowizorek.
+- Wynik: pełny parytet mediów i udowodnione zachowanie przy wyścigach.
 
-- Fala 3 (maszyna stanow IoS + rung-0): zielone lokalnie 2026-11-05 —
-  Lua 51/51 (9 nowych grup stanow + wektory przesuniete na rung-0),
-  helper FIR 4/4 + regresje 7/7 i 22/22; prowizorka WebP 480/q30
-  tylko dla AVIF, blokada wysylki z prowizorki, re-enkod szarosci
-  ze starym finalem; commit w tej samej zmianie.
+### MP-06 — historia, scroll, klawiatura i fokus
 
-- Fala 2 (dieta VoS): zielone lokalnie 2026-11-05 — Lua 50/50, helper
-  FIR 4/4 + regresje 7/7 i 22/22; złote wektory 1:1 z normą
-  (>=99.9% identycznych, <=1 LSB); commit w tej samej zmianie.
+- Pamięć położenia historii per kontakt, poprawne przełączanie kontaktów, wskaźnik
+  „nowe poniżej” i brak wymuszonego przewinięcia, gdy użytkownik czyta starszą część.
+- Jeśli minikonsola nie potrafi zapewnić wymaganego kontraktu, zastąpić ją własnym
+  natywnym widżetem historii; nie obniżać normy do ograniczenia pierwotnego widżetu.
+- Enter, modyfikatory, PTT, capture, watchdog, fokus, outside-click i odtwarzanie stanu
+  po restarcie zgodnie z macierzą.
+- Rzeczywiste zdarzenia hosta są oddzielone od bezpośrednich wywołań logiki.
+- Wynik: pełna zgodność nawigacji i fokusu albo jedynie udokumentowane ograniczenie
+  fizyczne potwierdzone na docelowym Mudlecie.
 
-- Etap 0 (audyt): dokument `ArkSzept-Mudlet-etap0-2026-11-04`.
-- Re-vendoring mirrora testy: commit `2f5dabd4` (pin `f603181d`).
-- Fala 1 (F1.0–F1.6): 332/332 brzmień; port `ea1d2e98`+`7d7d22eb`
-  (Mudlet 5.1.1, Lua apt), www `7b116f57`, testy `9a230409`.
-  Kandydat „Błąd wysyłki w grze": internal reason www, stała-kotwica w porcie.
-- Fala 5 (viewport/emoji): brak prac — potwierdzone pełnym audytem
-  2026-11-05 (emoji 77/77 identyczne znak+nazwa+kolejność z emoji.js,
-  strażnik tests/lua/test_reactions.lua; viewport = różnica hostowa
-  natywnego okna, dopuszczona PARITY).
+### MP-07 — trzyproduktowy model, porównania i współpraca
+
+- Rozszerzyć niezależny model referencyjny o Mudleta, bez kopiowania implementacji
+  produktu jako modelu.
+- Uruchamiać identyczne, deterministyczne sekwencje na WWW, Dargoth i Mudlecie;
+  porównywać znormalizowane zdarzenia, ramy, trwały stan i komunikaty użytkownika.
+- Objąć tekst, telepatię, reakcje, obrazy, głos, TTL, multicast, restart, parowanie,
+  rozparowanie, błędy zależności, duplikaty, zmianę epoki i zmianę postaci.
+- Pełna współpraca Mudlet ↔ WWW i Mudlet ↔ Dargoth w obu kierunkach, z zachowaniem
+  starszego formatu REACTION i aktualnego formatu z kierunkiem oraz licznikiem.
+- Kontrolowane mutacje każdej krytycznej klasy; 100% zaplanowanych mutacji wykrytych,
+  zero ocalałych i zero błędów infrastruktury uznanych za dowód.
+- Wynik: raport per produkt i per sekwencja na tym samym zestawie pinów.
+
+### MP-08 — rzeczywiste GUI i domknięcie pokrycia
+
+- Natywny runner ma obsługiwać widoczny panel, pola, przyciski, menu, warstwy, zoom,
+  picker, kompozytor, scroll i fokus; nie może omijać UI przez bezpośrednie `logic()`.
+- Wykonywać rzeczywiste procesy Mudleta i helpera, z syntetycznym serwerem tam, gdzie
+  nie jest wymagana żywa Arkadia.
+- Uzupełniać braki pokrycia od raportu per plik, nie od średniej. Każdy dodany test
+  coverage-only przechodzi kontrolną mutację odpowiadającej gałęzi.
+- Scalić pokrycie adapterów Linux/Windows/macOS i udowodnić kompletność sumy plików.
+- Zamknąć 100% wymagań, klas scenariuszy, linii, funkcji i gałęzi albo zatrzymać
+  wydanie z konkretnym, odtwarzalnym brakiem. Nie wolno obniżyć progu raportu.
+- Wynik: jednoznaczny raport końcowy powiązany z SHA kandydata.
+
+### MP-09 — końcowa macierz, próby fizyczne i wydanie
+
+- Uruchomić pełną macierz na dokładnym commicie kandydata po zakończeniu zmian kodu.
+- Wykonać z użytkownikiem: `F9B-MIC-01`, `F9B-PLAY-01`, `F9B-PTT-01`, `F9B-PTT-02`,
+  `F9B-FOCUS-01`, `F9B-LIVE-01`, `F9B-LIVE-02`.
+- Zaktualizować README, dokumentację UI, normy, macierz wymagań, notatki wydania i
+  procedury odtworzenia wyników. Usunąć wykonane etapy z aktywnego planu.
+- Przeprowadzić pełny skan higieny oraz weryfikację pakietu, XML, trybów, sum SHA-256
+  i deterministycznego buildu.
+- Podbić wersję, utworzyć tag i GitHub Release z assetami na najnowszym `main`.
+  Zweryfikować release, tag, HEAD, kontrole i assety przez API.
+- Bez publikacji do katalogu lub marketplace bez odrębnego polecenia.
+
+## 6. Warunki zatrzymania
+
+Pracę należy zatrzymać i opisać konkretny stan, gdy:
+
+- zdalny `main` zmienił się równolegle i wymaga ponownej inwentaryzacji;
+- nie można wykazać początkowego niepowodzenia testu dla poprawki produktu;
+- narzędzie nie rozróżnia linii, funkcji lub gałęzi wymaganych przez kontrakt;
+- wynik zależy od niedostępnego sprzętu, fizycznego audio lub żywej Arkadii;
+- kontrola wykryje sekret, prawdziwą nazwę postaci lub inną niedozwoloną zawartość;
+- po timeoutcie nie udało się ustalić, czy zapis został wykonany.
+
+Brak dowodu nie jest traktowany jako sukces, a ograniczenie fizyczne nie jest
+maskowane wyłączeniem testu lub progu pokrycia.

@@ -107,28 +107,18 @@ test("macierz F7: każda pozycja ma kolumnę www i klasyfikację paritetu", () =
   }
 });
 
-test("macierz F7: PLAN-FALE odnotowuje zamknięcie F7 z metrykami", () => {
+test("macierz F7 pozostaje historyczna i nie zastępuje aktualnej normy", () => {
   const plan = readFileSync(join(ROOT, "docs", "PLAN-FALE.md"), "utf-8");
-  const zamkniete = plan.match(
-    /^## Zamknięte[^\n]*\n([\s\S]*)$/m
-  );
-  assert.ok(zamkniete, "sekcja Zamknięte istnieje");
-  assert.match(
-    zamkniete[1],
-    /Fala 7[^\n]*pełny audyt[^\n]*zielone lokalnie 2026-11-05/i,
-    "Zamknięte zawiera wpis Fali 7 z metrykami"
-  );
+  const matrix = readDoc();
+  assert.match(matrix, /6050cd8a2c1e26746c532155aaa241a5205ddb35/);
+  assert.match(plan, /PARYTET-F0\.md[^\n]*dokumentem historycznym/i);
+  assert.ok(plan.includes("22035f5da6dbf7b20893a30ffcddf76d66f41d42"));
+  assert.ok(plan.includes("0e9633767e86ec373dd817a87a19046a5f80e6e8"));
 });
 
-test("PLAN-FALE odnotowuje zamknięcie F8 z metrykami", () => {
+test("aktywny plan nie zawiera zakończonych wpisów F7 i F8", () => {
   const plan = readFileSync(join(ROOT, "docs", "PLAN-FALE.md"), "utf-8");
-  const zamkniete = plan.match(
-    /^## Zamknięte[^\n]*\n([\s\S]*)$/m
-  );
-  assert.ok(zamkniete, "sekcja Zamknięte istnieje");
-  assert.match(
-    zamkniete[1],
-    /Fala 8[^\n]*v1\.3\.0[^\n]*zielone lokalnie 2026-11-05/i,
-    "Zamknięte zawiera wpis Fali 8 z metrykami"
-  );
+  assert.doesNotMatch(plan, /^## Zamknięte/m);
+  assert.doesNotMatch(plan, /^- Fala [78] \(/m);
+  assert.match(plan, /Wykonane etapy są usuwane z tego dokumentu/i);
 });
