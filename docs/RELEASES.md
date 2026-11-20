@@ -5,6 +5,15 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.3.1
+
+Data wydania: 2026-11-20.
+
+- Reakcje wskazują jednoznacznie wiadomość przychodzącą lub wychodzącą,
+  także gdy oba wpisy mają ten sam licznik.
+- Dodano obsługę rozszerzonej ramki reakcji używanej przez pozostałe
+  klienty. Starszy format pozostaje akceptowany.
+
 ## v1.3.0
 
 Data wydania: 2026-11-05.
