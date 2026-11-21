@@ -425,7 +425,7 @@ local function t_teardown()
   assert(host.isOpen() == true, "panel otwiera sie po teardown")
 end
 
--- --- H15: restart wiringu — audio, kontakt, sesja, historia i ustawienia ---
+-- --- H15: restart wiringu — audio, kontakt, sesja, pusta historia i ustawienia ---
 local function t_restart_revives_machine()
   assert(audioFake.starts == 1 and wiring.audio and wiring.audio.state == "ready",
     "bootstrap: produkcyjny runner audio wystartowal raz")
@@ -464,8 +464,8 @@ local function t_restart_revives_machine()
     "F8: restart nie nadpisuje peerCaps")
   assert(restored.history and restored.dative == "restartowi",
     "restart: rekord kontaktu zachowany")
-  assert(restored.history[#restored.history].text == "historia przed restartem",
-    "restart: historia odzyskana")
+  assert(#restored.history == 0,
+    "restart: historia biezacej instancji zaczyna sie pusta")
   assert(restored.voiceMuted == true and loaded.storage.loadTtlSec("Restart") == 120,
     "restart: ustawienia kontaktu odzyskane")
   assert(loadPrefs("restart.setting") == "zachowane",
@@ -513,10 +513,10 @@ local function t_restart_revives_machine()
   assert(restored.machine.peerCaps == 0x25
     and restored.machine.state == "sparowany"
     and restored.machine.session.active()
-    and restored.history[1].text == "historia przed restartem"
+    and #restored.history == 0
     and restored.voiceMuted == true
     and loadPrefs("restart.setting") == "zachowane",
-    "F8: recovery nie niszczy sesji, historii ani ustawien")
+    "F8: recovery zachowuje sesje i ustawienia oraz czysci historie")
 
   local offer = assert(restored.machine.clickPair())
   local parsedOffer = loaded.wire.parseFrame2(offer.frame)
@@ -535,18 +535,23 @@ local function t_restart_revives_machine()
     "F8: PAIR_ACCEPT nie zmienia peerCaps")
 end
 
--- --- H16: kazda mutacja historii zapisuje sie przed restartem ---
+-- --- H16: kazda mutacja historii zapisuje snapshot na dysku ---
 local function t_history_persists_each_mutation()
+  local function loadSaved()
+    local data = {}
+    table.load(getMudletHomeDir() .. "/arkszept/contacts.lua", data)
+    return data
+  end
   local c = wiring.addContact("Trwaly", "trwalego", "trwalemu")
   logic.appendHistory(c, { ts = 1, dir = "in", text = "przychodzaca" })
-  local saved = loaded.storage.loadContacts()
+  local saved = loadSaved()
   local history = saved[#saved].history
   assert(history[#history] and history[#history].text == "przychodzaca",
     "historia: wpis przychodzacy zapisany natychmiast")
   c.encryptOut = false
   local sent = logic.sendText(c, "wychodzaca")
   assert(sent and sent.ok, "historia: jawna wiadomosc wyslana")
-  saved = loaded.storage.loadContacts()
+  saved = loadSaved()
   history = saved[#saved].history
   assert(history[#history] and history[#history].text == "wychodzaca",
     "historia: wpis wychodzacy zapisany natychmiast")

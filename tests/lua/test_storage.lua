@@ -79,18 +79,15 @@ local function t_contacts_restart()
     and c.dative == "zenonowi", "nazwa i formy po restarcie")
   assert(c.machine.state == "sparowany" and c.machine.fp8[2] == 8,
     "maszyna kontaktu po restarcie")
-  assert(c.history[1].payload == "tajne" and c.history[1].channel == "szept",
-    "historia po restarcie")
+  assert(#c.history == 0,
+    "historia jest stanem biezacej instancji i po restarcie zaczyna sie pusta")
   assert(c.unseenCount == 2 and c.scrollTop == 11 and c.voiceMuted == true,
     "pola kontaktu po restarcie")
   assert(c.bearer == nil and c.encryptOut == true,
     "nosnik i checkbox nie sa persistowane")
-  assert(contacts[1].history[2].voice.bitstream[2] == 255,
-    "zapis nie niszczy bitstreamu w biezacej sesji RAM")
-  assert(c.history[2].text == "wiadomość głosowa (1,0 s)",
-    "etykieta glosu zostaje w zwyklej historii")
-  assert(c.history[2].voice == nil,
-    "bitstream i metadane glosu nie przechodza przez reload")
+  assert(contacts[1].history[1].payload == "tajne"
+    and contacts[1].history[2].voice.bitstream[2] == 255,
+    "zapis i odczyt nie niszcza historii w biezacej sesji RAM")
 end
 
 return function()

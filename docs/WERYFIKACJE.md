@@ -3074,3 +3074,32 @@ są zgodne z modelem. Test i obie poprawki trafiają do jednego commita produktu
 pozostałych wyników operacji. Ta zmiana nie zamyka MP-01, MP-03, wymagań 100%
 pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;
 nie wykonano jeszcze commita ani wydania dla tej poprawki.
+
+
+## §79 — Restart z pustą historią bieżącej instancji (2026-11-21)
+
+Centralny scenariusz modelu rozszerzono o `restart` po wcześniejszych operacjach
+parowania, tekstu, reakcji, obu rodzajów usuwania i powtórzenia ramki. Pierwszy
+lokalny RED na niezmienionym adapterze zakończył się komunikatem o braku obsługi
+operacji. Adapter wykonuje teraz `sysExitEvent`, zamyka instancję, odtwarza ją na
+tym samym katalogu profilu i zegarze oraz ponownie podpina produkcyjny odbiór linii
+i trasy fake-serwera. Nie czyści bezpośrednio historii ani obserwacji.
+
+Pierwsze wykonanie restartu wykazało rzeczywistą różnicę produktu: maszyna i drut
+były zgodne z modelem WWW/Dargoth, ale `storage.loadContacts` odtwarzał historię
+z dysku. Model referencyjny po restarcie czyści historię restartowanej strony,
+oczekiwanie `historyB=[]` różniło się od dwóch zachowanych wpisów Mudleta.
+
+Regresja `tests/lua/test_storage.lua` na starym produkcie zakończyła oficjalny
+runner wynikiem `SUMMARY lua: 54 passed, 1 failed`; asercja wymaga pustej historii
+po restarcie przy zachowaniu maszyny, ustawień i niezmienionej historii w bieżącej
+sesji RAM. `storage.loadContacts` inicjuje teraz `history = {}`. Testy `test_host`
+potwierdzają pustą historię po kolejnych bootstrapach oraz odrębnie sprawdzają
+surowy snapshot na dysku, który nadal powstaje przy każdej mutacji historii.
+
+Po poprawce oficjalny runner Lua 5.1.5 przechodzi 55/55 plików i 250/250 stanowisk
+fixture. Centralny smoke na zsynchronizowanych roboczych źródłach przechodzi 1/1.
+Testy i poprawka trafiają do jednego commita produktu. Nie jest to dowód rzeczywistego
+natywnego GUI ani pełnych sekwencji trzech produktów. Nie zamyka MP-01, MP-03,
+wymagań 100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie wykonano jeszcze commita ani wydania dla tej poprawki.

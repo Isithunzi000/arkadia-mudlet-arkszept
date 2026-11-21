@@ -253,7 +253,8 @@ function M.loadContacts(revive)
         genitive = type(raw.genitive) == "string" and raw.genitive or "",
         dative = type(raw.dative) == "string" and raw.dative or "",
         bearer = nil, -- nigdy z dysku (W3a)
-        history = type(raw.history) == "table" and raw.history or {},
+        -- Historia jest stanem biezacej instancji, jak w www/dg: restart zaczyna pusta.
+        history = {},
         unseenCount = tonumber(raw.unseenCount) or 0,
         scrollTop = tonumber(raw.scrollTop) or -1,
         -- RAM-only (rp fala 5): po restarcie checkbox zawsze ON
