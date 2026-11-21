@@ -3099,7 +3099,9 @@ surowy snapshot na dysku, który nadal powstaje przy każdej mutacji historii.
 
 Po poprawce oficjalny runner Lua 5.1.5 przechodzi 55/55 plików i 250/250 stanowisk
 fixture. Centralny smoke na zsynchronizowanych roboczych źródłach przechodzi 1/1.
-Testy i poprawka trafiają do jednego commita produktu. Nie jest to dowód rzeczywistego
-natywnego GUI ani pełnych sekwencji trzech produktów. Nie zamyka MP-01, MP-03,
-wymagań 100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja
-pozostaje 1.3.1; nie wykonano jeszcze commita ani wydania dla tej poprawki.
+Testy Lua i poprawka trafiają do jednego commita produktu. Natywny `tests/native/runner.lua`
+również wymaga pustej historii po restarcie, nadal sprawdzając aktywną sesję, TTL
+i ustawienia kontaktu. Centralny smoke nie jest dowodem rzeczywistego natywnego GUI
+ani pełnych sekwencji trzech produktów. Nie zamyka MP-01, MP-03, wymagań 100%
+pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;
+nie wykonano nowego wydania dla tej poprawki.
