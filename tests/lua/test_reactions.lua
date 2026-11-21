@@ -182,8 +182,15 @@ local function loadLogic()
   end
   package.preload["arkszept.transport"] = function()
     return {
-      sendFrameLines = function(rc, frame, msgId)
+      sendFrameLines = function(rc, frame, msgId, forceBearer, sentRef)
         sent[#sent + 1] = { name = rc.name, msgId = msgId }
+        if sentRef and sentRef.sendErrors then
+          sentRef.sendErrors.register(sentRef, {
+            bearer = forceBearer or rc.bearer or "szept",
+            recipient = rc.dative,
+            payload = msgId .. ":" .. tostring(#sent),
+          })
+        end
         return { ok = true }
       end,
       send = function() return { ok = true } end,
@@ -313,6 +320,67 @@ local function t_reakcja_na_zwyklym_tekscie_bez_ttl()
     "reakcja WWW trafia do zwyklego wpisu bez TTL")
 end
 
+local function t_blad_transportu_trafia_do_najstarszej_wysylki()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  lg.contacts = { peer }
+  local first = lg.sendText(peer, "pierwsza")
+  local second = lg.sendText(peer, "druga")
+  assert(first and first.ok and second and second.ok, "fixture: dwie wysylki")
+  assert(first.entry.status == "pending" and second.entry.status == "pending",
+    "fixture: obie wiadomosci oczekuja")
+  -- Pierwsza ramka zostala utracona. Pozniejszy blad bez adresata musi
+  -- rozstrzygnac najstarsza komende tego samego nosnika, nie ostatnia.
+  assert(lg.handleSendError("generic", "szept") == true, "blad przypisany")
+  assert(first.entry.status == "failed",
+    "blad musi oznaczyc pierwsza, najstarsza oczekujaca wiadomosc")
+  assert(second.entry.status == "pending",
+    "pozniejsza wiadomosc nie moze zostac oznaczona jako nieudana")
+  assert(#peer.history == 3 and peer.history[3].kind == "error",
+    "komunikat bledu musi trafic do historii wlasciwego kontaktu")
+end
+
+local function t_rejestr_bledow_wysylki_kontrakt()
+  local w = require("arkszept.wire")
+  assert(type(w.newSendErrorTracker) == "function",
+    "brak rejestru korelacji bledow wysylki")
+  local now = 1000
+  local tracker = w.newSendErrorTracker{
+    timeoutMs = 3000,
+    now = function() return now end,
+  }
+  local first, second, tele = {}, {}, {}
+  local firstToken = tracker.register(first,
+    { recipient = " Bob ", payload = " jeden ", bearer = "szept" })
+  tracker.register(tele, { recipient = "ala", payload = "trzy", bearer = "telepatia" })
+  tracker.register(second, { recipient = "bob", payload = "dwa", bearer = "szept" })
+  assert(tracker.matchError("szept") == first,
+    "blad wybiera najstarsza komende danego nosnika")
+  assert(tracker.matchEcho({ recipient = "BOB", payload = "dwa", bearer = "szept" }),
+    "echo zdejmuje dokladne dopasowanie")
+  assert(tracker.matchError("telepatia") == tele,
+    "nosniki sa rozdzielone")
+  assert(tracker.matchError("szept") == nil,
+    "potwierdzone echo nie moze pozniej zostac oznaczone bledem")
+  assert(tracker.discard(firstToken) == false,
+    "discard nie usuwa ponownie juz rozstrzygnietego rekordu")
+
+  local tele2 = {}
+  tracker.register(tele2, { recipient = "ala", payload = "bez kropki", bearer = "telepatia" })
+  assert(tracker.matchEcho({ recipient = "ala", payload = "bez kropki.", bearer = "telepatia" }),
+    "echo telepatii akceptuje kropke dodana przez gre")
+
+  local old, fresh = {}, {}
+  tracker.register(old, { recipient = "bob", payload = "stary", bearer = "szept" })
+  now = 4001
+  tracker.register(fresh, { recipient = "bob", payload = "nowy", bearer = "szept" })
+  assert(tracker.matchError("szept") == fresh,
+    "prune usuwa wygasle rekordy przed wyborem bledu")
+  tracker.register(old, { recipient = "bob", payload = "do czyszczenia", bearer = "szept" })
+  tracker.clear()
+  assert(tracker.matchError("szept") == nil, "clear usuwa wszystkie rekordy")
+end
+
 local function t_mcdelete_c2_szeregowo()
   local lg = loadLogic()
   local host = mkContact("Host")
@@ -355,5 +423,7 @@ return function()
   t_wiring_przekazuje_kierunek()
   t_reaction_incoming_kierunek_przy_kolizji()
   t_reakcja_na_zwyklym_tekscie_bez_ttl()
+  t_blad_transportu_trafia_do_najstarszej_wysylki()
+  t_rejestr_bledow_wysylki_kontrakt()
   t_mcdelete_c2_szeregowo()
 end

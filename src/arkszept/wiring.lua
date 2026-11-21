@@ -745,8 +745,8 @@ end
 -- Blad gry po wysylce ("Szepnij komu co?" i warianty): atrybucja
 -- per ostatnia wysylka (A1/fala D). Zwrac true = zjedzono linie
 -- (transport robi gag sam; tu tylko logika).
-local function onSendError(kind)
-  if logic.handleSendError then logic.handleSendError(kind) end
+local function onSendError(kind, bearer)
+  if logic.handleSendError then logic.handleSendError(kind, bearer) end
 end
 
 -- Desynchronizacja SAS: stawiamy flage ram-only w logice.
@@ -923,6 +923,7 @@ end
 
 -- sysExitEvent: snapshot kontaktow (M4-D2) i stop wszystkich procesow.
 local function onSysExitEvent()
+  if logic.sendErrors then logic.sendErrors.clear() end
   storage.saveContacts(M.contacts)
   stopAudio("exit")
 end
@@ -933,6 +934,7 @@ end
 local function onSysUninstallPackage(event, name)
   if name == "arkszept" then stopAudio("uninstall") end
   if name == "arkszept" and transport.teardown then
+    if logic.sendErrors then logic.sendErrors.clear() end
     transport.teardown()
     local okH, host = pcall(require, "arkszept.host")
     if okH and host and host.teardown then host.teardown() end

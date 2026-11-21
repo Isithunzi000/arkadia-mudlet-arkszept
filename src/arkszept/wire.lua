@@ -835,6 +835,92 @@ local function newEchoTracker(opts)
   return m
 end
 
+-- Korelacja bledow gry z kolejnymi komendami jednej lub wielu operacji
+-- (rp SendErrorTracker). Blad bez adresata wybiera najstarsza oczekujaca
+-- komende danego nosnika; echo zdejmuje wylacznie dokladne dopasowanie.
+local function newSendErrorTracker(opts)
+  local timeoutMs = opts.timeoutMs
+  local now = opts.now
+  local records = {}
+  local m = {}
+
+  local function trim(value)
+    return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  end
+
+  local function prune()
+    local current = now()
+    local kept = {}
+    for _, record in ipairs(records) do
+      if current - record.sentAt <= timeoutMs then kept[#kept + 1] = record end
+    end
+    records = kept
+  end
+
+  function m.register(operation, context)
+    prune()
+    local record = {
+      operation = operation,
+      sentAt = now(),
+      recipient = string.lower(trim(context.recipient)),
+      payload = trim(context.payload),
+      bearer = context.bearer,
+    }
+    records[#records + 1] = record
+    return record
+  end
+
+  function m.discard(token)
+    prune()
+    for i, record in ipairs(records) do
+      if record == token then
+        table.remove(records, i)
+        return true
+      end
+    end
+    return false
+  end
+
+  function m.matchEcho(echo)
+    prune()
+    local recipient = string.lower(trim(echo.recipient))
+    local payload = trim(echo.payload)
+    local hit = nil
+    for i, record in ipairs(records) do
+      if record.bearer == echo.bearer and record.recipient == recipient then
+        local expected = record.payload
+        if record.bearer == "telepatia" and string.sub(expected, -1) ~= "." then
+          expected = expected .. "."
+        end
+        if record.payload == payload or expected == payload then
+          if hit then return false end
+          hit = i
+        end
+      end
+    end
+    if not hit then return false end
+    table.remove(records, hit)
+    return true
+  end
+
+  function m.matchError(bearer)
+    prune()
+    for i, record in ipairs(records) do
+      if record.bearer == bearer then
+        table.remove(records, i)
+        return record.operation
+      end
+    end
+    return nil
+  end
+
+  function m.clear()
+    records = {}
+  end
+
+  return m
+end
+
 -- Notki na ekran (czyste funkcje rp): bez slowa "zaszyfrowana" — output
 -- laduje w logach sesji; nie udaja linii gry.
 local function noticeIncoming(sender)
@@ -1515,6 +1601,7 @@ local EXPORT = {
   pushCapped = pushCapped,
   newReassembler = newReassembler,
   newEchoTracker = newEchoTracker,
+  newSendErrorTracker = newSendErrorTracker,
   noticeIncoming = noticeIncoming,
   noticeEcho = noticeEcho,
   noticeTelepathy = noticeTelepathy,

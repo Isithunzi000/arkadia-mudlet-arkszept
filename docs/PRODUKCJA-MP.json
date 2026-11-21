@@ -1518,7 +1518,7 @@
       "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
     },
     {
-      "bytes": 84138,
+      "bytes": 85129,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1530,7 +1530,7 @@
       "path": "src/arkszept/logic.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "aaf156b02c7a20bbc5a30d4aa7a942d25b3c7bc12d46e53084116c8d91e540b2"
+      "sha256": "b683dd6046ec98d31e08143df73495b5f9f342d74a8b7aec077247e10d91c535"
     },
     {
       "bytes": 8762,
@@ -1563,7 +1563,7 @@
       "sha256": "dc792419cb64ab70ccaf4f21481ec014a16b0c9fe758916f674389e16853f896"
     },
     {
-      "bytes": 9185,
+      "bytes": 10258,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1575,7 +1575,7 @@
       "path": "src/arkszept/transport.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "2cdfd6d77d5ea8211a77821600ce1ad9f3b47ced3d3123068b5f1ebd0d3803ef"
+      "sha256": "ac8d145d520eed2b400378db4642968b80cea1e5e548559f1716357d8966b862"
     },
     {
       "bytes": 113574,
@@ -1728,7 +1728,7 @@
       "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
     },
     {
-      "bytes": 52045,
+      "bytes": 54272,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1740,10 +1740,10 @@
       "path": "src/arkszept/wire.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "762ad470ebd07410fc68a5083dbe0b8225bfc23b4e70c31d9eb54c9c997ae952"
+      "sha256": "ae2456633306ec6dcedc51cbf722e00758e55126c63d0d94c5dad9843b7e4e3e"
     },
     {
-      "bytes": 37357,
+      "bytes": 37487,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1755,7 +1755,7 @@
       "path": "src/arkszept/wiring.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "9456a6b675725d6e237e238b28c6223e2a08ccbcd1519a256e8c8887c8c46c1c"
+      "sha256": "4110f28b385e891cc34c5e8c2382719edbc9f09ea3e2de9871511bd4225c1b9a"
     },
     {
       "bytes": 3098,

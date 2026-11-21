@@ -61,7 +61,7 @@ local function cap()
   T.handlers.echo = function(who, payload, medium) c.ev = "echo"; c.who = who; c.payload = payload; c.medium = medium end
   T.handlers.teleRemote = function(who, payload) c.ev = "teleRemote"; c.who = who; c.payload = payload end
   T.handlers.teleLocal = function(who, payload) c.ev = "teleLocal"; c.who = who; c.payload = payload end
-  T.handlers.sendError = function(kind) c.ev = "sendError"; c.kind = kind end
+  T.handlers.sendError = function(kind, bearer) c.ev = "sendError"; c.kind = kind; c.bearer = bearer end
   T.handlers.panel = function() c.ev = "panel" end
   return c
 end
@@ -132,17 +132,17 @@ end
 -- --- T8..T11: linie bledow -> sendError(kind) + gag ---
 local function t_errors()
   local cases = {
-    {"Szepnij komu co?", "ERR_WHISPER", "generic"},
-    {"Slucham?", "ERR_TELEPATHY", "generic"},
-    {"Wydaje sie, ze nikt cie nie uslyszal.", "ERR_TELEPATHY_OFFLINE", "offline"},
-    {"Pomysl sobie [co] ?", "ERR_TELEPATHY_INACTIVE", "inactive"},
+    {"Szepnij komu co?", "ERR_WHISPER", "generic", "szept"},
+    {"Slucham?", "ERR_TELEPATHY", "generic", "telepatia"},
+    {"Wydaje sie, ze nikt cie nie uslyszal.", "ERR_TELEPATHY_OFFLINE", "offline", "telepatia"},
+    {"Pomysl sobie [co] ?", "ERR_TELEPATHY_INACTIVE", "inactive", "telepatia"},
   }
   for _, case in ipairs(cases) do
     local c = cap(); S().deleteLineCount = 0; resetSends()
     local hit = stub.feedLine(case[1])
     assert(hit == case[2], "trigger " .. case[2] .. ", jest " .. tostring(hit))
-    assert(c.ev == "sendError" and c.kind == case[3],
-      case[2] .. " kind=" .. tostring(c.kind))
+    assert(c.ev == "sendError" and c.kind == case[3] and c.bearer == case[4],
+      case[2] .. " kind=" .. tostring(c.kind) .. " bearer=" .. tostring(c.bearer))
     assert(S().deleteLineCount == 1, case[2] .. " gaggowany")
     assert(#S().sends == 0, case[2] .. ": blad NIE odpowiada (regulamin)")
     resetHandlers()

@@ -114,7 +114,7 @@ local SEND_CTRL_KINDS = { "del", "del-leg", "wipe", "unpair", "pair-offer", "pai
 M.SEND_CTRL_KINDS = SEND_CTRL_KINDS
 
 local pendingSends, pendingKey, ctlKey, controlEcho, noticedEchoes
-local lastSentRef, lastSentAt, noteSent
+local sendErrors, lastSentRef, lastSentAt, noteSent, newSentRef
 -- Callback controlEcho powstaje przed definicja usuwania wpisu.
 local removeEntry
 
@@ -138,13 +138,12 @@ function M.doPairClick(c)
     return nil
   end
   controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = c.name, ctrl = "pair-offer" }
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-offer" }
   if r and r.frame then
     -- M7b-fix 1:1 rp (index.ts:4160): klik sam wysyla ramke (forceBearer
     -- "szept" — parowanie z osoba na lokacji); UI nie dobiera sie do
     -- ramki kontrolnej. Bez tego oferta ginela w warstwie UI.
-    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept")
+    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept", sentRef)
     if not sent.ok then
       M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
       return nil
@@ -190,11 +189,10 @@ function M.doAcceptClick(c)
     return nil
   end
   controlEcho.register(ctlKey("AAA"), { kind = "pair-accept", contactName = c.name })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = c.name, ctrl = "pair-accept" }
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-accept" }
   if r and r.frame then
     -- M7b-fix 1:1 rp (index.ts:4211): akceptacja tez szeptem
-    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept")
+    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept", sentRef)
     if not sent.ok then
       M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
       return nil
@@ -221,11 +219,10 @@ function M.doRejectClick(c)
   if M.stirEntropy then M.stirEntropy("reject") end
   m.clearIncomingOffer() -- baner znika od razu — nie czeka na echo (rp)
   controlEcho.register(ctlKey("AAA"), { kind = "pair-reject", contactName = c.name })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = c.name, ctrl = "pair-reject" }
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-reject" }
   -- M11 1:1 rp (index.ts:4525): odrzucenie szeptem, msgId "AAA"
   local frame = wire.buildPairRejectFrame()
-  local sent = transport.sendFrameLines(c, frame, "AAA", "szept")
+  local sent = transport.sendFrameLines(c, frame, "AAA", "szept", sentRef)
   if not sent.ok then
     M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
     return nil
@@ -271,11 +268,10 @@ function M.doUnpairClick(c)
   if frame then
     local msgId = M.msgIdOfFrame(frame)
     controlEcho.register(ctlKey(msgId), { kind = "unpair", contactName = c.name })
-    lastSentAt = M.nowMs()
-    lastSentRef = { contactName = c.name, ctrl = "unpair" }
+    local sentRef = newSentRef{ contactName = c.name, ctrl = "unpair" }
     -- M7b-fix 1:1 rp (index.ts:4248): UNPAIR szyfrowany PRZED teardown
     -- kluczy wylatuje na drut; ramka zwracana tylko dla kontraktu.
-    local sent = transport.sendFrameLines(c, frame, msgId)
+    local sent = transport.sendFrameLines(c, frame, msgId, nil, sentRef)
     if not sent.ok then
       M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
       return nil
@@ -780,15 +776,27 @@ noticedEchoes = wire.newTtlSet{
 }
 M.noticedEchoes = noticedEchoes
 
--- Ostatnia wysylka do gry — referencja dla heurystyki bledu "Szepnij komu
--- co?" (rp noteSent + lastSentRef, index.ts:854-857,1825-1828).
+-- Rejestr wszystkich swiadomych komend (rp SendErrorTracker). Blad gry bez
+-- adresata wybiera najstarsza komende danego nosnika, nie ostatnia operacje.
+sendErrors = wire.newSendErrorTracker{
+  timeoutMs = SEND_ERROR_WINDOW_MS,
+  now = function() return M.nowMs() end,
+}
+M.sendErrors = sendErrors
 lastSentRef = nil
 lastSentAt = 0
 
-function noteSent(contactName, entry, mcLeg)
+function newSentRef(ref)
+  ref.sendErrors = sendErrors
   lastSentAt = M.nowMs()
-  lastSentRef = { contactName = contactName, entry = entry, mcLeg = mcLeg }
+  lastSentRef = ref
+  return ref
+end
+
+function noteSent(contactName, entry, mcLeg)
+  local ref = newSentRef{ contactName = contactName, entry = entry, mcLeg = mcLeg }
   persistContacts()
+  return ref
 end
 
 -- fala D: statusy bledu gry per akcja kontrolna (ctrl w lastSentRef) —
@@ -815,16 +823,17 @@ M.SEND_ERROR_MSGS = SEND_ERROR_MSGS
 -- Blad gry po wlasnej wysylce (okno SEND_ERROR_WINDOW_MS). Wpis od razu
 -- "niedostarczono" (bez czekania na timeout echa); poza oknem — zero
 -- reakcji. Zwraca true gdy blad przypisany (linia zjedzona przez gag).
-function M.handleSendError(errKind)
-  if not lastSentRef or M.nowMs() - lastSentAt > SEND_ERROR_WINDOW_MS then
-    return false
-  end
-  local contactName = lastSentRef.contactName
-  local entry = lastSentRef.entry
-  local mcLeg = lastSentRef.mcLeg
-  local ctrl = lastSentRef.ctrl
-  local resolve = lastSentRef.resolve
-  lastSentRef = nil -- jednorazowe: kolejny blad w oknie = kolejna wysylka
+function M.handleSendError(errKind, bearer)
+  local sentRef = sendErrors.matchError(bearer or "szept")
+  if not sentRef then return false end
+  lastSentRef = sentRef
+  sentRef.failed = true
+  local contactName = sentRef.contactName
+  local entry = sentRef.entry
+  local mcLeg = sentRef.mcLeg
+  local ctrl = sentRef.ctrl
+  local resolve = sentRef.resolve
+  lastSentRef = nil -- jednorazowe: kolejny blad = kolejna komenda
   if ctrl == "del-leg" then
     -- C2: blad gry przy DELETE per noga — NIE ruszamy statusu nogi
     -- wysylki (noga zostaje delivered), tylko dedykowany status
@@ -919,6 +928,9 @@ end
 
 function M.handleEcho(echoTarget, payload, medium)
   local tRaw = tostring(payload or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  sendErrors.matchEcho{
+    payload = tRaw, recipient = echoTarget or "", bearer = medium or "szept",
+  }
   local tUpper = string.upper(tRaw)
   if string.sub(tUpper, 1, 6) ~= wire.MARKER2 then return "keep" end
   if #tUpper >= 9 then
@@ -1044,9 +1056,8 @@ function M.doDeleteRemote(c, e, done)
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
   controlEcho.register(ctlKey(msgId), { kind = "del", contactName = c.name, entry = e, resolve = finish })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = c.name, entry = e, ctrl = "del", resolve = finish }
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "del", resolve = finish }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
     controlEcho.discard(ctlKey(msgId))
     M.setStatus("Błąd wysyłki: " .. tostring(sent.reason), "error")
@@ -1083,9 +1094,8 @@ function M.doWipeHistory(c)
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
   controlEcho.register(ctlKey(msgId), { kind = "wipe", contactName = c.name })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = c.name, ctrl = "wipe" }
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "wipe" }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
     M.setStatus("Błąd wysyłki żądania: " .. humanizeSealReason(sent.reason), "error")
     return false
@@ -1118,10 +1128,12 @@ function M.sendText(c, text)
       cmd = wireMod.whisperCommand(
         (c.dative and c.dative ~= "") and c.dative or c.name, m)
     end
-    transport.send(cmd)
-    local plainEntry = { ts = os.time(), dir = "out", text = m, plain = true }
+    local plainEntry = { ts = os.time(), dir = "out", text = m, plain = true, bearer = bearer }
+    local sentRef = noteSent(c.name, plainEntry)
+    local sent = transport.sendConscious(cmd, sentRef)
+    if not sent then return { ok = false, reason = "Błąd wysyłki" } end
     wire.pushCapped(c.history, plainEntry, HISTORY_CAP, purgeEntry)
-    noteSent(c.name, plainEntry)
+    persistContacts()
     c.unseenCount = 0
     return { ok = true, plain = true }
   end
@@ -1151,13 +1163,8 @@ function M.sendText(c, text)
       reason = "Błąd szyfrowania: " .. humanizeSealReason(sealed.reason) }
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
-  if not sent.ok then
-    return { ok = false,
-      reason = "Nie wysłano: " .. humanizeSealReason(sent.reason) }
-  end
-  -- wpis pending do echa serwera; timeout 5 s albo kontekstowy blad
-  -- gry -> failed
+  -- Wpis, korelacja bledu i oczekiwanie echa istnieja przed transportem.
+  -- Natychmiastowy blad gry trafia zatem do tej wlasnie operacji.
   local entry = { ts = os.time(), dir = "out", text = m, status = "pending", bearer = bearer }
   local parsedFrame = wire.parseFrame2(sealed.frame)
   if parsedFrame and parsedFrame.counter then entry.counter = parsedFrame.counter end
@@ -1169,7 +1176,7 @@ function M.sendText(c, text)
     entry.expiresAt = M.nowMs() + ttlSec * 1000
   end
   wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
-  noteSent(c.name, entry)
+  local sentRef = noteSent(c.name, entry)
   local contactName = c.name
   local pKey = pendingKey(contactName, msgId)
   local timer = later(function()
@@ -1181,6 +1188,15 @@ function M.sendText(c, text)
     if M.onPendingTimeout then M.onPendingTimeout(p) end
   end, SEND_ECHO_TIMEOUT_MS)
   pendingSends[pKey] = { contactName = contactName, entry = entry, timer = timer }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
+  if not sent.ok then
+    sooner(timer)
+    pendingSends[pKey] = nil
+    entry.status = "failed"
+    persistContacts()
+    return { ok = false, entry = entry,
+      reason = "Nie wysłano: " .. humanizeSealReason(sent.reason) }
+  end
   c.unseenCount = 0
   return { ok = true, entry = entry }
 end
@@ -1317,15 +1333,7 @@ local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advanc
     leg.epoch = M.epochOf(rc)
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  local sent = transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer)
-  if not sent.ok then
-    leg.status = "failed"
-    leg.reason = "błąd wysyłki: " .. tostring(sent.reason)
-    M.mcAggregate(entry)
-    if advance then advance() end
-    return
-  end
-  noteSent(rc.name, entry, leg)
+  local sentRef = noteSent(rc.name, entry, leg)
   local legKey = pendingKey(rc.name, msgId)
   local timer = later(function()
     local p = pendingSends[legKey]
@@ -1346,6 +1354,16 @@ local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advanc
     viewName = host.name,
     onDone = advance,
   }
+  local sent = transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer, sentRef)
+  if not sent.ok then
+    sooner(timer)
+    pendingSends[legKey] = nil
+    leg.status = "failed"
+    leg.reason = "błąd wysyłki: " .. tostring(sent.reason)
+    M.mcAggregate(entry)
+    if advance then advance() end
+    return
+  end
 end
 
 -- Wysylka multicastu (rp sendMulticast, index.ts:5823). Adaptacja D6:
@@ -1716,9 +1734,8 @@ function M.sendReaction(c, e, emoji)
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
   controlEcho.register(ctlKey(msgId), { kind = "react", contactName = c.name })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = c.name, entry = e, ctrl = "react" }
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
+  local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "react" }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
     controlEcho.discard(ctlKey(msgId))
     M.setStatus("Błąd wysyłki reakcji: " .. tostring(sent.reason), "error")
@@ -1788,10 +1805,9 @@ function M.mcDeleteLeg(host, entry, leg, onDone)
     entry = entry, leg = leg,
     resolve = function(okRes) done(okRes) end,
   })
-  lastSentAt = M.nowMs()
-  lastSentRef = { contactName = rc.name, entry = entry, mcLeg = leg,
+  local sentRef = newSentRef{ contactName = rc.name, entry = entry, mcLeg = leg,
                   ctrl = "del-leg", resolve = function(okRes) done(okRes) end }
-  local sent = transport.sendFrameLines(rc, sealed.frame, msgId)
+  local sent = transport.sendFrameLines(rc, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
     controlEcho.discard(ctlKey(msgId))
     M.setStatus("Niedoręczono usunięcie: " .. rc.name, "error")
@@ -1944,10 +1960,6 @@ function M.sendImage(c, img)
       reason = "Błąd szyfrowania: " .. tostring(sealed.reason) }
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId)
-  if not sent.ok then
-    return { ok = false, reason = "Błąd wysyłki: " .. tostring(sent.reason) }
-  end
   local entry = {
     ts = os.time(), dir = "out",
     text = M.imageLabelText(img.width, img.height, img.caption),
@@ -1966,7 +1978,7 @@ function M.sendImage(c, img)
     entry.epoch = M.epochOf(c)
   end
   wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
-  noteSent(c.name, entry)
+  local sentRef = noteSent(c.name, entry)
   local contactName = c.name
   local pKey = pendingKey(contactName, msgId)
   local timer = later(function()
@@ -1980,6 +1992,14 @@ function M.sendImage(c, img)
   -- fragment); porzucenie/pending = zero cooldownu
   pendingSends[pKey] = { contactName = contactName, entry = entry,
     timer = timer, onDone = function() M.iosCooldownStart() end }
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
+  if not sent.ok then
+    sooner(timer)
+    pendingSends[pKey] = nil
+    entry.status = "failed"
+    persistContacts()
+    return { ok = false, entry = entry, reason = "Błąd wysyłki: " .. tostring(sent.reason) }
+  end
   c.unseenCount = 0
   return { ok = true, entry = entry }
 end

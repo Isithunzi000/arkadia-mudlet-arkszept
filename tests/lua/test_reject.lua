@@ -305,6 +305,7 @@ end
 -- (dg onSendError 1875-1935 + CTRL_ERROR_MSGS 1849-1856) ============
 
 local function t_senderror_rollback_offer()
+  logic.sendErrors.clear() -- niezalezny scenariusz bledu transportu
   seedEntropy()
   local c = wiring.addContact("Jacek", "jacka", "jackowi")
   assert(logic.doPairClick(c), "doPairClick wysyla oferte")
@@ -324,6 +325,7 @@ local function t_senderror_rollback_offer()
 end
 
 local function t_senderror_accept_norollback()
+  logic.sendErrors.clear() -- niezalezny scenariusz bledu transportu
   local c = incomingOffer("Kazik", "kazika", "kazikowi", 37)
   assert(logic.doAcceptClick(c), "doAcceptClick wysyla akceptacje")
   assert(c.machine.state == "sparowany", "fixture: sparowany")
@@ -340,6 +342,7 @@ local function t_senderror_accept_norollback()
 end
 
 local function t_senderror_reject_status()
+  logic.sendErrors.clear() -- niezalezny scenariusz bledu transportu
   local c = incomingOffer("Lech", "lecha", "lechowi", 38)
   assert(logic.doRejectClick(c), "doRejectClick wysyla odrzucenie")
   assert(logic.handleSendError("generic") == true, "blad przypisany")

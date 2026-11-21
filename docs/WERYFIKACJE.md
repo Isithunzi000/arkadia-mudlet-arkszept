@@ -3105,3 +3105,41 @@ i ustawienia kontaktu. Centralny smoke nie jest dowodem rzeczywistego natywnego 
 ani pełnych sekwencji trzech produktów. Nie zamyka MP-01, MP-03, wymagań 100%
 pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;
 nie wykonano nowego wydania dla tej poprawki.
+
+
+## §80 — Korelacja błędów z najstarszą oczekującą wysyłką (2026-11-22)
+
+Centralny scenariusz `drop` → `fail` wykazał defekt produktu. Po utracie ramki
+`piata` i błędzie transportu kolejnej komendy `szosta` Mudlet oznaczał jako
+niewysłaną najnowszą wiadomość zamiast najstarszej oczekującej. Przyczyną była
+pojedyncza referencja `lastSentRef`, niewystarczająca przy kilku niepotwierdzonych
+komendach tego samego nośnika.
+
+Regresja `tests/lua/test_reactions.lua` na starym produkcie zakończyła się lokalnym
+RC=1 i komunikatem `blad musi oznaczyc pierwsza, najstarsza oczekujaca wiadomosc`.
+Po implementacji fokusowy test przeszedł z RC=0. Test i poprawka są jedną zmianą;
+CI nie było źródłem dowodu RED.
+
+`wire.lua` udostępnia rejestr świadomych komend uporządkowany czasem wysyłki.
+Rejestr zachowuje operację, nośnik, odbiorcę i treść, wybiera najstarszy rekord
+danego nośnika dla błędu gry, usuwa dokładnie jedno dopasowanie po echu, odrzuca
+niejednoznaczne echa oraz stosuje dotychczasowe okno TTL. Telepatia akceptuje kropkę
+dodawaną przez grę. Transport przekazuje nośnik błędu i rejestruje każdą świadomą
+komendę przed wywołaniem `send`; lokalny wyjątek wysyłki usuwa jej rekord.
+
+`logic.lua` tworzy wpis historii, korelację błędu i oczekiwanie echa przed
+transportem tekstu, obrazu oraz nogi multicastu. Błąd transportu oznacza właściwą
+operację, bez cofania późniejszych wiadomości. Jawny tekst zachowuje natychmiastowy
+trwały zapis historii. `wiring.lua` czyści rejestr przy wyjściu i właściwej
+deinstalacji pakietu. Niezależne scenariusze błędów parowania jawnie czyszcą rejestr,
+a statyczna kontrola multicastu sprawdza przekazanie referencji operacji.
+
+Pełny oficjalny runner Lua 5.1.5 przechodzi 55/55 plików i 250/250 stanowisk fixture.
+Kontrole przed commitem: higiena 491 plików, generowanie i walidacja XML, Node 24
+72/72 oraz Python 45 testów z jednym planowanym pominięciem rzeczywistego Mudleta.
+Manifest produkcji odzwierciedla bajty i SHA-256 czterech zmienionych modułów.
+
+Centralny scenariusz `fail`, mutacja i pełny zestaw trzech produktów pozostają osobną
+kontrolą po zsynchronizowaniu źródeł. Ta zmiana nie zamyka MP-01, MP-03, wymagań
+100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;
+nie wykonano nowego wydania dla tej poprawki.

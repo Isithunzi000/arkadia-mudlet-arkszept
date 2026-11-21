@@ -44,15 +44,15 @@ local DEFS = {
    pattern = "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
    handler = "teleLocal", gag = false},
   {name = "ERR_WHISPER", pattern = "^Szepnij komu co\\?$",
-   handler = "sendError", kind = "generic", gag = true},
+   handler = "sendError", kind = "generic", bearer = "szept", gag = true},
   {name = "ERR_TELEPATHY", pattern = "^Slucham\\?$",
-   handler = "sendError", kind = "generic", gag = true},
+   handler = "sendError", kind = "generic", bearer = "telepatia", gag = true},
   {name = "ERR_TELEPATHY_OFFLINE",
    pattern = "^Wydaje sie, ze nikt cie nie uslyszal\\.$",
-   handler = "sendError", kind = "offline", gag = true},
+   handler = "sendError", kind = "offline", bearer = "telepatia", gag = true},
   {name = "ERR_TELEPATHY_INACTIVE",
    pattern = "^Pomysl sobie \\[co\\] \\?$",
-   handler = "sendError", kind = "inactive", gag = true},
+   handler = "sendError", kind = "inactive", bearer = "telepatia", gag = true},
 }
 
 local GROUP_NAME = "arkszept"
@@ -86,7 +86,7 @@ function EXPORT.dispatch(name)
   if not h then return end
   local m = matches
   if def.handler == "sendError" then
-    h(def.kind)
+    h(def.kind, def.bearer)
   elseif def.handler == "echo" then
     h(m[2], m[3], def.medium)
   else
@@ -148,12 +148,37 @@ function EXPORT.send(cmd)
   send(cmd, false)
 end
 
+-- Swiadoma komenda zarejestrowana przed wyslaniem. Token pozwala cofnac
+-- korelacje wylacznie dla komendy odrzuconej lokalnie przez klienta.
+function EXPORT.sendConscious(cmd, sentRef)
+  local token = nil
+  if sentRef and sentRef.sendErrors then
+    local bearer, recipient, payload = "szept", nil, nil
+    recipient, payload = string.match(cmd, "^szepnij (%S+) ([%s%S]+)$")
+    if not recipient then
+      bearer = "telepatia"
+      recipient, payload = string.match(cmd, "^pomysl do (%S+) ([%s%S]+)$")
+    end
+    if recipient then
+      token = sentRef.sendErrors.register(sentRef, {
+        bearer = bearer, recipient = recipient, payload = payload,
+      })
+    end
+  end
+  local ok, err = pcall(EXPORT.send, cmd)
+  if not ok then
+    if token then sentRef.sendErrors.discard(token) end
+    return false, err
+  end
+  return true
+end
+
 -- Wysylka ramki po liniach zbroi (rp sendFrameLines, index.ts:1221):
 -- nosnik z kontaktu (forceBearer: parowanie zawsze szeptem, bo osoba
 -- na lokacji), cap telepatii TELEPATHY_MAX_LINES przed drutem.
 -- wire ladowany leniwie — transport laduje sie przed wire alfabetycznie,
 -- wywolanie jest z czasu wysylki (po petnym loadzie paczki).
-function EXPORT.sendFrameLines(c, frame, msgId, forceBearer)
+function EXPORT.sendFrameLines(c, frame, msgId, forceBearer, sentRef)
   local wire = require("arkszept.wire")
   local bearer = forceBearer or (c and c.bearer) or "szept"
   local armorOk, lines = pcall(wire.armorPayload, frame, msgId)
@@ -170,13 +195,16 @@ function EXPORT.sendFrameLines(c, frame, msgId, forceBearer)
       reason = "Za długie na telepatię — skróć albo przełącz nośnik na szept" }
   end
   for _, line in ipairs(lines) do
+    local cmd
     if bearer == "telepatia" then
-      EXPORT.send(wire.telepathyCommand(
-        (c and c.genitive and c.genitive ~= "") and c.genitive or (c and c.name), line))
+      cmd = wire.telepathyCommand(
+        (c and c.genitive and c.genitive ~= "") and c.genitive or (c and c.name), line)
     else
-      EXPORT.send(wire.whisperCommand(
-        (c and c.dative and c.dative ~= "") and c.dative or (c and c.name), line))
+      cmd = wire.whisperCommand(
+        (c and c.dative and c.dative ~= "") and c.dative or (c and c.name), line)
     end
+    local sent = EXPORT.sendConscious(cmd, sentRef)
+    if not sent then return { ok = false, reason = "Błąd wysyłki" } end
   end
   return { ok = true }
 end

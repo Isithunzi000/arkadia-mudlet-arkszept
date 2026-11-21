@@ -100,7 +100,7 @@ local function t_mc_send_guards()
   end
   local leg = fnBody(SRC.logic, "sendMulticastLeg")
   assertIn("forceBearer", leg, "sendMulticastLeg (forceBearer B4.2)")
-  assertIn("transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer)",
+  assertIn("transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer, sentRef)",
     leg, "sendMulticastLeg (bearer z forceBearer, nie z nosnika odbiorcy)")
 end
 
