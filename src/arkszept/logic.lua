@@ -115,6 +115,8 @@ M.SEND_CTRL_KINDS = SEND_CTRL_KINDS
 
 local pendingSends, pendingKey, ctlKey, controlEcho, noticedEchoes
 local lastSentRef, lastSentAt, noteSent
+-- Callback controlEcho powstaje przed definicja usuwania wpisu.
+local removeEntry
 
 -- Akcje parowania / weryfikacji. Maszyny pochodza z wire.lua (M2).
 -- Zwracaja ramke do wyslania lub nil gdy brak.
@@ -953,7 +955,7 @@ function M.handleEcho(echoTarget, payload, medium)
 end
 
 -- Usun wpis lokalnie (F10): ciche usuniecie z historii, clamp licznika.
-local function removeEntry(c, e)
+removeEntry = function(c, e)
   for i = #c.history, 1, -1 do
     if c.history[i] == e then
       purgeEntry(table.remove(c.history, i))

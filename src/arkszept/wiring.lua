@@ -473,6 +473,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
       -- UI renderuje text; payload zostaje dla zgodnosci z zapisem historii.
       text = r.text,
       payload = r.text, counter = counter,
+      msgId = wire.msgIdFromCounter(counter),
       epoch = logic.epochOf and logic.epochOf(contact),
       ttlSec = r.ttlSec, -- F9 nieretroaktywnosc: tylko z ramki 0x05
       ts = os.time(),

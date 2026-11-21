@@ -118,6 +118,12 @@ local function lastSendArmor()
   return armor
 end
 
+local function textInner(text)
+  local inner = { wire.INNER2_TEXT }
+  for i = 1, #text do inner[#inner + 1] = string.byte(text, i) end
+  return inner
+end
+
 local function seedEntropy()
   for i = 1, 70 do wiring.stirEntropy("test-" .. i) end
 end
@@ -595,6 +601,35 @@ local function t_sendtext_inactive_real()
     "bramka nieaktywnej sesji z closure (dg), jest: " .. tostring(r2.reason))
 end
 
+local function t_delete_remote_incoming_text()
+  local c, peer = pairedWorld("TestOdbiorca", "testodbiorcy", "testodbiorcy", 79)
+  local text = peer.session.seal(textInner("wiadomosc do zdalnego usuniecia"))
+  assert(text.ok, "fixture: tekst zaszyfrowany")
+  feed("TestOdbiorca", wire.armorPayload(text.frame, wire.msgIdFromCounter(0)))
+  local entry = lastHistory(c)
+  assert(entry and entry.dir == "in" and entry.text == "wiadomosc do zdalnego usuniecia",
+    "fixture: przychodzacy tekst w historii")
+  local deletion = peer.session.seal(wire.buildDeleteInner({ 0 }))
+  assert(deletion.ok, "fixture: DELETE zaszyfrowany")
+  feed("TestOdbiorca", wire.armorPayload(deletion.frame, wire.msgIdFromCounter(1)))
+  assert(entry.kind == "deleted" and entry.text == "Rozmówca usunął wiadomość",
+    "DELETE odnajduje przychodzacy wpis zapisany z licznikiem ramki")
+  assert(entry.payload == nil, "DELETE zwalnia tresc przychodzacego wpisu")
+end
+
+local function t_delete_remote_echo_removes_entry()
+  local c = pairedWorld("TestNadawca", "testnadawcy", "testnadawcy", 80)
+  local sent = logic.sendText(c, "wlasna wiadomosc do zdalnego usuniecia")
+  assert(sent.ok and sent.entry, "fixture: wpis wlasnej wiadomosci")
+  stub.feedLine("Szepczesz do testnadawcy: " .. lastSendArmor())
+  logic.doDeleteRemote(c, sent.entry)
+  stub.feedLine("Szepczesz do testnadawcy: " .. lastSendArmor())
+  assert(not sawHistory(c, "wlasna wiadomosc do zdalnego usuniecia"),
+    "echo DELETE usuwa lokalny wpis dopiero po potwierdzeniu")
+  assert(ui.status.text == "Usunięto u rozmówcy — dostarczono do serwera",
+    "status potwierdzonego DELETE, jest: " .. tostring(ui.status.text))
+end
+
 return function()
   t_ctrl_msgs_do()
   t_humanize_map()
@@ -613,6 +648,8 @@ return function()
   t_timeout_offer()
   t_timeout_accept()
   t_timeout_del_do()
+  t_delete_remote_incoming_text()
+  t_delete_remote_echo_removes_entry()
   t_rxaccept_text()
   t_rxaccept_repaired()
   t_rxoffer_text()

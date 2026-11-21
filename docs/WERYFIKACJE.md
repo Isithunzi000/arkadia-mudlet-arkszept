@@ -3044,3 +3044,33 @@ zestaw przeszedł. Był to błąd importu, nie asercja produktu.
 pełnymi sekwencjami trzech produktów. Ta zmiana nie zamyka MP-01, MP-03, wymagań
 100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje
 1.3.1; nie wykonano jeszcze commita ani wydania dla tej poprawki.
+
+
+## §78 — Potwierdzone zdalne usuwanie wiadomości (2026-11-21)
+
+Regresja `tests/lua/test_m12c1.lua` obejmuje pełną ścieżkę przychodzącego tekstu
+i ramki DELETE oraz lokalne usunięcie własnego wpisu dopiero po echu kontrolnym.
+Oba przypadki używają prawdziwych modułów `wire`, `wiring`, `logic`, `transport`
+i `ui` na stubie Mudleta. Nie są dowodem rzeczywistego natywnego GUI.
+
+Pierwszy lokalny RED na niezmienionym produkcie zakończył oficjalny runner wynikiem
+`SUMMARY lua: 54 passed, 1 failed`. Przychodzący wpis miał `counter`, ale nie miał
+`msgId`, więc `deleteIncoming` nie zmieniał go w notatkę o usunięciu. Po dodaniu
+`msgId = wire.msgIdFromCounter(counter)` w `dispatchInner` drugi przypadek
+wykazał osobny RED: `attempt to call global 'removeEntry' (a nil value)` w
+callbacku `controlEcho`. Callback powstawał przed lokalną definicją funkcji.
+
+`logic.lua` ma teraz deklarację `removeEntry` przed utworzeniem `controlEcho`,
+a późniejsza definicja przypisuje funkcję do tej samej zmiennej lokalnej. Echo
+DELETE usuwa dokładnie zarejestrowany wpis i zachowuje dotychczasową atomowość:
+brak echa nadal pozostawia wiadomość oraz zgłasza błąd dostarczenia.
+
+Po obu poprawkach oficjalny runner przechodzi 55/55 plików i 250/250 stanowisk
+fixture. Centralny smoke modelu po zsynchronizowaniu roboczych źródeł przechodzi
+1/1: nadawca traci wpis po echu, odbiorca widzi `delete-note`, a maszyny i drut
+są zgodne z modelem. Test i obie poprawki trafiają do jednego commita produktu.
+
+`MP-TRANSPORT-026` pozostaje otwarty do pełnych sekwencji trzech produktów i
+pozostałych wyników operacji. Ta zmiana nie zamyka MP-01, MP-03, wymagań 100%
+pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;
+nie wykonano jeszcze commita ani wydania dla tej poprawki.
