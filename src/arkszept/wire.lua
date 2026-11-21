@@ -1033,10 +1033,11 @@ local function newSession2(opts)
 end
 
 -- Maszyna stanow kontaktu v2 (rp ContactMachine2): N/O/P, ceremonia
--- parowania 2-ramkowego, LO-priority w silniku, echo 8B, bufor ofert
--- <= 8. Zero auto-send: metody rx* nigdy nie zwracaja ramek; ramke daja
--- wylacznie swiadome kliki. Generator par kluczy i timery wstrzykiwane.
-local PENDING_OFFERS_CAP = 8
+-- parowania 2-ramkowego, LO-priority w silniku, echo 8B, najwyzej jedna
+-- wlasna oczekujaca oferta. Zero auto-send: metody rx* nigdy nie zwracaja
+-- ramek; ramke daja wylacznie swiadome kliki. Generator par kluczy i timery
+-- wstrzykiwane.
+local PENDING_OFFERS_CAP = 1
 
 local function bytesEq(a, b)
   if #a ~= #b then return false end
@@ -1057,11 +1058,17 @@ local function newContactMachine2(opts)
   local clearTimeoutFn = opts.clearTimeoutFn or function(id) end
   local crypt = opts.crypt or getDefaultCrypt()
   local snap = opts.snapshot
+  -- Norma 4.2.2 odrzuca atomowo snapshot z wieloma wlasnymi ofertami.
+  -- Nie wolno odtwarzac sesji z czesciowo zaakceptowanego, niezgodnego stanu.
+  if snap and type(snap.pending) == "table"
+      and #snap.pending > PENDING_OFFERS_CAP then
+    snap = nil
+  end
   local m = {}
   m.caps = opts.caps or 0
   m.state = snap and snap.state or "niesparowany"
   m.verified = snap and snap.verified or false
-  m.pending = {} -- {pub, priv}*, <= PENDING_OFFERS_CAP
+  m.pending = {} -- najwyzej jedna oferta {pub, priv}
   if snap then
     for _, o in ipairs(snap.pending) do
       m.pending[#m.pending + 1] = { pub = o.pub, priv = o.priv }
@@ -1097,18 +1104,56 @@ local function newContactMachine2(opts)
     }
   end
 
-  function m.persist() return persistFn(m.snapshot()) ~= false end
+  function m.persist()
+    local ok, result = pcall(persistFn, m.snapshot())
+    return ok and result ~= false
+  end
 
-  -- Klik "Sparuj" (tez re-pair w P): nowy efemeryczny keypair, oferta
-  -- do bufora (<=8), ramka PAIR_OFFER na drut. Stara sesja dziala dalej.
+  local function persistFailure()
+    return { ok = false, reason = "awaria zapisu stanu — wysylka przerwana" }
+  end
+
+  -- Klik "Sparuj" (tez re-pair w P): najwyzej jedna wlasna oferta.
+  -- Kolejny klik wymaga swiadomego anulowania. Persist poprzedza zwrocenie
+  -- ramki; blad zapisu cofa cala operacje. Stara sesja dziala dalej.
   function m.clickPair()
+    if #m.pending > 0 then
+      return { ok = false, reason = "istnieje oczekujaca oferta parowania" }
+    end
+    local previousState = m.state
+    local previousOfferFrame = m.lastOfferFrame
     local kp = generateKeyPair()
-    m.pending[#m.pending + 1] = { pub = kp.pub, priv = kp.priv }
-    while #m.pending > PENDING_OFFERS_CAP do table.remove(m.pending, 1) end
+    m.pending[1] = { pub = kp.pub, priv = kp.priv }
     if m.state == "niesparowany" then m.state = "oczekuje" end
     m.lastOfferFrame = buildPairOfferFrame(kp.pub, m.caps)
-    m.persist()
-    return { frame = m.lastOfferFrame }
+    if not m.persist() then
+      m.pending[1] = nil
+      m.state = previousState
+      m.lastOfferFrame = previousOfferFrame
+      return persistFailure()
+    end
+    return { ok = true, frame = m.lastOfferFrame }
+  end
+
+  -- Swiadome, calkowicie lokalne anulowanie jedynej wlasnej oferty.
+  -- Brak ramki i komendy; blad zapisu przywraca kompletny poprzedni stan.
+  function m.cancelPairOffer()
+    if #m.pending == 0 then
+      return { ok = false, reason = "brak oczekujacej oferty parowania" }
+    end
+    local offer = m.pending[1]
+    local previousState = m.state
+    local previousOfferFrame = m.lastOfferFrame
+    m.pending[1] = nil
+    if m.state == "oczekuje" then m.state = "niesparowany" end
+    m.lastOfferFrame = nil
+    if not m.persist() then
+      m.pending[1] = offer
+      m.state = previousState
+      m.lastOfferFrame = previousOfferFrame
+      return persistFailure()
+    end
+    return { ok = true }
   end
 
   -- Odebrana PAIR_OFFER: nigdy nie odpowiada na drut — notuje i mowi

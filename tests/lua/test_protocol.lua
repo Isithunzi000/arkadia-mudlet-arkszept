@@ -241,18 +241,20 @@ local function t_desync_ram_only()
   assertNotIn("desync", body, "storage.lua (zapis)")
 end
 
--- --- T20: priorytet banera desync > oferta > SAS ---
+-- --- T20: priorytet banera desync > oferta > wlasna oferta > SAS ---
 local function t_banner_priority()
   local i = string.find(SRC.ui, "function renderBanner", 1, true)
   assert(i, "brak renderBanner")
-  local body = string.sub(SRC.ui, i, i + 2500)
+  local body = string.sub(SRC.ui, i, i + 5000)
   local iDesync = string.find(body, "desync", 1, true)
   local iOffer = string.find(body, "canAcceptOffer", 1, true) or
     string.find(body, "incoming", 1, true)
+  local iOwnOffer = string.find(body, "pendingCount", 1, true)
   local iSas = string.find(body, "verified", 1, true)
-  assert(iDesync and iOffer and iSas, "brak gałęzi banera")
+  assert(iDesync and iOffer and iOwnOffer and iSas, "brak gałęzi banera")
   assert(iDesync < iOffer, "priorytet: desync przed ofertą")
-  assert(iOffer < iSas, "priorytet: oferta przed SAS")
+  assert(iOffer < iOwnOffer, "priorytet: oferta przychodzaca przed wlasną")
+  assert(iOwnOffer < iSas, "priorytet: wlasna oferta przed SAS")
 end
 
 -- --- T21: czyszczenie desync >= 4 ścieżek ---

@@ -2462,7 +2462,11 @@
         "restart"
       ],
       "status": "open",
-      "evidence": [],
+      "evidence": [
+        "tests/lua/test_pair_offer.lua",
+        "tests/fixtures/wire2_machines.txt",
+        "docs/WERYFIKACJE.md#77"
+      ],
       "physical": false
     },
     {

@@ -1605,13 +1605,13 @@ export class Session2 {
 
 // ---------------------------------------------------------------------------
 // Maszyna stanow kontaktu v2 (WIRE-v2 pkt. 6, 7, 12): N/O/P, ceremonia
-// parowania 2-ramkowego, LO-priority W SILNIKU, echo 8B, bufor ofert <=8.
+// parowania 2-ramkowego, LO-priority W SILNIKU, echo 8B, jedna oferta.
 // Zero auto-send: metody rx* nigdy nie zwracaja ramek; ramke daja wylacznie
 // swiadome kliki (clickPair/clickAccept/clickUnpair/clickResetNotify).
 // Generator par kluczy, storage i timery wstrzykiwane przez adapter.
 // ---------------------------------------------------------------------------
 
-const PENDING_OFFERS_CAP = 8;
+const PENDING_OFFERS_CAP = 1;
 
 function bytesEqual(a, b) {
     if (a.length !== b.length) return false;
@@ -1644,7 +1644,7 @@ export class ContactMachine2 {
         /** @type {"niesparowany"|"oczekuje"|"sparowany"} */
         this.state = snap ? snap.state : "niesparowany";
         this.verified = snap ? snap.verified : false;
-        /** @type {{pub: Uint8Array, priv: Uint8Array}[]} oczekujace oferty (<=8) */
+        /** @type {{pub: Uint8Array, priv: Uint8Array}[]} najwyzej jedna wlasna oferta */
         this.pending = snap ? snap.pending.map((o) => ({ pub: o.pub, priv: o.priv })) : [];
         /** @type {Uint8Array|null} najswiezsza oferta od peera */
         this.incoming = snap ? snap.incoming : null;
@@ -1681,22 +1681,64 @@ export class ContactMachine2 {
     }
 
     persist() {
-        return this.persistFn(this.snapshot()) !== false;
+        return this.persistCandidate(this.snapshot());
+    }
+
+    persistCandidate(snapshot) {
+        try {
+            return this.persistFn(snapshot) !== false;
+        } catch {
+            return false;
+        }
+    }
+
+    persistFailure() {
+        return { ok: false, reason: "awaria zapisu stanu — wysylka przerwana" };
     }
 
     /**
-     * Klik "Sparuj" (tez re-pair w P): nowy efemeryczny keypair, oferta do
-     * bufora (<=8), ramka PAIR_OFFER na drut. Stara sesja dziala dalej.
-     * @returns {{frame: Uint8Array}}
+     * Klik "Sparuj" (tez re-pair w P): najwyzej jedna wlasna oferta oczekuje.
+     * Kolejna wymaga swiadomego anulowania poprzedniej. Persist poprzedza
+     * zwrocenie ramki; stara sesja dziala dalej.
+     * @returns {{ok: true, frame: Uint8Array} | {ok: false, reason: string}}
      */
     clickPair() {
+        if (this.pending.length > 0) {
+            return { ok: false, reason: "istnieje oczekujaca oferta parowania" };
+        }
+        const previousState = this.state;
+        const previousOfferFrame = this.lastOfferFrame;
         const kp = this.generateKeyPair();
         this.pending.push({ pub: kp.pub, priv: kp.priv });
-        while (this.pending.length > PENDING_OFFERS_CAP) this.pending.shift();
         if (this.state === "niesparowany") this.state = "oczekuje";
         this.lastOfferFrame = buildPairOfferFrame(kp.pub, this.caps);
-        this.persist();
-        return { frame: this.lastOfferFrame };
+        if (!this.persist()) {
+            this.pending.pop();
+            this.state = previousState;
+            this.lastOfferFrame = previousOfferFrame;
+            return this.persistFailure();
+        }
+        return { ok: true, frame: this.lastOfferFrame };
+    }
+
+    /** Swiadome, calkowicie lokalne anulowanie jedynej wlasnej oferty. */
+    cancelPairOffer() {
+        if (this.pending.length === 0) {
+            return { ok: false, reason: "brak oczekujacej oferty parowania" };
+        }
+        const offer = this.pending[0];
+        const previousState = this.state;
+        const previousOfferFrame = this.lastOfferFrame;
+        this.pending.pop();
+        if (this.state === "oczekuje") this.state = "niesparowany";
+        this.lastOfferFrame = null;
+        if (!this.persist()) {
+            this.pending.push(offer);
+            this.state = previousState;
+            this.lastOfferFrame = previousOfferFrame;
+            return this.persistFailure();
+        }
+        return { ok: true };
     }
 
     /**

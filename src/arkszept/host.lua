@@ -432,6 +432,8 @@ local function paintBanner()
   local actionFn = nil
   if b.kind == "offer" then
     actionFn = function() ui.onAction(c, "accept") end
+  elseif b.kind == "own-offer" then
+    actionFn = function() ui.onAction(c, "cancel-offer") end
   elseif b.kind == "sas" then
     actionFn = function() ui.openSasView(c) M.repaint() end
   elseif b.kind == "unpaired" then

@@ -227,8 +227,9 @@ end
 
 -- --- Baner alertu (dg renderBanner, index.ts:3925-4009) ---
 -- Priorytet: desync > przychodzaca oferta (m.incoming: canAcceptOffer ->
--- Akceptuj/Odrzuc, inaczej skrzyzowanie bez CTA) > SAS niezweryfikowany
--- (bramkowany encryptOut) > niesparowany z niepusta historia.
+-- Akceptuj/Odrzuc, inaczej skrzyzowanie bez CTA) > wlasna oczekujaca oferta
+-- z lokalnym Anuluj > SAS niezweryfikowany (bramkowany encryptOut) >
+-- niesparowany z niepusta historia.
 local function renderBanner(c)
   -- otwarty widok SAS uwalnia ~52 px historii (jego CTA otwiera ten widok;
   -- strzalka Wroc i CTA nakladaly sie w waskim viewporcie — audit-7)
@@ -276,7 +277,21 @@ local function renderBanner(c)
       qss = QSS.banner,
     }
   end
-  -- 3) SAS jeszcze niezweryfikowany po sparowaniu (dg 3975-3988;
+  -- 3) wlasna oferta oczekuje na decyzje; anulowanie jest calkowicie lokalne
+  if m.pendingCount and m.pendingCount() > 0 then
+    local text = m.state == "sparowany"
+      and "Wysłana oferta ponownego parowania oczekuje na decyzję rozmówcy."
+      or "Wysłana oferta parowania oczekuje na decyzję rozmówcy."
+    return {
+      kind = "own-offer",
+      text = text,
+      title = text,
+      action = "Anuluj ofertę",
+      actionTooltip = "Anuluje wyłącznie lokalną oczekującą ofertę — bez wysyłania komendy",
+      qss = QSS.banner,
+    }
+  end
+  -- 4) SAS jeszcze niezweryfikowany po sparowaniu (dg 3975-3988;
   -- verified = flaga MASZYNY, bramka encryptOut — jawne szepty nie
   -- wymagaja weryfikacji)
   if m.state == "sparowany" and logic() and logic().sessionActive(m.session)
@@ -292,7 +307,7 @@ local function renderBanner(c)
       qss = QSS.bannerOffer,
     }
   end
-  -- 4) niesparowany z niepusta historia (dg U2 3990-4006): stan
+  -- 5) niesparowany z niepusta historia (dg U2 3990-4006): stan
   -- wymagajacy akcji nie kryje sie w menu; pusta historia zostaje
   -- z duzym CTA onboardingowym (renderEmptyOnboarding)
   if m.state == "niesparowany" and c.history and #c.history > 0 then
@@ -718,6 +733,8 @@ function M.onAction(c, action)
     return logic() and logic().doAcceptClick(c)
   elseif action == "reject" then
     return logic() and logic().doRejectClick(c)
+  elseif action == "cancel-offer" then
+    return logic() and logic().doCancelPairOfferClick(c)
   elseif action == "unpair" then
     -- dg 4575: po sukcesie widok SAS znika (parowanie skasowane)
     local r = logic() and logic().doUnpairClick(c)

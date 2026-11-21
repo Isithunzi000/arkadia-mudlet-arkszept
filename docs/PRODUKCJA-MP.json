@@ -233,7 +233,7 @@
       "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
     },
     {
-      "bytes": 86788,
+      "bytes": 86885,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -245,7 +245,7 @@
       "path": "src/arkszept/host.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "fbfd9f7b1dd81fd2f5da6e0edf377fab389f484df13c98fb67215aa28f1a483c"
+      "sha256": "d8955e0a6f67eacd819c5a785cd7b44fcf4836a897924eea0a61c1161a02b7f5"
     },
     {
       "bytes": 282,
@@ -1518,7 +1518,7 @@
       "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
     },
     {
-      "bytes": 83229,
+      "bytes": 84059,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1530,7 +1530,7 @@
       "path": "src/arkszept/logic.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "647842053425f45201a95baf04ee718739dfc9d3a30c44b5dbc9cbbb57a25c4c"
+      "sha256": "fc1f895b5989603e42945a841eb3236d07c51c359939e04e98b67ffcacbaedbc"
     },
     {
       "bytes": 8721,
@@ -1578,7 +1578,7 @@
       "sha256": "2cdfd6d77d5ea8211a77821600ce1ad9f3b47ced3d3123068b5f1ebd0d3803ef"
     },
     {
-      "bytes": 112864,
+      "bytes": 113574,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1590,7 +1590,7 @@
       "path": "src/arkszept/ui.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "915f50f3fef49603c0cf3dee83978ea2fa203371b310e44274433ae4ed9783e0"
+      "sha256": "664b0bf27cf16b6e1c907165b0b0f4a445d717eab60d360e30f8c33c6c0a9d68"
     },
     {
       "bytes": 8656,
@@ -1728,7 +1728,7 @@
       "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
     },
     {
-      "bytes": 50541,
+      "bytes": 52045,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1740,7 +1740,7 @@
       "path": "src/arkszept/wire.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "d5ba1c971f03e32d3b0a6ffa6b2d0ca8706a50181dc2e691820b744110741ead"
+      "sha256": "762ad470ebd07410fc68a5083dbe0b8225bfc23b4e70c31d9eb54c9c997ae952"
     },
     {
       "bytes": 37311,
@@ -2038,14 +2038,14 @@
       "sha256": "56bd6b21de92a0cfce6a828cf9989a032ecc5724b0ee8455102f06c083bed739"
     },
     {
-      "bytes": 2907,
+      "bytes": 3041,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",
       "language": "Python",
       "path": "scripts/sync_pin.py",
       "platform": "build-host",
       "role": "quality-tool",
-      "sha256": "bdea886f75eab169dbfb890d88d1a6742c5893c6dd3ec28f619bc7bb830fed10"
+      "sha256": "fdc89678152a28104ab157f07a376366f0768622dd50654416c40247a4c288ef"
     },
     {
       "bytes": 1506,

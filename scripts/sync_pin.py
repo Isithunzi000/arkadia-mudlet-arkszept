@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Strażnik pinu vendor/rp (ground truth protokołu, PLAN.md §4 pkt 10, §6.1).
 
-vendor/rp/ zawiera moduły JS rp @ 6050cd8a (v4.0.15) — wyłącznie do strażników
-parzystości testów; NIE trafiają do paczki. Źródło vendorowania: tarball/REST
-z repo rp pod sha pinu (WERYFIKACJE.md §7 — zakaz lokalnych lustrzanych kopii).
+vendor/rp/ zawiera testowy snapshot modułów JS rp oparty na 6050cd8a
+(v4.0.15), z jawnie dokumentowanymi korektami normy do 4.2.2. Moduły służą
+wyłącznie strażnikom parzystości testów; NIE trafiają do paczki. Źródło bazy i
+każdej korekty: tarball/REST pod pełnym sha, z weryfikacją blobów i wpisem w
+WERYFIKACJE.md. PIN zamraża bajty faktycznie używanego snapshotu.
 
 Tryby:
   (bez argumentów)  read-only: porównuje sha256 plików z PIN; drukuje

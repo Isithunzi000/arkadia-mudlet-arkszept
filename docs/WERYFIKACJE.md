@@ -2995,3 +2995,52 @@ błąd asercji nowej regresji ani zmiana produktu.
 To domyka wyłącznie zwykły tekst w kontrolnym smoke modelu. Adapter nadal nie
 obsługuje pozostałych operacji i wyników, a MP-01, pełny model, 100% pokrycia,
 mutacje oraz fizyczne F9B pozostają otwarte.
+
+
+## §77 — Jedna własna oferta i lokalne anulowanie (2026-11-21)
+
+Regresja `tests/lua/test_pair_offer.lua` obejmuje 11 niezależnych przypadków:
+odrzucenie drugiej oferty przed generatorem kluczy, zapisem i ramką; anulowanie
+i nową ofertę; zachowanie stanu sparowanego przy anulowaniu ponownego parowania;
+rollback po odmowie lub wyjątku zapisu; atomowe odrzucenie niezgodnego snapshotu;
+model UI; logikę bez transportu oraz natywny przycisk banera na stubie widgetów.
+Test natywnego bindingu nie jest dowodem rzeczywistego GUI Mudleta.
+
+Na niezmienionym produkcie oficjalny runner zakończył się lokalnym RED:
+`SUMMARY lua: 53 passed, 2 failed`. Wszystkie 11 nowych przypadków zgłosiło
+defekty, między innymi brak `cancelPairOffer`, przyjęcie wielu ofert, wysyłkę
+mimo błędu zapisu i brak banera. Wspólny fixture zatrzymał się na dawnym wyniku
+`clickPair` bez `ok=true`. Nie używano CI do wykazania RED.
+
+Wspólne przypadki C51 i C55 w `tests/fixtures/wire2_machines.txt` opisują teraz
+jedną ofertę, odrzucenie drugiego kliku, całkowicie lokalne anulowanie oraz nową
+ofertę z nowym kluczem. Testowy snapshot `vendor/rp/wire.js` zachowuje swoją bazę,
+a fragment cyklu oferty zsynchronizowano z Dargothem 4.2.2 pod commitem
+`0e9633767e86ec373dd817a87a19046a5f80e6e8`. Nie podmieniono pozostałych modułów.
+`vendor/rp/PIN` zamraża rzeczywiście używane bajty; kontrola PIN i złota noga
+przechodzą 250/250 stanowisk w 9 plikach fixture.
+
+Implementacja w `wire.lua` ogranicza własną ofertę do jednej, zamienia wyjątek
+zapisu na wynik negatywny i przywraca komplet poprzedniego stanu po awarii.
+`logic.lua` przerywa transport przy wyniku negatywnym i dodaje anulowanie bez
+komendy, historii, echa ani ramki. `ui.lua` pokazuje osobny baner z akcją
+`Anuluj ofertę`, a `host.lua` podpina istniejący natywny przycisk. Anulowanie
+ponownego parowania nie usuwa istniejącej sesji.
+
+Pierwszy przebieg po implementacji dał 54/55 plików. Jedyny błąd pochodził z
+kontroli statycznej `test_protocol.lua`, która analizowała tylko 2500 znaków
+`renderBanner` i nie docierała do istniejącej gałęzi SAS. Kontrola obejmuje teraz
+5000 znaków i sprawdza kolejność desynchronizacji, oferty przychodzącej, własnej
+oferty i SAS. Końcowy oficjalny runner przechodzi 55/55 plików oraz 250/250
+stanowisk.
+
+Kontrole przed commitem: higiena, generowanie i walidacja XML, Lua 55/55,
+Node 24 72/72 oraz Python 45 testów z jednym planowanym pominięciem rzeczywistego
+Mudleta. W pierwszym przebiegu Python brakowało środowiskowej zależności
+`luaparser==4.2.0`; po instalacji z `scripts/requirements-coverage.txt` cały
+zestaw przeszedł. Był to błąd importu, nie asercja produktu.
+
+`MP-TRANSPORT-026` pozostaje otwarte do objęcia operacji centralnym modelem i
+pełnymi sekwencjami trzech produktów. Ta zmiana nie zamyka MP-01, MP-03, wymagań
+100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje
+1.3.1; nie wykonano jeszcze commita ani wydania dla tej poprawki.

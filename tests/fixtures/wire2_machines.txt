@@ -353,7 +353,7 @@ expect b.last.ok: true
 expect b.last.frame: hex:030000000000000000293d47d78f102f7391fb9e135301d72802bc0838a9e414e6
 > call session.open $b.frame
 expect last.kind: ok
-# --- C51 ponowny klik = nowa oferta; akceptacja STARSZEJ domka sie po echu ---
+# --- C51 ponowny klik odrzucony; akceptacja jedynej oferty domka sie po echu ---
 
 machine contact2
 opt.kp1: @privA
@@ -362,7 +362,10 @@ opt.kp2: @privA2
 > call clickPair
 > call b.rxOffer @pubA 0
 > call clickPair
-expect state pendingCount: 2
+expect last.ok: false
+expect last.reason: str:istnieje oczekujaca oferta parowania
+expect last.frame: null
+expect state pendingCount: 1
 > call b.clickAccept
 expect b.last.ok: true
 > call rxAccept @pubB @echoA
@@ -428,35 +431,32 @@ expect last.frame: null
 > call b.clickPair
 > call b.rxAccept @pubA @echoA
 expect b.last.kind: ignored
-# --- C55 bufor oczekujacych <= 8: najstarsze wypadaja, ich echo nie dziala ---
+# --- C55 najwyzej jedna oferta; swiadome anulowanie pozwala utworzyc nowa ---
 
 machine contact2
 opt.kp1: @kpO1
 opt.kp2: @kpO2
-opt.kp3: @kpO3
-opt.kp4: @kpO4
-opt.kp5: @kpO5
-opt.kp6: @kpO6
-opt.kp7: @kpO7
-opt.kp8: @kpO8
-opt.kp9: @kpO9
-opt.kp10: @kpO10
 > call clickPair
+expect last.ok: true
 > call clickPair
+expect last.ok: false
+expect last.reason: str:istnieje oczekujaca oferta parowania
+expect last.frame: null
+expect state pendingCount: 1
+> call cancelPairOffer
+expect last.ok: true
+expect last.frame: null
+expect state pendingCount: 0
+expect state state: niesparowany
+> call cancelPairOffer
+expect last.ok: false
+expect last.reason: str:brak oczekujacej oferty parowania
 > call clickPair
-> call clickPair
-> call clickPair
-> call clickPair
-> call clickPair
-> call clickPair
-> call clickPair
-> call clickPair
-expect state pendingCount: 8
+expect last.ok: true
+expect state pendingCount: 1
 > call rxAccept @pubB @echoO0
 expect last.kind: ignored
 > call rxAccept @pubB @echoO1
-expect last.kind: ignored
-> call rxAccept @pubB @echoO2
 expect last.kind: paired
 # --- C56 re-pair w P: stara sesja do PA, potem rekey; flaga kasowana ---
 

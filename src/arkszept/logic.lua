@@ -43,6 +43,8 @@ local SEAL_REASON_HUMAN = {
   ["przepelnienie licznika wysylkowego"] = "przekroczono limit wiadomości sesji — napraw szyfrowanie",
   ["awaria zapisu stanu — wysylka przerwana"] = "nie udało się zapisać stanu sesji — spróbuj ponownie",
   ["brak oferty do akceptacji"] = "rozmówca nie wysłał oferty parowania",
+  ["istnieje oczekujaca oferta parowania"] = "najpierw anuluj poprzednią ofertę parowania",
+  ["brak oczekujacej oferty parowania"] = "nie ma oczekującej oferty parowania",
   ["self-pair zakazany"] = "nie możesz sparować kontaktu z samym sobą",
   ["pierwszenstwo strony LO — czekaj na akceptacje wlasnej oferty"] = "jednocześnie wysłaliście oferty parowania — poczekaj chwilę i spróbuj ponownie",
 }
@@ -129,6 +131,10 @@ function M.doPairClick(c)
     M.setStatus(MSG_KEYGEN_FAIL, "error")
     return nil
   end
+  if r and r.ok == false then
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(r.reason), "error")
+    return nil
+  end
   controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
   lastSentAt = M.nowMs()
   lastSentRef = { contactName = c.name, ctrl = "pair-offer" }
@@ -149,6 +155,19 @@ function M.doPairClick(c)
   -- pairCtrlSendFailed z dg niepotrzebna.
   M.setStatus("Wysyłanie oferty parowania…", "info")
   return r and r.frame or nil
+end
+
+-- Swiadome anulowanie wlasnej oferty jest wylacznie lokalne: bez gateForms,
+-- keygenu, ramki, echa, wpisu historii i jakiejkolwiek komendy do gry.
+function M.doCancelPairOfferClick(c)
+  if not c or not c.machine then return nil end
+  local result = c.machine.cancelPairOffer()
+  if not result or result.ok == false then
+    M.setStatus(humanizeSealReason(result and result.reason), "error")
+    return nil
+  end
+  M.setStatus("Anulowano własną ofertę parowania — nie wysłano żadnej komendy", "info")
+  return true
 end
 
 function M.doAcceptClick(c)
