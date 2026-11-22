@@ -206,7 +206,16 @@ local function execute(id, command)
   protected(id, function()
     local action, argument = command:match("^(%S+)%s*(.*)$")
     local M, L = wiring(), logic()
-    if action == "phase_fallback" then
+    if action == "expect_panel" then
+      local host = require("arkszept.host")
+      waitFor(id, function() return host.isOpen() end)
+    elseif action == "expect_add_form" then
+      local host = require("arkszept.host")
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        return host.isOpen() and ui.viewState().inlineMode == "add"
+      end)
+    elseif action == "phase_fallback" then
       -- Po stopAll stan to "stopped"; usuniecie binarium trzeba zweryfikowac
       -- nowym probe, a nie czekac biernie na stan "unavailable".
       if M.audio.state ~= "unavailable" then M.audio:start() end

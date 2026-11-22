@@ -3226,3 +3226,45 @@ walidację XML, Node 24 oraz Python. Manifest produkcji ma zaktualizowane bajty
 i SHA-256 `logic.lua`. Zmiana nie zamyka pełnych sekwencji trzech produktów,
 MP-01, MP-03, wymagań 100% pokrycia, scalenia systemów, mutacji ani fizycznych
 F9B. Wersja pozostaje 1.3.1; nie wykonano nowego wydania dla tej poprawki.
+
+
+## §83 — Prawdziwe uruchomienie Mudleta 5.1.1 i kliknięcie UI (2026-11-23)
+
+Kontrola wykonana na oficjalnym AppImage Mudleta 5.1.1 o SHA-256
+`9a1237674f43ef0751834502decfb552b07fe89c5f961990d2f1518ed640a9d4`.
+Binarium raportuje `mudlet 5.1.1` oraz Qt 6.11.3. Minimalna obsługiwana wersja
+5.0.1 pozostaje bez zmian. Test używa izolowanego HOME, profilu `F9A-Alice`,
+wirtualnego ekranu X11 i lokalnego syntetycznego serwera Telnet/GMCP.
+
+Aktualna paczka `.mpackage` ma SHA-256
+`44d46dea6e0402048a195981a1d57bed7ebf8acdc05c52098a9de874da40f541`
+i przechodzi inspekcję 68 plików helpera, manifestu SHA-256 oraz bitów POSIX.
+Prawdziwy `installPackage` zwraca `true`. Wpisanie `/arkszept` w natywnej linii
+komend otwiera widoczny `arkszeptPanel`. Zdarzenie myszy X11 na przycisku
+`+ Dodaj kontakt` otwiera produkcyjny formularz; asercja odczytuje
+`host.isOpen()` oraz `ui.viewState().inlineMode == "add"`. Zapis profilu,
+`closeMudlet`, zakończenie procesu oraz zamknięcie serwera i ekranu przechodzą
+bez pozostawionych procesów. Dowodem są trzy zrzuty: gotowości, panelu i
+formularza po kliknięciu.
+
+Nowy kontrakt `test_ui_smoke_uses_real_input_and_product_state` na starym
+runnerze zakończył się lokalnie RC=1 na braku `--ui-smoke`. Test i rozszerzenie
+runnera są jedną zmianą. Istniejący `run_native.py` obsługuje teraz pojedynczy
+tryb `--ui-smoke`, wspólny DISPLAY, paczkę `.mpackage`, klawiaturę i mysz przez
+`xdotool`, zrzuty przez ImageMagick oraz wynik `native-ui-smoke-result.json`.
+Tryb nie wywołuje bezpośrednio logiki parowania, historii ani formularza.
+Dwuprofilowy scenariusz zachowuje poprzedni przebieg.
+
+Pierwsza automatyzacja napotkała limit gotowości 120 s. Diagnostyczny przebieg
+z obrazem X11 zakończył cały scenariusz poprawnie; po tej kontroli limit startu
+zwiększono do 240 s. Nie uruchamiano pełnego dwuprofilowego E2E lokalnie.
+Workflow natywny buduje obie paczki, instaluje `xdotool` i ImageMagick, wykonuje
+osobny scenariusz UI oraz zachowuje logi i zrzuty także po sukcesie.
+
+Kontrole przed commitem: Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture,
+Node 24 72/72, Python 47 testów z jednym planowanym pominięciem rzeczywistego
+Mudleta, higiena 491 plików, generowanie i walidacja XML oraz budowa i inspekcja
+`.mpackage`. Zmiana nie obejmuje pozostałych pól, menu, warstw, PTT, fokusu,
+historii ani scrolla; nie zamyka wymagań pokrycia, scalenia systemów, mutacji,
+pełnych macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1 i nie ma nowego
+wydania dla tej zmiany testowej.

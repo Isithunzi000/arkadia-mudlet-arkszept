@@ -29,16 +29,19 @@ jobs:
       # actions/checkout v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
-      - name: XML paczki ze zrodel
+      - name: Paczki ze zrodel
         run: |
           python3 scripts/build_xml.py
           python3 scripts/validate_xml.py
+          python3 scripts/build_mpackage.py
+          python3 scripts/build_mpackage.py --inspect dist/arkadia_mudlet_arkszept.mpackage
 
       - name: System GUI dla prawdziwego Mudleta
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth libxkbcommon-x11-0 libxcb-cursor0 \
-            cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev libopengl0 libegl1 libgl1
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick \
+            libxkbcommon-x11-0 libxcb-cursor0 cmake pkg-config patchelf libwebp-dev libavif-dev \
+            libpng-dev libjpeg-dev libx11-dev libopengl0 libegl1 libgl1
 
       - name: Helper Linux ze zrodel repo
         run: |
@@ -71,8 +74,14 @@ jobs:
           ARKSZEPT_MUDLET_BINARY: ${{ github.workspace }}/squashfs-root/AppRun
         run: python3 -m unittest -v tests.test_native_e2e.NativeE2EContractTest.test_native_mudlet_5_1_1
 
-      - name: Logi natywnego E2E po błędzie
-        if: failure()
+      - name: Prawdziwe kliknięcie w natywnym UI
+        run: |
+          xvfb-run -a -s "-screen 0 1400x900x24" \
+            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
+            --ui-smoke --work-dir /tmp/arkszept-f9a-native-ui
+
+      - name: Logi i zrzuty natywnego E2E
+        if: always()
         # actions/upload-artifact v4.4.3
         uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808
         with:

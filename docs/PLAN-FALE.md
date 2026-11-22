@@ -19,17 +19,15 @@ Rozszerzenie natywne zatwierdzone 2026-11-23.
    syntetycznego serwera. Nie używa prawdziwych profili, kont ani danych użytkownika.
 4. Prawdziwe GUI działa pod wirtualnym ekranem X11. Gdy FUSE jest niedostępne,
    wolno rozpakować AppImage i uruchomić rzeczywisty plik wykonawczy z pakietu.
-5. Pierwszy dowód obejmuje instalację aktualnego `.mpackage`, widoczny panel,
-   rzeczywiste kliknięcie, poprawne zamknięcie i brak pozostawionych procesów.
-6. Następnie runner natywny obsługuje pola, przyciski, menu, warstwy, klawiaturę,
+5. Następnie runner natywny obsługuje pola, przyciski, menu, warstwy, klawiaturę,
    PTT, fokus, historię i scroll. Nie omija UI przez bezpośrednie wywołania logiki.
    Kontrola negatywna musi odrzucić runner omijający rzeczywistą kontrolkę.
-7. Kolejność dalszej pracy: uruchomienie AppImage, runner natywny, bazowy raport
+6. Kolejność dalszej pracy: uruchomienie AppImage, runner natywny, bazowy raport
    pokrycia per plik, pełniejsza współpraca trzech produktów i mediów, pozostałe
    różnice produktu, scalone pokrycie systemów, końcowe macierze, próby F9B i wydanie.
-8. Lokalnie uruchamiane są wyłącznie konkretne scenariusze natywne i szybkie kontrole.
+7. Lokalnie uruchamiane są wyłącznie konkretne scenariusze natywne i szybkie kontrole.
    Pełne macierze natywne oraz przeglądarkowe wykonuje GitHub na kandydacie.
-9. Raporty natywne trafiają do `docs/WERYFIKACJE.md`; wykonane elementy są usuwane
+8. Raporty natywne trafiają do `docs/WERYFIKACJE.md`; wykonane elementy są usuwane
    z aktywnego planu dopiero po spełnieniu wszystkich wymaganych dowodów.
 
 ## 1. Norma i punkt startowy

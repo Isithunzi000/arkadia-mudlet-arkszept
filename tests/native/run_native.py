@@ -104,7 +104,9 @@ def wait_file(path: Path, timeout: float = 90) -> None:
 
 
 class NativeRun:
-    def __init__(self, mudlet: Path, work: Path):
+    def __init__(self, mudlet: Path, work: Path, profiles: tuple[str, ...] = PROFILES,
+                 package_name: str = "arkadia_mudlet_arkszept.xml",
+                 direct_display: bool = False):
         self.mudlet = mudlet
         self.work = work
         self.home = work / "home"
@@ -114,6 +116,10 @@ class NativeRun:
         self.processes: dict[str, subprocess.Popen] = {}
         self.counter = 0
         self.phase = "initial"
+        self.profiles = profiles
+        self.roles = tuple(profile.removeprefix("F9A-") for profile in profiles)
+        self.package_name = package_name
+        self.direct_display = direct_display
 
     def start_server(self) -> int:
         port_file = self.work / "server.port"
@@ -129,8 +135,8 @@ class NativeRun:
     def prepare_profiles(self, port: int) -> None:
         template = (NATIVE / "runner.lua").read_text("utf-8")
         script = template.replace("__ROOT__", str(self.control)).replace(
-            "__PACKAGE__", str(ROOT / "dist" / "arkadia_mudlet_arkszept.xml"))
-        for profile in PROFILES:
+            "__PACKAGE__", str(ROOT / "dist" / self.package_name))
+        for profile in self.profiles:
             current = self.home / ".config" / "mudlet" / "profiles" / profile / "current"
             current.mkdir(parents=True, exist_ok=True)
             (current / "2026-10-27#00-00-00.xml").write_text(profile_xml(script), "utf-8")
@@ -146,14 +152,16 @@ class NativeRun:
             "XDG_DATA_HOME": str(self.home / ".local" / "share"),
             "LIBGL_ALWAYS_SOFTWARE": "1", "QT_LOGGING_RULES": "*.debug=false",
         })
-        for profile in PROFILES:
+        for profile in self.profiles:
             role = profile.removeprefix("F9A-")
             log_path = self.work / f"mudlet-{self.phase}-{role}.log"
-            args = ["xvfb-run", "-a", str(self.mudlet), "--mirror", "--profile", profile]
+            args = [str(self.mudlet), "--mirror", "--profile", profile]
+            if not self.direct_display:
+                args = ["xvfb-run", "-a", *args]
             self.processes[role] = subprocess.Popen(args, cwd=self.work, env=env,
                 stdout=log_path.open("wb"), stderr=subprocess.STDOUT,
                 start_new_session=True)
-            wait_file(self.control / f"{role}.ready", 120)
+            wait_file(self.control / f"{role}.ready", 240)
             process = self.processes[role]
             if process.poll() is not None:
                 raise RuntimeError(f"Mudlet {role} zakończył się przy starcie, RC={process.returncode}")
@@ -190,10 +198,10 @@ class NativeRun:
         # Komendy niezależne są wydawane obu profilom przed oczekiwaniem.
         self.counter += 1
         command_id = f"{self.phase}-{self.counter:03d}"
-        for role in ("Alice", "Bob"):
+        for role in self.roles:
             Path(str(self.control / role) + ".command").write_text(
                 f"{command_id} {command}\n", "utf-8")
-        for role in ("Alice", "Bob"):
+        for role in self.roles:
             done = Path(str(self.control / role) + ".done")
             deadline = time.monotonic() + timeout
             while time.monotonic() < deadline:
@@ -211,7 +219,7 @@ class NativeRun:
                 raise TimeoutError(f"timeout {role}/{command}")
 
     def close(self) -> None:
-        for role in ("Alice", "Bob"):
+        for role in self.roles:
             process = self.processes[role]
             self.command(role, "close", 30)
             try:
@@ -224,7 +232,7 @@ class NativeRun:
             del self.processes[role]
 
     def reset_control(self) -> None:
-        for role in ("Alice", "Bob"):
+        for role in self.roles:
             for suffix in (".ready", ".command", ".done"):
                 path = Path(str(self.control / role) + suffix)
                 if path.exists():
@@ -247,6 +255,67 @@ class NativeRun:
             except subprocess.TimeoutExpired:
                 self.server.kill()
                 self.server.wait(timeout=10)
+
+    def xdotool(self, *args: object) -> str:
+        result = subprocess.run(["xdotool", *(str(arg) for arg in args)], text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
+        return result.stdout.strip()
+
+    def window_id(self, pattern: str) -> str:
+        windows = self.xdotool("search", "--name", pattern).splitlines()
+        if len(windows) != 1:
+            raise RuntimeError(f"oczekiwano jednego okna {pattern}, znaleziono: {windows}")
+        return windows[0]
+
+    def window_geometry(self, window: str) -> dict[str, int]:
+        output = self.xdotool("getwindowgeometry", "--shell", window)
+        values = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
+        return {key: int(values[key]) for key in ("X", "Y", "WIDTH", "HEIGHT")}
+
+    def screenshot(self, name: str) -> Path:
+        path = self.work / name
+        subprocess.run(["import", "-window", "root", str(path)], text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
+        return path
+
+    def run_ui_smoke(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        self.screenshot("01-ready.png")
+
+        main = self.window_id(r"^F9A-Alice - Mudlet 5[.]1[.]")
+        geometry = self.window_geometry(main)
+        self.xdotool("mousemove", "--window", main, 170, geometry["HEIGHT"] - 17,
+            "click", 1)
+        self.xdotool("type", "--delay", 60, "/arkszept")
+        self.xdotool("key", "Return")
+        self.command("Alice", "expect_panel", 30)
+        self.screenshot("02-panel.png")
+
+        panel = self.window_id(r"^arkszeptPanel$")
+        geometry = self.window_geometry(panel)
+        self.xdotool("mousemove", "--window", panel, 100, geometry["HEIGHT"] - 14,
+            "click", 1)
+        self.command("Alice", "expect_add_form", 30)
+        self.screenshot("03-after-click.png")
+        self.command("Alice", "save")
+        self.close()
+
+        result = {
+            "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+            "package": self.package_name,
+            "realInput": ["keyboard:/arkszept", "mouse:+ Dodaj kontakt"],
+            "states": ["panel-open", "add-contact-form"],
+            "screenshots": ["01-ready.png", "02-panel.png", "03-after-click.png"],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-smoke-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        print(json.dumps(result, ensure_ascii=False))
 
     def run(self) -> None:
         port = self.start_server()
@@ -310,16 +379,24 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mudlet", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path)
+    parser.add_argument("--ui-smoke", action="store_true")
     args = parser.parse_args()
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
-    runner = NativeRun(args.mudlet.resolve(), work.resolve())
+    runner = NativeRun(args.mudlet.resolve(), work.resolve(),
+        profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
+        package_name="arkadia_mudlet_arkszept.mpackage" if args.ui_smoke
+            else "arkadia_mudlet_arkszept.xml",
+        direct_display=args.ui_smoke)
     try:
         version = subprocess.run(["xvfb-run", "-a", str(args.mudlet), "--version"], text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True).stdout
         if "Mudlet" not in version or "5.1" not in version:
             raise RuntimeError(f"wymagany Mudlet 5.1.x, otrzymano: {version.strip()}")
-        runner.run()
+        if args.ui_smoke:
+            runner.run_ui_smoke()
+        else:
+            runner.run()
         return 0
     except Exception as error:
         print(f"NATIVE_E2E_FAIL: {error}", file=sys.stderr)

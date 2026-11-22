@@ -78,6 +78,21 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn('action == "phase_pair_prepare"', runner)
         self.assertIn('local function pairPrepare()', runner)
 
+    def test_ui_smoke_uses_real_input_and_product_state(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        for marker in (
+            "--ui-smoke", "run_ui_smoke", "xdotool", "01-ready.png",
+            "02-panel.png", "03-after-click.png", "native-ui-smoke-result.json",
+        ):
+            self.assertIn(marker, orchestrator)
+        self.assertIn('action == "expect_panel"', runner)
+        self.assertIn('action == "expect_add_form"', runner)
+        self.assertIn('ui.viewState().inlineMode == "add"', runner)
+        self.assertIn("scripts/build_mpackage.py", workflow)
+        self.assertIn("--ui-smoke", workflow)
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.1.x")
     def test_native_mudlet_5_1_1(self):
