@@ -410,6 +410,60 @@ local function t_mcdelete_c2_szeregowo()
   assert(#host.history == 0, "C2: wpis grupowy znika gdy wszystkie nogi usuniete")
 end
 
+local function t_pozne_echo_po_bledzie_nie_dopisuje_historii()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  peer.bearer = "telepatia"
+  lg.contacts = { peer }
+  local wire = require("arkszept.wire")
+  local transport = require("arkszept.transport")
+  transport.handlers = {}
+
+  package.loaded["arkszept.storage"] = nil
+  package.preload["arkszept.storage"] = function()
+    return {
+      saveContacts = function() end,
+      loadContacts = function() return {} end,
+      saveMachineSnapshot = function() end,
+      loadMachineSnapshot = function() return nil end,
+      saveEntropySnapshot = function() end,
+      loadEntropySnapshot = function() return nil end,
+      loadTtlSec = function() return nil end,
+    }
+  end
+  package.loaded["arkszept.ui"] = nil
+  package.preload["arkszept.ui"] = function() return {} end
+  package.preload["arkszept.logic"] = function() return lg end
+  package.loaded["arkszept.wiring"] = nil
+  local wiring = assert(loadfile("src/arkszept/wiring.lua"))()
+  assert(not wiring._error, "wiring: " .. tostring(wiring._error))
+  wiring.contacts = { peer }
+  wiring.attach()
+
+  local result = lg.sendText(peer, "późny błąd")
+  assert(result and result.ok and result.entry, "fixture: wiadomość wysłana")
+  assert(#peer.history == 1 and result.entry.status == "pending",
+    "fixture: jedna oczekująca wiadomość")
+  local msgId = sent[1] and sent[1].msgId
+  assert(msgId, "fixture: msgId wysłanej ramki")
+
+  transport.handlers.sendError("generic", "telepatia")
+  assert(result.entry.status == "failed" and #peer.history == 2,
+    "fixture: późny błąd rozstrzygnął bieżącą wysyłkę")
+
+  local oldDeleteLine = _G.deleteLine
+  local deleted = 0
+  _G.deleteLine = function() deleted = deleted + 1 end
+  transport.handlers.echo("Peer", wire.MARKER2 .. msgId, "telepatia")
+  _G.deleteLine = oldDeleteLine
+
+  assert(deleted == 0, "rozpoznane echo po błędzie zostaje w oknie gry")
+  assert(#peer.history == 2,
+    "echo po błędzie nie może dopisać dodatkowej wiadomości do historii")
+  assert(result.entry.status == "failed",
+    "późne echo nie może zmienić nieudanej wysyłki na dostarczoną")
+end
+
 return function()
   t_u6_reactions()
   t_u6a_mute()
@@ -426,4 +480,5 @@ return function()
   t_blad_transportu_trafia_do_najstarszej_wysylki()
   t_rejestr_bledow_wysylki_kontrakt()
   t_mcdelete_c2_szeregowo()
+  t_pozne_echo_po_bledzie_nie_dopisuje_historii()
 end

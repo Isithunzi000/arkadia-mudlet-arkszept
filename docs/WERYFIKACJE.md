@@ -3161,3 +3161,33 @@ Centralny scenariusz `fail`, mutacja i pełny zestaw trzech produktów pozostaj�
 kontrolą po zsynchronizowaniu źródeł. Ta zmiana nie zamyka MP-01, MP-03, wymagań
 100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;
 nie wykonano nowego wydania dla tej poprawki.
+
+
+## §81 — Echo po późnym błędzie bez dodatkowego wpisu historii (2026-11-22)
+
+Trójproduktowy model wykazał różnicę po wysyłce telepatią z wynikiem `lateError`.
+Błąd rozstrzygał bieżącą operację jako nieudaną i usuwał jej `pendingSends`.
+Następne echo było już rozpoznane przez rejestr świadomych komend, ale Mudlet
+traktował je jak zwykłe `keep` i dopisywał dodatkową wiadomość wychodzącą do
+historii. WWW i Dargoth pozostawiają taką linię w oknie gry bez wpisu historii.
+
+Regresja w `tests/lua/test_reactions.lua` używa rzeczywistych `logic.lua`,
+`wiring.lua` i handlerów transportu. Scenariusz obejmuje wysyłkę telepatią,
+błąd bieżącej operacji oraz późne echo tej samej ramki. Na starym produkcie
+lokalny przebieg zakończył się RC=1 i asercją `echo po błędzie nie może dopisać
+dodatkowej wiadomości do historii`. Test wymaga też braku `deleteLine` oraz
+zachowania statusu `failed`.
+
+`logic.handleEcho` rozróżnia teraz zwykłe `keep` od `keep-foreign` dla markera
+bez aktywnego oczekiwania. `wiring.onEcho` pozostawia drugi wynik w oknie gry,
+ale nie wywołuje `appendHistory`. Fokusowy test przechodzi po zmianie; test i
+poprawka stanowią jedną zmianę, a RED nie był wykonywany przez CI.
+
+Kontrole przed commitem: Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture,
+Node 24 72/72, Python 46 testów z jednym planowanym pominięciem rzeczywistego
+Mudleta, higiena 491 plików oraz generowanie i walidacja XML. Manifest produkcji
+ma zaktualizowane bajty i SHA-256 `logic.lua` oraz `wiring.lua`.
+
+Zmiana nie zamyka pełnych sekwencji trzech produktów, MP-01, MP-03, wymagań
+100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje
+1.3.1; nie wykonano nowego wydania dla tej poprawki.

@@ -916,7 +916,8 @@ end
 -- bearer: "szept" (echo "Szepczesz do X:") albo "telepatia" (echo
 -- "Myslisz do X:") — rozni sie tylko notka; dopasowanie po markerze
 -- ramki jest wspolne. Zwraca "hide" (linia zjedzona: kontrolka/pending/
--- powtorny fragment) albo "keep" (notka do historii).
+-- powtorny fragment), "keep" (zwykla linia) albo "keep-foreign"
+-- (rozpoznany marker bez pending: widoczny w grze, bez wpisu historii).
 -- B5: notka zamiast echa szyfrogramu (rp index.ts:2025; raz na msgId,
 -- echa kolejnych fragmentow znikaja cicho — noticedEchoes)
 local function echoNotice(medium, echoTarget)
@@ -963,7 +964,7 @@ function M.handleEcho(echoTarget, payload, medium)
     if noticedEchoes.has(msgId) then return "hide" end
     noticedEchoes.add(msgId)
   end
-  return "keep"
+  return "keep-foreign"
 end
 
 -- Usun wpis lokalnie (F10): ciche usuniecie z historii, clamp licznika.

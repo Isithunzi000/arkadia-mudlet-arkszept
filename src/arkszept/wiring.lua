@@ -735,6 +735,9 @@ local function onEcho(name, payload, medium)
     if type(deleteLine) == "function" then deleteLine() end
     return
   end
+  -- Marker bez aktywnego pending (np. echo po późnym błędzie) zostaje
+  -- widoczny w oknie gry jak w WWW/Dargoth, ale nie tworzy wpisu historii.
+  if verdict == "keep-foreign" then return end
   logic.appendHistory(c, {
     kind = "msg", dir = "out", channel = medium or "szept",
     text = wire.noticeEcho(name, payload),
