@@ -209,12 +209,52 @@ local function execute(id, command)
     if action == "expect_panel" then
       local host = require("arkszept.host")
       waitFor(id, function() return host.isOpen() end)
+    elseif action == "expect_no_overlay" then
+      local host = require("arkszept.host")
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        return host.isOpen() and not (vs.inlineMode or vs.settingsOpen
+          or vs.helpOpen or vs.menuOpen or vs.ttlMenuOpen or vs.sasViewOpen
+          or vs.bearerMenuOpen or vs.pickerOpen or vs.emojiOpen)
+      end)
     elseif action == "expect_add_form" then
       local host = require("arkszept.host")
       local ui = require("arkszept.ui")
       waitFor(id, function()
         return host.isOpen() and ui.viewState().inlineMode == "add"
       end)
+    elseif action == "expect_form_values" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        return ui.viewState().inlineMode == "add" and ui.inlineDirty()
+      end)
+    elseif action == "expect_add_cancelled" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        return ui.viewState().inlineMode == nil and not wiring().find("Native")
+      end)
+    elseif action == "expect_contact_saved" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local c = wiring().find("Native")
+        return c and c.genitive == "nativea" and c.dative == "nativeowi"
+          and ui.activeContact == c and ui.viewState().inlineMode == nil
+      end)
+    elseif action == "expect_contact_list" then
+      local host = require("arkszept.host")
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        return host.isOpen() and ui.activeContact == nil
+          and not (vs.inlineMode or vs.settingsOpen or vs.helpOpen or vs.menuOpen)
+      end)
+    elseif action == "expect_settings" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function() return ui.viewState().settingsOpen == true end)
+    elseif action == "expect_help" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function() return ui.viewState().helpOpen == true end)
     elseif action == "phase_fallback" then
       -- Po stopAll stan to "stopped"; usuniecie binarium trzeba zweryfikowac
       -- nowym probe, a nie czekac biernie na stan "unavailable".

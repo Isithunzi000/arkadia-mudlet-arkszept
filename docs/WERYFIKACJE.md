@@ -3268,3 +3268,45 @@ Mudleta, higiena 491 plików, generowanie i walidacja XML oraz budowa i inspekcj
 historii ani scrolla; nie zamyka wymagań pokrycia, scalenia systemów, mutacji,
 pełnych macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1 i nie ma nowego
 wydania dla tej zmiany testowej.
+
+
+## §84 — Pola, przyciski, warstwy i mutacja kliknięcia (2026-11-23)
+
+Nowy kontrakt `test_ui_fields_cancel_layers_and_negative_click` na starym runnerze
+zakończył się lokalnie RC=1 na braku `expect_no_overlay`. Rozszerzenie runnera i
+test są jedną zmianą. Produkt ani jego zapisany stan nie były ustawiane przez
+adapter; wszystkie zmiany wyszły z klawiatury i myszy X11.
+
+Pojedynczy scenariusz `--ui-smoke` wykonuje teraz kliknięcie w pustą listę i
+wymaga braku każdej warstwy. Następnie otwiera formularz, wpisuje syntetyczne
+`Native`, `Nativea` i `Nativeowi`, zatwierdza każde pole klawiszem Enter zgodnie
+z produkcyjnym mirrorem pól i klika `Anuluj`. Asercja wymaga zamknięcia formy
+i braku kontaktu. Po ponownym otwarciu wpisuje te same wartości i klika `Dodaj`.
+Kontakt musi istnieć z formami `nativea` i `nativeowi`, być aktywny i nie mieć
+otwartej warstwy formularza. Dalej przycisk powrotu otwiera listę, prawdziwe
+kliknięcia otwierają ustawienia i pomoc, a przyciski `Wróć` zamykają obie warstwy.
+Dowodem jest dziewięć zrzutów, w tym negatywne kliknięcie, zapisany kontakt,
+ustawienia, pomoc i końcowy powrót. Zrzut po Enterze pokazuje puste pola, ponieważ
+produkcja czyści je po zapisaniu wartości do mirrora; dokładne wartości dowodzi
+odczyt zapisanego kontaktu.
+
+Kontrolna mutacja zmienia wyłącznie współrzędną pierwszego kliknięcia
+`+ Dodaj kontakt`. Baza przed zakończyła się RC=0. Mutant zakończył się RC=1 na
+ostatniej, niespełnionej komendzie `expect_add_form`, bez wyniku sukcesu. Po
+bajtowym przywróceniu źródła baza końcowa zakończyła się RC=0. SHA-256 runnera
+przed i po to `9efa2e6e70f1c2a166c093dc1d011eb0f494efc9d193f2dc34e8700a7b48fbd1`.
+Walidacja mutanta sprawdza komendę oraz brak jej potwierdzenia, nie polega na
+obecności komunikatu timeoutu w głównym logu. Checkpointy RC czynią kontrolę
+wznowieniową bez powtarzania zakończonych przebiegów.
+
+Przed commitem prawdziwy Mudlet 5.1.1 przeszedł pełny scenariusz pól i warstw.
+Paczka `.mpackage` ma SHA-256
+`44d46dea6e0402048a195981a1d57bed7ebf8acdc05c52098a9de874da40f541`
+i przechodzi inspekcję 68 plików helpera. Szybkie kontrole: Lua 5.1.5 55/55
+plików i 250/250 stanowisk fixture, Node 24 72/72, Python 48 testów z jednym
+planowanym pominięciem rzeczywistego Mudleta, higiena 492 plików, generowanie
+i walidacja XML oraz budowa i inspekcja paczki.
+
+Zmiana nie obejmuje jeszcze rozmowy, reakcji, historii, scrolla, PTT ani fokusu.
+Nie zamyka wymagań pokrycia, scalenia systemów, pełnych macierzy ani fizycznych
+F9B. Wersja pozostaje 1.3.1; nie ma nowego wydania dla tej zmiany testowej.

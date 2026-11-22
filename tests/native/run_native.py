@@ -278,6 +278,22 @@ class NativeRun:
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
         return path
 
+    def click(self, window: str, x: int, y: int) -> None:
+        self.xdotool("mousemove", "--window", window, x, y, "click", 1)
+        time.sleep(0.25)
+
+    def type_form_field(self, window: str, x: int, y: int, text: str) -> None:
+        self.click(window, x, y)
+        self.xdotool("type", "--delay", 60, text)
+        self.xdotool("key", "Return")
+        time.sleep(0.25)
+
+    def type_contact_fields(self, panel: str) -> None:
+        # Współrzędne wynikają z produkcyjnego paintForm: pola co 44 px,
+        # pierwsze pole na y=86; dekoracja okna ma w tym środowisku 26 px.
+        for y, text in ((123, "Native"), (167, "Nativea"), (211, "Nativeowi")):
+            self.type_form_field(panel, 100, y, text)
+
     def run_ui_smoke(self) -> None:
         if not os.environ.get("DISPLAY"):
             raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
@@ -297,19 +313,73 @@ class NativeRun:
 
         panel = self.window_id(r"^arkszeptPanel$")
         geometry = self.window_geometry(panel)
+
+        # Kontrolny klik w pustą listę: żadna warstwa nie może się otworzyć.
+        self.click(panel, 30, 110)
+        time.sleep(0.5)
+        self.command("Alice", "expect_no_overlay", 30)
+        self.screenshot("03-negative-click.png")
+
         self.xdotool("mousemove", "--window", panel, 100, geometry["HEIGHT"] - 14,
             "click", 1)
         self.command("Alice", "expect_add_form", 30)
         self.screenshot("03-after-click.png")
+
+        # Najpierw wpisany formularz anulujemy. Ponowne otwarcie musi zaczynać
+        # od pustych pól, a zapis ma nastąpić dopiero drugim kliknięciem Dodaj.
+        self.type_contact_fields(panel)
+        self.command("Alice", "expect_form_values", 30)
+        self.screenshot("04-fields-entered.png")
+        self.click(panel, 150, 244)
+        self.command("Alice", "expect_add_cancelled", 30)
+
+        self.click(panel, 100, geometry["HEIGHT"] - 14)
+        self.command("Alice", "expect_add_form", 30)
+        self.type_contact_fields(panel)
+        self.command("Alice", "expect_form_values", 30)
+        self.click(panel, 55, 244)
+        self.command("Alice", "expect_contact_saved", 30)
+        self.screenshot("05-contact-added.png")
+
+        # Wracamy do listy przyciskiem produktu. Bez aktywnego kontaktu prawy
+        # przycisk paska otwiera pomoc, a obok niego znajdują się ustawienia.
+        self.click(panel, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.click(panel, geometry["WIDTH"] - 52, 41)
+        self.command("Alice", "expect_settings", 30)
+        self.screenshot("06-settings.png")
+        self.click(panel, 16, 72)
+        self.command("Alice", "expect_contact_list", 30)
+
+        self.click(panel, geometry["WIDTH"] - 24, 41)
+        self.command("Alice", "expect_help", 30)
+        self.screenshot("07-help.png")
+        self.click(panel, 16, 72)
+        self.command("Alice", "expect_contact_list", 30)
+        self.screenshot("08-returned.png")
         self.command("Alice", "save")
         self.close()
 
+        screenshots = [
+            "01-ready.png", "02-panel.png", "03-negative-click.png",
+            "03-after-click.png", "04-fields-entered.png", "05-contact-added.png",
+            "06-settings.png", "07-help.png", "08-returned.png",
+        ]
         result = {
             "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
             "package": self.package_name,
-            "realInput": ["keyboard:/arkszept", "mouse:+ Dodaj kontakt"],
-            "states": ["panel-open", "add-contact-form"],
-            "screenshots": ["01-ready.png", "02-panel.png", "03-after-click.png"],
+            "realInput": [
+                "keyboard:/arkszept", "mouse:negative-empty-list",
+                "mouse:+ Dodaj kontakt", "keyboard:form-fields", "mouse:Anuluj",
+                "mouse:Zapisz kontakt", "mouse:Ustawienia", "mouse:Pomoc",
+                "mouse:Wróć",
+            ],
+            "states": [
+                "panel-open", "negative-click-no-overlay", "add-contact-form",
+                "form-fields-entered", "add-cancelled", "contact-saved",
+                "settings-open", "help-open", "contact-list-returned",
+            ],
+            "screenshots": screenshots,
             "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
             "physicalPlayback": False,
         }

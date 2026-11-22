@@ -24,24 +24,17 @@ Rozszerzenie natywne zatwierdzone 2026-11-23.
    Każda partia ma osobny lokalny dowód RED przed implementacją, raport i osobny
    commit. Wykonany punkt jest usuwany z tej listy po spełnieniu wszystkich dowodów.
 
-   a. **Pola, przyciski i warstwy.** Rozszerzyć pojedynczy scenariusz o kliknięcie
-      poza aktywną kontrolką, które nie może otworzyć formularza, prawdziwe wpisanie
-      nazwy i form gramatycznych, anulowanie, ponowne otwarcie i zapis kontaktu.
-      Następnie kliknąć ustawienia oraz pomoc, sprawdzić właściwy stan warstwy i
-      wrócić przyciskiem UI. Asercje mogą odczytywać stan, ale nie wolno im go
-      ustawiać. Kontrolna mutacja współrzędnej kliknięcia musi dać niezerowy RC;
-      zielona baza przed i po oraz bajtowe przywrócenie źródła są obowiązkowe.
-   b. **Rozmowa, historia i scroll.** Dwa prawdziwe profile parują się kontrolkami.
+   a. **Rozmowa, historia i scroll.** Dwa prawdziwe profile parują się kontrolkami.
       Tekst trafia do kompozera klawiaturą i jest wysyłany przyciskiem. Reakcje i
       pozostałe operacje rozmowy również przechodzą przez UI. Wiadomości do scrolla
       powstają wyłącznie przez produkcyjne wysyłki; historia, `pending` i reakcje
       nie mogą być zasilane bezpośrednio. Sprawdzić kółko myszy, granice przewijania,
       powrót na dół i zrzuty przed oraz po operacji.
-   c. **PTT i fokus.** Użyć rzeczywistych zdarzeń klawiatury X11, osobno naciśnięcia
+   b. **PTT i fokus.** Użyć rzeczywistych zdarzeń klawiatury X11, osobno naciśnięcia
       i zwolnienia, oraz przełączenia fokusu między oknami. Sprawdzić brak utknięcia
       stanu, poprawny cleanup i degradację bez urządzenia. Nie zastępować tym testem
       fizycznego mikrofonu, odsłuchu, sprzętowego PTT ani prób F9B.
-   d. **Pokrycie po gotowym runnerze.** Dopiero po punktach a–c wykonać bazowy raport
+   c. **Pokrycie po gotowym runnerze.** Dopiero po punktach a–b wykonać bazowy raport
       per własny plik, osobno dla linii, funkcji i gałęzi. Uzupełnianie samych
       dowodów pokrycia wymaga kontroli pokrycia i kontrolnej mutacji, nie udawania
       defektu produktu. Pełna końcowa macierz następuje raz na kandydacie.

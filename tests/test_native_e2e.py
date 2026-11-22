@@ -93,6 +93,28 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("scripts/build_mpackage.py", workflow)
         self.assertIn("--ui-smoke", workflow)
 
+    def test_ui_fields_cancel_layers_and_negative_click(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        for marker in (
+            "expect_no_overlay", "expect_form_values", "expect_add_cancelled",
+            "expect_contact_saved", "expect_settings", "expect_help",
+            "expect_contact_list",
+        ):
+            self.assertIn(f'action == "{marker}"', runner)
+        for marker in (
+            "03-negative-click.png", "04-fields-entered.png",
+            "05-contact-added.png", "06-settings.png", "07-help.png",
+            "08-returned.png", "keyboard:form-fields", "mouse:Anuluj",
+            "mouse:Zapisz kontakt", "mouse:Ustawienia", "mouse:Pomoc",
+        ):
+            self.assertIn(marker, orchestrator)
+        self.assertTrue((NATIVE / "mutate_ui_click.py").is_file())
+        mutation = (NATIVE / "mutate_ui_click.py").read_text(encoding="utf-8")
+        for marker in ("baseline-before", "mutant", "baseline-after", "finally",
+                       "sha256", "returncode", "write_bytes"):
+            self.assertIn(marker, mutation)
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.1.x")
     def test_native_mudlet_5_1_1(self):
