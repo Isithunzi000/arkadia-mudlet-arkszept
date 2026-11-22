@@ -115,9 +115,13 @@ local function pollReady()
   if not readyWritten then tempTimer(0.1, pollReady) end
 end
 
-local function pair(id)
-  local c = wiring().addContact(peer, peer == "Bob" and "Boba" or "Alicji",
+local function pairPrepare()
+  return wiring().addContact(peer, peer == "Bob" and "Boba" or "Alicji",
     peer == "Bob" and "Bobowi" or "Alicji")
+end
+
+local function pair(id)
+  local c = pairPrepare()
   if role == "Alice" then
     local frame, err = logic().doPairClick(c)
     assert(frame, tostring(err))
@@ -225,6 +229,9 @@ local function execute(id, command)
         end
         return false
       end)
+    elseif action == "phase_pair_prepare" then
+      pairPrepare()
+      finish(id, true, action)
     elseif action == "phase_pair" then
       pair(id)
     elseif action == "phase_text" or action == "post_restart_text" then

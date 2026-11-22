@@ -3139,6 +3139,24 @@ Kontrole przed commitem: higiena 491 plików, generowanie i walidacja XML, Node 
 72/72 oraz Python 45 testów z jednym planowanym pominięciem rzeczywistego Mudleta.
 Manifest produkcji odzwierciedla bajty i SHA-256 czterech zmienionych modułów.
 
+Po commicie produktu zdalny Native Mudlet E2E dwukrotnie zatrzymał oba profile na
+`initial-003`. Artefakt potwierdził dostarczenie oferty do Boba i brak akceptacji,
+przy pustym `lastIngestError`. Sześć lokalnych, pojedynczych parowań na oficjalnym
+Mudlecie 5.1.1 przeszło, więc nie wykazywały deterministycznego defektu produktu.
+
+Dalsza analiza wykazała wyścig w samym runnerze. Wspólne `phase_pair` dodawało
+kontakt i od razu rozpoczynało parowanie. Gdy Alice wysłała ofertę przed wykonaniem
+`addContact` przez Boba, produkcyjna ścieżka zgodnie z protokołem zignorowała ramkę
+kontrolną od nieznanego nadawcy. Deterministyczny lokalny scenariusz z ofertą Alice
+przed `phase_pair` Boba zakończył się RED: `timeout Bob/phase_pair`. Nowa kontrola
+kontraktu również przeszła RED na starym runnerze, zanim dodano implementację.
+
+Runner wykonuje teraz najpierw wspólne `phase_pair_prepare`, które tworzy kontakty
+w obu profilach i czeka na oba potwierdzenia. Dopiero późniejsze `phase_pair` może
+wysłać ofertę. W wymuszonym niekorzystnym porządku, z półsekundowym wyprzedzeniem
+Alice, parowanie po zmianie zakończyło się GREEN. Nie zmieniono produktu ani zasady
+ignorowania nieznanych ramek kontrolnych; nie uruchamiano pełnego E2E lokalnie.
+
 Centralny scenariusz `fail`, mutacja i pełny zestaw trzech produktów pozostają osobną
 kontrolą po zsynchronizowaniu źródeł. Ta zmiana nie zamyka MP-01, MP-03, wymagań
 100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje 1.3.1;

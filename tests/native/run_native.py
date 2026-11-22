@@ -258,6 +258,7 @@ class NativeRun:
         self.both("phase_fallback")
         install_helpers(self.home)
         self.both("phase_helper")
+        self.both("phase_pair_prepare")
         self.both("phase_pair")
         self.command("Alice", "phase_text native-basic")
         self.command("Bob", "expect_text native-basic")

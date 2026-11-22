@@ -68,6 +68,16 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertNotIn("queue.wav", orchestrator)
         self.assertIn('"queue", "wipe"', orchestrator)
 
+    def test_pair_prepares_both_contacts_before_offer(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        prepare = 'self.both("phase_pair_prepare")'
+        pair = 'self.both("phase_pair")'
+        self.assertIn(prepare, orchestrator)
+        self.assertLess(orchestrator.index(prepare), orchestrator.index(pair))
+        self.assertIn('action == "phase_pair_prepare"', runner)
+        self.assertIn('local function pairPrepare()', runner)
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.1.x")
     def test_native_mudlet_5_1_1(self):
