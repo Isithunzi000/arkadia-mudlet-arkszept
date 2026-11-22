@@ -168,23 +168,24 @@ local function t_handle_send_error_ma_statusy_ctrl()
     "handleSendError")
 end
 
-local function t_delete_1of1_potwierdzany_echem()
+local function t_delete_1of1_usuwany_po_transporcie()
   local body = fnBody(SRC.logic, "doDeleteRemote")
-  body = string.sub(body, 1, 2500)
+  body = string.sub(body, 1, 3000)
   assertIn('kind = "del"', body, "doDeleteRemote (rejestr echa)")
   assertIn("deletingEntries", body, "doDeleteRemote (guard jednego kasowania)")
   assertIn('ctrl = "del"', body, "doDeleteRemote (lastSentRef)")
-  assertNotIn("removeEntry(c, e)", body, "doDeleteRemote")
+  assertIn("entryIndex", body, "doDeleteRemote (pozycja przywracania)")
+  assertIn("removeEntry(c, e)", body, "doDeleteRemote (skuteczny transport)")
+  assertIn("entryRemovedByDelete", body, "doDeleteRemote (znacznik usunięcia)")
 end
 
-local function t_control_echo_del_kasuje_w_on_delivered()
-  -- onDelivered kind "del": dopiero echo kasuje wpis lokalnie
+local function t_control_echo_del_nie_kasuje_ponownie()
+  -- Wpis znika po transporcie. Echo jest wyłącznie techniczną korelacją
+  -- i nie może ponownie usunąć wpisu przywróconego po błędzie DELETE.
   local i = string.find(SRC.logic, 'kind == "del"', 1, true)
   assert(i, "brak gałęzi kind del")
   local frag = string.sub(SRC.logic, i, i + 400)
-  assertIn("removeEntry(host, meta.entry)", frag, "onDelivered kind del")
-  -- onTimeout kind del: zwalnianie oczekiwania obok tekstu timeoutu;
-  -- pierwszy "(brak potwierdzenia z serwera)" w źródle należy do del
+  assertNotIn("removeEntry(host, meta.entry)", frag, "onDelivered kind del")
   local i2 = string.find(SRC.logic, "(brak potwierdzenia z serwera)", 1, true)
   assert(i2, "brak tekstu timeoutu del")
   local frag2 = string.sub(SRC.logic, i2, i2 + 200)
@@ -204,6 +205,6 @@ return function()
   t_lastsentref_ma_ctrl()
   t_akcje_kontrolne_ustawiaja_ctrl()
   t_handle_send_error_ma_statusy_ctrl()
-  t_delete_1of1_potwierdzany_echem()
-  t_control_echo_del_kasuje_w_on_delivered()
+  t_delete_1of1_usuwany_po_transporcie()
+  t_control_echo_del_nie_kasuje_ponownie()
 end

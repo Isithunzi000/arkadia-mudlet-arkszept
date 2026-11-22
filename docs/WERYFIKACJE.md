@@ -3191,3 +3191,38 @@ ma zaktualizowane bajty i SHA-256 `logic.lua` oraz `wiring.lua`.
 Zmiana nie zamyka pełnych sekwencji trzech produktów, MP-01, MP-03, wymagań
 100% pokrycia, scalenia systemów, mutacji ani fizycznych F9B. Wersja pozostaje
 1.3.1; nie wykonano nowego wydania dla tej poprawki.
+
+
+## §82 — DELETE po transporcie i przywracanie po własnym błędzie (2026-11-22)
+
+Trójproduktowy model wykazał różnicę w sekwencji starszy `drop`, późniejszy
+`deleteRemote` z wynikiem `fail`. WWW i Dargoth usuwają lokalny wpis po
+skutecznym transporcie DELETE. Błąd bez adresata rozstrzyga najstarszą
+oczekującą komendę; jeśli jest nią wcześniejsza wiadomość, DELETE pozostaje
+skuteczne i jego wpis nie wraca. Mudlet czekał z lokalnym usunięciem na echo,
+więc zachowywał wpis niezgodnie z referencją.
+
+Regresja w `tests/lua/test_reactions.lua` na starym produkcie zakończyła się
+RC=1 i asercją `wpis znika po skutecznym transporcie DELETE`. Po pierwszej
+poprawce drugi scenariusz wykazał RC=1 na przywracaniu wpisu: błąd samego
+DELETE musi cofnąć wyłącznie jego optymistyczne usunięcie, bez zmiany statusu
+wiadomości i bez drugiego zakończenia operacji. Przypadek obejmuje usunięcie
+środkowego wpisu i przywrócenie go na pierwotnej pozycji.
+
+`doDeleteRemote` usuwa teraz wpis po `sent.ok`, chyba że operacja została już
+oznaczona błędem. Zapisuje pierwotny indeks oraz znacznik usunięcia. Gałąź
+błędu `ctrl == "del"` przywraca dokładnie ten wpis, gdy operacja go usunęła,
+oraz wyrejestrowuje kontrolne echo. Zakończenie operacji jest jednorazowe.
+`onDelivered` nie usuwa wpisu ponownie. Statyczny kontrakt w
+`tests/lua/test_pending_sends.lua` wymaga nowej semantyki; przed usunięciem
+starej gałęzi zakończył się RED na `removeEntry(host, meta.entry)`.
+
+Fokusowe testy obu ścieżek oraz kontroli echa przechodzą po zmianach. Pełny
+oficjalny runner Lua 5.1.5 przechodzi 55/55 plików i 250/250 stanowisk fixture.
+Testy i poprawka stanowią jedną zmianę; wszystkie dowody RED wykonano lokalnie.
+
+Kontrole przed commitem obejmują ponadto higienę 491 plików, generowanie i
+walidację XML, Node 24 oraz Python. Manifest produkcji ma zaktualizowane bajty
+i SHA-256 `logic.lua`. Zmiana nie zamyka pełnych sekwencji trzech produktów,
+MP-01, MP-03, wymagań 100% pokrycia, scalenia systemów, mutacji ani fizycznych
+F9B. Wersja pozostaje 1.3.1; nie wykonano nowego wydania dla tej poprawki.

@@ -410,6 +410,59 @@ local function t_mcdelete_c2_szeregowo()
   assert(#host.history == 0, "C2: wpis grupowy znika gdy wszystkie nogi usuniete")
 end
 
+local function t_delete_po_starszym_bledzie_zachowuje_usuniecie()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  lg.contacts = { peer }
+  local first = lg.sendText(peer, "pierwsza")
+  local target = lg.sendText(peer, "do usunięcia")
+  assert(first and first.ok and target and target.ok, "fixture: dwie wysyłki")
+  assert(#peer.history == 2, "fixture: dwa wpisy historii")
+
+  lg.doDeleteRemote(peer, target.entry)
+  local present = false
+  for _, entry in ipairs(peer.history) do
+    if entry == target.entry then present = true end
+  end
+  assert(not present, "wpis znika po skutecznym transporcie DELETE")
+
+  assert(lg.handleSendError("generic", "szept") == true,
+    "błąd przypisany do najstarszej wysyłki")
+  assert(first.entry.status == "failed",
+    "błąd dotyczy starszej, utraconej wiadomości")
+  for _, entry in ipairs(peer.history) do
+    assert(entry ~= target.entry,
+      "błąd starszej wysyłki nie może przywrócić wpisu usuniętego przez DELETE")
+  end
+  assert(#peer.history == 2 and peer.history[2].kind == "error",
+    "historia zawiera starszą wiadomość i jej błąd, bez wpisu DELETE")
+end
+
+local function t_blad_samego_delete_przywraca_wpis_na_miejsce()
+  local lg = loadLogic()
+  local peer = mkContact("Peer")
+  local before = { dir = "out", text = "przed", status = "delivered" }
+  local target = { counter = 7, dir = "out", text = "cel", status = "delivered" }
+  local after = { dir = "out", text = "po", status = "delivered" }
+  peer.history = { before, target, after }
+  lg.contacts = { peer }
+  local completions = {}
+
+  lg.doDeleteRemote(peer, target, function(ok) completions[#completions + 1] = ok end)
+  assert(#peer.history == 2 and peer.history[1] == before and peer.history[2] == after,
+    "fixture: DELETE usunął środkowy wpis po transporcie")
+  assert(#completions == 1 and completions[1] == true,
+    "fixture: operacja zakończyła się po skutecznym transporcie")
+
+  assert(lg.handleSendError("generic", "szept") == true,
+    "błąd przypisany do DELETE")
+  assert(#peer.history == 3 and peer.history[1] == before
+    and peer.history[2] == target and peer.history[3] == after,
+    "błąd DELETE przywraca dokładnie jego wpis na pierwotnej pozycji")
+  assert(target.status == "delivered", "błąd DELETE nie zmienia statusu wiadomości")
+  assert(#completions == 1, "późny błąd nie kończy operacji drugi raz")
+end
+
 local function t_pozne_echo_po_bledzie_nie_dopisuje_historii()
   local lg = loadLogic()
   local peer = mkContact("Peer")
@@ -480,5 +533,7 @@ return function()
   t_blad_transportu_trafia_do_najstarszej_wysylki()
   t_rejestr_bledow_wysylki_kontrakt()
   t_mcdelete_c2_szeregowo()
+  t_delete_po_starszym_bledzie_zachowuje_usuniecie()
+  t_blad_samego_delete_przywraca_wpis_na_miejsce()
   t_pozne_echo_po_bledzie_nie_dopisuje_historii()
 end

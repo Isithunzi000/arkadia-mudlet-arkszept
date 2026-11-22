@@ -669,9 +669,8 @@ controlEcho = wire.newEchoTracker{
       M.mcDelLegDelivered(meta)
       if meta.resolve then meta.resolve(true) end
     elseif meta and meta.kind == "del" then
-      -- fala D: echo DELETE 1:1 = dopiero teraz kasujemy lokalnie
-      local host = meta.contactName and findContactByName(meta.contactName) or nil
-      if host and meta.entry then removeEntry(host, meta.entry) end
+      -- Wpis zniknal po transporcie. Echo jedynie zamyka korelacje;
+      -- nie wolno tu ponownie usunac wpisu przywroconego po bledzie.
       M.setStatus("Usunięto u rozmówcy — dostarczono do serwera", "success")
       if meta.resolve then meta.resolve(true) end
     elseif meta and meta.kind == "wipe" then
@@ -877,10 +876,26 @@ function M.handleSendError(errKind, bearer)
       .. " — spróbuj ponownie (Sparuj)", "error")
     return true
   end
-  -- fala D: pozostale akcje kontrolne — dedykowany status per akcja,
-  -- zero dotkniecia wpisow historii (wipe juz wyczyscil lokalnie,
-  -- unpair zrobil teardown — skutki optymistyczne zostaja).
+  -- Pozostale akcje kontrolne maja dedykowany status. Blad DELETE cofa
+  -- wylacznie optymistyczne usuniecie tej operacji, na pierwotnej pozycji.
   if ctrl and CTRL_ERROR_MSGS[ctrl] then
+    if ctrl == "del" then
+      local c = findContactByName(contactName)
+      if c and entry and sentRef.entryRemovedByDelete then
+        local present = false
+        for _, item in ipairs(c.history or {}) do
+          if item == entry then present = true break end
+        end
+        if not present then
+          local index = sentRef.entryIndex
+          if type(index) ~= "number" or index < 1 then index = #c.history + 1 end
+          table.insert(c.history, math.min(index, #c.history + 1), entry)
+          sentRef.entryRemovedByDelete = false
+          persistContacts()
+        end
+      end
+      controlEcho.discard(ctlKey(sentRef.msgId or "AAA"))
+    end
     M.setStatus(CTRL_ERROR_MSGS[ctrl] .. tostring(contactName), "error")
     if resolve then resolve(false) end
     return true
@@ -1033,10 +1048,9 @@ end
 
 local deletingEntries = {} -- guard: jeden delete 1:1 w locie na wpis
 
--- "Usun u obu stron" (F10): zdalne kasowanie 1:1 potwierdzone echem
--- (wariant B): wpis znika lokalnie DOPERO w onDelivered kind "del", nie
--- optymistycznie na r.ok. Blad gry (ctrl "del"), timeout kontrolki albo
--- porazka sendFrameLines = wpis zostaje, status "Niedoręczono usunięcie".
+-- "Usun u obu stron" (F10): wpis znika lokalnie po skutecznym
+-- transporcie DELETE. Nie jest to potwierdzenie usunięcia przez rozmówce.
+-- Rozpoznany błąd tej operacji albo porazka sendFrameLines zachowuje wpis.
 function M.doDeleteRemote(c, e, done)
   if not c or not e or not c.machine then
     if done then done(false) end
@@ -1044,7 +1058,10 @@ function M.doDeleteRemote(c, e, done)
   end
   if deletingEntries[e] then return end
   deletingEntries[e] = true
+  local finished = false
   local finish = function(ok)
+    if finished then return end
+    finished = true
     deletingEntries[e] = nil
     if done then done(ok) end
   end
@@ -1056,14 +1073,28 @@ function M.doDeleteRemote(c, e, done)
     return
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
+  local entryIndex = nil
+  for i, item in ipairs(c.history or {}) do
+    if item == e then entryIndex = i break end
+  end
   controlEcho.register(ctlKey(msgId), { kind = "del", contactName = c.name, entry = e, resolve = finish })
-  local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "del", resolve = finish }
+  local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "del",
+    resolve = finish, msgId = msgId, entryIndex = entryIndex }
   local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
     controlEcho.discard(ctlKey(msgId))
     M.setStatus("Błąd wysyłki: " .. tostring(sent.reason), "error")
     finish(false)
+    return
   end
+  if sentRef.failed then
+    finish(false)
+    return
+  end
+  removeEntry(c, e)
+  sentRef.entryRemovedByDelete = true
+  M.setStatus("Wysłano żądanie usunięcia do " .. tostring(c.name), "success")
+  finish(true)
 end
 
 function M.purgeHistory(c, preserveUnseen)
