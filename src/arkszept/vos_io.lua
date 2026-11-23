@@ -42,7 +42,7 @@ function M.new(dependencies)
   end
   local io = { state = "idle", session = nil, error = nil, recording = nil }
 
-  function io:startRecording(options)
+  function io:startRecording(options, callback)
     options = type(options) == "table" and options or {}
     if self.state ~= "idle" then
       return nil, failure("BUSY", "Operacja VoS jest juz aktywna")
@@ -77,11 +77,13 @@ function M.new(dependencies)
       if result and result.data then
         self.state = "recording"
         self.recording = { session = session, mode = mode, data = result.data }
+        if callback then callback(result.data, nil) end
       else
         self.state = "idle"
         self.error = callbackError or failure("RECORD_START", "Nie udalo sie uruchomic nagrywania")
         self.recording = nil
         self.session = nil
+        if callback then callback(nil, self.error) end
       end
     end)
     if not handle then

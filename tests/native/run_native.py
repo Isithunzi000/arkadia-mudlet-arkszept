@@ -76,8 +76,8 @@ def helper_target(home: Path, profile: str) -> Path:
     return home / ".config" / "mudlet" / "profiles" / profile / "helper" / HELPER_ID
 
 
-def install_helpers(home: Path) -> None:
-    source = ROOT / "helper-artifacts" / HELPER_ID
+def install_helpers(home: Path, source: Path | None = None) -> None:
+    source = source or ROOT / "helper-artifacts" / HELPER_ID
     for profile in PROFILES:
         target = helper_target(home, profile)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -94,6 +94,14 @@ def remove_helpers(home: Path) -> None:
             shutil.rmtree(target)
 
 
+def process_alive(pid: int) -> bool:
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
 def wait_file(path: Path, timeout: float = 90) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -106,7 +114,7 @@ def wait_file(path: Path, timeout: float = 90) -> None:
 class NativeRun:
     def __init__(self, mudlet: Path, work: Path, profiles: tuple[str, ...] = PROFILES,
                  package_name: str = "arkadia_mudlet_arkszept.xml",
-                 direct_display: bool = False):
+                 direct_display: bool = False, helpers_source: Path | None = None):
         self.mudlet = mudlet
         self.work = work
         self.home = work / "home"
@@ -120,6 +128,9 @@ class NativeRun:
         self.roles = tuple(profile.removeprefix("F9A-") for profile in profiles)
         self.package_name = package_name
         self.direct_display = direct_display
+        self.helpers_source = helpers_source
+        self.audio_environment: dict[str, str] = {}
+        self.record_fault: str | None = None
 
     def start_server(self) -> int:
         port_file = self.work / "server.port"
@@ -152,6 +163,7 @@ class NativeRun:
             "XDG_DATA_HOME": str(self.home / ".local" / "share"),
             "LIBGL_ALWAYS_SOFTWARE": "1", "QT_LOGGING_RULES": "*.debug=false",
         })
+        env.update(self.audio_environment)
         for profile in self.profiles:
             role = profile.removeprefix("F9A-")
             log_path = self.work / f"mudlet-{self.phase}-{role}.log"
@@ -587,6 +599,197 @@ class NativeRun:
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
         print(json.dumps(result, ensure_ascii=False))
 
+    def record_states(self, role: str) -> list[dict]:
+        directory = (self.home / ".config" / "mudlet" / "profiles"
+                     / f"F9A-{role}" / "arkszept" / "vos")
+        paths = sorted(directory.glob("record-*.state.json"),
+                       key=lambda path: path.stat().st_mtime_ns)
+        return [json.loads(path.read_text("utf-8")) for path in paths]
+
+    def latest_record_state(self, role: str) -> dict:
+        states = self.record_states(role)
+        if not states:
+            raise RuntimeError(f"brak stanu rekordera dla {role}")
+        return states[-1]
+
+    def ui_finish_reasons(self, role: str) -> list[str]:
+        log = (self.control / f"native-{role}.log").read_text("utf-8", errors="replace")
+        prefix = "OBS_VOS_FINISH "
+        return [line[len(prefix):] for line in log.splitlines() if line.startswith(prefix)]
+
+    def configure_ui_ptt(self, panel: str) -> None:
+        geometry = self.window_geometry(panel)
+        self.activate_window(panel)
+        self.click(panel, geometry["WIDTH"] - 52, 41)
+        self.command("Alice", "expect_settings", 30)
+        # Pomiar rzeczywistego okna: bindset y=211..235, PTT y=244..268,
+        # powrot y=82..103. Cele sa srodkami kontrolek, nie wartosciami Lua.
+        self.click(panel, 56, 222)
+        self.command("Alice", "expect_voice_bind_capture", 30)
+        self.xdotool("key", "F5")
+        self.command("Alice", "expect_voice_bind F5", 30)
+        self.click(panel, geometry["WIDTH"] // 2, 256)
+        self.command("Alice", "expect_voice_ptt on", 30)
+        self.screenshot("ptt-01-settings.png")
+        self.click(panel, 16, 92)
+        self.command("Alice", "expect_ui_paired", 30)
+
+    def wait_record_processes_exit(self, states: list[dict]) -> None:
+        pids = {int(state["pid"]) for state in states}
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            remaining = sorted(pid for pid in pids if process_alive(pid))
+            if not remaining:
+                return
+            time.sleep(0.03)
+        raise RuntimeError(f"procesy rekordera nadal zyja: {remaining}")
+
+    def hold_ui_ptt_until_recording(self) -> tuple[str, int]:
+        command_id = self.issue("Alice", "expect_vos_recording F5")
+        done = self.control / "Alice.done"
+        deadline = time.monotonic() + 10
+        presses = 0
+        while time.monotonic() < deadline:
+            self.xdotool("keydown", "F5")
+            presses += 1
+            time.sleep(0.15)
+            lines = done.read_text("utf-8", errors="replace").splitlines() if done.exists() else []
+            matching = [line for line in lines if line.startswith(command_id + " ")]
+            if matching:
+                if " OK " not in matching[-1]:
+                    raise RuntimeError(f"Alice/expect_vos_recording: {matching[-1]}")
+                return command_id, presses
+            process = self.processes.get("Alice")
+            if process and process.poll() is not None:
+                raise RuntimeError(f"Mudlet Alice zakonczyl sie podczas PTT, RC={process.returncode}")
+        raise TimeoutError("timeout Alice/expect_vos_recording podczas powtorzen F5")
+
+    def run_ui_ptt(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        self.audio_environment = {"ARKSZEPT_TEST_CAPTURE": "tone"}
+        if self.record_fault:
+            self.audio_environment["ARKSZEPT_TEST_RECORD_FAULT"] = self.record_fault
+        port = self.start_server()
+        self.prepare_profiles(port)
+        install_helpers(self.home, self.helpers_source)
+        self.start_mudlet()
+        self.both("phase_helper")
+        panels = {role: self.open_ui_panel(role) for role in self.roles}
+        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
+        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+        alice, bob = panels["Alice"], panels["Bob"]
+        self.activate_window(alice)
+        self.click(alice, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.send_ui_pair_offer(alice)
+        bob_geometry = self.window_geometry(bob)
+        self.activate_window(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
+        self.command("Alice", "expect_ui_paired", 30)
+        self.command("Bob", "expect_ui_paired", 30)
+        self.configure_ui_ptt(alice)
+
+        if self.record_fault:
+            self.activate_window(alice)
+            self.xdotool("key", "F5")
+            self.command("Alice", "expect_vos_record_fault brak uprawnien", 30)
+            failed = self.latest_record_state("Alice")
+            if failed.get("status") != "failed" or failed.get("errorCode") != "PERMISSION":
+                raise RuntimeError(f"nieprawidlowa degradacja mikrofonu: {failed}")
+            self.wait_record_processes_exit([failed])
+            self.screenshot("ptt-record-fault.png")
+            self.both("save")
+            self.close()
+            result = {
+                "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+                "realInput": ["mouse:Ustaw bind", "keyboard:F5-capture",
+                              "mouse:PTT", "key:F5"],
+                "states": ["paired-by-controls", "ptt-configured",
+                           "record-permission-denied", "idle-without-send"],
+                "recordStatus": failed["status"], "recordError": failed["errorCode"],
+                "recordProcessesExited": True,
+                "screenshots": ["ptt-01-settings.png", "ptt-record-fault.png"],
+                "server": "synthetic Telnet/GMCP", "syntheticCapture": True,
+                "syntheticRecordFault": self.record_fault,
+                "physicalMicrophone": False, "physicalPlayback": False,
+            }
+            (self.work / "native-ui-record-fault-result.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+            print(json.dumps(result, ensure_ascii=False))
+            return
+
+        self.activate_window(alice)
+        # Powtorzenia keydown podtrzymuja produkcyjny watchdog Mudleta i sa
+        # konczone natychmiast po zaobserwowaniu nagrania. Nie ma bezposredniej
+        # zmiany stanu produktu ani wstrzykiwania ramki.
+        _, keydown_presses = self.hold_ui_ptt_until_recording()
+        self.screenshot("ptt-02-keydown.png")
+        self.xdotool("keyup", "F5")
+        self.command("Alice", "expect_vos_preview", 90)
+        finish_reasons = self.ui_finish_reasons("Alice")
+        if finish_reasons != ["keyup"]:
+            raise RuntimeError(f"nieprawidlowy powod zakonczenia PTT: {finish_reasons}")
+        states = self.record_states("Alice")
+        if len(states) != 1:
+            raise RuntimeError(f"PTT uruchomil {len(states)} sesji zamiast jednej: {states}")
+        released = states[0]
+        if released.get("status") != "stopped" or released.get("reason") != "ptt-release":
+            raise RuntimeError(f"nieprawidlowy koniec PTT: {released}")
+        self.screenshot("ptt-03-release.png")
+        geometry = self.window_geometry(alice)
+        self.click(alice, 211, geometry["HEIGHT"] - 16)
+        self.command("Alice", "expect_vos_idle", 30)
+
+        self.activate_window(alice)
+        _, focus_keydown_presses = self.hold_ui_ptt_until_recording()
+        self.screenshot("ptt-04-focus-recording.png")
+        bob_main = self.window_id(r"^F9A-Bob - Mudlet 5[.]1[.]", "Bob")
+        self.activate_window(bob_main)
+        self.command("Alice", "expect_vos_preview", 90)
+        finish_reasons = self.ui_finish_reasons("Alice")
+        if finish_reasons != ["keyup", "blur"]:
+            raise RuntimeError(f"nieprawidlowy powod zakonczenia po utracie fokusu: {finish_reasons}")
+        self.xdotool("keyup", "F5")
+        states = self.record_states("Alice")
+        if len(states) != 2:
+            raise RuntimeError(f"oczekiwano dwoch sesji PTT i fokusu: {states}")
+        focused = states[-1]
+        if focused.get("status") != "stopped" or focused.get("reason") != "focus-lost":
+            raise RuntimeError(f"nieprawidlowy koniec po utracie fokusu: {focused}")
+        self.wait_record_processes_exit(states)
+        self.screenshot("ptt-05-focus-preview.png")
+        self.activate_window(alice)
+        geometry = self.window_geometry(alice)
+        self.click(alice, 211, geometry["HEIGHT"] - 16)
+        self.command("Alice", "expect_vos_idle", 30)
+        self.both("save")
+        self.close()
+
+        result = {
+            "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+            "package": self.package_name,
+            "realInput": ["mouse:Ustaw bind", "keyboard:F5-capture",
+                          "mouse:PTT", "keydown:F5", "keyup:F5", "mouse:Anuluj VoS",
+                          "keydown:F5", "window-focus:Alice->Bob", "keyup:F5",
+                          "mouse:Anuluj VoS"],
+            "states": ["paired-by-controls", "ptt-configured", "keydown-recording",
+                       "keyup-preview", "preview-cancelled", "focus-recording",
+                       "focus-lost-preview", "focus-preview-cancelled"],
+            "recordReason": released["reason"], "keydownPresses": keydown_presses,
+            "uiFinishReasons": finish_reasons,
+            "focusRecordReason": focused["reason"],
+            "focusKeydownPresses": focus_keydown_presses,
+            "recordSessions": len(states), "recordProcessesExited": True,
+            "screenshots": ["ptt-01-settings.png", "ptt-02-keydown.png", "ptt-03-release.png",
+                            "ptt-04-focus-recording.png", "ptt-05-focus-preview.png"],
+            "server": "synthetic Telnet/GMCP", "syntheticCapture": True,
+            "physicalMicrophone": False, "physicalPlayback": False,
+        }
+        (self.work / "native-ui-ptt-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        print(json.dumps(result, ensure_ascii=False))
+
     def run(self) -> None:
         port = self.start_server()
         self.prepare_profiles(port)
@@ -595,7 +798,7 @@ class NativeRun:
         self.start_mudlet()
 
         self.both("phase_fallback")
-        install_helpers(self.home)
+        install_helpers(self.home, self.helpers_source)
         self.both("phase_helper")
         self.both("phase_pair_prepare")
         self.both("phase_pair")
@@ -627,7 +830,7 @@ class NativeRun:
         self.both("stop_helper")
         remove_helpers(self.home)
         self.both("phase_fallback")
-        install_helpers(self.home)
+        install_helpers(self.home, self.helpers_source)
         self.both("phase_helper")
         self.both("save")
         self.close()
@@ -651,17 +854,23 @@ def main() -> int:
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--ui-smoke", action="store_true")
     parser.add_argument("--ui-conversation", action="store_true")
+    parser.add_argument("--ui-ptt", action="store_true")
+    parser.add_argument("--helpers-dir", type=Path)
+    parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
-    if args.ui_smoke and args.ui_conversation:
+    if args.record_fault and not args.ui_ptt:
+        parser.error("--record-fault wymaga --ui-ptt")
+    if sum((args.ui_smoke, args.ui_conversation, args.ui_ptt)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
-    native_ui = args.ui_smoke or args.ui_conversation
+    native_ui = args.ui_smoke or args.ui_conversation or args.ui_ptt
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
             else "arkadia_mudlet_arkszept.xml",
-        direct_display=native_ui)
+        direct_display=native_ui, helpers_source=args.helpers_dir)
+    runner.record_fault = args.record_fault
     try:
         version = subprocess.run(["xvfb-run", "-a", str(args.mudlet), "--version"], text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True).stdout
@@ -671,6 +880,8 @@ def main() -> int:
             runner.run_ui_smoke()
         elif args.ui_conversation:
             runner.run_ui_conversation()
+        elif args.ui_ptt:
+            runner.run_ui_ptt()
         else:
             runner.run()
         return 0

@@ -2321,12 +2321,16 @@ function M.attach()
     registerAnonymousEventHandler("sysWindowResizeEvent", function()
       if winCreated and openState then M.repaint() end
     end)
-    registerAnonymousEventHandler("sysProfileFocusChangeEvent", function(_, focused)
+    local function onFocusChange(_, focused)
       if focused == false then
         ui.onWindowBlur()
         M.repaint()
       end
-    end)
+    end
+    registerAnonymousEventHandler("sysProfileFocusChangeEvent", onFocusChange)
+    -- Mudlet 5.1 rozroznia fokus calej aplikacji od fokusu profilu.
+    -- Rejestracja nazwy zdarzenia jest bezpieczna takze w Mudlet 5.0.1.
+    registerAnonymousEventHandler("sysApplicationFocusChangeEvent", onFocusChange)
     registerAnonymousEventHandler("sysDropEvent", function(_, path)
       if type(path) == "string" and path ~= "" then
         ui.vosProcessFile(path)

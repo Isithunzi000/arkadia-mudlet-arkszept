@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -96,11 +97,11 @@ class TestProductionCLI(unittest.TestCase):
             self.assertFalse(Path(result).exists())
         return stdout_result
 
-    def start_record(self, session, max_ms=5000, extra=()):
+    def start_record(self, session, max_ms=5000, extra=(), bind="F2"):
         result = self.dir / (session + "-start.json")
         response = self.run_cli(
             "record", "start", "--session", session, "--dir", self.dir,
-            "--max-ms", max_ms, "--bind", "F2", *extra, result=result)
+            "--max-ms", max_ms, "--bind", bind, *extra, result=result)
         self.sessions.add(session)
         data = response["data"]
         self.assertEqual(data["session"], session)
@@ -434,6 +435,43 @@ class TestProductionCLI(unittest.TestCase):
         started = self.start_record("ptt-release", extra=("--ptt",))
         stopped = self.wait_for_record_stop("ptt-release")
         self.assertEqual(stopped["reason"], "ptt-release")
+        deadline = time.monotonic() + 3
+        while process_alive(started["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(process_alive(started["pid"]))
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and os.environ.get("DISPLAY"),
+                         "wymaga rzeczywistego monitora X11")
+    def test_17a_ptt_mala_nazwa_f5_jest_rozpoznawana_w_linux(self):
+        subprocess.run(["xdotool", "keydown", "F5"], check=True, env=self.env)
+        repeat = subprocess.Popen(
+            ["bash", "-c", "for i in {1..20}; do xdotool keydown F5; sleep 0.1; done"],
+            env=self.env)
+        try:
+            started = self.start_record("ptt-f5-linux", extra=("--ptt",), bind="f5")
+            self.assertEqual(repeat.wait(timeout=5), 0)
+        finally:
+            if repeat.poll() is None:
+                repeat.kill()
+                repeat.wait(timeout=5)
+            subprocess.run(["xdotool", "keyup", "F5"], check=True, env=self.env)
+        stopped = self.wait_for_record_stop("ptt-f5-linux")
+        self.assertEqual(stopped["reason"], "ptt-release")
+        deadline = time.monotonic() + 3
+        while process_alive(started["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(process_alive(started["pid"]))
+
+    def test_17b_syntetyczny_ton_ma_niezerowe_probki(self):
+        self.env["ARKSZEPT_TEST_CAPTURE"] = "tone"
+        started = self.start_record("synthetic-tone")
+        time.sleep(0.08)
+        stopped = self.stop_record("synthetic-tone", "test")["data"]
+        with wave.open(stopped["output"], "rb") as wav:
+            self.assertEqual(wav.getframerate(), 8000)
+            self.assertGreater(wav.getnframes(), 0)
+            self.assertTrue(any(wav.readframes(wav.getnframes())),
+                            "syntetyczny ton zawiera sama cisze")
         deadline = time.monotonic() + 3
         while process_alive(started["pid"]) and time.monotonic() < deadline:
             time.sleep(0.02)

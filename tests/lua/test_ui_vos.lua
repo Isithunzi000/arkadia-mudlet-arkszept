@@ -61,6 +61,46 @@ test("PTT ignoruje powtorki a blur zatrzymuje aktywna sesje", function()
   eq(ui.vosPttUp("F5"), false, "blur jest idempotentny wobec keyup")
 end)
 
+test("blad startu mikrofonu zdejmuje PTT i wraca do UI", function()
+  local f = fixture()
+  local calls = {}
+  local runtime = {}
+  function runtime:supports(name) return name == "captureApi" end
+  function runtime:run(args, options, callback)
+    calls[#calls + 1] = { args = args, options = options, callback = callback }
+    return { resultPath = "/tmp/record-start.json" }
+  end
+  local adapter = require("arkszept.vos_io").new({
+    runtime = runtime, directory = "/profil/arkszept/vos",
+  })
+  local controller = require("arkszept.vos_controller").new({
+    io = adapter, directory = "/profil/arkszept/vos",
+  })
+  ui.setVosController(controller)
+  eq(ui.vosPttDown("F5", false), true)
+  eq(ui.viewState().vosRecording, true)
+  eq(ui.viewState().vosPttActive, true)
+  eq(#calls, 1)
+
+  calls[1].callback(nil, { code = "PERMISSION", message = "brak uprawnien do mikrofonu" })
+  local state = ui.viewState()
+  eq(adapter.state, "idle")
+  eq(controller.recording, false)
+  eq(state.vosRecording, false)
+  eq(state.vosPreparing, false)
+  eq(state.vosPreview, nil)
+  eq(state.vosPttActive, false)
+  assert(ui.status.text:find("brak uprawnien do mikrofonu", 1, true))
+  eq(ui.vosPttUp("F5"), false)
+  eq(#f.sent, 0)
+
+  eq(ui.vosPttDown("F5", false), true, "po bledzie wolno rozpoczac ponownie")
+  eq(#calls, 2)
+  calls[2].callback({ data = { session = "vos-2" } }, nil)
+  eq(adapter.state, "recording")
+  eq(ui.viewState().vosRecording, true)
+end)
+
 test("plik uzywa wspolnego pipeline i cooldown blokuje wejscie", function()
   local f = fixture()
   eq(ui.vosProcessFile("/wejscie/a.mp3"), true)

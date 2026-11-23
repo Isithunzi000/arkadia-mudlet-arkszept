@@ -23,15 +23,10 @@ Rozszerzenie natywne zatwierdzone 2026-11-23.
    Nie omijają UI przez bezpośrednie wywołania logiki ani zapis stanu produktu.
    Każda partia ma osobny lokalny dowód RED przed implementacją, raport i osobny
    commit. Wykonany punkt jest usuwany z tej listy po spełnieniu wszystkich dowodów.
-
-   a. **PTT i fokus.** Użyć rzeczywistych zdarzeń klawiatury X11, osobno naciśnięcia
-      i zwolnienia, oraz przełączenia fokusu między oknami. Sprawdzić brak utknięcia
-      stanu, poprawny cleanup i degradację bez urządzenia. Nie zastępować tym testem
-      fizycznego mikrofonu, odsłuchu, sprzętowego PTT ani prób F9B.
-   b. **Pokrycie po gotowym runnerze.** Dopiero po punkcie a wykonać bazowy raport
-      per własny plik, osobno dla linii, funkcji i gałęzi. Uzupełnianie samych
-      dowodów pokrycia wymaga kontroli pokrycia i kontrolnej mutacji, nie udawania
-      defektu produktu. Pełna końcowa macierz następuje raz na kandydacie.
+   a. **Pokrycie.** Wykonać bazowy raport osobno dla linii, funkcji i
+      gałęzi. Uzupełnianie samych dowodów pokrycia wymaga kontroli pokrycia i
+      kontrolnej mutacji, nie udawania defektu produktu. Pełna końcowa macierz
+      następuje raz na kandydacie.
 6. Kolejność dalszej pracy: uruchomienie AppImage, runner natywny, bazowy raport
    pokrycia per plik, pełniejsza współpraca trzech produktów i mediów, pozostałe
    różnice produktu, scalone pokrycie systemów, końcowe macierze, próby F9B i wydanie.

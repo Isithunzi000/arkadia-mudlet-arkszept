@@ -44,6 +44,18 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("helper-artifacts/linux-x86_64", workflow)
         self.assertIn("arkszept-audio\" probe", workflow)
 
+    def test_native_workflow_separates_production_and_test_helpers(self):
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        self.assertIn("-DARKSZEPT_TEST_HOOKS=OFF", workflow)
+        self.assertIn("-DARKSZEPT_TEST_HOOKS=ON", workflow)
+        self.assertIn('ARKSZEPT_RELEASE_BIN="$PWD/helper/ha0/build-ci/arkszept-audio"', workflow)
+        self.assertIn('--output "$RUNNER_TEMP/arkszept-helper-on"', workflow)
+        self.assertEqual(workflow.count('--helpers-dir "$RUNNER_TEMP/arkszept-helper-on"'), 2)
+        self.assertIn("--ui-ptt", workflow)
+        self.assertIn("--record-fault permission", workflow)
+        self.assertIn("/tmp/arkszept-f9a-native-ptt", workflow)
+        self.assertIn("/tmp/arkszept-f9a-native-record-fault", workflow)
+
     def test_restart_marker_has_one_shared_path(self):
         runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
         orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
@@ -157,6 +169,116 @@ class NativeE2EContractTest(unittest.TestCase):
                        "--ui-conversation", "expect_ui_reaction out native-ui-001",
                        "restoredByteForByte"):
             self.assertIn(marker, mutation)
+
+    def test_ui_ptt_uses_separate_native_keydown_and_keyup(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        for marker in (
+            "--ui-ptt", "run_ui_ptt", '"keydown", "F5"', '"keyup", "F5"',
+            "native-ui-ptt-result.json",
+        ):
+            self.assertIn(marker, orchestrator)
+
+    def test_ui_ptt_stops_keydown_repeats_after_native_recording(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import Mock
+        from tests.native.run_native import NativeRun
+
+        with TemporaryDirectory() as directory:
+            runner = object.__new__(NativeRun)
+            runner.control = Path(directory)
+            runner.issue = Mock(return_value="ptt-001")
+            runner.xdotool = Mock()
+            runner.processes = {}
+
+            def observe_after_third_press(*args):
+                if runner.xdotool.call_count == 3:
+                    (runner.control / "Alice.done").write_text(
+                        "ptt-001 OK wait\n", encoding="utf-8")
+
+            runner.xdotool.side_effect = observe_after_third_press
+            with unittest.mock.patch("tests.native.run_native.time.sleep", return_value=None):
+                command_id, presses = runner.hold_ui_ptt_until_recording()
+
+            self.assertEqual(command_id, "ptt-001")
+            self.assertEqual(presses, 3)
+            self.assertEqual(runner.xdotool.call_args_list,
+                             [unittest.mock.call("keydown", "F5")] * 3)
+            runner.issue.assert_called_once_with("Alice", "expect_vos_recording F5")
+
+    def test_ui_ptt_covers_native_record_permission_failure(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        for marker in (
+            '"--record-fault"', '"PERMISSION"', 'expect_vos_record_fault',
+            'native-ui-record-fault-result.json', '"recordProcessesExited": True',
+        ):
+            self.assertIn(marker, orchestrator)
+        self.assertIn('ui.status.text:find(argument, 1, true)', runner)
+
+    def test_ui_ptt_covers_real_focus_and_recorder_cleanup(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        for marker in (
+            'self.activate_window(bob_main)', '"focus-lost"',
+            'ptt-05-focus-preview.png', 'wait_record_processes_exit',
+            '"focus-preview-cancelled"',
+        ):
+            self.assertIn(marker, orchestrator)
+
+    def test_native_focus_distinguishes_application_event_from_ptt_watchdog(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        host = (ROOT / "src" / "arkszept" / "host.lua").read_text(encoding="utf-8")
+        for marker in (
+            'self.activate_window(bob_main)', '"uiFinishReasons"',
+            'finish_reasons != ["keyup", "blur"]',
+        ):
+            self.assertIn(marker, orchestrator)
+        for marker in (
+            'OBS_VOS_FINISH', 'OBS_APPLICATION_FOCUS',
+            'return originalFinish(self, reason, done)',
+            'registerAnonymousEventHandler("sysApplicationFocusChangeEvent", function(_, focused)',
+        ):
+            self.assertIn(marker, runner)
+        self.assertIn(
+            'registerAnonymousEventHandler("sysApplicationFocusChangeEvent", onFocusChange)',
+            host,
+        )
+
+    def test_native_ptt_uses_audible_deterministic_capture(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        self.assertIn('{"ARKSZEPT_TEST_CAPTURE": "tone"}', orchestrator)
+        self.assertNotIn('{"ARKSZEPT_TEST_CAPTURE": "silence"}', orchestrator)
+
+    def test_native_ptt_timeout_reports_observed_vos_state(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        for marker in (
+            "local function waitFor(id, predicate, timeout, detail)",
+            'log("STAN_VOS " .. detail())',
+            '"recording=" .. tostring(vs.vosRecording)',
+            '" io=" .. tostring(M.vosIo and M.vosIo.state)',
+        ):
+            self.assertIn(marker, runner)
+
+    def test_ptt_settings_targets_measured_native_controls(self):
+        from unittest.mock import Mock, call
+        from tests.native.run_native import NativeRun
+
+        runner = object.__new__(NativeRun)
+        runner.window_geometry = Mock(return_value={"WIDTH": 450})
+        runner.activate_window = Mock()
+        runner.click = Mock()
+        runner.command = Mock(return_value="ok")
+        runner.xdotool = Mock()
+        runner.screenshot = Mock()
+
+        runner.configure_ui_ptt("alice-window")
+
+        self.assertEqual(runner.click.call_args_list, [
+            call("alice-window", 398, 41),
+            call("alice-window", 56, 222),
+            call("alice-window", 225, 256),
+            call("alice-window", 16, 92),
+        ])
 
     def test_pair_offer_targets_native_button_center(self):
         from unittest.mock import Mock

@@ -63,6 +63,7 @@ static bool linuxKeyDown(Display* display, const std::string& key, char keys[32]
     if (key == "space") name = "space";
     else if (key == "enter") name = "Return";
     else if (key == "esc") name = "Escape";
+    else if (key.size() > 1 && key[0] == 'f') name = "F" + key.substr(1);
     else if (key.size() == 1 && std::isalpha(static_cast<unsigned char>(key[0]))) name = key;
     KeySym symbol = XStringToKeysym(name.c_str());
     require(symbol != NoSymbol, "nieobslugiwany klawisz PTT: " + key, "ARGUMENT", 2);

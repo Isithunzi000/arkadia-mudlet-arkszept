@@ -3472,3 +3472,68 @@ zmienia kodu produktu ani wersji 1.3.1 i nie tworzy nowego wydania. PTT, fokus,
 pokrycie, dalsze macierze i fizyczne F9B pozostają osobnym zakresem po zielonym
 zdalnym CI tej poprawki.
 
+## §88 — Natywne PTT, fokus aplikacji i degradacja mikrofonu (2026-11-23)
+
+Scenariusz `--ui-ptt` używa dwóch niezależnych procesów oficjalnego Mudleta 5.1.1,
+izolowanych katalogów domowych i syntetycznego serwera Telnet/GMCP. Parowanie oraz
+konfiguracja PTT odbywają się przez produkcyjne kontrolki. `xdotool` dostarcza osobne
+`keydown:F5`, `keyup:F5` i rzeczywistą zmianę fokusu okna Alice na Bob. Rozróżnienie
+paneli po PID procesu zapobiega sterowaniu niewłaściwym profilem. Zwolnienie klawisza
+kończy pierwsze nagranie i otwiera obowiązkowy podgląd; drugie kończy się po utracie
+fokusu. Oba podglądy są anulowane produkcyjnym przyciskiem, bez wysyłki głosu.
+Deterministyczny ton 8 kHz przechodzi przez rzeczywisty pipeline nagrania, WAV i
+podglądu. Wartości `recordSessions=2` opisują dwie role sesji, nie wymóg kolejnych
+identyfikatorów.
+
+Nowa regresja błędu startu mikrofonu zakończyła się na starym kodzie lokalnym RED
+z RC=1 w `tests/lua/test_ui_vos.lua`: po asynchronicznym błędzie stan nagrywania
+pozostawał aktywny (`true ~= false`). `vos_io:startRecording` przekazuje teraz wynik
+lub błąd startu do kontrolera. Kontroler zdejmuje stan nagrywania, a UI czyści
+`vosRecording` i `vosPttKey`, pokazuje błąd oraz odrysowuje widok. Po poprawce test
+zakończył się GREEN: 8/8 grup UI VoS, a pełny zestaw Lua przeszedł 55/55 plików.
+Natywna odmowa `PERMISSION` zakończyła się RC=0: helper i kontroler wróciły do `idle`,
+UI nie miało aktywnego nagrywania, przygotowania, podglądu ani PTT, historia nie
+zawierała wpisu głosowego, a wszystkie procesy nagrywania zakończyły działanie.
+
+Pierwsza natywna asercja fokusu była nieskuteczna: sam podgląd mógł powstać przez
+watchdog PTT, więc usunięcie zakończenia po `blur` nadal dawało RC=0. Dodano
+obserwator `OBS_VOS_FINISH` oraz osobne obserwacje zdarzeń profilu i aplikacji.
+Wymagana sekwencja to dokładnie `['keyup', 'blur']`. Wzmocniony pomiar wykazał na
+starym produkcie RC=1 i `['keyup', 'keyup']`: zdarzenie zmiany aktywnego profilu nie
+opisywało utraty fokusu całej aplikacji. Test integracyjny Lua dał RED 54/55 plików.
+Produkcja obsługuje obecnie zarówno `sysProfileFocusChangeEvent`, jak i
+`sysApplicationFocusChangeEvent`; sama rejestracja nazwy zdarzenia pozostaje
+bezpieczna dla minimalnego Mudleta 5.0.1. Po poprawce Lua osiągnęła GREEN 55/55,
+a natywny wynik potwierdził `uiFinishReasons=['keyup','blur']`,
+`focusRecordReason='focus-lost'` oraz zakończenie procesów nagrywania.
+
+Dwie kontrolne mutacje sprawdziły odrębnie zwolnienie PTT i utratę fokusu. Baza przed
+i po mutacjach zakończyła się RC=0 z sekwencją `['keyup','blur']`. Mutant bez
+`finishVosRecording('keyup')` oraz mutant bez `finishVosRecording('blur')` zakończyły
+się RC=1 dokładnie na `timeout Alice/expect_vos_preview po 90s`. Dodatkowe sygnatury
+potwierdziły aktywne nagrywanie w UI oraz obserwację odpowiednio `ptt-release` i
+`focus-lost` przez helper. Oba źródła przywrócono bajtowo; SHA-256 `src/arkszept/ui.lua`
+przed i po to `9c5ffd3460e719192b0585e4984444d3d24170eb9e6357fc7c054306ab0a83e0`.
+Nie uznano pierwszego, zamaskowanego przebiegu fokusu za wykrytą mutację.
+
+Helper testowy ON zakończył 42/42 testy. Osobno zbudowany produkcyjny helper OFF
+przeszedł `test_release_binary.py`; nie zawiera `ARKSZEPT_TEST_`, opóźnionych zdarzeń
+testowych ani testowego zawieszenia startu. Workflow buduje OFF jako artefakt produktu,
+a ON jako osobny artefakt wyłącznie dla dwóch kroków natywnych: PTT z fokusem oraz
+degradacji po odmowie dostępu do mikrofonu. Test kontraktu wymaga obu wariantów i
+odrębnych katalogów wyjściowych.
+
+Po odtworzeniu kandydata i sprawdzeniu każdego źródła względem zdalnego drzewa końcowe
+kontrole dały: Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture, Node 24 72/72,
+Python 60 testów z jednym planowanym pominięciem rzeczywistego Mudleta, testy pakowania
+14/14 oraz higienę 495 plików bez trafień listy zabronionych nazw. Generowanie i
+walidacja XML, budowa oraz inspekcja `.mpackage` zakończyły się RC=0. Paczka ma SHA-256
+`4ee247b726ea133911f6002d9ffbe6945399ae5628313649b665fe75e8930f90`,
+a XML `0a2e56e772ed204392742c68b59a2c1411fabde3a5005160e4f6c5f290d9428a`.
+Inspekcja potwierdza 70 plików helpera, manifest SHA-256 i prawidłowe bity POSIX.
+
+Dowód nie obejmuje fizycznego mikrofonu, rzeczywistego odsłuchu, sprzętowego PTT,
+fizycznego fokusu ani żywej Arkadii; pozostają one w F9B. Nie zamyka też pomiaru i
+uzupełniania pokrycia, dalszej współpracy trzech produktów, scalonych systemów ani
+końcowej pełnej macierzy. Wersja pozostaje 1.3.1; ta zmiana nie tworzy nowego wydania.
+

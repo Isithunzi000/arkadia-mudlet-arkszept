@@ -263,13 +263,14 @@ static uint64_t spawnRecorder(const Arguments& args, const RecordPaths& paths,
 #endif
 }
 
-static bool syntheticCaptureEnabled() {
+static std::string syntheticCaptureMode() {
 #ifdef ARKSZEPT_TEST_HOOKS
     const char* value = std::getenv("ARKSZEPT_TEST_CAPTURE");
-    return value && std::string(value) == "silence";
-#else
-    return false;
+    if (value && (std::string(value) == "silence" || std::string(value) == "tone")) {
+        return value;
+    }
 #endif
+    return "";
 }
 
 static std::string testRecordFault() {
@@ -296,8 +297,8 @@ static void runRecorder(const Arguments& args, const RecordPaths& paths,
     Capture capture{{}, {}, static_cast<size_t>(maxMs * 8)};
     ma_device device;
     bool deviceInitialized = false;
-    bool synthetic = syntheticCaptureEnabled();
-    if (!synthetic) {
+    const std::string synthetic = syntheticCaptureMode();
+    if (synthetic.empty()) {
         ma_device_config config = ma_device_config_init(ma_device_type_capture);
         config.capture.format = ma_format_s16;
         config.capture.channels = 1;
@@ -338,11 +339,21 @@ static void runRecorder(const Arguments& args, const RecordPaths& paths,
                 writeRecordState(paths, "recording", processId(), started, maxMs, samples);
                 lastUpdate = now;
             }
-            if (synthetic) {
+            if (!synthetic.empty()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 std::lock_guard<std::mutex> lock(capture.mutex);
                 size_t count = std::min<size_t>(40, capture.limit - capture.samples.size());
-                capture.samples.insert(capture.samples.end(), count, 0);
+                if (synthetic == "tone") {
+                    size_t offset = capture.samples.size();
+                    for (size_t i = 0; i < count; ++i) {
+                        size_t at = offset + i;
+                        double value = 9000.0 * std::sin(2.0 * M_PI * 440.0 * at / 8000.0)
+                                     + 5000.0 * std::sin(2.0 * M_PI * 880.0 * at / 8000.0);
+                        capture.samples.push_back(static_cast<int16_t>(std::llround(value)));
+                    }
+                } else {
+                    capture.samples.insert(capture.samples.end(), count, 0);
+                }
             } else {
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }

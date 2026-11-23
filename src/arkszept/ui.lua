@@ -2308,10 +2308,19 @@ local function startVosRecording(options)
   if entryErr then setStatus(entryErr); return nil, entryErr end
   options = options or {}
   local _, mode = vosTargets()
+  local callbackErr = nil
   local session, err = vosController:startRecording({
     mode = mode, ptt = options.ptt == true, watchFocus = true,
     bind = options.bind or "F5", dietPlan = currentVosDietPlan(),
-  })
+  }, function(_, startErr)
+    if not startErr then return end
+    callbackErr = startErr
+    vosRecording = false
+    vosPttKey = nil
+    setStatus(startErr.message or tostring(startErr))
+    notify("vos")
+  end)
+  if callbackErr then return nil, callbackErr end
   if not session then
     setStatus(err and err.message or tostring(err or "Nie udało się rozpocząć nagrywania"))
     return nil, err

@@ -52,10 +52,24 @@ jobs:
           cmake -S helper/ha0 -B helper/ha0/build-ci \
             -DCMAKE_BUILD_TYPE=Release -DARKSZEPT_TEST_HOOKS=OFF "${args[@]}"
           cmake --build helper/ha0/build-ci --parallel 2
+          ARKSZEPT_RELEASE_BIN="$PWD/helper/ha0/build-ci/arkszept-audio" \
+            python3 helper/ha0/test_release_binary.py
           rm -rf helper-artifacts/linux-x86_64
           python3 scripts/bundle_helper.py --platform linux \
             --binary helper/ha0/build-ci/arkszept-audio --output helper-artifacts/linux-x86_64
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$PWD/helper-artifacts/linux-x86_64/arkszept-audio" probe
+
+      - name: Osobny helper testowy ON dla PTT i degradacji
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r line; do args+=("-D$line"); done < <(grep -E '^[A-Z0-9_]+=' "$RUNNER_TEMP/deps-output.txt")
+          cmake -S helper/ha0 -B "$RUNNER_TEMP/arkszept-helper-on-build" \
+            -DCMAKE_BUILD_TYPE=Release -DARKSZEPT_TEST_HOOKS=ON "${args[@]}"
+          cmake --build "$RUNNER_TEMP/arkszept-helper-on-build" --parallel 2
+          python3 scripts/bundle_helper.py --platform linux \
+            --binary "$RUNNER_TEMP/arkszept-helper-on-build/arkszept-audio" \
+            --output "$RUNNER_TEMP/arkszept-helper-on"
 
       - name: Oficjalny Mudlet 5.1.1 AppImage
         run: |
@@ -85,6 +99,21 @@ jobs:
           xvfb-run -a -s "-screen 0 1400x900x24" \
             python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
             --ui-conversation --work-dir /tmp/arkszept-f9a-native-conversation
+
+      - name: PTT i utrata fokusu przez prawdziwe zdarzenia X11
+        run: |
+          xvfb-run -a -s "-screen 0 1400x900x24" \
+            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
+            --ui-ptt --helpers-dir "$RUNNER_TEMP/arkszept-helper-on" \
+            --work-dir /tmp/arkszept-f9a-native-ptt
+
+      - name: Degradacja po odmowie dostepu do mikrofonu
+        run: |
+          xvfb-run -a -s "-screen 0 1400x900x24" \
+            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
+            --ui-ptt --record-fault permission \
+            --helpers-dir "$RUNNER_TEMP/arkszept-helper-on" \
+            --work-dir /tmp/arkszept-f9a-native-record-fault
 
       - name: Logi i zrzuty natywnego E2E
         if: always()

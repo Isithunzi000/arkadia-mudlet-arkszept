@@ -103,7 +103,7 @@ function M.new(dependencies)
     if not started and token == generation then done(preview, nil) end
   end
 
-  function controller:startRecording(options)
+  function controller:startRecording(options, done)
     if self.recording or self.preparing or self.preview then
       return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
     end
@@ -114,10 +114,25 @@ function M.new(dependencies)
     local audioOptions = {}
     for k, v in pairs(options) do audioOptions[k] = v end
     if self.dietPlan then audioOptions.maxMs = self.dietPlan.capMs end
-    local session, err = audio:startRecording(audioOptions)
-    if not session then return nil, err end
+    generation = generation + 1
+    local token = generation
+    local startError = nil
     self.recording = true
     self.recordingMode = options.mode or "solo"
+    local session, err = audio:startRecording(audioOptions, function(_, callbackError)
+      if token ~= generation or not callbackError then return end
+      startError = callbackError
+      self.recording = false
+      self.recordingMode = nil
+      self.preparing = false
+      self.preview = nil
+      if done then done(nil, callbackError) end
+    end)
+    if not session or startError then
+      self.recording = false
+      self.recordingMode = nil
+      return nil, startError or err
+    end
     return session
   end
 

@@ -299,6 +299,16 @@ local function t_ptt_focus_and_teardown()
   settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
 
+  keyBindings[1].fn()
+  complete(lastCall(), { session = argValue(lastCall().args, "--session") })
+  stub.emitEvent("sysApplicationFocusChangeEvent", "sysApplicationFocusChangeEvent", false)
+  assert(lastCall().args[2] == "stop"
+    and argValue(lastCall().args, "--reason") == "blur",
+    "utrata fokusu aplikacji zatrzymuje nagrywanie z powodem blur")
+  complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  settlePreviewEncode()
+  assert(stub.click(WIN .. "/vos/cancel"))
+
   host.teardown()
   assert(#killedKeys == 1 and killedKeys[1] == keyBindings[1].id,
     "teardown zdejmuje natywny binding")

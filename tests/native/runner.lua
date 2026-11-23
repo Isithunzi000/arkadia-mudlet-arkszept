@@ -35,7 +35,7 @@ local function protected(id, fn)
   if not ok then finish(id, false, err) end
 end
 
-local function waitFor(id, predicate, timeout)
+local function waitFor(id, predicate, timeout, detail)
   local started = os.time()
   local function poll()
     if completed[id] then return end
@@ -46,6 +46,7 @@ local function waitFor(id, predicate, timeout)
           local lines = getLines(math.max(0, getLineNumber() - 8), getLineNumber())
           for _, line in ipairs(lines or {}) do log("RECENT " .. tostring(line)) end
         end
+        if detail then log("STAN_VOS " .. detail()) end
         error("timeout warunku natywnego; ingest=" .. tostring(arkszept.wiring.lastIngestError))
       end
       tempTimer(0.1, poll)
@@ -353,6 +354,70 @@ local function execute(id, command)
         local state = require("arkszept.host").historyViewState()
         return state.atBottom and (contact().unseenCount or 0) == 0
       end)
+    elseif action == "expect_voice_bind_capture" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function() return ui.voiceBindCapture() == true end)
+    elseif action == "expect_voice_bind" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local b = ui.loadVoiceBind()
+        return b and b.code == argument and not b.ctrl and not b.alt and not b.shift
+          and ui.voiceBindCapture() == false
+      end)
+    elseif action == "expect_voice_ptt" then
+      local ui = require("arkszept.ui")
+      local expected = argument == "on"
+      waitFor(id, function() return ui.loadVoicePtt() == expected end)
+    elseif action == "expect_vos_recording" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        return vs.vosRecording and vs.vosPttActive and not vs.vosPreparing
+          and not vs.vosPreview and M.vosIo and M.vosIo.state == "recording"
+      end)
+    elseif action == "expect_vos_preview" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        if not (vs.vosPreview and not vs.vosRecording and not vs.vosPreparing
+            and not vs.vosPttActive and M.vosIo and M.vosIo.state == "idle") then
+          return false
+        end
+        for _, entry in ipairs(contact().history or {}) do
+          assert(entry.kind ~= "voice", "PTT wyslalo glos bez akceptacji podgladu")
+        end
+        return true
+      end, 90, function()
+        local vs = ui.viewState()
+        local controller = wiring().vosController
+        return "recording=" .. tostring(vs.vosRecording)
+          .. " preparing=" .. tostring(vs.vosPreparing)
+          .. " preview=" .. tostring(vs.vosPreview ~= nil)
+          .. " ptt=" .. tostring(vs.vosPttActive)
+          .. " io=" .. tostring(M.vosIo and M.vosIo.state)
+          .. " controllerRecording=" .. tostring(controller and controller.recording)
+      end)
+    elseif action == "expect_vos_record_fault" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        if not (not vs.vosRecording and not vs.vosPreparing and not vs.vosPreview
+            and not vs.vosPttActive and M.vosIo and M.vosIo.state == "idle"
+            and ui.status.text:find(argument, 1, true)) then
+          return false
+        end
+        for _, entry in ipairs(contact().history or {}) do
+          assert(entry.kind ~= "voice", "blad mikrofonu wyslal glos")
+        end
+        return true
+      end)
+    elseif action == "expect_vos_idle" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        return not vs.vosRecording and not vs.vosPreparing and not vs.vosPreview
+          and not vs.vosPttActive and M.vosIo and M.vosIo.state == "idle"
+      end)
     elseif action == "phase_fallback" then
       -- Po stopAll stan to "stopped"; usuniecie binarium trzeba zweryfikowac
       -- nowym probe, a nie czekac biernie na stan "unavailable".
@@ -372,6 +437,21 @@ local function execute(id, command)
           assert(M.currentCaps() == 0x37, "caps po probe")
           assert(M.audio:supports("avif") and M.audio:supports("audioDecode"))
           assert(M.audio:supports("opus") and M.audio:supports("diet"))
+          local controller = wiring().vosController
+          if not M.vosFinishObserver then
+            M.vosFinishObserver = true
+            registerAnonymousEventHandler("sysProfileFocusChangeEvent", function(_, focused)
+              log("OBS_PROFILE_FOCUS " .. tostring(focused))
+            end)
+            registerAnonymousEventHandler("sysApplicationFocusChangeEvent", function(_, focused)
+              log("OBS_APPLICATION_FOCUS " .. tostring(focused))
+            end)
+            local originalFinish = controller.finishRecording
+            controller.finishRecording = function(self, reason, done)
+              log("OBS_VOS_FINISH " .. tostring(reason))
+              return originalFinish(self, reason, done)
+            end
+          end
           return true
         end
         return false
