@@ -439,7 +439,9 @@ class NativeRun:
         geometry = self.window_geometry(alice)
         for attempt in range(2):
             self.activate_window(alice)
-            self.click(alice, geometry["WIDTH"] - 42, 72)
+            # Srodek rzeczywistego przycisku: zrzut CI zmierzyl y=53..70
+            # wzgledem okna. Dawne y=72 trafialo tuz pod kontrolke.
+            self.click(alice, geometry["WIDTH"] - 42, 62)
             try:
                 self.command("Bob", "expect_pair_offer", 30)
                 return

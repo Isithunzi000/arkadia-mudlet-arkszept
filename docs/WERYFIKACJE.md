@@ -3416,3 +3416,59 @@ Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture, Node 24 72/72 oraz Python 5
 testów z jednym planowanym pominięciem rzeczywistego Mudleta. Zmiana dotyczy tylko
 sterownika natywnego i jego testów. Nie zamyka PTT, fokusu, pokrycia, scalonych
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie ma nowego wydania.
+
+## §87 — Środek natywnego przycisku Sparuj (2026-11-23)
+
+Commit `8c4235ed9e210fab8b96b55ad9369cc93bb7b301` dodał jedną ponowną próbę
+kliknięcia, ale zdalny przebieg `Native Mudlet E2E` numer 45126361058, zadanie
+137531475525, ponownie zatrzymał krok `Rozmowa i scroll w natywnym UI` na
+`timeout Bob/expect_pair_offer po 30s`. Artefakt 14795778085 ma 163909307 bajtów
+i SHA-256 `20c351cb3b941632019e6c1e237499da966e7a484a180f844175040a99992654`.
+Dziennik serwera ponownie zawiera wyłącznie logowania i rozłączenia obu profili,
+bez ramki parowania. Oba zachowane zrzuty z pierwszego i drugiego czerwonego
+przebiegu pokazują tę samą geometrię właściwej kontrolki.
+
+Pomiar pikseli wyznaczył prostokąt przycisku `Sparuj` na współrzędnych globalnych
+x=381..456, y=103..120. Zewnętrzne okno Alice zaczyna się w punkcie (10,50), zatem
+względem okna przycisk zajmuje x=371..446, y=53..70, a jego środek to (408,5;61,5).
+Sterownik klikający dotychczasowy punkt (408,72) trafiał globalnie w (418,122),
+czyli dwa piksele poniżej dolnej krawędzi. Współrzędna pozioma była poprawna:
+produkcja ustawia przycisk na `WIDTH-80`, jego szerokość wynosi 76, więc środek to
+`WIDTH-42`. Zmieniono wyłącznie cel pionowy na y=62.
+
+Zrzuty odrzucają wcześniejsze hipotezy poboczne: komunikat `Settings have a new
+look` nie zasłania przycisku, lista kontaktów pozostaje otwarta, nie ma menu, a
+kontrolka jest w pełni narysowana. Ponowienie kliknięcia nie mogło pomóc, ponieważ
+obie próby trafiały w ten sam punkt pod przyciskiem. Nie zmieniano produkcyjnego
+UI ani geometrii na podstawie przypuszczenia; podstawą poprawki jest pomiar obu
+artefaktów CI.
+
+Nowa regresja `test_pair_offer_targets_native_button_center` wymaga kliknięcia
+dokładnie w (408,62) przy szerokości okna 450. Na starym kodzie zakończyła się
+lokalnym RED z RC=1: oczekiwano `mock('alice-window', 408, 62)`, otrzymano
+`mock('alice-window', 408, 72)`. Po implementacji ten test oraz regresja jednej
+ponownej próby zakończyły się `Ran 2 tests ... OK`. Nadal sprawdzana jest zarówno
+ścieżka natychmiastowego sukcesu, jak i jedna ponowna aktywacja, kliknięcie oraz
+obserwacja po pierwszym timeoutcie.
+
+Pojedynczy pełny scenariusz `--ui-conversation` na oficjalnym AppImage Mudleta
+5.1.1 zakończył się lokalnie RC=0. Wynik JSON potwierdza parowanie przyciskiem
+wiersza i akceptację banerem, tekst wpisany klawiaturą i wysłany przyciskiem,
+reakcję wybraną przez paletę, 36 produkcyjnych wiadomości tekstowych, pamięć
+scrolla per kontakt, zachowanie pozycji po nowej wiadomości, górną i dolną granicę
+kółka, chip `nowe poniżej` oraz powrót na dół. Zachowano komplet siedmiu zrzutów.
+Pierwszy przerwany przebieg bez końcowego RC nie został uznany za dowód.
+
+Końcowe szybkie kontrole: Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture,
+Node 24 72/72, Python 51 testów z jednym planowanym pominięciem rzeczywistego
+Mudleta oraz higiena 492 plików. Strażnik komunikatu przeszedł dla `Koryguje cel
+przycisku parowania`. Dwa buildy `.mpackage` są identyczne; SHA-256 paczki pozostaje
+`42206f1cecbb70ed0ab6d612e93e93165a39db267c1cce593cb158f194dccc77`,
+a XML `9ed7793d8184b2eca22711e889099e074a806b8f8c5aa771574a3438b45dfbd7`.
+Inspekcja potwierdza 68 plików helpera, manifesty i prawidłowe bity POSIX.
+
+Zmiana obejmuje wyłącznie sterownik natywny, jego testy i tę dokumentację. Nie
+zmienia kodu produktu ani wersji 1.3.1 i nie tworzy nowego wydania. PTT, fokus,
+pokrycie, dalsze macierze i fizyczne F9B pozostają osobnym zakresem po zielonym
+zdalnym CI tej poprawki.
+

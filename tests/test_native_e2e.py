@@ -158,6 +158,22 @@ class NativeE2EContractTest(unittest.TestCase):
                        "restoredByteForByte"):
             self.assertIn(marker, mutation)
 
+    def test_pair_offer_targets_native_button_center(self):
+        from unittest.mock import Mock
+        from tests.native.run_native import NativeRun
+
+        runner = object.__new__(NativeRun)
+        runner.window_geometry = Mock(return_value={"WIDTH": 450})
+        runner.activate_window = Mock()
+        runner.click = Mock()
+        runner.command = Mock(return_value="ok")
+
+        runner.send_ui_pair_offer("alice-window")
+
+        # Zrzut CI: przycisk zajmuje y=53..70 wzgledem okna, srodek y=61.5.
+        # Dawne y=72 trafialo pod kontrolke i nie moglo wyslac oferty.
+        runner.click.assert_called_once_with("alice-window", 408, 62)
+
     def test_pair_offer_retries_one_missed_native_click(self):
         from unittest.mock import Mock
         from tests.native.run_native import NativeRun
@@ -172,7 +188,7 @@ class NativeE2EContractTest(unittest.TestCase):
 
         self.assertEqual(runner.activate_window.call_count, 2)
         self.assertEqual(runner.click.call_count, 2)
-        runner.click.assert_called_with("alice-window", 408, 72)
+        runner.click.assert_called_with("alice-window", 408, 62)
         self.assertEqual(runner.command.call_count, 2)
         runner.command.assert_called_with("Bob", "expect_pair_offer", 30)
 
