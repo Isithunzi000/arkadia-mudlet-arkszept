@@ -106,6 +106,48 @@ os.exit(0)
             self.assertTrue(any(int(site_id) in {s["id"] for s in record["sites"]}
                                 for site_id in hits))
 
+    def test_require_uses_instrumented_module_from_original_package_path(self):
+        cov = load_module()
+        source = """local M = {}
+function M.value(x)
+  if x then return 7 end
+  return 0
+end
+return M
+"""
+        instrumented, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            original = work / "src" / "sample.lua"
+            original.parent.mkdir(parents=True)
+            original.write_text(source)
+            modified = work / "instrumented" / "src" / "sample.lua"
+            modified.parent.mkdir(parents=True)
+            modified.write_text(instrumented)
+            main = work / "main.lua"
+            main.write_text("""package.path = "./src/?.lua;" .. package.path
+local sample = require("sample")
+print(sample.value(true))
+os.exit(0)
+""")
+            out = work / "hits"
+            out.mkdir()
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(ROOT / "scripts" / "lua_coverage_runtime.lua"),
+                "ARKSZEPT_COVERAGE_OUT": str(out),
+                "ARKSZEPT_COVERAGE_ROOT": str(work),
+                "ARKSZEPT_COVERAGE_INSTR": str(work / "instrumented"),
+            })
+            measured = subprocess.run(["lua5.1", str(main)], cwd=work, env=env,
+                                      text=True, capture_output=True, check=True)
+            self.assertEqual(measured.stdout, "7\n")
+            hits = cov.aggregate_hit_files(out.glob("*.json"))
+            self.assertTrue(hits, "require omija instrumentowany modul")
+            function_site = next(site for site in record["sites"]
+                                 if site["kind"] == "function" and site["line"] == 2)
+            self.assertEqual(hits[str(function_site["id"])], [1])
+
     def test_every_production_lua_file_instruments_to_valid_lua_without_new_lines(self):
         cov = load_module()
         manifest = json.loads((ROOT / "docs" / "PRODUKCJA-MP.json").read_text())

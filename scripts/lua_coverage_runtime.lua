@@ -132,6 +132,27 @@ if output_dir and output_dir ~= "" and not _G.__cov_runtime_loaded then
     return path
   end
 
+  -- Wbudowany loader require nie korzysta z globalnego loadfile. Zastąp
+  -- standardowy searcher Lua, aby także moduły znalezione przez package.path
+  -- były wykonywane z instrumentowanego drzewa.
+  if type(package) == 'table' and type(package.loaders) == 'table'
+      and type(package.loaders[2]) == 'function' then
+    local original_package_loader = package.loaders[2]
+    package.loaders[2] = function(name)
+      local module_path = name:gsub('%.', '/')
+      for template in package.path:gmatch('[^;]+') do
+        local path = template:gsub('%?', module_path)
+        local candidate = redirected(path)
+        local handle = io.open(candidate, 'r')
+        if handle then
+          handle:close()
+          return original_loadfile(candidate)
+        end
+      end
+      return original_package_loader(name)
+    end
+  end
+
   loadfile = function(path, ...)
     if path == nil then return original_loadfile(path, ...) end
     return original_loadfile(redirected(path), ...)

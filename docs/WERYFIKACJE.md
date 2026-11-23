@@ -3558,3 +3558,49 @@ zakończył się lokalnym RED z RC=1: 5/6 testów pliku przeszło, a nowa asercj
 `macos-15` dała lokalny GREEN 6/6. Pozostałe trzy wpisy macierzy, budowanie,
 pakowanie, sonda artefaktów i zakaz publikacji z tego workflow pozostają bez zmian.
 
+
+
+## §90 — Aktualny pomiar pokrycia i naprawa require (2026-11-24)
+
+Pomiar wykonano dla zdalnego `main` `e138faf6e9c521f0af5cb9bb01a7cc4303158713`.
+Przed pomiarem potwierdzono zielone `Helper build` 45247518109, `Tests` 45247518142
+i `Validate XML` 45247518411. SHA-256 mierzonych źródeł odpowiada manifestowi produktu.
+Historycznych raportów MP-01 nie przedstawiono jako aktualnych.
+
+Pierwszy przebieg Lua odrzucono mimo RC=0: sześć modułów z przechodzącymi testami miało
+0%, ponieważ wbudowany loader `require` omijał instrumentowane drzewo. Nowa regresja
+`test_require_uses_instrumented_module_from_original_package_path` na starym runtime
+zakończyła się lokalnym RED, RC=1 i komunikatem `require omija instrumentowany modul`.
+Objęcie instrumentacją standardowego searchera `package.loaders[2]` dało GREEN, a pełny
+zestaw narzędzia przechodzi 7/7. Test i poprawka są jedną zmianą; kod produktu się nie
+zmienił. Poprawiony pomiar wykonano od początku, bez używania liczników odrzuconego
+przebiegu.
+
+Końcowy wynik Lua to 6795/8133 linii (83,55%), 826/1004 funkcji (82,27%) i
+4875/8394 gałęzi (58,08%), `complete=false`. Wszystkie 55/55 plików testowych,
+250/250 stanowisk fixture i 1/1 test SAS przeszły. Surowy raport przeszedł walidację,
+a trwały raport kompaktowy wygenerowano dwa razy z identycznymi bajtami. Plik
+`docs/POKRYCIE-E138FAF6-LUA.json` ma 610459 B i SHA-256
+`d49572a6c422939d35c6c005712c99638c85cd5686bb4996e0b69061526a607f`.
+
+Aktualny pomiar natywny wykonano na Linuxie z helperem ON, Clang/LLVM 14.0.6 i CMake
+3.25.1. Po uzupelnieniu biblioteki profilowania i `xdotool` wyczyszczono wszystkie
+profile oraz powtórzono wyłącznie zielone zestawy: `test_ha0.py` 7/7 i
+`test_production.py` 24/24. Scalono 105 profili. Dostępne liczniki dają 626/748 linii
+(83,69%), 111/128 funkcji (86,72%) i 543/946 gałęzi (57,40%), `complete=false`.
+`platform_macos.mm` pozostaje bez pomiaru; nie wykonano scalenia Windows/macOS/Linux.
+Raport zbudowano z eksportu dwa razy i porównano bajtowo. Trwały plik
+`docs/POKRYCIE-E138FAF6-NATYWNE.json` ma 173989 B i SHA-256
+`bd55fd3ba7df057b66dea247767c0d762d57666d9db61e141e3938b27d61f444`.
+
+Kontrolna mutacja rejestracji fokusu aplikacji w `host.lua` oraz mutacja mapowania `f5`
+w `platform_adapters.h` zakończyły się RC=1 z oczekiwanymi podpisami błędów. Bazy przed
+i po mutacjach miały RC=0, a źródła przywrócono bajtowo w izolowanych kopiach. Nie
+zmieniono produktu i nie uznano błędów infrastruktury za wykryte mutacje.
+
+Pełna analiza per plik, identyfikatory surowych danych, priorytety i procedura
+odtworzenia są w `docs/POKRYCIE-E138FAF6.md`. Cztery pliki `ui.lua`, `host.lua`,
+`logic.lua` i `wiring.lua` odpowiadają za 83,26% brakujących linii, 89,89% funkcji i
+70,90% gałęzi Lua. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu, nie
+zastępuje scalonych systemów, pełnych macierzy ani fizycznych F9B. Wersja pozostaje
+1.3.1; nie utworzono nowego wydania.
