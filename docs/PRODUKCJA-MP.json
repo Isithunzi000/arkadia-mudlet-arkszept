@@ -233,7 +233,7 @@
       "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
     },
     {
-      "bytes": 86885,
+      "bytes": 89489,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -245,7 +245,7 @@
       "path": "src/arkszept/host.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "d8955e0a6f67eacd819c5a785cd7b44fcf4836a897924eea0a61c1161a02b7f5"
+      "sha256": "e33e8d42059e03ff03dc91b7431cd4caa80deee0953b21164590bbf03bd40319"
     },
     {
       "bytes": 282,
@@ -1518,7 +1518,7 @@
       "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
     },
     {
-      "bytes": 86153,
+      "bytes": 86208,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1530,7 +1530,7 @@
       "path": "src/arkszept/logic.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "bb038dccd50e6bf6fd2770ca15ee353d0eb3ae7f086668c98d4ce8331645b92b"
+      "sha256": "b3269c2ab6909c74e2c48d436d164958d7416c130351b93cdb81876e123e26de"
     },
     {
       "bytes": 8762,
@@ -1578,7 +1578,7 @@
       "sha256": "ac8d145d520eed2b400378db4642968b80cea1e5e548559f1716357d8966b862"
     },
     {
-      "bytes": 113574,
+      "bytes": 114228,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1590,7 +1590,7 @@
       "path": "src/arkszept/ui.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "664b0bf27cf16b6e1c907165b0b0f4a445d717eab60d360e30f8c33c6c0a9d68"
+      "sha256": "2c980cc7c362f223a177c7a519199451c290fc1bbfef86402b3b0775f1202c01"
     },
     {
       "bytes": 8656,
@@ -1743,7 +1743,7 @@
       "sha256": "ae2456633306ec6dcedc51cbf722e00758e55126c63d0d94c5dad9843b7e4e3e"
     },
     {
-      "bytes": 37685,
+      "bytes": 38363,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1755,7 +1755,7 @@
       "path": "src/arkszept/wiring.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "1c02ea76b2c50bcf6ede2af8f67fdd418aacc0123274554457064a1a97fa95ff"
+      "sha256": "677811987fef19bc8f4206fa611df593b7a87dc55c3850dcbe5ba94dc9461e21"
     },
     {
       "bytes": 3098,

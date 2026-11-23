@@ -9,6 +9,7 @@ local control = root .. "/" .. role
 local lastCommand, completed = "", {}
 local readyWritten = false
 local started = false
+local capturedScroll = nil
 
 local function append(path, text)
   local f = assert(io.open(path, "ab"))
@@ -255,6 +256,103 @@ local function execute(id, command)
     elseif action == "expect_help" then
       local ui = require("arkszept.ui")
       waitFor(id, function() return ui.viewState().helpOpen == true end)
+    elseif action == "expect_ui_contact" then
+      local ui = require("arkszept.ui")
+      local name = argument ~= "" and argument or peer
+      waitFor(id, function()
+        local c = wiring().find(name)
+        return c ~= nil and ui.activeContact == c
+          and ui.viewState().inlineMode == nil
+      end)
+    elseif action == "expect_pair_offer" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local c = contact()
+        return ui.activeContact == c and c.machine.incoming ~= nil
+      end)
+    elseif action == "expect_ui_paired" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local c = contact()
+        return ui.activeContact == c and active(c)
+      end)
+    elseif action == "expect_contact_names" then
+      local ui = require("arkszept.ui")
+      local expected = {}
+      for name in string.gmatch(argument .. ",", "(.-),") do
+        expected[#expected + 1] = name
+      end
+      local actual = {}
+      for _, c in ipairs(ui.contacts) do actual[#actual + 1] = c.name end
+      assert(table.concat(actual, ",") == table.concat(expected, ","),
+        "kontakty: oczekiwano=" .. table.concat(expected, ",")
+          .. " otrzymano=" .. table.concat(actual, ","))
+      finish(id, true, table.concat(actual, ","))
+    elseif action == "expect_composer_text" then
+      waitFor(id, function()
+        local ok, text = pcall(getCmdLine, "arkszeptPanel/composer/input")
+        assert(ok, tostring(text))
+        return text == argument
+      end)
+    elseif action == "expect_ui_text" then
+      local direction, text = argument:match("^(%S+)%s+(.+)$")
+      assert(direction and text, "expect_ui_text wymaga kierunku i tresci")
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local c = contact()
+        return ui.activeContact == c and findEntry(c, text, direction) ~= nil
+      end)
+    elseif action == "expect_reaction_picker" then
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local entry = findEntry(contact(), argument, "in")
+        return entry ~= nil and ui.viewState().reactPickerFor == entry
+      end)
+    elseif action == "expect_ui_reaction" then
+      local direction, text = argument:match("^(%S+)%s+(.+)$")
+      assert(direction and text, "expect_ui_reaction wymaga kierunku i tresci")
+      waitFor(id, function()
+        local entry = findEntry(contact(), text, direction)
+        return entry and entry.reactions and #entry.reactions > 0
+      end)
+    elseif action == "capture_history_scroll" then
+      local state = require("arkszept.host").historyViewState()
+      assert(state.lineCount > state.rowCount, "historia nie przekracza viewportu")
+      assert(not state.atBottom and state.scrollTop > 0,
+        "do kontroli wymagana pozycja powyzej zera i powyzej dolu")
+      capturedScroll = state.scrollTop
+      log(string.format("scroll_capture top=%d lines=%d rows=%d max=%d",
+        state.scrollTop, state.lineCount, state.rowCount, state.maxScrollTop))
+      finish(id, true, tostring(capturedScroll))
+    elseif action == "expect_history_scroll_top" then
+      waitFor(id, function()
+        local state = require("arkszept.host").historyViewState()
+        return state.lineCount > state.rowCount and state.scrollTop == 0
+          and not state.atBottom
+      end)
+    elseif action == "expect_history_scroll_preserved" then
+      assert(capturedScroll ~= nil, "brak wczesniejszego odczytu scrolla")
+      waitFor(id, function()
+        local state = require("arkszept.host").historyViewState()
+        return state.lineCount > state.rowCount
+          and state.scrollTop == capturedScroll and not state.atBottom
+      end)
+    elseif action == "expect_history_scroll_bottom" then
+      waitFor(id, function()
+        local state = require("arkszept.host").historyViewState()
+        return state.lineCount > state.rowCount and state.atBottom
+      end)
+    elseif action == "expect_new_below" then
+      waitFor(id, function()
+        local state = require("arkszept.host").historyViewState()
+        return state.newBelow and not state.atBottom
+          and (contact().unseenCount or 0) > 0
+      end)
+    elseif action == "expect_read_at_bottom" then
+      waitFor(id, function()
+        local state = require("arkszept.host").historyViewState()
+        return state.atBottom and (contact().unseenCount or 0) == 0
+      end)
     elseif action == "phase_fallback" then
       -- Po stopAll stan to "stopped"; usuniecie binarium trzeba zweryfikowac
       -- nowym probe, a nie czekac biernie na stan "unavailable".

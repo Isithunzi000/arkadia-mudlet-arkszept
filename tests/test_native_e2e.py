@@ -115,6 +115,49 @@ class NativeE2EContractTest(unittest.TestCase):
                        "sha256", "returncode", "write_bytes"):
             self.assertIn(marker, mutation)
 
+    def test_ui_conversation_reactions_and_native_scroll(self):
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        host = (ROOT / "src" / "arkszept" / "host.lua").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        for marker in (
+            "expect_ui_contact", "expect_pair_offer", "expect_ui_paired",
+            "expect_contact_names", "expect_composer_text", "expect_ui_text", "expect_reaction_picker",
+            "expect_ui_reaction", "capture_history_scroll",
+            "expect_history_scroll_top", "expect_history_scroll_preserved",
+            "expect_history_scroll_bottom", "expect_new_below",
+            "expect_read_at_bottom",
+        ):
+            self.assertIn(f'action == "{marker}"', runner)
+        for marker in (
+            "function M.historyViewState", "getScroll", "getRowCount",
+            "scrollTo", "enableScrollBar", "captureHistoryScroll", "getCmdLine",
+        ):
+            self.assertIn(marker, host)
+        for marker in (
+            "--ui-conversation", "run_ui_conversation", "getwindowpid",
+            "windowactivate", "keyboard:composer", "mouse:Wyślij",
+            "mouse:sparuj", "mouse:Akceptuj", "mouse:reaction-toggle",
+            "mouse:reaction-pick", "wheel:up", "wheel:down",
+            "conversation-01-paired.png", "conversation-02-message.png",
+            "conversation-03-reaction.png", "conversation-04-scrolled.png",
+            "conversation-05-preserved.png", "conversation-06-new-below.png",
+            "conversation-07-bottom.png", "native-ui-conversation-result.json",
+        ):
+            self.assertIn(marker, orchestrator)
+        start = orchestrator.index("    def run_ui_conversation(self) -> None:")
+        end = orchestrator.index("\n    def run(self) -> None:", start)
+        scenario = orchestrator[start:end]
+        for forbidden in ("phase_pair", "phase_text", "phase_reaction",
+                          "pairPrepare", "sendText", "sendReaction"):
+            self.assertNotIn(forbidden, scenario)
+        self.assertIn("--ui-conversation", workflow)
+        mutation = (NATIVE / "mutate_ui_click.py").read_text(encoding="utf-8")
+        for marker in ("CONVERSATION_ORIGINAL", "CONVERSATION_MUTATED",
+                       "--ui-conversation", "expect_ui_reaction out native-ui-001",
+                       "restoredByteForByte"):
+            self.assertIn(marker, mutation)
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.1.x")
     def test_native_mudlet_5_1_1(self):

@@ -455,6 +455,7 @@ function M.appendHistory(c, msg)
     c.unseenCount = (c.unseenCount or 0) + 1
   end
   persistContacts()
+  if M.onHistoryChanged then M.onHistoryChanged(c) end
 end
 
 -- Formy (dopełniacz/dopełniacz?) — rp gateForms/missingForms:

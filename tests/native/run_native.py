@@ -257,15 +257,29 @@ class NativeRun:
                 self.server.wait(timeout=10)
 
     def xdotool(self, *args: object) -> str:
-        result = subprocess.run(["xdotool", *(str(arg) for arg in args)], text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
+        try:
+            result = subprocess.run(["xdotool", *(str(arg) for arg in args)], text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError(f"xdotool {args}: {error.stdout.strip()}") from error
         return result.stdout.strip()
 
-    def window_id(self, pattern: str) -> str:
+    def window_id(self, pattern: str, role: str | None = None) -> str:
         windows = self.xdotool("search", "--name", pattern).splitlines()
+        if role is not None:
+            expected_pid = self.processes[role].pid
+            windows = [window for window in windows
+                       if self.xdotool("getwindowpid", window) == str(expected_pid)]
         if len(windows) != 1:
             raise RuntimeError(f"oczekiwano jednego okna {pattern}, znaleziono: {windows}")
         return windows[0]
+
+    def activate_window(self, window: str) -> None:
+        try:
+            self.xdotool("windowactivate", "--sync", window)
+        except RuntimeError:
+            # Xvfb bez menedzera okien nie obsluguje _NET_ACTIVE_WINDOW.
+            self.xdotool("windowfocus", "--sync", window)
 
     def window_geometry(self, window: str) -> dict[str, int]:
         output = self.xdotool("getwindowgeometry", "--shell", window)
@@ -283,15 +297,17 @@ class NativeRun:
         time.sleep(0.25)
 
     def type_form_field(self, window: str, x: int, y: int, text: str) -> None:
+        self.activate_window(window)
         self.click(window, x, y)
         self.xdotool("type", "--delay", 60, text)
         self.xdotool("key", "Return")
         time.sleep(0.25)
 
-    def type_contact_fields(self, panel: str) -> None:
+    def type_contact_fields(self, panel: str, name: str = "Native",
+                            genitive: str = "Nativea", dative: str = "Nativeowi") -> None:
         # Współrzędne wynikają z produkcyjnego paintForm: pola co 44 px,
         # pierwsze pole na y=86; dekoracja okna ma w tym środowisku 26 px.
-        for y, text in ((123, "Native"), (167, "Nativea"), (211, "Nativeowi")):
+        for y, text in ((123, name), (167, genitive), (211, dative)):
             self.type_form_field(panel, 100, y, text)
 
     def run_ui_smoke(self) -> None:
@@ -387,6 +403,176 @@ class NativeRun:
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
         print(json.dumps(result, ensure_ascii=False))
 
+    def open_ui_panel(self, role: str) -> str:
+        main = self.window_id(rf"^F9A-{role} - Mudlet 5[.]1[.]", role)
+        self.xdotool("windowsize", main, 1000, 760)
+        time.sleep(0.5)
+        self.activate_window(main)
+        # Pierwszy profil Mudleta moze pokazac informacje o nowych ustawieniach.
+        # Jej przycisk przechwytuje zdarzenia pola, wiec zamykamy go przez X11.
+        self.click(main, 190, 190)
+        geometry = self.window_geometry(main)
+        self.click(main, 170, geometry["HEIGHT"] - 17)
+        self.xdotool("key", "ctrl+a")
+        self.xdotool("type", "--delay", 60, "/arkszept")
+        self.xdotool("key", "Return")
+        self.command(role, "expect_panel", 30)
+        # Komunikat moze pojawic sie dopiero po otwarciu panelu. Ponowne
+        # klikniecie jest bezpieczne takze wtedy, gdy komunikatu juz nie ma.
+        self.activate_window(main)
+        self.click(main, 190, 190)
+        panel = self.window_id(r"^arkszeptPanel$", role)
+        self.xdotool("windowmove", panel, 10 if role == "Alice" else 480, 50)
+        return panel
+
+    def add_ui_contact(self, role: str, panel: str, name: str,
+                       genitive: str, dative: str) -> None:
+        self.activate_window(panel)
+        geometry = self.window_geometry(panel)
+        self.click(panel, 100, geometry["HEIGHT"] - 14)
+        self.command(role, "expect_add_form", 30)
+        self.type_contact_fields(panel, name, genitive, dative)
+        self.click(panel, 55, 244)
+        self.command(role, f"expect_ui_contact {name}", 30)
+
+    def send_ui_text(self, role: str, panel: str, text: str) -> None:
+        self.activate_window(panel)
+        geometry = self.window_geometry(panel)
+        width, height = geometry["WIDTH"], geometry["HEIGHT"]
+        y = height - 39
+        self.click(panel, width // 2 + 44, y)
+        self.xdotool("key", "ctrl+a")
+        self.xdotool("type", "--delay", 35, text)
+        self.command(role, f"expect_composer_text {text}", 30)
+        self.click(panel, width - 38, y)
+        self.command(role, f"expect_ui_text out {text}", 30)
+
+    def wheel(self, panel: str, button: int, count: int) -> None:
+        self.activate_window(panel)
+        geometry = self.window_geometry(panel)
+        for _ in range(count):
+            self.xdotool("mousemove", "--window", panel, geometry["WIDTH"] // 2,
+                180, "click", button)
+            time.sleep(0.12)
+
+    def run_ui_conversation(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        panels = {role: self.open_ui_panel(role) for role in self.roles}
+
+        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
+        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+
+        # Parowanie zaczyna sie od przycisku wiersza kontaktu, a odbiorca
+        # akceptuje oferte przyciskiem banera. Zadna ramka nie jest wstrzykiwana.
+        alice = panels["Alice"]
+        bob = panels["Bob"]
+        alice_geometry = self.window_geometry(alice)
+        self.activate_window(alice)
+        self.click(alice, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.click(alice, alice_geometry["WIDTH"] - 42, 72)
+        self.command("Bob", "expect_pair_offer", 30)
+        bob_geometry = self.window_geometry(bob)
+        self.activate_window(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
+        self.command("Alice", "expect_ui_paired", 30)
+        self.command("Bob", "expect_ui_paired", 30)
+        self.command("Alice", "expect_contact_names Bob", 30)
+        self.command("Bob", "expect_contact_names Alice", 30)
+        self.screenshot("conversation-01-paired.png")
+
+        self.send_ui_text("Alice", alice, "native-ui-001")
+        self.command("Bob", "expect_ui_text in native-ui-001", 30)
+        self.screenshot("conversation-02-message.png")
+
+        # Odbiorca otwiera palete przy pierwszej wiadomosci i wybiera emoji.
+        self.activate_window(bob)
+        self.click(bob, 248, 126)
+        self.command("Bob", "expect_reaction_picker native-ui-001", 30)
+        self.click(bob, 55, 145)
+        self.command("Alice", "expect_ui_reaction out native-ui-001", 30)
+        self.screenshot("conversation-03-reaction.png")
+
+        # Kazdy wpis historii ponizej powstaje z osobnej wysylki przez UI.
+        for number in range(2, 36):
+            text = f"native-ui-{number:03d}"
+            self.send_ui_text("Alice", alice, text)
+            self.command("Bob", f"expect_ui_text in {text}", 30)
+        self.command("Bob", "expect_history_scroll_bottom", 30)
+
+        # Cztery kroki kólka zostawiaja pozycje posrednia. Pozniej ta sama
+        # liczba linii ma przetrwac zmiane kontaktu i nowa wiadomosc.
+        self.wheel(bob, 4, 4)
+        self.command("Bob", "capture_history_scroll", 30)
+        self.screenshot("conversation-04-scrolled.png")
+
+        self.activate_window(bob)
+        self.click(bob, 16, 41)
+        self.command("Bob", "expect_contact_list", 30)
+        self.add_ui_contact("Bob", bob, "Native", "Nativea", "Nativeowi")
+        self.click(bob, 16, 41)
+        self.command("Bob", "expect_contact_list", 30)
+        time.sleep(0.5)
+        self.click(bob, 55, 65)
+        self.command("Bob", "expect_ui_contact Alice", 30)
+        self.command("Bob", "expect_history_scroll_preserved", 30)
+        self.screenshot("conversation-05-preserved.png")
+
+        self.send_ui_text("Alice", alice, "native-ui-after-scroll")
+        self.command("Bob", "expect_ui_text in native-ui-after-scroll", 30)
+        self.command("Bob", "expect_history_scroll_preserved", 30)
+        self.command("Bob", "expect_new_below", 30)
+        self.screenshot("conversation-06-new-below.png")
+
+        # Nadmiarowe zdarzenia udowadniaja obie granice. Chip produktu
+        # konczy powrot na dol i zeruje licznik dopiero jawnym kliknieciem.
+        self.wheel(bob, 4, 25)
+        self.command("Bob", "expect_history_scroll_top", 30)
+        self.wheel(bob, 5, 40)
+        self.command("Bob", "expect_history_scroll_bottom", 30)
+        bob_geometry = self.window_geometry(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 80, bob_geometry["HEIGHT"] - 73)
+        self.command("Bob", "expect_read_at_bottom", 30)
+        self.command("Alice", "expect_contact_names Bob", 30)
+        self.command("Bob", "expect_contact_names Alice,Native", 30)
+        self.screenshot("conversation-07-bottom.png")
+        self.both("save")
+        self.close()
+
+        screenshots = [
+            "conversation-01-paired.png", "conversation-02-message.png",
+            "conversation-03-reaction.png", "conversation-04-scrolled.png",
+            "conversation-05-preserved.png", "conversation-06-new-below.png",
+            "conversation-07-bottom.png",
+        ]
+        result = {
+            "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+            "package": self.package_name,
+            "realInput": [
+                "keyboard:/arkszept", "keyboard:form-fields", "mouse:sparuj",
+                "mouse:Akceptuj", "keyboard:composer", "mouse:Wyślij",
+                "mouse:reaction-toggle", "mouse:reaction-pick", "wheel:up",
+                "wheel:down", "mouse:nowe poniżej",
+            ],
+            "states": [
+                "contacts-added", "paired-by-controls", "composer-keyboard",
+                "sent-by-button", "reaction-by-picker", "scroll-middle",
+                "scroll-per-contact", "scroll-preserved-on-message",
+                "scroll-top-boundary", "scroll-bottom-boundary", "read-at-bottom",
+            ],
+            "productiveTextMessages": 36,
+            "screenshots": screenshots,
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-conversation-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        print(json.dumps(result, ensure_ascii=False))
+
     def run(self) -> None:
         port = self.start_server()
         self.prepare_profiles(port)
@@ -450,14 +636,18 @@ def main() -> int:
     parser.add_argument("--mudlet", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path)
     parser.add_argument("--ui-smoke", action="store_true")
+    parser.add_argument("--ui-conversation", action="store_true")
     args = parser.parse_args()
+    if args.ui_smoke and args.ui_conversation:
+        parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
+    native_ui = args.ui_smoke or args.ui_conversation
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
-        package_name="arkadia_mudlet_arkszept.mpackage" if args.ui_smoke
+        package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
             else "arkadia_mudlet_arkszept.xml",
-        direct_display=args.ui_smoke)
+        direct_display=native_ui)
     try:
         version = subprocess.run(["xvfb-run", "-a", str(args.mudlet), "--version"], text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True).stdout
@@ -465,11 +655,17 @@ def main() -> int:
             raise RuntimeError(f"wymagany Mudlet 5.1.x, otrzymano: {version.strip()}")
         if args.ui_smoke:
             runner.run_ui_smoke()
+        elif args.ui_conversation:
+            runner.run_ui_conversation()
         else:
             runner.run()
         return 0
     except Exception as error:
         print(f"NATIVE_E2E_FAIL: {error}", file=sys.stderr)
+        if os.environ.get("DISPLAY"):
+            failure = work / "native-failure.png"
+            subprocess.run(["import", "-window", "root", str(failure)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
         for path in sorted(work.glob("*.log")) + sorted((work / "control").glob("*.log")):
             print(f"--- {path} ---", file=sys.stderr)
             try:

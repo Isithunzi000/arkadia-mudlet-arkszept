@@ -3310,3 +3310,65 @@ i walidacja XML oraz budowa i inspekcja paczki.
 Zmiana nie obejmuje jeszcze rozmowy, reakcji, historii, scrolla, PTT ani fokusu.
 Nie zamyka wymagań pokrycia, scalenia systemów, pełnych macierzy ani fizycznych
 F9B. Wersja pozostaje 1.3.1; nie ma nowego wydania dla tej zmiany testowej.
+
+
+## §85 — Rozmowa, reakcje i natywny scroll (2026-11-23)
+
+Kontrakt `test_ui_conversation_reactions_and_native_scroll` na starym runnerze
+zakończył się lokalnie RC=1 na braku `expect_ui_contact`. Implementacja rozszerza
+jeden scenariusz `--ui-conversation`; nie zasila historii, oczekujących wysyłek,
+reakcji ani kontaktów bezpośrednio. Wszystkie operacje produktu wykonują dwa
+niezależne procesy oficjalnego Mudleta 5.1.1 przez klawiaturę, mysz i kółko X11.
+Kontrolne AppImage ma SHA-256
+`9a1237674f43ef0751834502decfb552b07fe89c5f961990d2f1518ed640a9d4`.
+
+Dwa profile dodają kontakty formularzem, parują się przyciskiem wiersza i banerem,
+wpisują tekst do kompozera oraz wysyłają go przyciskiem. Odbiorca otwiera paletę
+przy wiadomości i wybiera reakcję. Następnie powstają 34 kolejne wpisy wyłącznie
+z produkcyjnych wysyłek; wraz z wiadomością po przewinięciu scenariusz wykonuje 36
+wysyłek tekstowych. Odczyt kompozera używa właściwego API `getCmdLine`. Centralny
+`logic.onHistoryChanged` odmalowuje aktywną rozmowę także po ofercie parowania i
+innych wpisach przychodzących. Syntetyczny serwer rozpoznaje małe formy `bobowi`
+i `alicji`, którymi wysyła je rzeczywista kontrolka produktu.
+
+Dokładna lista kontaktów jest częścią regresji. Na kodzie przed poprawką nowa
+kontrola zakończyła się lokalnie niezerowym RC=5 i komunikatem
+`oczekiwano=Bob otrzymano=Bob,Bobowi`. Echo własnej ramki tworzyło kontakt pod
+formą celu przed rozpoznaniem oczekującej wysyłki. Po poprawce `onEcho` najpierw
+przekazuje ramkę do logiki; kontakt powstaje dopiero dla zwykłej notki, a istniejący
+odbiorca jest dopasowywany bez rozróżniania wielkości liter po nazwie, dopełniaczu
+lub celowniku. Po parowaniu każdy profil ma dokładnie jeden kontakt, a na końcu
+Alice ma wyłącznie `Bob`, Bob wyłącznie `Alice,Native`.
+
+Adapter historii odczytuje prawdziwą minikonsolę przez `getScroll`, `getLineCount`
+i `getRowCount`, a przewijanie wykonuje przez `scrollTo`. Pozycja jest zapamiętywana
+przed każdym odrysowaniem i przywracana per kontakt. Wartość `-1` oznacza dół;
+rozmowa przywracana powyżej dołu zachowuje licznik nieprzeczytanych. Chip `nowe
+poniżej` przewija produkcyjną minikonsolę na dół i dopiero wtedy zeruje licznik.
+Pomiar kontrolny wykazał `top=23`, `lines=38`, `rows=11`, `max=27`. Scenariusz
+potwierdził zachowanie tej pozycji po zmianie kontaktu i po nowej wiadomości,
+górną oraz dolną granicę nadmiarowego kółka i powrót na dół. Dowodem jest siedem
+zrzutów: parowanie, wiadomość, reakcja, pozycja pośrednia, zachowana pozycja, chip
+oraz końcowy dół.
+
+Kontrolna mutacja przesuwa wyłącznie kliknięcie pierwszego emoji. Baza przed
+zakończyła się RC=0, mutant RC=1 dokładnie na
+`expect_ui_reaction out native-ui-001`, a baza po bajtowym przywróceniu źródła
+ponownie RC=0. SHA-256 runnera przed i po to
+`2001fd4cad6c8f54c1873d14b27fd869a2be6f4981a5f87ef1fff4f585661687`.
+Workflow natywny uruchamia `--ui-conversation` jako osobny krok po `--ui-smoke`.
+
+Końcowy scenariusz na kompletnej paczce zakończył się RC=0. Szybkie kontrole:
+Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture, Node 24 72/72, Python 49
+testów z jednym planowanym pominięciem rzeczywistego Mudleta, higiena 492 plików,
+generowanie i walidacja XML. Manifest `docs/PRODUKCJA-MP.json` ma odświeżone
+rozmiary i SHA-256 czterech zmienionych źródeł. Dwa buildy `.mpackage` mają
+identyczny SHA-256
+`42206f1cecbb70ed0ab6d612e93e93165a39db267c1cce593cb158f194dccc77`;
+inspekcja potwierdza 68 plików helpera, manifesty i prawidłowe bity POSIX.
+
+Punkt rozmowy, historii i scrolla został usunięty z aktywnego planu. Pozostają
+PTT i fokus przez X11, pomiar oraz uzupełnianie pokrycia, dalsza współpraca trzech
+produktów, scalone pokrycie systemów, końcowe macierze i fizyczne F9B. Test nie
+zastępuje mikrofonu, odsłuchu, sprzętowego PTT ani żywej Arkadii. Wersja pozostaje
+1.3.1; ta partia nie tworzy nowego wydania.

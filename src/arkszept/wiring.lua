@@ -727,9 +727,23 @@ end
 -- rozstrzyga po markerze — kontrolka/pending/powtorny fragment zjadaja
 -- linie (gag tutaj; trigger ECHO ma gag=false), pierwszy fragment
 -- dostaje notke jak dotychczas.
+local function findEchoContact(name)
+  local c = logic.findContactCi and logic.findContactCi(name) or nil
+  if c then return c end
+  local lc = string.lower(tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+  if lc ~= "" then
+    for _, candidate in ipairs(M.contacts) do
+      if string.lower(candidate.genitive or "") == lc
+          or string.lower(candidate.dative or "") == lc then
+        return candidate
+      end
+    end
+  end
+  return nil
+end
+
 local function onEcho(name, payload, medium)
   stirEntropy("echo")
-  local c = M.addContact(name)
   local verdict = logic.handleEcho and logic.handleEcho(name, payload, medium) or "keep"
   if verdict == "hide" then
     if type(deleteLine) == "function" then deleteLine() end
@@ -738,6 +752,10 @@ local function onEcho(name, payload, medium)
   -- Marker bez aktywnego pending (np. echo po późnym błędzie) zostaje
   -- widoczny w oknie gry jak w WWW/Dargoth, ale nie tworzy wpisu historii.
   if verdict == "keep-foreign" then return end
+  -- Dopiero zwykla notka moze potrzebowac kontaktu. Ramki kontrolne,
+  -- pending i reakcje wracaja wyzej, wiec forma celu z echa nie tworzy
+  -- drugiego kontaktu obok rozpoznanego odbiorcy.
+  local c = findEchoContact(name) or M.addContact(name)
   logic.appendHistory(c, {
     kind = "msg", dir = "out", channel = medium or "szept",
     text = wire.noticeEcho(name, payload),

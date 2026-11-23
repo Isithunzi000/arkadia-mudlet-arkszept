@@ -837,6 +837,13 @@ function M.setPanelAdapter(adapter)
   end
 end
 
+-- Natywny host dostarcza rzeczywista pozycje minikonsoli. Bez adaptera
+-- zachowujemy poprzedni model dla srodowisk nietekstowych i testow jednostkowych.
+local historyAdapter = nil
+function M.setHistoryAdapter(adapter)
+  if type(adapter) == "table" then historyAdapter = adapter end
+end
+
 -- M10b: hook przerysowania — host natywny przemalowuje widgety po
 -- kazdej zmianie modelu. Zgloszenia: "history" / "contacts".
 -- (przypisanie do forwarda z poczatku pliku — renderHistory jest wyzej)
@@ -978,6 +985,10 @@ local function hookLogicStatus()
     return M.activeContact ~= nil and c ~= nil
       and M.activeContact.name == c.name
   end
+  lg.onHistoryChanged = function(c)
+    if M.activeContact == c then renderHistory(c) end
+    M.renderContactList()
+  end
   lg.onPendingTimeout = function(p)
     -- widoczny kontakt odswieza historie; inny liczy niewidziane
     if M.activeContact and p.contactName == M.activeContact.name then
@@ -1026,11 +1037,11 @@ function M.switchTo(name, startPair)
       and iosController.work and M.activeContact then
     iosController:setRecipient(M.activeContact, function() notify("ios") end)
   end
-  -- B2 (rp applyScrollForActive, index.ts:3790): ogladanie rozmowy
-  -- oznacza jako przeczytana. Roznica platformowa: minikonsola Mudleta
-  -- po repaint jest zawsze na dole (brak API pozycji scrolla), wiec
-  -- "atBottom" = rozmowa widoczna na otwartym panelu.
-  if M.activeContact and panel and panel.isOpen and panel.isOpen() then
+  -- B2 (rp applyScrollForActive, index.ts:3790): rozmowa otwarta na dole
+  -- jest przeczytana. Przywracana pozycja starszej historii zachowuje badge
+  -- do chwili jawnego powrotu na dol.
+  if M.activeContact and panel and panel.isOpen and panel.isOpen()
+      and (tonumber(M.activeContact.scrollTop) or -1) < 0 then
     M.activeContact.unseenCount = 0
   end
   if startPair and M.activeContact then
@@ -2657,17 +2668,23 @@ function M.historyModalOpen()
 end
 
 -- Rozmowa "widoczna" (odpowiednik wasAtBottom z rp): aktywna + panel
--- otwarty + zaden modal. Wiring/inner uzywaja do bramkowania licznika
--- nieprzeczytanych (rp appendHistory, index.ts:3734-3753).
+-- otwarty + zaden modal + rzeczywisty dol minikonsoli. Wiring/inner uzywaja
+-- do bramkowania licznika nieprzeczytanych (rp appendHistory,
+-- index.ts:3734-3753).
 function M.isConversationVisible(c)
   if not c or M.activeContact ~= c then return false end
   if not (panel and panel.isOpen and panel.isOpen()) then return false end
-  return not M.historyModalOpen()
+  if M.historyModalOpen() then return false end
+  return not (historyAdapter and historyAdapter.isAtBottom)
+    or historyAdapter.isAtBottom(c) == true
 end
 
--- Klik chipa "nowe ponizej" (rp index.ts:8132-8136): minikonsola po
--- repaint pokazuje dno, wiec klik = oznacz przeczytane + przemaluj.
+-- Klik chipa "nowe ponizej" (rp index.ts:8132-8136): natywny adapter
+-- przewija minikonsole na dol, a potem repaint zachowuje ten stan.
 function M.markRead(c)
+  if c and historyAdapter and historyAdapter.scrollToBottom then
+    historyAdapter.scrollToBottom(c)
+  end
   if c then c.unseenCount = 0 end
 end
 

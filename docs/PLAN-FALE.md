@@ -24,17 +24,11 @@ Rozszerzenie natywne zatwierdzone 2026-11-23.
    Każda partia ma osobny lokalny dowód RED przed implementacją, raport i osobny
    commit. Wykonany punkt jest usuwany z tej listy po spełnieniu wszystkich dowodów.
 
-   a. **Rozmowa, historia i scroll.** Dwa prawdziwe profile parują się kontrolkami.
-      Tekst trafia do kompozera klawiaturą i jest wysyłany przyciskiem. Reakcje i
-      pozostałe operacje rozmowy również przechodzą przez UI. Wiadomości do scrolla
-      powstają wyłącznie przez produkcyjne wysyłki; historia, `pending` i reakcje
-      nie mogą być zasilane bezpośrednio. Sprawdzić kółko myszy, granice przewijania,
-      powrót na dół i zrzuty przed oraz po operacji.
-   b. **PTT i fokus.** Użyć rzeczywistych zdarzeń klawiatury X11, osobno naciśnięcia
+   a. **PTT i fokus.** Użyć rzeczywistych zdarzeń klawiatury X11, osobno naciśnięcia
       i zwolnienia, oraz przełączenia fokusu między oknami. Sprawdzić brak utknięcia
       stanu, poprawny cleanup i degradację bez urządzenia. Nie zastępować tym testem
       fizycznego mikrofonu, odsłuchu, sprzętowego PTT ani prób F9B.
-   c. **Pokrycie po gotowym runnerze.** Dopiero po punktach a–b wykonać bazowy raport
+   b. **Pokrycie po gotowym runnerze.** Dopiero po punkcie a wykonać bazowy raport
       per własny plik, osobno dla linii, funkcji i gałęzi. Uzupełnianie samych
       dowodów pokrycia wymaga kontroli pokrycia i kontrolnej mutacji, nie udawania
       defektu produktu. Pełna końcowa macierz następuje raz na kandydacie.

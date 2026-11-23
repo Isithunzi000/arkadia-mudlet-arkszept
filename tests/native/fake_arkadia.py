@@ -69,7 +69,8 @@ class State:
         if line.startswith("szepnij "):
             rest = line[len("szepnij "):]
             target_form, payload = rest.split(" ", 1)
-            target = {"Bobowi": "Bob", "Alicji": "Alice"}.get(target_form, target_form)
+            target = {"bobowi": "Bob", "alicji": "Alice"}.get(
+                target_form.lower(), target_form)
             echo_target = {"Bob": "Bobowi", "Alice": "Alicji"}.get(target, target_form)
             self.send_line(sock, f"Szepczesz do {echo_target}: {payload}")
         elif line.startswith("pomysl do "):

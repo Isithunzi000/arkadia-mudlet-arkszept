@@ -804,10 +804,72 @@ local function paintHistoryEntry(c, i, h, cons)
   end
 end
 
+local HISTORY_CONSOLE = WIN .. "/hist/console"
+local historyContact = nil
+
+local function nativeHistoryMetrics()
+  if not created[HISTORY_CONSOLE] or type(getScroll) ~= "function"
+      or type(getLineCount) ~= "function" or type(getRowCount) ~= "function" then
+    return nil
+  end
+  local okTop, top = pcall(getScroll, HISTORY_CONSOLE)
+  local okLines, lines = pcall(getLineCount, HISTORY_CONSOLE)
+  local okRows, rows = pcall(getRowCount, HISTORY_CONSOLE)
+  if not (okTop and okLines and okRows and type(top) == "number"
+      and type(lines) == "number" and type(rows) == "number") then
+    return nil
+  end
+  local maxTop = math.max(0, lines - rows)
+  return {
+    scrollTop = top,
+    lineCount = lines,
+    rowCount = rows,
+    maxScrollTop = maxTop,
+    atBottom = top >= maxTop,
+  }
+end
+
+-- Odczyt rzeczywistej pozycji minikonsoli dla asercji i adaptera modelu.
+-- Funkcja nie przewija okna ani nie zmienia historii kontaktu.
+function M.historyViewState()
+  local metrics = nativeHistoryMetrics()
+  local c = ui.activeContact
+  if not metrics then
+    return { scrollTop = 0, lineCount = 0, rowCount = 0,
+      maxScrollTop = 0, atBottom = true, contact = c,
+      newBelow = (c and c.unseenCount or 0) > 0 }
+  end
+  metrics.contact = c
+  metrics.newBelow = not metrics.atBottom and c ~= nil
+    and (c.unseenCount or 0) > 0
+  return metrics
+end
+
+-- Przed kazdym repaintem zapamietujemy pozycje kontaktu, ktory jest jeszcze
+-- w minikonsoli. Dzieki temu overlay, zmiana kontaktu i nowa wiadomosc nie
+-- gubia miejsca czytania. Wartosc -1 oznacza dokladnie dol rozmowy.
+local function captureHistoryScroll()
+  local c = historyContact
+  local metrics = nativeHistoryMetrics()
+  if not c or not metrics then return end
+  c.scrollTop = metrics.atBottom and -1 or metrics.scrollTop
+end
+
+local function restoreHistoryScroll(c, cons)
+  if type(scrollTo) ~= "function" then return end
+  local target = tonumber(c.scrollTop) or -1
+  if target < 0 then
+    scrollTo(cons)
+  else
+    scrollTo(cons, target)
+  end
+end
+
 local function paintHistory(c, x0, y0, w, h)
   local zone = "hist"
   hideZone(zone)
-  local cons = ensureConsole(zone, WIN .. "/hist/console", x0, y0, w, h)
+  local cons = ensureConsole(zone, HISTORY_CONSOLE, x0, y0, w, h)
+  if type(enableScrollBar) == "function" then enableScrollBar(cons) end
   clearWindow(cons)
   local n = #c.history
   local from = 1
@@ -830,11 +892,13 @@ local function paintHistory(c, x0, y0, w, h)
       M.repaint()
     end, pairTooltipOf(c))
     echo(cons, "\n")
-    return
+  else
+    for i = from, n do
+      paintHistoryEntry(c, i, c.history[i], cons)
+    end
   end
-  for i = from, n do
-    paintHistoryEntry(c, i, c.history[i], cons)
-  end
+  historyContact = c
+  restoreHistoryScroll(c, cons)
 end
 
 pairTooltipOf = function(c)
@@ -894,11 +958,11 @@ local CMD_EMOJI_Q = WIN .. "/emoji/query"
 
 local function readCmd(name)
   -- Mirror ma pierwszenstwo: setCmdLineAction czysci pole po Enterze,
-  -- wiec getCommandLine zwrociloby "" mimo wpisanej wartosci.
+  -- wiec getCmdLine zwrociloby "" mimo wpisanej wartosci.
   local m = formMirror[name]
   if type(m) == "string" and m ~= "" then return m end
-  if getCommandLine then
-    local ok, t = pcall(getCommandLine, name)
+  if getCmdLine then
+    local ok, t = pcall(getCmdLine, name)
     if ok and type(t) == "string" and t ~= "" then return t end
   end
   return m or ""
@@ -1880,6 +1944,7 @@ end
 
 function M.repaint()
   if not winCreated or not M.isOpen() then return end
+  captureHistoryScroll()
   local vs = ui.viewState()
   paintTopbar()
   local banH = paintBanner()
@@ -2008,6 +2073,7 @@ function M.open()
 end
 
 function M.close()
+  captureHistoryScroll()
   closeImagePreview()
   openState = false
   if winCreated then hideWindow(WIN) end
@@ -2229,6 +2295,20 @@ function M.attach()
     open = function() M.open() end,
     close = function() M.close() end,
     isOpen = function() return M.isOpen() end,
+  })
+  ui.setHistoryAdapter({
+    isAtBottom = function(c)
+      if c ~= historyContact then return false end
+      local metrics = nativeHistoryMetrics()
+      return metrics == nil or metrics.atBottom
+    end,
+    scrollToBottom = function(c)
+      if c == ui.activeContact and created[HISTORY_CONSOLE]
+          and type(scrollTo) == "function" then
+        scrollTo(HISTORY_CONSOLE)
+      end
+      c.scrollTop = -1
+    end,
   })
   ui.onRepaint = function() M.repaint() end
   ui.onImageSendStatus = function() M.repaint() end
