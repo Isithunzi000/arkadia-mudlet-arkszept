@@ -158,6 +158,32 @@ class NativeE2EContractTest(unittest.TestCase):
                        "restoredByteForByte"):
             self.assertIn(marker, mutation)
 
+    def test_pair_offer_retries_one_missed_native_click(self):
+        from unittest.mock import Mock
+        from tests.native.run_native import NativeRun
+
+        runner = object.__new__(NativeRun)
+        runner.window_geometry = Mock(return_value={"WIDTH": 450})
+        runner.activate_window = Mock()
+        runner.click = Mock()
+        runner.command = Mock(side_effect=[TimeoutError("brak oferty"), "ok"])
+
+        runner.send_ui_pair_offer("alice-window")
+
+        self.assertEqual(runner.activate_window.call_count, 2)
+        self.assertEqual(runner.click.call_count, 2)
+        runner.click.assert_called_with("alice-window", 408, 72)
+        self.assertEqual(runner.command.call_count, 2)
+        runner.command.assert_called_with("Bob", "expect_pair_offer", 30)
+
+        runner.activate_window.reset_mock()
+        runner.click.reset_mock()
+        runner.command = Mock(return_value="ok")
+        runner.send_ui_pair_offer("alice-window")
+        self.assertEqual(runner.activate_window.call_count, 1)
+        self.assertEqual(runner.click.call_count, 1)
+        self.assertEqual(runner.command.call_count, 1)
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.1.x")
     def test_native_mudlet_5_1_1(self):

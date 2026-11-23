@@ -3372,3 +3372,47 @@ PTT i fokus przez X11, pomiar oraz uzupełnianie pokrycia, dalsza współpraca t
 produktów, scalone pokrycie systemów, końcowe macierze i fizyczne F9B. Test nie
 zastępuje mikrofonu, odsłuchu, sprzętowego PTT ani żywej Arkadii. Wersja pozostaje
 1.3.1; ta partia nie tworzy nowego wydania.
+
+
+## §86 — Jedna ponowna próba natywnego kliknięcia Sparuj (2026-11-23)
+
+Commit `0cac8adccebbe5cf787b1524cb5e5363379edae9` przeszedł zdalne `Validate XML`
+oraz `Tests`, ale przebieg `Native Mudlet E2E` numer 45094296109 zatrzymał nowy
+krok `Rozmowa i scroll w natywnym UI` na `timeout Bob/expect_pair_offer po 30s`.
+Wcześniejsze natywne E2E dwóch profili i `--ui-smoke` zakończyły się sukcesem.
+Serwer syntetyczny nie zarejestrował żadnej ramki parowania. Artefakt numer
+14782437858 zachował zrzut, komendy obu profili i dziennik serwera.
+
+Na zrzucie widoczny był komunikat Mudleta `Settings have a new look`, ale jego
+obecność po upływie limitu nie dowodzi, że przechwycił wcześniejsze kliknięcie.
+Diagnostyka X11 wykazała zmienny moment pojawiania się komunikatu i różną wysokość
+okna. Próby sztywnej zmiany współrzędnej oraz centralnego zamykania przed każdym
+klikiem zatrzymały lokalnie formularz na `expect_ui_contact Bob`; obie odrzucono
+przed commitem. Kontrola na bajtowo niezmienionym runnerze commita `0cac8adc…`
+o SHA-256 `2001fd4cad6c8f54c1873d14b27fd869a2be6f4981a5f87ef1fff4f585661687`
+przeszła cały scenariusz lokalnie z RC=0 i 36 wiadomościami. Nie zapisano zmian
+opartych na niepotwierdzonej przyczynie.
+
+Nowy test `test_pair_offer_retries_one_missed_native_click` zakończył się na starym
+kodzie lokalnym RED: `AttributeError: 'NativeRun' object has no attribute
+'send_ui_pair_offer'`. Implementacja dodaje wyłącznie metodę sterownika
+`send_ui_pair_offer`. Po przekroczeniu czasu pierwszej obserwacji oferty wykonuje
+ona jedną ponowną aktywację okna Alice i jedno ponowne kliknięcie produkcyjnego
+przycisku `Sparuj`. Drugi błąd jest przekazywany dalej. Sukces pierwszej próby nie
+wykonuje dodatkowego kliknięcia. Test z podstawionymi wynikami wywołań wymaga dwóch
+aktywacji, dwóch klik i dwóch obserwacji po pierwszym timeoutcie oraz po jednej
+przy natychmiastowym sukcesie. Nie wstrzykuje ramek ani nie ustawia stanu produktu.
+
+Po implementacji oba testy przechodzą lokalnie. Pojedynczy pełny scenariusz
+`--ui-conversation` na oficjalnym AppImage Mudleta 5.1.1 zakończył się RC=0:
+parowanie kontrolkami, reakcja, 36 produkcyjnych wysyłek tekstowych, pamięć scrolla
+per kontakt, obie granice kółka, chip `nowe poniżej`, powrót na dół i siedem zrzutów.
+Paczka produktu pozostaje niezmieniona, ma SHA-256
+`42206f1cecbb70ed0ab6d612e93e93165a39db267c1cce593cb158f194dccc77`
+i 68 plików helpera.
+
+Końcowe szybkie kontrole obejmują higienę 492 plików, generowanie i walidację XML,
+Lua 5.1.5 55/55 plików i 250/250 stanowisk fixture, Node 24 72/72 oraz Python 50
+testów z jednym planowanym pominięciem rzeczywistego Mudleta. Zmiana dotyczy tylko
+sterownika natywnego i jego testów. Nie zamyka PTT, fokusu, pokrycia, scalonych
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie ma nowego wydania.

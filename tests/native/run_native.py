@@ -435,6 +435,20 @@ class NativeRun:
         self.click(panel, 55, 244)
         self.command(role, f"expect_ui_contact {name}", 30)
 
+    def send_ui_pair_offer(self, alice: str) -> None:
+        geometry = self.window_geometry(alice)
+        for attempt in range(2):
+            self.activate_window(alice)
+            self.click(alice, geometry["WIDTH"] - 42, 72)
+            try:
+                self.command("Bob", "expect_pair_offer", 30)
+                return
+            except TimeoutError:
+                if attempt == 1:
+                    raise
+                # Pierwsze zdarzenie X11 moglo nie trafic w kontrolke. Jedna
+                # ponowna aktywacja i klik nie zastepuja produkcyjnej operacji.
+
     def send_ui_text(self, role: str, panel: str, text: str) -> None:
         self.activate_window(panel)
         geometry = self.window_geometry(panel)
@@ -470,12 +484,10 @@ class NativeRun:
         # akceptuje oferte przyciskiem banera. Zadna ramka nie jest wstrzykiwana.
         alice = panels["Alice"]
         bob = panels["Bob"]
-        alice_geometry = self.window_geometry(alice)
         self.activate_window(alice)
         self.click(alice, 16, 41)
         self.command("Alice", "expect_contact_list", 30)
-        self.click(alice, alice_geometry["WIDTH"] - 42, 72)
-        self.command("Bob", "expect_pair_offer", 30)
+        self.send_ui_pair_offer(alice)
         bob_geometry = self.window_geometry(bob)
         self.activate_window(bob)
         self.click(bob, bob_geometry["WIDTH"] - 160, 69)
