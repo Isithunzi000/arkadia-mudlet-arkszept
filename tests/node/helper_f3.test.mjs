@@ -40,6 +40,10 @@ test('F3: macierz buduje cztery artefakty bez release', () => {
   for (const id of ['windows-x86_64', 'linux-x86_64', 'macos-arm64', 'macos-x86_64']) {
     assert.ok(workflow.includes(`artifact: ${id}`), `brak ${id}`);
   }
+  assert.match(workflow, /- os: macos-15\n\s+artifact: macos-arm64/,
+    'macOS ARM64 musi uzywac wspieranego obrazu macos-15');
+  assert.doesNotMatch(workflow, /- os: macos-14\n/,
+    'GitHub wycofal obraz macos-14 w listopadzie 2026');
   assert.doesNotMatch(workflow, /gh release|softprops\/action-gh-release/);
   assert.match(workflow, /brew install pkg-config webp libavif libpng jpeg/);
   assert.doesNotMatch(workflow, /brew install[^\n]*libwebp/);

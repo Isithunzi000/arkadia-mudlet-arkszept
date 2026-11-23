@@ -3537,3 +3537,24 @@ fizycznego fokusu ani żywej Arkadii; pozostają one w F9B. Nie zamyka też pomi
 uzupełniania pokrycia, dalszej współpracy trzech produktów, scalonych systemów ani
 końcowej pełnej macierzy. Wersja pozostaje 1.3.1; ta zmiana nie tworzy nowego wydania.
 
+## §89 — Wspierany obraz macOS ARM (2026-11-23)
+
+Commit `bc7f0dc1034a5219b4380d0839f8ef1ed7dade2c` zakończył wymagane zdalne
+kontrole: `Tests` 45245173055, `Validate XML` 45245172668 i `Native Mudlet E2E`
+45245172425 zakończyły się `success`. W natywnym E2E zielone były wszystkie kroki,
+w tym PTT z rzeczywistą utratą fokusu oraz degradacja mikrofonu.
+
+Dodatkowy `Helper build` 45245172663 zbudował i sprawdził Windows, Linux oraz macOS
+Intel, ale zadanie `build (macos-14, macos-arm64)` zostało anulowane przed
+przydzieleniem runnera, bez jakiegokolwiek kroku. Ponowienie wyłącznie nieudanych
+zadań na identycznym commitach zakończyło się tak samo. Nie jest to defekt kompilacji:
+GitHub wycofał obrazy macOS 14 dla Intel i ARM64 2 listopada 2026. Oficjalna migracja
+dla ARM64 wskazuje między innymi `macos-15`.
+
+Kontrakt `F3: macierz buduje cztery artefakty bez release` wymaga obecnie pary
+`macos-15` i `macos-arm64` oraz zakazuje powrotu do `macos-14`. Na starym workflow
+zakończył się lokalnym RED z RC=1: 5/6 testów pliku przeszło, a nowa asercja wskazała
+`macOS ARM64 musi uzywac wspieranego obrazu macos-15`. Zmiana etykiety runnera na
+`macos-15` dała lokalny GREEN 6/6. Pozostałe trzy wpisy macierzy, budowanie,
+pakowanie, sonda artefaktów i zakaz publikacji z tego workflow pozostają bez zmian.
+

@@ -27,7 +27,7 @@ jobs:
             artifact: windows-x86_64
           - os: ubuntu-22.04
             artifact: linux-x86_64
-          - os: macos-14
+          - os: macos-15
             artifact: macos-arm64
           - os: macos-15-intel
             artifact: macos-x86_64
