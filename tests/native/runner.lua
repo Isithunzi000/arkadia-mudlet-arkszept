@@ -579,6 +579,7 @@ local function execute(id, command)
       finish(id, true, path)
     elseif action == "close" then
       assert(saveProfile())
+      if _G.__cov_flush then _G.__cov_flush() end
       finish(id, true, "close")
       tempTimer(2, function() closeMudlet() end)
     else

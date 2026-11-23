@@ -3,12 +3,14 @@
 import argparse
 from collections import defaultdict
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 from luaparser import ast
 from luaparser.astnodes import Node
@@ -362,6 +364,46 @@ def prepare(root, manifest, output):
     return static
 
 
+def build_native_package(root, manifest, output, work):
+    """Buduje roboczy XML z instrumentowanymi modułami dla prawdziwego Mudleta.
+
+    Produkcja pozostaje nietknięta. Zmieniany jest wyłącznie tekst roboczego
+    pakietu: runtime znajduje się przed modułami, a wrappery package.preload
+    zachowują zwykłą kolejność i sposób ładowania produktu.
+    """
+    static = prepare(root, manifest, work)
+    spec = importlib.util.spec_from_file_location(
+        "arkszept_coverage_build_xml", root / "scripts" / "build_xml.py")
+    build_xml = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build_xml)
+    document = ET.fromstring(build_xml.render_xml(
+        build_xml.read_version(), build_xml.read_build()))
+    scripts = {node.findtext("name"): node for node in document.findall(".//Script")}
+    runtime = (root / "scripts" / "lua_coverage_runtime.lua").read_text()
+    meta = scripts["arkszept_meta"].find("script")
+    meta.text = runtime + "\n" + (meta.text or "")
+    used = set()
+    for record in static["files"]:
+        rel = record["path"]
+        name = Path(rel).stem
+        if "/crypto_lua/" in rel:
+            name = "crypto_lua_" + name
+        elif "/audio/" in rel:
+            name = "audio_" + name
+        node = scripts[name].find("script")
+        original = (root / rel).read_text()
+        instrumented = (work / "instrumented" / rel).read_text()
+        if not node.text or original not in node.text:
+            raise CoverageError(f"nie można podmienić modułu natywnego: {rel}")
+        node.text = node.text.replace(original, instrumented, 1)
+        used.add(rel)
+    if used != {record["path"] for record in static["files"]}:
+        raise CoverageError("pakiet natywny nie obejmuje wszystkich plików Lua")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(ET.tostring(document, encoding="unicode") + "\n")
+    return static
+
+
 def run_suite(root, manifest, output, allow_incomplete):
     output.mkdir(parents=True, exist_ok=True)
     static = prepare(root, manifest, output)
@@ -398,11 +440,15 @@ def main():
     prepare_parser = sub.add_parser("instrument")
     run_parser = sub.add_parser("run")
     run_parser.add_argument("--allow-incomplete", action="store_true")
+    native_parser = sub.add_parser("native-package")
+    native_parser.add_argument("--output", type=Path, required=True)
+    native_parser.add_argument("--work", type=Path, required=True)
     validate_parser = sub.add_parser("validate")
     validate_parser.add_argument("--allow-incomplete", action="store_true")
-    for item in (prepare_parser, run_parser):
+    for item in (prepare_parser, run_parser, native_parser):
         item.add_argument("--root", type=Path, default=ROOT)
         item.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
+    for item in (prepare_parser, run_parser):
         item.add_argument("--output", type=Path, default=ROOT / "build" / "coverage")
     validate_parser.add_argument("--manifest", type=Path, default=MANIFEST_PATH)
     validate_parser.add_argument("--static", type=Path, required=True)
@@ -420,6 +466,10 @@ def main():
             print(f"instrumentowano {len(static['files'])} plików")
         elif args.command == "run":
             run_suite(args.root.resolve(), manifest, args.output.resolve(), args.allow_incomplete)
+        elif args.command == "native-package":
+            static = build_native_package(args.root.resolve(), manifest,
+                                          args.output.resolve(), args.work.resolve())
+            print(f"pakiet natywny: {args.output} ({len(static['files'])} plików)")
         elif args.command == "compact":
             static = json.loads(args.static.read_text())
             report = json.loads(args.report.read_text())

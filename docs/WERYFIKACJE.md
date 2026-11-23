@@ -3604,3 +3604,63 @@ odtworzenia są w `docs/POKRYCIE-E138FAF6.md`. Cztery pliki `ui.lua`, `host.lua`
 70,90% gałęzi Lua. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu, nie
 zastępuje scalonych systemów, pełnych macierzy ani fizycznych F9B. Wersja pozostaje
 1.3.1; nie utworzono nowego wydania.
+
+
+## §91 — Pomiar Lua w prawdziwym Mudlecie (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `c919a5ea86a37252a7d8d464da83561377a73ef0`
+i raport z §90. Dodano roboczy builder `native-package`, który instrumentuje dokładnie
+te moduły i wrappery `package.preload`, które trafiają do produkcyjnego XML. Runtime
+pomiaru jest osadzany przed modułami w `arkszept_meta`, a produkcyjne zamknięcie runnera
+wywołuje `__cov_flush()` przed `closeMudlet()`. Pliki produktu ani trwałe artefakty
+dystrybucyjne nie zostały zmienione przez pomiar.
+
+Nowa regresja pakietu natywnego na starym narzędziu zakończyła się lokalnym RED, RC=1
+i `AttributeError: module 'lua_coverage' has no attribute 'build_native_package'`.
+Po implementacji przeszła, a kontrola potwierdziła obecność runtime i instrumentacji
+wszystkich 35 modułów. Osobna regresja CLI wykazała RED, RC=1 i
+`argparse.ArgumentError: argument --output: conflicting option string: --output`;
+po rozdzieleniu argumentów obie regresje przechodzą 2/2. Testy i narzędzie są jedną
+zmianą. Nie jest to poprawka zachowania produktu.
+
+Pierwszy scenariusz wykonano w Mudlecie 5.1.1 i Qt 6.11.3 na dwóch profilach z
+instrumentowanym XML. Zakończył się RC=0 i wszystkimi fazami: parowanie, tekst, obraz,
+głos, reakcja, TTL, restart, tekst po restarcie, kolejka, WIPE, fallback i recovery.
+Powstały cztery pliki trafień: początkowy Alice/Bob i restart Alice/Bob. Drugi scenariusz
+wykorzystał instrumentowany `.mpackage` oraz rzeczywiste zdarzenia klawiatury, myszy
+i kółka. Zakończył się RC=0: kontakty i parowanie przez kontrolki, 36 wiadomości,
+reakcja z palety, pozycja scrolla per kontakt, zachowanie pozycji po wiadomości, obie
+granice przewijania i jawne oznaczenie przeczytania. Powstały dwa kolejne pliki trafień
+i siedem zrzutów kontrolnych. Pierwsza próba uruchomienia drugiego scenariusza nie
+doszła do testu, ponieważ kontrola wersji AppImage przekroczyła 30 s; po potwierdzeniu
+poprawnego `--version` ponowiono ją raz. Nie uznano tego błędu środowiska za defekt
+produktu ani za dowód behawioralny.
+
+Scalono dwa bazowe i sześć nowych plików trafień. Identyfikator statyczny pozostał
+identyczny z bazą: SHA-256 `1376438712c2d9389e8c0644a1fe7eeb08814c07faefa34b0b94c672e4b91c7f`.
+Surowy raport przeszedł walidację, a kompakt wygenerowano dwa razy z identycznymi
+bajtami. Wynik to 6965/8133 linii (85,64%), 850/1004 funkcji (84,66%) i 5062/8394
+gałęzi (60,30%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Względem §90
+przybyło 170 linii, 24 funkcje i 187 wyników gałęzi.
+
+Priorytetowe pliki po scaleniu:
+
+| Plik | Linie | Funkcje | Gałęzie |
+|---|---:|---:|---:|
+| `ui.lua` | 977/1347 (72,53%) | 129/191 (67,54%) | 667/1514 (44,06%) |
+| `host.lua` | 1133/1408 (80,47%) | 132/185 (71,35%) | 936/1524 (61,42%) |
+| `logic.lua` | 960/1209 (79,40%) | 86/98 (87,76%) | 796/1372 (58,02%) |
+| `wiring.lua` | 431/530 (81,32%) | 55/71 (77,46%) | 339/674 (50,30%) |
+
+Raport `docs/POKRYCIE-C919A5EA-LUA.json` ma 566366 B i SHA-256
+`14d0b9941b0ef5e5338757b50ef28c07bad869a28da28ee63164f040230507bc`.
+Lista `missing` dla każdej metryki jest odtwarzalnym rejestrem braków: 4654 miejsca
+w 33 plikach. Nie zmieniono ręcznie liczników i nie dodano wykluczeń. Po każdym
+scenariuszu przywrócono produkcyjne XML i `.mpackage`; ich końcowe SHA-256 to odpowiednio
+`0a2e56e772ed204392742c68b59a2c1411fabde3a5005160e4f6c5f290d9428a` i
+`4ee247b726ea133911f6002d9ffbe6945399ae5628313649b665fe75e8930f90`.
+
+Raport nie zamyka MP-01 ani MP-08 i nie dowodzi 100% parytetu. Nie zastępuje kontrolnych
+mutacji kolejnych klas, pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani
+fizycznych F9B. Mikrofon, odsłuch, sprzętowe PTT/fokus i żywa Arkadia pozostają poza
+tym dowodem. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

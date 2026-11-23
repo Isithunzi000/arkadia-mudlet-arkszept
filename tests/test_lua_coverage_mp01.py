@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "scripts" / "lua_coverage.py"
@@ -147,6 +148,36 @@ os.exit(0)
             function_site = next(site for site in record["sites"]
                                  if site["kind"] == "function" and site["line"] == 2)
             self.assertEqual(hits[str(function_site["id"])], [1])
+
+    def test_native_package_uses_instrumented_product_and_flushes_on_close(self):
+        cov = load_module()
+        manifest = json.loads((ROOT / "docs" / "PRODUKCJA-MP.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            output = work / "native.xml"
+            static = cov.build_native_package(ROOT, manifest, output, work / "prepare")
+            tree = ET.parse(output)
+            scripts = {node.findtext("name"): node.findtext("script") or ""
+                       for node in tree.findall(".//Script")}
+            self.assertIn("ARKSZEPT_COVERAGE_OUT", scripts["arkszept_meta"])
+            for record in static["files"]:
+                rel = record["path"]
+                name = Path(rel).stem
+                if "/crypto_lua/" in rel:
+                    name = "crypto_lua_" + name
+                elif "/audio/" in rel:
+                    name = "audio_" + name
+                self.assertIn("__cov_line", scripts[name], rel)
+        runner = (ROOT / "tests" / "native" / "runner.lua").read_text()
+        close = runner[runner.index('elseif action == "close" then'):]
+        self.assertLess(close.index("_G.__cov_flush()"), close.index("closeMudlet()"))
+
+    def test_native_package_cli_is_available(self):
+        measured = subprocess.run(
+            ["python3", str(ROOT / "scripts" / "lua_coverage.py"), "--help"],
+            text=True, capture_output=True)
+        self.assertEqual(measured.returncode, 0, measured.stderr)
+        self.assertIn("native-package", measured.stdout)
 
     def test_every_production_lua_file_instruments_to_valid_lua_without_new_lines(self):
         cov = load_module()
