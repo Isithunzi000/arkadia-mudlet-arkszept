@@ -6,6 +6,7 @@ Git, dokumentacji wymagań i raportach weryfikacji.
 
 Zatwierdzenie: 2026-11-21, jedno jawne zatwierdzenie całego zakresu MP-00–MP-09.
 Rozszerzenie natywne zatwierdzone 2026-11-23.
+Szczegółowy plan osiągnięcia 100% zatwierdzony 2026-11-24.
 
 ## 0. Aktualne środowisko natywne i kolejność wykonania
 
@@ -275,6 +276,57 @@ Poniższa lista jest punktem startowym testów, nie zastępuje macierzy wymagań
 - Zamknąć 100% wymagań, klas scenariuszy, linii, funkcji i gałęzi albo zatrzymać
   wydanie z konkretnym, odtwarzalnym brakiem. Nie wolno obniżyć progu raportu.
 - Wynik: jednoznaczny raport końcowy powiązany z SHA kandydata.
+
+#### Plan operacyjny osiągnięcia 100%
+
+Punktem odniesienia jest poprawiony pomiar źródeł `e138faf6`, opublikowany
+w `c8b5c92a`: Lua 6795/8133 linii, 826/1004 funkcji i 4875/8394 gałęzi;
+natywny Linux 626/748 linii, 111/128 funkcji i 543/946 gałęzi. Oba raporty
+mają `complete=false` i nie są dowodem pełnego pokrycia.
+
+1. **Jedna definicja wyniku.** Dla każdego pliku produkcyjnego wymagane jest
+   100% linii, funkcji i gałęzi. Lua musi objąć wszystkie 35 plików z pomiaru.
+   Kod natywny musi mieć osobne eksporty Linux/Windows/macOS i jeden scalony
+   raport. Wynik scalony nie może ukryć braku w żadnym pliku ani systemie.
+2. **Rejestr braków.** Z aktualnych raportów wygenerować rejestr: plik,
+   identyfikator miejsca, rodzaj metryki, linia, liczba trafień, scenariusz
+   docelowy i status dowodu. Rejestr jest odtwarzalny z JSON, a nie ręczną
+   listą procentów. Po każdej partii raport i rejestr są generowane ponownie.
+3. **Kolejność Lua.** Najpierw `ui.lua`, `host.lua`, `logic.lua` i `wiring.lua`,
+   ponieważ zawierają 83,26% brakujących linii, 89,89% brakujących funkcji
+   i 70,90% brakujących wyników gałęzi. Następnie `wire.lua`, `vos_io.lua`,
+   `ios_preview.lua`, `vos_controller.lua`, `utf8.lua`, `ios_io.lua` i pozostałe
+   pliki do pełnych trzech metryk. `bootstrap.lua` i `build.lua` wymagają
+   bezpośredniego scenariusza ładowania albo korekty momentu pomiaru.
+4. **Partie dowodowe.** Jedna partia obejmuje spójną klasę zachowania i małe
+   commity. Test coverage-only przechodzi na poprawnym kodzie, następnie
+   kontrolna mutacja odpowiadającej ścieżki musi dać lokalny RED z właściwym
+   podpisem, a przywrócona baza ponownie GREEN. Jeżeli test ujawni defekt,
+   najpierw musi paść na starym kodzie, a test i poprawka lądują razem.
+5. **Dostęp do produktu.** Scenariusze wywołują rzeczywiste operacje produktu
+   i UI przez adapter. Wolno sterować zależnościami, zegarem, procesami,
+   transportem i zdarzeniami hosta. Nie wolno zastępować produktu modelem,
+   poprawiać jego historii, pending, kontaktów, reakcji ani obserwacji w
+   adapterze lub asercji. Rzeczywiste kontrolki sprawdza runner natywny.
+6. **Priorytety natywne.** Najpierw `platform_clipboard.h`,
+   `platform_adapters.h`, `production_playback.h` i `arkszept_audio.cpp`, potem
+   `production_record.h` i `platform_macos.mm`. Objąć callbacki capture/playback,
+   `focusLost`, modyfikatory, błędy JPEG, schowek, zależności i ścieżki błędów.
+   Lokalnie tylko konkretne scenariusze; eksporty pozostałych systemów i scalenie
+   wykonuje GitHub bez uruchamiania pełnej macierzy po każdym commicie.
+7. **Miejsca nieosiągalne.** Nie ma automatycznych wykluczeń ani ręcznych zmian
+   liczników. Każde podejrzenie artefaktu instrumentacji albo gałęzi
+   nieosiągalnej wymaga osobnego, odtwarzalnego dowodu. Korekta narzędzia
+   przechodzi własny lokalny RED→GREEN; błędny pomiar jest odrzucany. Bez
+   rozstrzygnięcia takiego miejsca plik nie jest uznawany za zamknięty.
+8. **Kryterium zamknięcia pliku.** Wszystkie trzy metryki wynoszą 100%, raport
+   odpowiada surowym trafieniom, kontrolna mutacja jest wykryta, źródło zostało
+   przywrócone bajtowo, pełne szybkie kontrole są zielone, a CI potwierdza commit.
+9. **Finał.** Po ostatniej partii wykonać dwa powtarzalne pomiary i porównać je,
+   scalić systemy, uruchomić pełną macierz dokładnie raz na kandydacie, domknąć
+   mutacje krytycznych klas i zaktualizować dokumentację. Fizyczne F9B pozostaje
+   odrębnym wymaganiem przed wydaniem. Wersja, tag i GitHub Release powstają
+   dopiero na najnowszym, zielonym `main`.
 
 ### MP-09 — końcowa macierz, próby fizyczne i wydanie
 
