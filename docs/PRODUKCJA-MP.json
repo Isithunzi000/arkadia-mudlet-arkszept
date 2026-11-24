@@ -1590,7 +1590,7 @@
       "path": "src/arkszept/ui.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "81ed7ec55d3826983264aa925b67ae6d423a142ca1f62f11d04a217a390493ab"
+      "sha256": "3d7a62a955d02df882df5ccc10b8e182c69c924eb069c489909aea50182114cc"
     },
     {
       "bytes": 8656,

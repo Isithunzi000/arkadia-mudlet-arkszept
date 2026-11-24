@@ -2628,7 +2628,7 @@ local function onHistoryEvent(c, event, idx, arg)
     renderHistory(c)
   elseif event == "react-toggle" and h then
     -- U6c: ten sam wpis zamyka picker, inny przenosi
-    reactPickerFor = reactPickerFor == h and nil or h
+    reactPickerFor = reactPickerFor ~= h and h or nil
     renderHistory(c)
   elseif event == "react-pick" and h then
     reactPickerFor = nil

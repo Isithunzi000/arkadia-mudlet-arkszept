@@ -3887,3 +3887,53 @@ Odtwarzalny rejestr roboczy zawiera 3740 otwartych braków. Nie zmieniono liczni
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §97 — Zdarzenia historii i zamykanie pickera reakcji (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `9b5cf9d94cb967baf505d0afcc35b059b7adc1c7`
+i raport z §96. Dodano `test_ui_history_events.lua` na pełnym stosie produktu. Kontakty
+powstają przez rzeczywiste parowanie wire i wiring, a wiadomości, reakcje oraz operacje
+usuwania przechodzą przez publiczne zdarzenia UI, transport i echo. Scenariusz obejmuje
+przychodzącą wiadomość TTL przed i po odsłonięciu, otwarcie, zamknięcie i wybór reakcji,
+anulowanie oraz wykonanie lokalnego i zdalnego usuwania, rozwinięcie statusów multicastu
+i kolejne zdalne usuwanie obu nóg. Wpisy i ich metadane powstają wyłącznie przez produkt;
+asercje odczytują stan, historię i render.
+
+Ostateczny test na starym `ui.lua` zakończył się lokalnym RED, RC=1 i błędem
+`powtorny react-toggle zamyka picker`. Warunek `reactPickerFor == h and nil or h` dla
+otwartego pickera zawsze zwracał ten sam wpis, więc ponowne kliknięcie nie zamykało
+pickera. Poprawka stosuje `reactPickerFor ~= h and h or nil`: ten sam wpis zamyka picker,
+a inny przenosi go. Test i poprawka defektu są jedną zmianą. SHA-256 starego źródła to
+`81ed7ec55d3826983264aa925b67ae6d423a142ca1f62f11d04a217a390493ab`, a poprawionego
+`3d7a62a955d02df882df5ccc10b8e182c69c924eb069c489909aea50182114cc`.
+
+Pełny zestaw przechodzi 61/61 plików Lua, wszystkie 250/250 stanowisk fixture oraz 1/1 test
+SAS. Siedem kontrolnych mutacji zakończyło się lokalnym RED, RC=1 i właściwymi podpisami:
+przywrócenie błędnego zamykania pickera, pominięcie odsłonięcia TTL, pominięcie wskazanego
+wpisu przy wysyłaniu reakcji, błędne wskazanie wpisu przy usuwaniu lokalnym i zdalnym,
+zablokowanie rozwinięcia multicastu oraz błędne wskazanie wpisu przy usuwaniu wszystkich
+nóg. Bazy przed i po każdej mutacji miały RC=0, a źródło przywrócono bajtowo. Przebiegi
+wykonano sekwencyjnie w izolowanej kopii.
+
+Pierwszy pomiar odrzucono przed wykonaniem testów, ponieważ manifest nie zawierał jeszcze
+nowego SHA-256 `ui.lua`. Drugi przekroczył limit wywołania i nie pozostawił kompletnego
+raportu ani aktywnego procesu; jego danych nie użyto. Właściwy, sekwencyjny pomiar
+zakończył się RC=0. Wszystkie 35 plików ma identyczną strukturę `sites` jak w §96, a jedyną
+zmianą mapy statycznej jest SHA-256 `ui.lua`. Poprzedni agregat dodano więc po tych samych,
+zweryfikowanych identyfikatorach. Porównanie wszystkich plików i metryk z §96 nie wykazało
+żadnej regresji.
+
+Surowy raport przeszedł walidację, a kompakt wygenerowano dwa razy z identycznymi bajtami.
+Wynik scalony to 7339/8134 linii (90,23%), 901/1004 funkcji (89,74%) i 5626/8394 gałęzi
+(67,02%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Względem §96 przybyło
+29 linii i 45 wyników gałęzi, bez zmiany liczby objętych funkcji. Aktualne `ui.lua`:
+1292/1348 linii (95,85%), 177/191 funkcji (92,67%) i 1161/1514 gałęzi (76,68%).
+Dodatkowy wzrost w `logic.lua` to 7 linii i 8 wyników gałęzi.
+
+Raport `docs/POKRYCIE-9B5CF9D9-LUA.json` ma 451009 B i SHA-256
+`bc865eb8d65b6320b036658bbcd13f89ba77b94d48fe91e17155ae7dc63e921b`.
+Odtwarzalny rejestr roboczy zawiera 3666 otwartych braków. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.
