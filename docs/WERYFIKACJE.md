@@ -3846,3 +3846,44 @@ Odtwarzalny rejestr roboczy zawiera 3946 otwartych braków. Nie zmieniono liczni
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §96 — Wysyłka multicastu z kompozera i warstwy Escape (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `3c13032607e3660dd0de339d1569ad16d1d1372b`
+i raport z §95. Dodano coverage-only `test_ui_composer_multicast.lua` na pełnym stosie
+produktu. Trzy kontakty są parowane przez rzeczywiste operacje wire i wiring, a wybór
+odbiorców oraz wysyłka przechodzą przez publiczne zdarzenia UI. Scenariusz sprawdza jeden
+wpis grupowy i kolejność trzech nóg, zachowanie pickera po wysyłce, pusty wybór, wysyłkę
+telepatii jako 1:1, blokadę niesparowanego odbiorcy, etykiety pickera oraz zamykanie
+pickera, emoji, nośnika, TTL i menu klawiszem Escape. Asercje odczytują stan, historię
+i render; nie ustawiają bezpośrednio danych produktu. Kod produkcyjny pozostał niezmieniony.
+
+Pełny zestaw przechodzi 60/60 plików Lua i wszystkie 250/250 stanowisk fixture. Cztery
+kontrolne mutacje zakończyły się lokalnym RED, RC=1 i oczekiwanymi podpisami: zastąpienie
+wysyłki grupowej wysyłką 1:1, dopuszczenie multicastu dla telepatii, zablokowanie zamknięcia
+pickera przez Escape i usunięcie blokady niesparowanego odbiorcy. Bazy przed i po każdej
+mutacji miały RC=0. Przebiegi wykonano sekwencyjnie w izolowanej kopii, a źródło po każdej
+próbie przywrócono bajtowo. SHA-256 `ui.lua` pozostaje
+`81ed7ec55d3826983264aa925b67ae6d423a142ca1f62f11d04a217a390493ab`.
+
+Pierwsze wywołanie pomiaru przekroczyło limit czasu i nie pozostawiło raportu ani aktywnego
+procesu; jego niekompletnych danych nie użyto. Powtórzony, sekwencyjny pomiar zakończył się
+RC=0 i dopiero on stał się źródłem raportu. Mapa statyczna jest identyczna z §95, co
+potwierdzono porównaniem całej struktury; poprzedni agregat dodano po tych samych,
+zweryfikowanych identyfikatorach. Porównanie wszystkich plików i metryk z §95 nie wykazało
+żadnej regresji.
+
+Surowy raport przeszedł walidację, a kompakt wygenerowano dwa razy z identycznymi bajtami.
+Wynik to 7310/8134 linii (89,87%), 901/1004 funkcji (89,74%) i 5581/8394 gałęzi (66,49%),
+`complete=false`. Pełne trzy metryki mają 2/35 plików. Względem §95 przybyło 99 linii,
+4 funkcje i 103 wyniki gałęzi. Aktualne `ui.lua`: 1270/1348 linii (94,21%), 177/191 funkcji
+(92,67%) i 1124/1514 gałęzi (74,24%). Dodatkowy wzrost w `logic.lua` to 43 linie, 3 funkcje
+i 26 wyników gałęzi, a w `transport.lua` odpowiednio 3, 0 i 9.
+
+Raport `docs/POKRYCIE-3C130326-LUA.json` ma 459594 B i SHA-256
+`7ee02e98414fb764a9f5b08357fb82b3c839b3901cf6a8da6e01b369d3c452e9`.
+Odtwarzalny rejestr roboczy zawiera 3740 otwartych braków. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.

@@ -1,0 +1,222 @@
+-- Pokrycie behawioralne wysylki multicastu z kompozera i warstw Escape.
+-- Stan produktu zmieniaja publiczne operacje UI, wiring i logic. Asercje
+-- wylacznie odczytuje stan, historie i render; nie ustawiaja danych produktu.
+
+local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
+stub.install()
+_G.arkszept = { crypto = {} }
+os.execute('rm -rf "' .. stub.state().config.home .. '"')
+
+local function loadCrypto(name)
+  return assert(loadfile("src/arkszept/crypto_lua/" .. name))()
+end
+_G.arkszept.crypto.sha256 = loadCrypto("sha256.lua")
+_G.SHA256_MODULE = setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.sha256[k] end })
+_G.arkszept.crypto.hmac = loadCrypto("hmac.lua")
+_G.HMAC_MODULE = setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.hmac[k] end })
+_G.arkszept.crypto.hkdf = loadCrypto("hkdf.lua")
+_G.arkszept.crypto.aes_gcm = loadCrypto("aes_gcm.lua")
+_G.arkszept.crypto.x25519 = loadCrypto("x25519.lua")
+
+package.preload["arkszept.audio.runtime"] = function()
+  return { new = function() return {} end }
+end
+package.loaded["arkszept.audio.runtime"] = nil
+
+local MODULES = { "version", "base32", "utf8", "caps", "emoji",
+  "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
+  "transport", "wav", "vos_io", "vos_controller", "vos_receiver", "logic",
+  "ui", "host", "updater", "wiring" }
+for _, name in ipairs(MODULES) do
+  package.loaded["arkszept." .. name] = nil
+end
+for _, name in ipairs(MODULES) do
+  package.preload["arkszept." .. name] = function()
+    return assert(loadfile("src/arkszept/" .. name .. ".lua"))()
+  end
+end
+local loaded = {}
+for _, name in ipairs(MODULES) do
+  local m = require("arkszept." .. name)
+  assert(m ~= nil, "modul " .. name .. " zwrocil nil")
+  loaded[name] = m
+  _G.arkszept[name] = m
+end
+
+local ui = loaded.ui
+local wire = loaded.wire
+local wiring = loaded.wiring
+
+local function contains(text, needle, message)
+  assert(string.find(text, needle, 1, true) ~= nil,
+    message .. ": " .. tostring(text))
+end
+
+local function mkPeer(byte)
+  local n = 0
+  return wire.newContactMachine2{
+    generateKeyPair = function()
+      n = n + 1
+      local priv = {}
+      for i = 1, 32 do priv[i] = 0 end
+      priv[3] = byte
+      priv[2] = n
+      return { priv = priv, pub = wire.x25519Base(priv) }
+    end,
+    persist = function() return true end,
+    setTimeoutFn = function() return 1 end,
+    clearTimeoutFn = function() end,
+    snapshot = nil,
+    caps = 2,
+  }
+end
+
+local function pairedWorld(name, peerByte)
+  for i = 1, 70 do wiring.stirEntropy("composer-multicast-" .. name .. "-" .. i) end
+  local c = wiring.addContact(name, string.lower(name), string.lower(name))
+  local peer = mkPeer(peerByte)
+  local our = c.machine:clickPair()
+  local offer = assert(wire.parseFrame2(our.frame))
+  peer.rxOffer(offer.pub, offer.caps)
+  local accepted = peer.clickAccept()
+  for _, line in ipairs(wire.armorPayload(accepted.frame, "AAB")) do
+    assert(wiring.ingestIncomingLine(name, line, "szept"),
+      "fixture: parowanie bez wyjatku")
+  end
+  assert(c.machine.state == "sparowany", "fixture: kontakt sparowany")
+  return c
+end
+
+local function setComposer(text)
+  _G.composerText = text
+  ui.onComposerInput()
+end
+
+local function pick(name, checked)
+  ui.onComposerEvent("mc-pick", { name = name, checked = checked })
+end
+
+local function t_picker_render_and_send(host, beta, gamma, unpaired)
+  ui.switchTo(host.name)
+  ui.onComposerEvent("do-toggle")
+  assert(ui.viewState().pickerOpen, "fixture: picker otwarty")
+  pick(gamma.name, true)
+  pick(host.name, true)
+  pick(beta.name, true)
+
+  local html = ui.renderPicker()
+  contains(html, 'data-event="mc-radio-picked" aria-checked="true"',
+    "picker pokazuje aktywny tryb Wybrani")
+  contains(html, "wybrano: 3 — sparowani", "picker liczy zaznaczonych odbiorcow")
+  contains(html, 'data-name="' .. unpaired.name .. '" disabled',
+    "niesparowany odbiorca jest nieaktywny")
+  contains(ui.renderDoBtn(), "Odbiorcy: Mcprobealfa, Mcprobebeta +1",
+    "przycisk odbiorcow sortuje nazwy i pokazuje liczbe ukrytych")
+
+  local before = #host.history
+  setComposer("Synthetic multicast composer")
+  assert(ui.sendText() == "Synthetic multicast composer",
+    "kompozer zwraca wyslany tekst multicastu")
+  assert(#host.history == before + 1,
+    "kompozer tworzy jeden wpis grupowy")
+  local entry = host.history[#host.history]
+  assert(entry.dir == "out" and entry.text == "Synthetic multicast composer"
+    and entry.recipients and #entry.recipients == 3,
+    "wpis grupowy zawiera wszystkie trzy nogi")
+  local expected = { host.name, beta.name, gamma.name }
+  for i, name in ipairs(expected) do
+    assert(entry.recipients[i].name == name,
+      "nogi multicastu maja deterministyczna kolejnosc")
+    assert(entry.recipients[i].status == "pending",
+      "szyfrowana noga oczekuje na rozstrzygniecie echa")
+  end
+  local state = ui.viewState()
+  assert(state.mcMode == "picked" and state.pickerOpen
+    and state.mcPicked[host.name] and state.mcPicked[beta.name]
+    and state.mcPicked[gamma.name],
+    "reczna wysylka zachowuje picker i zaznaczenie")
+  contains(ui.renderComposerMeta(), "linie: 1/2",
+    "wysylka czysci pole kompozera")
+end
+
+local function t_empty_and_telepathy(host, beta)
+  ui.resetMcState()
+  ui.switchTo(host.name)
+  ui.onComposerEvent("do-toggle")
+  ui.onComposerEvent("mc-radio-picked")
+  contains(ui.renderDoBtn(), "Odbiorcy: " .. host.name,
+    "pusty Wybrani pokazuje biezacy kontakt")
+
+  local before = #host.history
+  setComposer("Synthetic empty multicast")
+  assert(ui.sendText() == "Synthetic empty multicast",
+    "pusty multicast przechodzi przez te sama sciezke kompozera")
+  assert(#host.history == before,
+    "pusty multicast nie dodaje wpisu do historii")
+  contains(ui.status.text, "Zaznacz co najmniej jednego odbiorcę",
+    "pusty multicast pokazuje jawny powod odmowy")
+
+  pick(beta.name, true)
+  contains(ui.renderDoBtn(), "Odbiorcy: " .. beta.name,
+    "jeden wybrany odbiorca ma pelna etykiete")
+  ui.toggleBearerMenu()
+  ui.onBearerPick("telepatia")
+  setComposer("Synthetic telepathy composer")
+  assert(ui.sendText() == "Synthetic telepathy composer",
+    "telepatia wysyla tekst z kompozera")
+  local entry = host.history[#host.history]
+  assert(entry and entry.text == "Synthetic telepathy composer"
+    and entry.recipients == nil,
+    "telepatia zostaje przy wysylce jeden-do-jednego")
+  ui.onBearerPick("szept")
+  _G.composerText = nil
+  ui.onComposerInput()
+end
+
+local function closeWithEscape(layer)
+  local stopped = 0
+  local handled = ui.onRootKeydown({ key = "Escape", ["repeat"] = false,
+    stopPropagation = function() stopped = stopped + 1 end })
+  assert(handled == true and stopped == 1,
+    "Escape zamyka i zatrzymuje warstwe " .. layer)
+  assert(ui.viewState()[layer] == false,
+    "Escape zamyka warstwe " .. layer)
+end
+
+local function t_escape_layers(host)
+  ui.switchTo(host.name)
+  ui.resetMcState()
+  ui.onComposerEvent("do-toggle")
+  local repeated = ui.onRootKeydown({ key = "Escape", ["repeat"] = true })
+  assert(repeated == nil and ui.viewState().pickerOpen,
+    "powtorzony Escape nie zmienia warstwy")
+  closeWithEscape("pickerOpen")
+
+  ui.onComposerEvent("emoji-toggle")
+  closeWithEscape("emojiOpen")
+  assert(ui.viewState().mcMode == "current",
+    "zamkniecie emoji nie zmienia wyboru odbiorcow")
+
+  ui.toggleBearerMenu()
+  closeWithEscape("bearerMenuOpen")
+  ui.openTtlView()
+  closeWithEscape("ttlMenuOpen")
+  ui.toggleMenu()
+  closeWithEscape("menuOpen")
+
+  local handled = ui.onRootKeydown({ key = "A", ["repeat"] = false })
+  assert(handled == false, "zwykly klawisz nie jest konsumowany przez Escape")
+end
+
+return function()
+  local host = pairedWorld("Mcprobealfa", 181)
+  local beta = pairedWorld("Mcprobebeta", 182)
+  local gamma = pairedWorld("Mcprobegamma", 183)
+  local unpaired = wiring.addContact("Mcprobeomega", "mcprobeomega", "mcprobeomega")
+  assert(unpaired.machine.state ~= "sparowany", "fixture: kontakt niesparowany")
+  t_picker_render_and_send(host, beta, gamma, unpaired)
+  t_empty_and_telepathy(host, beta)
+  t_escape_layers(host)
+end
