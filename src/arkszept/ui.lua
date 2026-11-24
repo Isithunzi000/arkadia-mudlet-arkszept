@@ -1218,7 +1218,7 @@ M._settingsBtnHandler = onSettingsBtn
 local VOICE_BIND_HELP -- forward: definicja w sekcji glosowej nizej
 local VOICE_AUTOPLAY_KEY = "arkszept.voice_autoplay"
 local function loadVoiceAutoplay()
-  local value = loadPrefs and loadPrefs(VOICE_AUTOPLAY_KEY) or nil
+  local value = loadPrefs and loadPrefs(VOICE_AUTOPLAY_KEY)
   if value == nil then return true end
   return value == true
 end

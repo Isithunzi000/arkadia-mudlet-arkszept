@@ -3749,3 +3749,50 @@ Odtwarzalny rejestr roboczy zawiera 4232 otwarte braki. Nie zmieniono liczników
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie zastępuje rzeczywistego
 natywnego UI, scalonych systemów, pełnej macierzy ani fizycznych F9B. Wersja pozostaje
 1.3.1; nie utworzono nowego wydania.
+
+
+## §94 — Ustawienia, menu i poprawka autoodtwarzania (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `13379bcf875243621b6046f14f48528aefbf6159`
+i raport z §93. Dodano `test_ui_settings_boundaries.lua`, który używa pełnego zestawu
+prawdziwych modułów, rzeczywistego `wiring.addContact`, publicznych operacji UI oraz
+adaptera preferencji. Zakres obejmuje pustą powierzchnię, pomoc, preferencje, bindy,
+ustawienia i ochronę niezapisanej formy, menu kontaktu, presety TTL, wybór nośnika,
+licznik linii oraz wyciszenie. Asercje odczytują stan produktu; nie ustawiają bezpośrednio
+historii, kolejki, reakcji, kontaktów ani obserwacji.
+
+Nowy test na starym `ui.lua` zakończył się lokalnym RED, RC=1 i komunikatem
+`zapis autoodtwarzania zachowuje wylaczenie`. Przyczyną było wyrażenie
+`loadPrefs and loadPrefs(...) or nil`, które zamieniało zapisane `false` na `nil`, a następnie
+przywracało domyślne `true`. Usunięto wyłącznie końcowe `or nil`; po tej poprawce test
+przechodzi. Osobna kontrola potwierdziła, że zapis `false` dla Enter działał już na starym
+kodzie, dlatego tej ścieżki nie zmieniono. Test i poprawka defektu są jedną zmianą.
+
+Pełny zestaw przechodzi 58/58 plików Lua, wszystkie 250/250 stanowisk fixture oraz 1/1 test
+SAS. Trzy kontrolne mutacje zakończyły się lokalnym RED, RC=1 i oczekiwanymi podpisami:
+przywrócenie `or nil` wykryło `zapis autoodtwarzania zachowuje wylaczenie`, zmiana fallbacku
+TTL wykryła `niepoprawny preset wylacza TTL`, a usunięcie normalizacji nośnika wykryło
+`nieznany nosnik wraca bezpiecznie do szeptu`. Bazy przed i po każdej mutacji miały RC=0.
+Przebiegi wykonano sekwencyjnie w izolowanej kopii, a źródło przywrócono bajtowo. Aktualny
+SHA-256 `ui.lua` to `fdc0bb814b799521f1e6fa3579e8b69415870d81b2df8590a3fb87c7550e2792`.
+
+Raport scala bieżący pełny przebieg z poprzednim zweryfikowanym agregatem z §93. Zmiana
+produktu usunęła jeden licznik logiczny `or` w linii 1221, czyli dwa wyniki gałęzi.
+Odwzorowanie pozostałych liczników dowiedziono przez porównanie deskryptorów i kolejności;
+usunięty licznik pominięto jawnie. Nie scalano starych trafień po samych identyfikatorach
+bez tej mapy. Porównanie wszystkich plików i metryk z §93 nie wykazało żadnej regresji;
+w szczególności nie ma nowych braków w `host.lua:33` ani `wiring.lua:269`.
+
+Surowy raport przeszedł walidację, a kompakt wygenerowano dwa razy z identycznymi bajtami.
+Wynik to 7155/8133 linii (87,97%), 885/1004 funkcji (88,15%) i 5398/8392 gałęzi (64,32%),
+`complete=false`. Pełne trzy metryki mają 2/35 plików. Względem §93 przybyło 43 linie,
+13 funkcji i 83 wyniki gałęzi. Aktualne `ui.lua`: 1161/1347 linii (86,19%), 164/191 funkcji
+(85,86%) i 976/1512 gałęzi (64,55%). Lokalna, niewywoływana `renderMenuBtn` pozostaje jawnie
+w rejestrze; nie usunięto jej ani nie objęto sztucznym wejściem bez odrębnego dowodu.
+
+Raport `docs/POKRYCIE-13379BCF-LUA.json` ma 500446 B i SHA-256
+`bda1fb46912be1282c36f47c706996d25fc94bec2e299aaf1e2f7764fcd5e361`.
+Odtwarzalny rejestr roboczy zawiera 4091 otwartych braków. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.
