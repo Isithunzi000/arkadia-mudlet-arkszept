@@ -16,6 +16,8 @@ local M = {}
 -- Forward: hook przerysowania (M10b); definicja przy adapterze panelu.
 -- Widoczny jako upvalue dla renderHistory/renderContactList ponizej.
 local notify
+-- Forward: switchTo musi widziec ten sam kontroler co setIosController.
+local iosController
 
 -- --- Tokeny UI-v2 (wartosci 1:1 z rp tokens.js; kontrast >= 4.5) ---
 local ARKSZEPT_TOKENS = {
@@ -825,8 +827,10 @@ M.RULES = RULES
 
 -- Adapter panelu (mudlet-web): podmieniany w desktopie na host.lua
 -- (natywne okno; M10b). Kontrakt: { open(), close(), isOpen() }.
-local panel = { open = function() end, close = function() end,
-  isOpen = function() return panel._open == true end }
+local panel = {}
+panel.open = function() panel._open = true end
+panel.close = function() panel._open = false end
+panel.isOpen = function() return panel._open == true end
 
 -- M10b: host desktopowy podpina wlasny adapter przez setter (dotychczas
 -- podmiana byla tylko zapowiedziana w komentarzu — nigdy nie powstala).
@@ -1891,7 +1895,7 @@ M.renderPicker = renderPicker
 -- as-is). Wiersz otwiera klik w ikone obrazka w toolbarze.
 local imgPathOpen = false
 local imgPathText = ""
-local iosController = nil
+iosController = nil
 
 local function iosEntryError()
   local lg = logic()

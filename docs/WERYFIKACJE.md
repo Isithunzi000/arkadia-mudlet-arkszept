@@ -3937,3 +3937,69 @@ Odtwarzalny rejestr roboczy zawiera 3666 otwartych braków. Nie zmieniono liczni
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+
+## §98 — Nawigacja i adaptery UI (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `527d1d39b67221a5d5a59d6e2cc1aaa157dfa363`
+i raport z §97. Dodano `test_ui_navigation_adapters.lua` na pełnym stosie produktu.
+Kontakty powstają przez rzeczywiste parowanie wire i wiring, a scenariusze używają
+publicznych operacji UI. Zakres obejmuje domyślny panel, Pomoc, zgłaszanie i kasowanie
+desynchronizacji, blokadę zmiany kontaktu przy brudnym formularzu, listę kontaktów,
+wiadomość w tle, pozycję historii, `markRead` oraz rzeczywisty kontroler podglądu IoS.
+Asercje odczytują stan i wywołania adapterów; nie ustawiają bezpośrednio historii,
+reakcji, kontaktów ani obserwacji produktu.
+
+Ostateczny test na starym `ui.lua` zakończył się lokalnym RED, RC=1 i błędem
+`attempt to index global 'panel' (a nil value)`. Zakres lokalnej zmiennej z deklaracji
+nie obejmował własnego inicjalizatora, więc `isOpen` odczytywało globalne `panel`.
+Domyślny adapter otrzymał osobną konstrukcję tabeli oraz trzy funkcje, które rzeczywiście
+otwierają, zamykają i odczytują stan. Niepełne adaptery nadal nie zastępują działającego
+fallbacku. Test i poprawka defektu są jedną zmianą.
+
+Po naprawie panelu osobny lokalny RED wykazał drugi defekt: po zmianie aktywnego kontaktu
+podgląd pozostawał przy starym odbiorcy i formacie AVIF. Późna deklaracja
+`local iosController = nil` była poza zakresem `switchTo`, które odczytywało globalną
+zmienną, podczas gdy `setIosController` ustawiało późniejszą zmienną lokalną. Wspólny
+forward deklaracji naprawia to powiązanie. Zmiana odbiorcy przelicza teraz rzeczywisty
+podgląd z AVIF na WebP zgodnie z możliwościami nowego kontaktu, a callback `setRecipient`
+zgłasza przerysowanie warstwy IoS. SHA-256 starego źródła to
+`3d7a62a955d02df882df5ccc10b8e182c69c924eb069c489909aea50182114cc`, a poprawionego
+`098f4e9c1bc8c8c916bfd49641460fcda54b2a7b72a7ab573e2215079ee2475e`.
+
+Samodzielny test i pełny zestaw bez instrumentacji przechodzą 62/62 plików Lua oraz
+250/250 stanowisk fixture. Pierwszy pomiar po rozszerzeniu zatrzymał się na 61/62 przez
+cooldown odczytany z globalnego `loadPrefs`, pozostawionego przez wcześniejszy plik
+testowy. Ten sam błąd wystąpił bez instrumentacji. Test czyści teraz dziedziczone
+`loadPrefs` i `savePrefs` przed bootstrapowanym hostem; nie zmieniono produkcyjnego
+cooldownu ani nie osłabiono asercji. Ostateczny pomiar zakończył się RC=0, wynikiem
+62/62, 250/250 i dodatkowym testem SAS 1/1.
+
+Jedenaście kontrolnych mutacji zakończyło się lokalnym RED, RC=1 i właściwymi podpisami:
+stan otwarcia, zamknięcia i odczytu panelu, otwarcie Pomocy, kasowanie desynchronizacji
+przez naprawę i akceptację, blokada zmiany kontaktu, zakres kontrolera IoS, callback
+podglądu, widoczność historii poza dołem oraz przewinięcie przy `markRead`. Baza przed
+i po każdej mutacji miała RC=0. Przebiegi wykonano sekwencyjnie w izolowanej kopii,
+a źródło po każdej próbie przywrócono bajtowo do powyższego SHA-256.
+
+Zmiana liczby miejsc pomiaru w `ui.lua` przesunęła globalne identyfikatory kolejnych
+plików. Dlatego stare trafienia `ui.lua` odrzucono w całości, a jego wynik pochodzi
+wyłącznie z pełnego bieżącego przebiegu. Dla 34 niezmienionych plików odwzorowano 9884
+miejsca po kolejności i pełnej semantyce miejsca, nigdy po samym globalnym ID. Odrzucono
+2200 starych miejsc `ui.lua`. Surowy raport przeszedł walidację, kompakt wygenerowano
+dwa razy z identycznymi bajtami, a porównanie wszystkich plików i metryk z §97 nie
+wykazało żadnej regresji.
+
+Wynik scalony to 7347/8137 linii (90,29%), 911/1004 funkcji (90,74%) i 5643/8394 gałęzi
+(67,23%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Względem §97 przybyło
+8 linii, 10 funkcji i 17 wyników gałęzi. Aktualne `ui.lua`: 1300/1351 linii (96,23%),
+187/191 funkcji (97,91%) i 1170/1514 gałęzi (77,28%). Dodatkowy wzrost w `host.lua`
+to 6 wyników gałęzi, a w `logic.lua` 2 wyniki gałęzi.
+
+Raport `docs/POKRYCIE-527D1D39-LUA.json` ma 447250 B i SHA-256
+`43cec1c32dc2a8554fb34357eab0525b8d650095400e3a607ce1acc96c8d1014`.
+Odtwarzalny rejestr roboczy zawiera 3634 otwartych braków. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.
