@@ -3664,3 +3664,48 @@ Raport nie zamyka MP-01 ani MP-08 i nie dowodzi 100% parytetu. Nie zastępuje ko
 mutacji kolejnych klas, pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani
 fizycznych F9B. Mikrofon, odsłuch, sprzętowe PTT/fokus i żywa Arkadia pozostają poza
 tym dowodem. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §92 — Pokrycie dispatchera kompozera (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `a53d81b117a89ce3b8d656777f6598539f5ce9d3`
+i raport z §91. Dodano coverage-only `test_ui_composer_dispatch.lua`, który przez
+publiczne operacje produktu obejmuje picker multicastu, rzeczywiste dane GMCP, emoji,
+historię po jawnej wysyłce oraz zdarzenia IoS. Kontroler IoS jest jedynie atrapa granicy
+natywnej. Asercje odczytują `viewState`, render, historię, preferencje i wywołania
+kontrolera; nie ustawiają bezpośrednio stanu produktu. Kod produkcyjny pozostał
+niezmieniony.
+
+Pełny zestaw przechodzi 56/56 plików Lua, wszystkie 250/250 stanowisk fixture oraz 1/1
+test SAS. Kontrolna mutacja `mc-radio-current` zakończyła się lokalnym RED, RC=1 i
+komunikatem `radio Biezacy czysci notke automatyczna`. Osobna mutacja pustego argumentu
+tabelarycznego `img-path` dała RED, RC=1 i komunikat
+`pusty argument tabelaryczny czysci sciezke`. Bazy przed i po obu mutacjach miały RC=0.
+Źródło `ui.lua` przywrócono bajtowo; jego SHA-256 przed i po to
+`9c5ffd3460e719192b0585e4984444d3d24170eb9e6357fc7c054306ab0a83e0`.
+Nie uznano błędów infrastruktury za wykryte mutacje.
+
+Do agregatu z §91 dodano dwa pliki trafień pełnego pomiaru oraz jeden plik scenariusza
+uzupełniającego. Identyfikator statyczny pozostał zgodny: SHA-256
+`d1477b0b5136a660d7a7f0f62ec038ca3be7089d794ce8a504b9e46747ea877a`.
+Surowy raport przeszedł walidację i został odtworzony z zapisanego agregatu. Kompakt
+wygenerowano dwa razy z identycznymi bajtami. Wynik to 7082/8133 linii (87,08%),
+865/1004 funkcji (86,16%) i 5236/8394 gałęzi (62,38%), `complete=false`. Pełne trzy
+metryki mają 2/35 plików. Względem §91 przybyło 117 linii, 15 funkcji i 174 wyniki
+gałęzi. W zakresie samego `onComposerEvent` nie pozostał żaden nieobjęty wynik.
+
+Priorytetowe pliki po scaleniu:
+
+| Plik | Linie | Funkcje | Gałęzie |
+|---|---:|---:|---:|
+| `ui.lua` | 1088/1347 (80,77%) | 144/191 (75,39%) | 814/1514 (53,77%) |
+| `host.lua` | 1133/1408 (80,47%) | 132/185 (71,35%) | 938/1524 (61,55%) |
+| `logic.lua` | 966/1209 (79,90%) | 86/98 (87,76%) | 815/1372 (59,40%) |
+| `wiring.lua` | 431/530 (81,32%) | 55/71 (77,46%) | 343/674 (50,89%) |
+
+Raport `docs/POKRYCIE-A53D81B-LUA.json` ma 530583 B i SHA-256
+`daa66bb74b52843f984bd715533c59c324aec5b65f2c9eb148e1e73238f48302`.
+Odtwarzalny rejestr roboczy zawiera 4348 otwartych braków; nie zmieniono ręcznie
+liczników i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08 i nie dowodzi 100%
+parytetu. Nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani
+fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
