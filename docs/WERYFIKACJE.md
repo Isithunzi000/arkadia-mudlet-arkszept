@@ -3709,3 +3709,43 @@ Odtwarzalny rejestr roboczy zawiera 4348 otwartych braków; nie zmieniono ręczn
 liczników i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08 i nie dowodzi 100%
 parytetu. Nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani
 fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §93 — Granice podglądu i operacji IoS (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `288469cea848a690f1138d6aec4e0167ae8fa139`
+i raport z §92. Dodano coverage-only `test_ui_ios_boundaries.lua`. Test obejmuje odmowy
+wejścia, cooldown przez rzeczywistą operację produktu, parowanie z możliwościami i bez
+nich, wyniki oraz callbacki kontrolera, wykrywalny fallback obrazu i teardown labela.
+Geyser i kontroler są atrapa granicy natywnej. Stan produktu zmieniają publiczne operacje
+UI i parowanie; nie ma bezpośredniego ustawiania historii, podglądu ani maszyny kontaktu.
+Kod produkcyjny pozostał niezmieniony.
+
+Pełny zestaw przechodzi 57/57 plików Lua i wszystkie 250/250 stanowisk fixture. Kontrolna
+mutacja kontroli rozmiaru obrazu zakończyła się lokalnym RED, RC=1 i komunikatem
+`niezgodny rozmiar wykrywa brak dekodera`. Mutacja blokady cooldownu dała RED, RC=1 i
+komunikat `cooldown jest sprawdzany przed operacja natywna`. Bazy przed i po obu mutacjach
+miały RC=0. Ostateczne przebiegi wykonano sekwencyjnie; nie użyto równoległego przebiegu
+ze wspólnym katalogiem środowiska testowego. SHA-256 przywróconego `ui.lua` to
+`9c5ffd3460e719192b0585e4984444d3d24170eb9e6357fc7c054306ab0a83e0`.
+
+Do agregatu z §92 dodano jeden plik trafień nowego scenariusza. Identyfikator statyczny
+pozostał zgodny: SHA-256 `d1477b0b5136a660d7a7f0f62ec038ca3be7089d794ce8a504b9e46747ea877a`.
+Surowy raport przeszedł walidację i odtworzenie z agregatu, a kompakt wygenerowano dwa razy
+z identycznymi bajtami. Wynik to 7112/8133 linii (87,45%), 872/1004 funkcji (86,85%) i
+5315/8394 gałęzi (63,32%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Względem
+§92 przybyło 30 linii, 7 funkcji i 79 wyników gałęzi.
+
+`showImageEntry` i `rewindImageLabels` nie mają już nieobjętych linii, funkcji ani wyników
+gałęzi. W zakresie `iosEntryError` oraz publicznych operacji IoS objęto wszystkie 10 brakujących
+linii i 4 funkcje oraz 48 z 53 brakujących wyników gałęzi. Pozostałe pięć wyników dotyczy
+braku maszyny lub sesji, aktywności reprezentowanej funkcją i nienumerycznych możliwości
+rozmówcy. Pozostają jawnie w rejestrze do scenariusza nietypowego stanu kontaktu.
+
+Aktualne `ui.lua`: 1118/1347 linii (83,00%), 151/191 funkcji (79,06%) i 893/1514 gałęzi
+(58,98%). Raport `docs/POKRYCIE-288469CE-LUA.json` ma 516965 B i SHA-256
+`29d37fc1566458ad4ab5f8e7f47af71551dd1e69cccaa674447d951508ff6cc8`.
+Odtwarzalny rejestr roboczy zawiera 4232 otwarte braki. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie zastępuje rzeczywistego
+natywnego UI, scalonych systemów, pełnej macierzy ani fizycznych F9B. Wersja pozostaje
+1.3.1; nie utworzono nowego wydania.
