@@ -3796,3 +3796,53 @@ Odtwarzalny rejestr roboczy zawiera 4091 otwartych braków. Nie zmieniono liczni
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §95 — Warstwy widoku i format kodu SAS (2026-11-24)
+
+Punktem wyjścia był zdalny `main` `c48a967ad258d97d59ac6578472685f6c327acef`
+i raport z §94. Dodano `test_ui_view_layers.lua` na pełnym stosie produktu. Scenariusz
+obejmuje publiczny widok SAS, formularz edycji i odroczone akcje guarda, domyślny layout,
+Escape, otwarcie SAS przez tarczę, rzeczywistą wysyłkę TTL z odliczaniem i zdalnym
+usuwaniem, render statusu multicastu oraz wspólną bramkę bindu głosowego. Stan produktu
+zmieniają operacje UI, wiring i logic; dane wejściowe renderera multicastu są lokalnym
+fixturem i nie są dopisywane do historii.
+
+Nowy test na starym `ui.lua` zakończył się lokalnym RED, RC=1 i błędem
+`invalid value (table) at index 9 in table for 'concat'`. Publiczny `renderSasView`
+konkatenował `c.machine.fp8`, które jest tabelą. Poprawka formatuje tabelę przez istniejące
+`wire.sasFromFp8`, czyli przez ten sam mechanizm, którego używa natywny host. Po niej test
+przechodzi i sprawdza zgodny tekst odcisku, oba podpisy weryfikacji oraz bezpieczny pusty
+odcisk. Test i poprawka defektu są jedną zmianą.
+
+Pełny zestaw przechodzi 59/59 plików Lua, wszystkie 250/250 stanowisk fixture oraz 1/1 test
+SAS. Cztery kontrolne mutacje zakończyły się lokalnym RED, RC=1 i właściwymi podpisami:
+usunięcie formatowania SAS, zablokowanie zdalnego usuwania przy aktywnej sesji, zablokowanie
+rozwinięcia statusu multicastu i pominięcie wspólnej bramki bindu głosowego. Bazy przed i po
+każdej mutacji miały RC=0, a źródło przywrócono bajtowo. SHA-256 aktualnego `ui.lua` to
+`81ed7ec55d3826983264aa925b67ae6d423a142ca1f62f11d04a217a390493ab`.
+
+Pierwszy pomiar tej partii uruchomiono równolegle z mutacjami. Mimo osobnych kopii repo
+środowisko testowe używa wspólnego `/tmp/mudlet_stub_home`, więc jedna baza mutacji ujawniła
+konflikt stanu. Trafienia z tego przebiegu odrzucono jako potencjalnie zanieczyszczone.
+Mutacje powtórzono sekwencyjnie, a następnie od początku powtórzono pomiar. Dopiero wynik
+drugiego, odseparowanego przebiegu stał się źródłem raportu.
+
+Raport scala ten pomiar z poprzednim zweryfikowanym agregatem z §94. Poprawka wstawiła jedną
+linię 668 oraz dwa liczniki: linię i warunek. Odwzorowanie źródeł wykazuje dokładnie jedną
+wstawioną linię; mapa liczników uwzględnia przesunięcie kolejnych linii i jawnie pozostawia
+dwa nowe liczniki bez starych trafień. Porównanie wszystkich plików i metryk z §94 nie wykazało
+żadnej regresji.
+
+Surowy raport przeszedł walidację, a kompakt wygenerowano dwa razy z identycznymi bajtami.
+Wynik to 7211/8134 linii (88,65%), 897/1004 funkcji (89,34%) i 5478/8394 gałęzi (65,26%),
+`complete=false`. Pełne trzy metryki mają 2/35 plików. Względem §94 przybyło 56 linii,
+12 funkcji i 80 wyników gałęzi. Aktualne `ui.lua`: 1217/1348 linii (90,28%), 176/191 funkcji
+(92,15%) i 1056/1514 gałęzi (69,75%).
+
+Raport `docs/POKRYCIE-C48A967A-LUA.json` ma 483568 B i SHA-256
+`7a81b1309ace0d82c503e1ccc88bfdd9d69a2116cb86410db1f767c5ba02d1d0`.
+Odtwarzalny rejestr roboczy zawiera 3946 otwartych braków. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.

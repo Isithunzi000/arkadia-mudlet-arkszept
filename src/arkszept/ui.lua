@@ -665,6 +665,7 @@ function M.closeSasView() sasViewOpen = false end
 
 function M.renderSasView(c)
   local fp = c and c.machine and c.machine.fp8 or "........"
+  if type(fp) == "table" then fp = wire.sasFromFp8(fp) end
   local caption = c and c.machine and c.machine.verified
     and "Kod bezpieczeństwa zweryfikowany."
     or "Porównaj kod z rozmówcą poza grą — zgodność potwierdza poufność połączenia."
