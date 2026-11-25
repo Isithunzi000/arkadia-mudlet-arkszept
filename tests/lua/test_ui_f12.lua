@@ -1,6 +1,6 @@
--- Testy M4f (ciąg dalszy) — 37 przypadków z rp tests/test_ui.py:
+-- Testy M4f (ciąg dalszy) — 38 przypadków z rp tests/test_ui.py:
 -- F12LayoutBudget 13, SasViewHidesBanner 2, ContactListAccessibleName 2,
--- U1LayoutStatic 4, U2ComposerStatic[7], W3bStatic 3, W3cdStatic[3],
+-- U1LayoutStatic 4, U2ComposerStatic[7], W3bStatic 4, W3cdStatic[3],
 -- AuditTeksty[3]. Razem z test_ui.lua = 61 (PLAN.md M4-D4).
 -- Runner: tests/lua/run.lua.
 
@@ -16,6 +16,7 @@ local SRC = {
   logic = read("src/arkszept/logic.lua"),
   wire = read("src/arkszept/wire.lua"),
   storage = read("src/arkszept/storage.lua"),
+  host = read("src/arkszept/host.lua"),
 }
 local README = read("README.md")
 local ALL = table.concat({SRC.ui, SRC.logic, SRC.wire, SRC.storage}, "\n")
@@ -258,16 +259,29 @@ local function t_menu_moved_items_gone()
   end
 end
 
--- ============ W3bStatic (3) ============
+-- ============ W3bStatic (4) ============
 
-local function t_menu_btn_pomoc_bez_kontaktu()
-  assertIn('"help"', SRC.ui, "uikit")
-  local body = fnBody(SRC.ui, "renderMenuBtn")
-  assertIn('useIcon("help")', body, "bez kontaktu ikona pomocy")
-  assertIn('useIcon("dots")', body, "z kontaktem ikona menu")
-  assertIn('"Pomoc"', body, "etykieta Pomoc")
+local function t_menu_btn_natywny_bez_martwego_renderera()
+  assertNotIn("local function renderMenuBtn()", SRC.ui,
+    "martwy renderer menu")
+  assertIn('paintIcon(menu, c and "dots" or "help"', SRC.host,
+    "natywna ikona zalezy od aktywnego kontaktu")
+  assertIn('setLabelToolTip(menu, c and "Menu akcji" or "Pomoc")', SRC.host,
+    "natywna etykieta menu i Pomocy")
+  assertIn("ui.toggleMenu()", SRC.host, "natywny klik menu")
   local on = fnBody(SRC.ui, "onMenuBtn")
   assertIn("helpOpen = true", on, "klik bez kontaktu otwiera Pomoc")
+end
+
+local function t_sas_ma_jedna_aktywna_implementacje()
+  assertNotIn("function M.openSasView(c)", SRC.ui,
+    "wczesna definicja SAS nadpisana przez pozniejsza")
+  assertNotIn("function M.closeSasView()", SRC.ui,
+    "wczesna definicja SAS nadpisana przez pozniejsza")
+  assertIn("local function openSasView(c)", SRC.ui, "aktywne otwarcie SAS")
+  assertIn("local function closeSasView()", SRC.ui, "aktywne zamkniecie SAS")
+  assertIn("M.openSasView = openSasView", SRC.ui, "publiczne otwarcie SAS")
+  assertIn("M.closeSasView = closeSasView", SRC.ui, "publiczne zamkniecie SAS")
 end
 
 local function t_settings_btn_toggle()
@@ -370,7 +384,8 @@ return function()
   t_unpaired_banner()
   t_master_telepathy_gone()
   t_menu_moved_items_gone()
-  t_menu_btn_pomoc_bez_kontaktu()
+  t_menu_btn_natywny_bez_martwego_renderera()
+  t_sas_ma_jedna_aktywna_implementacje()
   t_settings_btn_toggle()
   t_formularz_kontaktu_pelny_widok()
   t_tooltippy_ikon()

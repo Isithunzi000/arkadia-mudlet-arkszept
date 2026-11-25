@@ -660,11 +660,6 @@ M.sasViewOpen = function() return sasViewOpen end
 
 local SAS_CONFIRM = "Potwierdzam zgodność"
 
--- Przelaczniki SAS z przerysowaniem banera/historii: definicje nizej
--- (po lokalnych renderHistory/renderBanner), tu tylko deklaracje.
-function M.openSasView(c) sasViewOpen = true end
-function M.closeSasView() sasViewOpen = false end
-
 function M.renderSasView(c)
   local fp = c and c.machine and c.machine.fp8 or "........"
   if type(fp) == "table" then fp = wire.sasFromFp8(fp) end
@@ -1177,14 +1172,6 @@ settingsOpen = false -- forward z renderHistory (deklaracja wyzej)
 
 local function makeButton(cls, label, icon)
   return '<button class="' .. cls .. '">' .. (icon or "") .. (label or "") .. "</button>"
-end
-
-local function renderMenuBtn()
-  if not M.activeContact then
-    -- bez aktywnego kontaktu menu bylo martwe — bezposrednia Pomoc (W3b)
-    return makeButton("arkszept-menu-btn", "Pomoc", useIcon("help"))
-  end
-  return makeButton("arkszept-menu-btn", "", useIcon("dots"))
 end
 
 local function onMenuBtn()

@@ -4003,3 +4003,55 @@ Odtwarzalny rejestr roboczy zawiera 3634 otwartych braków. Nie zmieniono liczni
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+
+## §99 — Usunięcie martwych definicji UI (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `c66c54f8e7e47f02c229913e61713260c2e73454`
+i raport z §98. W `ui.lua` pozostały trzy niewywoływane definicje: wczesne
+`M.openSasView` i `M.closeSasView`, zawsze nadpisywane przez późniejsze aktywne
+implementacje, oraz lokalny `renderMenuBtn`, podczas gdy rzeczywiste menu tworzy
+natywny `host.lua`. Rozszerzono `test_ui_f12.lua` o kontrole jednej aktywnej
+implementacji SAS oraz natywnej ikony, etykiety i kliknięcia menu. Nie dodano
+sztucznego wywołania martwego kodu ani callbacku `sendVosPreview`.
+
+Test na starym źródle zakończył się lokalnym RED, RC=1 i komunikatem
+`martwy renderer menu nadal zawiera: local function renderMenuBtn()`. Usunięto
+wyłącznie martwe definicje i ich komentarze. Aktywne `openSasView`, `closeSasView`,
+przypisania publiczne oraz natywne menu pozostały bez zmian. Samodzielny test i pełny
+zestaw bez instrumentacji przechodzą 62/62 plików Lua oraz 250/250 stanowisk fixture.
+SHA-256 starego źródła to `098f4e9c1bc8c8c916bfd49641460fcda54b2a7b72a7ab573e2215079ee2475e`,
+a obecnego `df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+Trzy kontrolne mutacje przywróciły osobno renderer menu oraz obie wczesne definicje
+SAS. Każda zakończyła się lokalnym RED, RC=1 i właściwym podpisem; baza przed i po
+miała RC=0, a źródło przywrócono bajtowo. Przebiegi wykonano sekwencyjnie w izolowanej
+kopii. Niekompletne pomiary bez RC i raportu odrzucono. W osobnym przebiegu 61/62
+runner nie mógł otworzyć `test_transport.lua` przez `Resource temporarily unavailable`;
+nie wykonano wtedy żadnej asercji tego pliku. Samodzielny test z tą samą instrumentacją
+zakończył się RC=0. Ostateczny pełny pomiar zakończył się RC=0, wynikiem 62/62,
+250/250 i dodatkowym testem SAS 1/1. Żadne liczniki z przebiegów niekompletnych ani
+niezielonych nie zostały użyte.
+
+Stare trafienia `ui.lua` odrzucono w całości, a jego wynik pochodzi wyłącznie z pełnego
+bieżącego przebiegu. Dla 34 niezmienionych plików odwzorowano 9884 miejsca po kolejności
+i pełnej semantyce, nigdy po samym globalnym ID. Odrzucono 2219 starych liczników
+`ui.lua` obecnych w agregacie. W zmienionym pliku porównano dodatkowo wszystkie 2289
+zachowanych miejsc po równych blokach źródła, rodzaju, wynikach i semantyce. Nie ma
+żadnej regresji ani przypadkowego zysku w tych miejscach. Usunięto 10 miejsc pomiaru:
+trzy objęte linie samych deklaracji, trzy nieobjęte linie ciała, trzy nieobjęte funkcje
+i dwa nieobjęte wyniki gałęzi. Dlatego suma objętych linii zmalała o trzy mimo braku
+regresji zachowanego kodu. Surowy raport przeszedł walidację, a kompakt wygenerowano
+dwa razy z identycznymi bajtami.
+
+Wynik scalony to 7344/8131 linii (90,32%), 911/1001 funkcji (91,01%) i 5643/8392 gałęzi
+(67,24%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Aktualne `ui.lua`:
+1297/1345 linii (96,43%), 187/188 funkcji (99,47%) i 1170/1512 gałęzi (77,38%).
+Jedyną nieobjętą funkcją w tym pliku pozostaje callback `lg.sendVosPreview` w linii
+2415. Raport `docs/POKRYCIE-C66C54F8-LUA.json` ma 446330 B i SHA-256
+`881779fb4a4815f56525857fa2314fd7b4ec789abaf38d26b5e8806a7ba5afb8`.
+Odtwarzalny rejestr roboczy zawiera 3626 otwartych braków. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.
