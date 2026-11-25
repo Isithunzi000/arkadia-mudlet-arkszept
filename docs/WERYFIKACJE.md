@@ -4383,3 +4383,46 @@ Odtwarzalny rejestr roboczy zawiera 3422 otwarte braki.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §108 — Zakres stanu widoku SAS (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `90a06c26e37266aafc8046bce78ce82a31157aca`
+i raport z §107. Rejestr nieobjętej gałęzi `if sasViewOpen then return nil end`
+doprowadził do defektu zakresu leksykalnego. `renderBanner` zdefiniowano przed
+`local sasViewOpen = false`, więc funkcja odwoływała się do globalnego, nieustawionego
+`sasViewOpen`. Przełączniki widoku SAS używały natomiast późniejszej zmiennej lokalnej.
+W konsekwencji otwarcie właściwego widoku SAS nie ukrywało banera pod warstwą.
+
+Najpierw rozszerzono `test_m12c2.lua` o behawioralną asercję po rzeczywistym
+`ui.onShieldClick(c)`: przy otwartym widoku SAS `ui.renderBanner(c)` ma zwrócić `nil`.
+Test uzupełniono również o jawne załadowanie istniejącej zależności `vos`, aby samodzielne
+wykonanie nie zależało od kolejności innych plików. Na starym produkcie o SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`
+test zakończył się lokalnym RED, RC=1 i komunikatem „otwarty widok SAS ukrywa baner zamiast renderowac go pod warstwa”.
+Nie użyto CI do dowodu RED.
+
+Poprawka przeniosła deklarację `local sasViewOpen` przed definicję `renderBanner`,
+zachowując inicjalizację w dotychczasowym miejscu oraz wszystkie numery linii i miejsca
+pomiaru. Produkt ma teraz 114201 B i SHA-256
+`21234ad3922811d1444ce14f763aff43a8f620df0bc7f073117e4f4c654d0cd7`;
+zaktualizowano wyłącznie odpowiadający mu wpis `docs/PRODUKCJA-MP.json`. Samodzielny
+test po poprawce zakończył się RC=0 bez własnego wyjścia. Pełny zestaw bez instrumentacji
+oraz pomiar końcowy przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar
+przechodzi dodatkowo SAS 1/1. Kontrolna mutacja w izolowanej kopii przywróciła stary zakres:
+baza przed i po miała RC=0, mutant RC=1 z tym samym podpisem, a produkt przywrócono bajtowo.
+
+Wszystkie statyczne miejsca, ich identyfikatory, linie, funkcje i gałęzie są jeden-do-jednego
+z §107; zmienił się wyłącznie SHA źródła `ui.lua`. Na tej podstawie poprzedni agregat
+odwzorowano na nowy model bez przesunięć. Surowy raport przeszedł walidację, kompakt
+wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików i metryk
+nie wykazało regresji. Zmiana objętych liczników to jeden wynik gałęzi `ui.lua`:
+otwarty widok SAS rzeczywiście wykonuje wczesny powrót z `renderBanner`.
+
+Wynik scalony to 7392/8131 linii (90,91%), 912/1001 funkcji (91,11%)
+i 5799/8392 gałęzi (69,10%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100%), 188/188 funkcji (100%)
+i 1309/1512 gałęzi (86,57%). Raport `docs/POKRYCIE-90A06C26-LUA.json` ma 422216 B
+i SHA-256 `f4566dae461fe8df044f7548c9c65c06aebc61afd51fc557ba21eecfa505201f`. Odtwarzalny rejestr roboczy zawiera 3421 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

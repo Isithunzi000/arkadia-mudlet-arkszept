@@ -232,7 +232,7 @@ end
 -- Akceptuj/Odrzuc, inaczej skrzyzowanie bez CTA) > wlasna oczekujaca oferta
 -- z lokalnym Anuluj > SAS niezweryfikowany (bramkowany encryptOut) >
 -- niesparowany z niepusta historia.
-local function renderBanner(c)
+local sasViewOpen; local function renderBanner(c)
   -- otwarty widok SAS uwalnia ~52 px historii (jego CTA otwiera ten widok;
   -- strzalka Wroc i CTA nakladaly sie w waskim viewporcie — audit-7)
   if sasViewOpen then return nil end
@@ -655,7 +655,7 @@ local function renderHistory(c)
 end
 
 -- --- Widok SAS (weryfikacja odcisku) ---
-local sasViewOpen = false
+sasViewOpen = false
 M.sasViewOpen = function() return sasViewOpen end
 
 local SAS_CONFIRM = "Potwierdzam zgodność"

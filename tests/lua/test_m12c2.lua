@@ -29,7 +29,7 @@ _G.arkszept.crypto.aes_gcm = loadCrypto("aes_gcm.lua")
 _G.arkszept.crypto.x25519 = loadCrypto("x25519.lua")
 
 local MODULES = { "version", "base32", "utf8", "caps", "emoji",
-  "gmcp_objects", "ios", "storage", "timers", "wire", "transport",
+  "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "transport",
   "logic", "ui", "host", "updater", "wiring" }
 for _, name in ipairs(MODULES) do
   package.loaded["arkszept." .. name] = nil
@@ -205,6 +205,8 @@ local function t_shield_click_flow()
   ui.switchTo("Tarczklik")
   ui.onShieldClick(c)
   assert(ui.sasViewOpen(), "sparowany -> otwiera SAS (dg 3895-3898)")
+  assert(ui.renderBanner(c) == nil,
+    "otwarty widok SAS ukrywa baner zamiast renderowac go pod warstwa")
   ui.onShieldClick(c)
   assert(not ui.sasViewOpen(),
     "ponowny klik zamyka SAS — tarcza jako przelacznik (dg B4 3877-3883)")
