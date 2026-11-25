@@ -4180,3 +4180,44 @@ Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
 
+## §103 — Preferencje i wyszukiwanie emoji (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `c229e237c6b64a2a0da0a068440c91a1df381e1f`
+i raport z §102. Rozszerzono rzeczywiste scenariusze `test_ui_composer_dispatch.lua`
+dla panelu emoji. Nowe przejścia obejmują błąd ładowania modułu, moduł bez sekcji,
+pustą sekcję, zastąpienie brakującej nazwy znakiem, przycinanie zapytania, wyszukiwanie
+bez względu na wielkość liter oraz brak trafień. Osobno sprawdzono brak adaptera odczytu,
+wyjątek odczytu, nieprawidłowy typ preferencji, filtrowanie wartości niebędących
+łańcuchami i brak adaptera zapisu. Rzeczywiste zdarzenia `emoji-pick` budują listę
+siedemnastu kolejnych wyborów, wymuszają limit 16, a następnie powtarzają jeden znak
+i sprawdzają jego przeniesienie bez duplikatu. Render ostatnich musi zawierać prawdziwe
+przyciski wyboru. Asercje odczytują HTML, wynik i publiczny stan; zmiany panelu, tekstu
+oraz ostatnich emoji powstają przez operacje UI, a nie przez bezpośrednie ustawianie stanu.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Samodzielny test na zielonej bazie zakończył się RC=0; ten plik
+nie wypisuje własnego podsumowania. Pełny zestaw bez instrumentacji oraz pomiar końcowy
+przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar dodatkowo przechodzi
+test SAS 1/1. Dziewięć kontrolnych mutacji w izolowanej kopii objęło warunek sekcji,
+brak adaptera odczytu, błędy odczytu, filtr wartości, usuwanie duplikatów, limit listy,
+render ostatnich, filtr wyszukiwania i opcjonalny zapis. Każdy mutant zakończył się
+lokalnym RED, RC=1 i właściwym podpisem. Baza przed i po każdej mutacji miała RC=0,
+a `ui.lua` przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §102, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Zmiana objętych liczników to 10 linii i 23 wyniki gałęzi
+w `src/arkszept/ui.lua`; liczba objętych funkcji oraz pozostałe pliki pozostają bez zmian.
+
+Wynik scalony to 7375/8131 linii (90,70%), 912/1001 funkcji (91,11%)
+i 5760/8392 gałęzi (68,64%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1328/1345 linii (98,74%), 188/188 funkcji (100%)
+i 1278/1512 gałęzi (84,52%). Raport `docs/POKRYCIE-C229E237-LUA.json` ma 428716 B
+i SHA-256 `b3cc7de0a85e0f14c903624b69afb6bed379312eb22982c2b0f8f370ddca5702`.
+Odtwarzalny rejestr roboczy zawiera 3477 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+

@@ -102,6 +102,16 @@ local function withoutGmcp(event)
   package.loaded[key], package.preload[key] = oldLoaded, oldPreload
 end
 
+local function contains(text, needle, message)
+  assert(string.find(text, needle, 1, true) ~= nil,
+    message .. ": " .. tostring(text))
+end
+
+local function notContains(text, needle, message)
+  assert(string.find(text, needle, 1, true) == nil,
+    message .. ": " .. tostring(text))
+end
+
 local function t_multicast_dispatch(c, other)
   ui.switchTo(c.name)
   ui.onComposerEvent("do-toggle")
@@ -190,12 +200,99 @@ local function t_emoji_dispatch(c)
 
   ui.onComposerEvent("emoji-search", { q = "kot" })
   local html = ui.renderPicker()
-  assert(string.find(html, 'value="kot"', 1, true),
-    "wyszukiwarka emoji trafia do renderu")
+  contains(html, 'value="kot"', "wyszukiwarka emoji trafia do renderu")
   ui.onComposerEvent("emoji-search")
   html = ui.renderPicker()
-  assert(string.find(html, 'value=""', 1, true),
-    "brak argumentu czysci wyszukiwanie emoji")
+  contains(html, 'value=""', "brak argumentu czysci wyszukiwanie emoji")
+  notContains(html, "arkszept-emoji-recent",
+    "puste preferencje nie tworza sekcji ostatnich")
+
+  local emojiKey = "arkszept.emoji"
+  local oldEmojiLoaded = package.loaded[emojiKey]
+  local oldEmojiPreload = package.preload[emojiKey]
+  package.loaded[emojiKey] = nil
+  package.preload[emojiKey] = function() error("synthetic unavailable emoji") end
+  html = ui.renderPicker()
+  contains(html, 'class="arkszept-emoji-grid"></div>',
+    "blad modulu emoji daje pusta siatke bez wyjatku")
+  package.loaded[emojiKey] = {}
+  html = ui.renderPicker()
+  contains(html, 'class="arkszept-emoji-grid"></div>',
+    "modul bez sekcji emoji daje pusta siatke")
+  package.loaded[emojiKey] = { EMOJI_SECTIONS = {
+    { name = "Pusta sekcja" },
+    { name = "Sekcja syntetyczna", items = {
+      { ch = "A" }, { ch = "B", name = "Beta" },
+    } },
+  } }
+  html = ui.renderPicker()
+  contains(html, 'data-ch="A" title="A"',
+    "brak nazwy emoji uzywa znaku jako etykiety")
+  contains(html, 'data-ch="B" title="Beta"', "sekcje emoji renderuja nazwe")
+  notContains(html, "Pusta sekcja", "sekcja bez elementow nie ma naglowka")
+  ui.onComposerEvent("emoji-search", { q = "  BETA  " })
+  html = ui.renderPicker()
+  contains(html, 'data-ch="B"', "szukanie przycina biale znaki i ignoruje wielkosc")
+  notContains(html, 'data-ch="A"', "szukanie odrzuca element bez pasujacej nazwy")
+  notContains(html, "arkszept-emoji-recent",
+    "sekcja ostatnich znika przy aktywnym zapytaniu")
+  ui.onComposerEvent("emoji-search", { q = "brak" })
+  html = ui.renderPicker()
+  contains(html, 'class="arkszept-emoji-grid"></div>',
+    "zapytanie bez trafien daje pusta siatke")
+  package.loaded[emojiKey] = oldEmojiLoaded
+  package.preload[emojiKey] = oldEmojiPreload
+  ui.onComposerEvent("emoji-search")
+
+  local originalLoad = _G.loadPrefs
+  local originalSave = _G.savePrefs
+  _G.loadPrefs = nil
+  html = ui.renderPicker()
+  contains(html, "arkszept-emoji-panel",
+    "brak adaptera odczytu nie zamyka panelu emoji")
+  notContains(html, "arkszept-emoji-recent",
+    "brak adaptera odczytu daje pusta liste ostatnich")
+  _G.loadPrefs = function() error("synthetic emoji prefs read") end
+  html = ui.renderPicker()
+  notContains(html, "arkszept-emoji-recent",
+    "wyjatek odczytu preferencji jest izolowany")
+  _G.loadPrefs = function() return "synthetic invalid prefs" end
+  html = ui.renderPicker()
+  notContains(html, "arkszept-emoji-recent",
+    "nieprawidlowy typ preferencji daje pusta liste")
+  _G.loadPrefs = function() return { "😀", 42, false, "🚀" } end
+  html = ui.renderPicker()
+  contains(html, 'data-ch="😀"', "ostatnie emoji renderuja lancuchy")
+  contains(html, 'data-ch="🚀"', "filtr zachowuje kolejne poprawne emoji")
+  notContains(html, 'data-ch="42"', "filtr odrzuca wartosci niebedace lancuchami")
+  _G.loadPrefs = originalLoad
+
+  _G.composerText = ""
+  ui.onComposerInput()
+  local historyBefore = #c.history
+  _G.savePrefs = nil
+  ui.onComposerEvent("emoji-pick", { ch = "🚀" })
+  _G.savePrefs = originalSave
+  assert(ui.viewState().emojiOpen and #c.history == historyBefore,
+    "brak adaptera zapisu nie przerywa wstawiania ani nie wysyla")
+
+  local chars = { "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🙂",
+    "🙃", "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😋" }
+  for _, ch in ipairs(chars) do ui.onComposerEvent("emoji-pick", { ch = ch }) end
+  local recent = loadPrefs("arkszept.emoji_recent")
+  assert(type(recent) == "table" and #recent == 16
+    and recent[1] == "😋" and recent[16] == "😃",
+    "ostatnie emoji maja limit 16 i porzadek od najnowszego")
+  ui.onComposerEvent("emoji-pick", { ch = "😍" })
+  recent = loadPrefs("arkszept.emoji_recent")
+  local occurrences = 0
+  for _, ch in ipairs(recent) do if ch == "😍" then occurrences = occurrences + 1 end end
+  assert(#recent == 16 and recent[1] == "😍" and recent[16] == "😃"
+    and occurrences == 1, "ponowny wybor przenosi emoji bez duplikatu")
+  html = ui.renderPicker()
+  contains(html, "arkszept-emoji-recent", "ostatnie emoji maja wlasna sekcje")
+  contains(html, 'data-event="emoji-pick" data-ch="😍"',
+    "sekcja ostatnich renderuje rzeczywisty przycisk wyboru")
 
   _G.composerText = "A"
   ui.onComposerInput()
@@ -207,7 +304,7 @@ local function t_emoji_dispatch(c)
   local entry = c.history[#c.history]
   assert(entry and entry.text == "A😀" and entry.dir == "out",
     "dopiero jawne Wyslij przekazuje tekst z emoji do produktu")
-  local recent = loadPrefs("arkszept.emoji_recent")
+  recent = loadPrefs("arkszept.emoji_recent")
   assert(type(recent) == "table" and recent[1] == "😀",
     "wybrany znak trafia do ostatnich emoji")
   _G.composerText = nil
