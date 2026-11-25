@@ -4221,3 +4221,45 @@ Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
 
+
+## §104 — Renderowanie historii (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `9182794c704ce8dbb27b88482425a745b55d0265`
+i raport z §103. Rozszerzono `test_ui_history_events.lua` o rzeczywiste operacje
+produktu dla renderowania historii. Wpis telepatii powstaje przez wybór nośnika i wysyłkę
+z kompozera; render musi zachować nazwę oraz opis nośnika. Obraz powstaje przez
+`logic.sendImage`, a asercja sprawdza klasę dymka i obecność dokładnie tego wpisu w historii.
+W multicastcie obie nogi są najpierw dostarczane przez produkt, następnie reakcje przychodzą
+przez `logic.reactionIncoming`. Render musi agregować reakcje obu nóg. Osobne kontrole liczby
+rzędów i braku pustego renderu rozróżniają wpis pojedynczy oraz grupę bez reakcji od wpisów
+z reakcjami. Asercje odczytują stan i HTML, ale nie ustawiają historii, reakcji, odbiorców
+ani obserwacji poza operacjami produktu.
+
+Pierwsza wersja scenariusza obrazu wykonywała echo po `sendImage`, co uruchamiało zapis
+cooldownu i zanieczyszczało następny plik testowy. Usunięto wyłącznie to zbędne echo;
+nie była to naprawa produktu. Samodzielny test po korekcie izolacji zakończył się RC=0.
+Pełny zestaw bez instrumentacji oraz pomiar końcowy przechodzą 62/62 plików Lua i 250/250
+stanowisk fixture, a pomiar dodatkowo przechodzi test SAS 1/1. Siedem kontrolnych mutacji
+w izolowanej kopii objęło pusty zbiór reakcji wpisu pojedynczego i grupowego, kopiowanie
+reakcji, agregowanie wszystkich nóg, klasę obrazu oraz opis i etykietę telepatii. Każdy
+mutant zakończył się lokalnym RED, RC=1 i właściwym podpisem. Baza przed i po każdej mutacji
+miała RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne
+z §103, dlatego poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł
+walidację, kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich
+plików i metryk nie wykazało regresji. Zmiana objętych liczników to 5 linii i 5 wyników
+gałęzi w `src/arkszept/ui.lua` oraz 5 wyników gałęzi w `src/arkszept/logic.lua`;
+liczba objętych funkcji pozostaje bez zmian.
+
+Wynik scalony to 7380/8131 linii (90,76%), 912/1001 funkcji (91,11%)
+i 5770/8392 gałęzi (68,76%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1333/1345 linii (99,11%), 188/188 funkcji (100%)
+i 1283/1512 gałęzi (84,85%). Raport `docs/POKRYCIE-9182794C-LUA.json` ma 426986 B
+i SHA-256 `53d3ed6e6f3a2e56a8628455f0d7bc4140a64df1807c98ce19af4f8645ff75c3`.
+Odtwarzalny rejestr roboczy zawiera 3462 otwarte braki.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

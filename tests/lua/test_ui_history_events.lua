@@ -48,6 +48,7 @@ end
 local ui = loaded.ui
 local wire = loaded.wire
 local wiring = loaded.wiring
+local logic = loaded.logic
 loaded.transport.init()
 
 local function contains(text, needle, message)
@@ -159,6 +160,8 @@ local function t_timed_reveal_and_reaction(c, peer)
   contains(html, "zniknie za", "odsłoniety TTL renderuje odliczanie")
   contains(html, 'data-event="react-toggle"',
     "odsłoniety TTL z biezacej sesji przyjmuje reakcje")
+  notContains(html, 'class="arkszept-reactions"',
+    "wpis bez reakcji nie renderuje pustego rzedu reakcji")
 
   ui.onHistoryEvent(c, "react-toggle", index)
   assert(ui.viewState().reactPickerFor == entry,
@@ -182,6 +185,29 @@ local function t_timed_reveal_and_reaction(c, peer)
   contains(ui.renderHistory(c), (wire.REACTION_EMOJIS[3] or "?") .. " ja",
     "historia renderuje dodana reakcje")
   echoLast(c)
+end
+
+local function t_generated_media_and_channel(c)
+  ui.switchTo(c.name)
+  ui.onBearerPick("telepatia")
+  local telepathy = sendOwn(c, "Synthetic telepathy history")
+  assert(telepathy.bearer == "telepatia",
+    "fixture: nośnik telepatii pochodzi z rzeczywistej operacji UI")
+  local html = ui.renderHistory(c)
+  contains(html, 'title="Nośnik: telepatia"',
+    "historia oznacza nośnik telepatii")
+  contains(html, "telepatia</span>",
+    "historia renderuje tekst i ikone telepatii")
+  ui.onBearerPick("szept")
+
+  local result = logic.sendImage(c, { format = 1, width = 10, height = 12,
+    caption = "", bytes = { 1, 2, 3, 4, 5 } })
+  assert(result.ok and result.entry and result.entry.image,
+    "fixture: obraz powstal przez rzeczywista operacje sendImage")
+  assert(c.history[#c.history] == result.entry,
+    "fixture: obraz jest ostatnim wpisem produktu")
+  contains(ui.renderHistory(c), "arkszept-msg-image",
+    "historia nadaje dymkowi obrazu wlasciwa klase")
 end
 
 local function t_local_delete(c)
@@ -226,6 +252,8 @@ local function t_multicast_toggle_and_delete_all(host, beta)
   ui.onComposerEvent("do-toggle")
   ui.onComposerEvent("mc-pick", { name = host.name, checked = true })
   ui.onComposerEvent("mc-pick", { name = beta.name, checked = true })
+  local reactionRowsBefore = select(2, string.gsub(ui.renderHistory(host),
+    'class="arkszept%-reactions"', ""))
   local entry, index = sendOwn(host, "Synthetic MC")
   assert(entry.recipients and #entry.recipients == 2,
     "fixture: multicast ma dwie nogi")
@@ -243,12 +271,27 @@ local function t_multicast_toggle_and_delete_all(host, beta)
     and entry.recipients[1].status == "delivered"
     and entry.recipients[2].status == "delivered",
     "fixture: obie nogi sa dostarczone przez produkt")
+  local reactionRowsEmpty = select(2, string.gsub(ui.renderHistory(host),
+    'class="arkszept%-reactions"', ""))
+  assert(reactionRowsEmpty == reactionRowsBefore,
+    "grupa bez reakcji nie dodaje pustego rzedu reakcji")
 
   ui.onHistoryEvent(host, "mc-toggle", index)
   assert(entry.mcExpanded == true, "mc-toggle rozwija statusy nog")
   contains(ui.renderHistory(host), "zwiń", "rozwiniety status ma akcje zwinięcia")
   ui.onHistoryEvent(host, "mc-toggle", index)
   assert(entry.mcExpanded == false, "powtorny mc-toggle zwija statusy")
+
+  logic.reactionIncoming(host, 0, entry.recipients[1].counter, "out")
+  logic.reactionIncoming(beta, 1, entry.recipients[2].counter, "out")
+  assert(entry.recipients[1].reactions[1].from == host.name
+    and entry.recipients[2].reactions[1].from == beta.name,
+    "fixture: reakcje powstaly na dwoch nogach przez produkt")
+  local html = ui.renderHistory(host)
+  contains(html, (wire.REACTION_EMOJIS[1] or "?") .. " " .. host.name,
+    "historia agreguje reakcje pierwszej nogi")
+  contains(html, (wire.REACTION_EMOJIS[2] or "?") .. " " .. beta.name,
+    "historia agreguje reakcje drugiej nogi")
 
   ui.onHistoryEvent(host, "msg-del", index)
   contains(ui.renderHistory(host), 'data-event="del-all"',
@@ -276,6 +319,7 @@ return function()
   local host, peer = pairedWorld("Histprobealfa", 191)
   local beta = pairedWorld("Histprobebeta", 192)
   t_timed_reveal_and_reaction(host, peer)
+  t_generated_media_and_channel(host)
   t_local_delete(host)
   t_remote_delete(host)
   t_multicast_toggle_and_delete_all(host, beta)
