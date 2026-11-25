@@ -4097,3 +4097,44 @@ Odtwarzalny rejestr roboczy zawiera 3624 otwarte braki. Nie zmieniono liczników
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §101 — Negatywne scenariusze i odbiorcy VoS (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `8e2d84f01f759ae3d7bd1d924074eeb316cc72cc`
+i raport z §100. Rozszerzono `test_ui_vos.lua` o sześć spójnych grup używających
+rzeczywistych operacji UI. Scenariusz odbiorców przechodzi przez `mcAutoSelect`,
+nagrywanie i świadomą wysyłkę: dwóch wybranych daje tryb `multi` i posortowane nazwy,
+jeden daje `solo`, a pusty wybór wraca do aktywnego kontaktu. Kolejne grupy obejmują
+niedostępność i statusy odtwarzania, błędy natychmiastowe i callbacki startu oraz
+zakończenia nagrywania, walidację ścieżki i błędy przetwarzania pliku, ograniczenia
+podglądu, odrzucony podpis, błędy odsłuchu i brak operacji logicznej wysyłki.
+Asercje odczytują wynik, status i publiczny stan; nie ustawiają historii, podglądu,
+zaznaczenia odbiorców ani innego stanu produktu.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Samodzielny test na zielonej bazie zakończył się RC=0 i wynikiem
+`UI VOS OK: 14 grup`. Czternaście kontrolnych mutacji w izolowanej kopii objęło tryb
+i sortowanie odbiorców, pusty wybór, dostępność i status replay, błędy startu, stopu,
+pliku, odsłuchu oraz brak logiki wysyłki. Każdy mutant zakończył się lokalnym RED, RC=1
+i właściwym podpisem. Baza przed i po każdej mutacji miała RC=0, a `ui.lua` przywrócono
+bajtowo do SHA-256 `df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+Pełny zestaw bez instrumentacji oraz pomiar końcowy przechodzą 62/62 plików Lua,
+250/250 stanowisk fixture i dodatkowy test SAS 1/1.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §100, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Zmiana objętych liczników to 12 linii
+i 67 wyników gałęzi w `ui.lua` oraz 4 wyniki gałęzi w `vos.lua`;
+liczba objętych funkcji pozostaje bez zmian.
+
+Wynik scalony to 7357/8131 linii (90,48%), 912/1001 funkcji (91,11%)
+i 5714/8392 gałęzi (68,09%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1310/1345 linii (97,40%), 188/188 funkcji (100%)
+i 1237/1512 gałęzi (81,81%). Raport `docs/POKRYCIE-8E2D84F0-LUA.json` ma 436194 B
+i SHA-256 `8ec8fec97ec229945374b3df6cbadc245c23f7e2107573b9db13d59891a6eb57`.
+Odtwarzalny rejestr roboczy zawiera 3541 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

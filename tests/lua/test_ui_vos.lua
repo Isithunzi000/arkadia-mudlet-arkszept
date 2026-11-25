@@ -33,6 +33,8 @@ local function fixture()
   function f.controller:playVariant(codec, done) f.plays[#f.plays + 1] = codec; return true end
   function f.controller:cancel() self.preview = nil; return true end
   ui.setVosController(f.controller)
+  ui.setVosReceiver(nil)
+  ui.resetMcState()
   arkszept = arkszept or {}
   arkszept.logic = {
     sessionActive = function(active) return type(active) == "function" and active() or active == true end,
@@ -154,6 +156,223 @@ test("autoplay jest domyslnie ON, a replay uzywa odbiorcy niezaleznie od ustawie
   eq(ui.vosReplay(ui.activeContact, entry), true)
   eq(#replayed, 1); eq(replayed[1].manual, true)
   eq(replayed[1].c, ui.activeContact); eq(replayed[1].e, entry)
+end)
+
+local function hasStatus(fragment)
+  assert(ui.status.text:find(fragment, 1, true),
+    "status nie zawiera: " .. fragment .. "; stan=" .. tostring(ui.status.text))
+end
+
+test("VoS sortuje wybranych odbiorcow i rozroznia multi od solo", function()
+  local f = fixture()
+  local b = { name = "B", bearer = "szept" }
+  local c = { name = "C", bearer = "szept" }
+  arkszept.logic.contacts = { ui.activeContact, b, c }
+  arkszept.logic.mcMatchContacts = function() return f.matched or {} end
+
+  f.matched = { "C", "B" }
+  ui.mcAutoSelect({ "B", "C" }, "Druzyna")
+  eq(ui.vosToggleRecording(), true)
+  eq(f.starts[1].mode, "multi")
+  eq(ui.vosToggleRecording(), true)
+  assert(ui.sendVosPreview())
+  eq(table.concat(f.sent[1].names, ","), "B,C")
+
+  f.matched = { "C" }
+  ui.mcAutoSelect({ "C" }, "Druzyna")
+  eq(ui.vosToggleRecording(), true)
+  eq(f.starts[2].mode, "solo")
+  eq(ui.vosToggleRecording(), true)
+  assert(ui.sendVosPreview())
+  eq(table.concat(f.sent[2].names, ","), "C")
+
+  f.matched = {}
+  ui.mcAutoSelect({}, "Druzyna")
+  ui.onComposerEvent("mc-radio-picked")
+  eq(ui.vosToggleRecording(), true)
+  eq(f.starts[3].mode, "solo")
+  eq(ui.vosToggleRecording(), true)
+  assert(ui.sendVosPreview())
+  eq(table.concat(f.sent[3].names, ","), "A")
+  ui.resetMcState()
+end)
+
+test("replay odrzuca brak odbiorcy danych i nieprawidlowy status", function()
+  local f = fixture()
+  local entry = { dir = "in", voice = { codecId = 0, bitstream = { 1 } } }
+  local unavailable = "Odtwarzanie wiadomości głosowej nie jest dostępne"
+  ui.setVosReceiver(nil)
+  local result, err = ui.vosReplay(ui.activeContact, entry)
+  eq(result, nil); eq(err, unavailable)
+
+  f.replayCalls = 0
+  ui.setVosReceiver({ enqueue = function()
+    f.replayCalls = f.replayCalls + 1
+    return f.replayStatus
+  end })
+  result, err = ui.vosReplay(nil, entry)
+  eq(result, nil); eq(err, unavailable)
+  result, err = ui.vosReplay(ui.activeContact, nil)
+  eq(result, nil); eq(err, unavailable)
+  result, err = ui.vosReplay(ui.activeContact, {})
+  eq(result, nil); eq(err, unavailable)
+  eq(f.replayCalls, 0)
+
+  f.replayStatus = "invalid"
+  result, err = ui.vosReplay(ui.activeContact, entry)
+  eq(result, nil); eq(err, "invalid")
+  f.replayStatus = nil
+  result, err = ui.vosReplay(ui.activeContact, entry)
+  eq(result, nil); eq(err, nil)
+  eq(f.replayCalls, 2)
+end)
+
+test("start VoS obsluguje callback i wszystkie bledy natychmiastowe", function()
+  local f = fixture()
+  f.controller.startRecording = function(_, options, done)
+    done("rec-ok", nil)
+    return "rec-ok"
+  end
+  eq(ui.vosToggleRecording(), true)
+  eq(ui.viewState().vosRecording, true)
+
+  local callbackErr = { message = "start callback" }
+  f = fixture()
+  f.controller.startRecording = function(_, options, done)
+    done(nil, callbackErr)
+    return "rec-ignored"
+  end
+  local result, err = ui.vosToggleRecording()
+  eq(result, nil); eq(err, callbackErr); hasStatus("start callback")
+  eq(ui.viewState().vosRecording, false)
+
+  local cases = {
+    { err = { message = "start adapter" }, expected = "start adapter" },
+    { err = "start tekst", expected = "start tekst" },
+    { err = nil, expected = "Nie udało się rozpocząć nagrywania" },
+  }
+  for _, case in ipairs(cases) do
+    f = fixture()
+    f.controller.startRecording = function() return nil, case.err end
+    result, err = ui.vosToggleRecording()
+    eq(result, nil); eq(err, case.err); hasStatus(case.expected)
+    eq(ui.viewState().vosRecording, false)
+  end
+end)
+
+test("zakonczenie VoS raportuje bledy adaptera i callbacku", function()
+  local cases = {
+    { err = { message = "stop adapter" }, expected = "stop adapter" },
+    { err = "stop tekst", expected = "stop tekst" },
+    { err = nil, expected = "Nie udało się zakończyć nagrywania" },
+  }
+  for _, case in ipairs(cases) do
+    local f = fixture()
+    eq(ui.vosToggleRecording(), true)
+    f.controller.finishRecording = function() return nil, case.err end
+    local result, err = ui.vosToggleRecording()
+    eq(result, nil); eq(err, case.err); hasStatus(case.expected)
+    eq(ui.viewState().vosRecording, false)
+  end
+
+  for _, case in ipairs({
+    { err = { message = "stop callback" }, expected = "stop callback" },
+    { err = "stop callback tekst", expected = "stop callback tekst" },
+  }) do
+    local f = fixture()
+    eq(ui.vosToggleRecording(), true)
+    f.controller.finishRecording = function(_, reason, done)
+      done(nil, case.err)
+      return true
+    end
+    eq(ui.vosToggleRecording(), true)
+    hasStatus(case.expected)
+    eq(ui.viewState().vosRecording, false)
+  end
+end)
+
+test("plik VoS waliduje wejscie i raportuje bledy przetwarzania", function()
+  local f = fixture()
+  local result, err = ui.vosProcessFile(nil)
+  eq(result, nil); eq(err, "Wybierz plik audio")
+  result, err = ui.vosProcessFile("")
+  eq(result, nil); eq(err, "Wybierz plik audio")
+  eq(#f.files, 0)
+
+  local cases = {
+    { err = { message = "plik adapter" }, expected = "plik adapter" },
+    { err = "plik tekst", expected = "plik tekst" },
+    { err = nil, expected = "Nie udało się przetworzyć pliku" },
+  }
+  for _, case in ipairs(cases) do
+    f = fixture()
+    f.controller.processFile = function() return nil, case.err end
+    result, err = ui.vosProcessFile("/wejscie/a.mp3")
+    eq(result, nil); eq(err, case.err); hasStatus(case.expected)
+  end
+
+  for _, case in ipairs({
+    { err = { message = "plik callback" }, expected = "plik callback" },
+    { err = "plik callback tekst", expected = "plik callback tekst" },
+  }) do
+    f = fixture()
+    f.controller.processFile = function(_, path, mode, done)
+      done(nil, case.err)
+      return true
+    end
+    eq(ui.vosProcessFile("/wejscie/a.mp3"), true)
+    hasStatus(case.expected)
+  end
+end)
+
+test("akcje podgladu VoS maja jawne ograniczenia i bledy", function()
+  local f = fixture()
+  ui.setVosController(nil)
+  eq(ui.cancelVosPreview(), false)
+  local result, err = ui.vosSetCaption("podpis")
+  eq(result, nil); eq(err, "Brak podglądu VoS")
+  result, err = ui.vosPreviewPlay(0)
+  eq(result, nil); eq(err, "Brak podglądu VoS")
+  result, err = ui.sendVosPreview()
+  eq(result, nil); eq(err, "Nagrywanie głosowe nie jest dostępne")
+
+  f = fixture()
+  eq(ui.cancelVosPreview(), false)
+  result, err = ui.vosSetCaption("podpis")
+  eq(result, nil); eq(err, "Brak podglądu VoS")
+  result, err = ui.vosPreviewPlay(0)
+  eq(result, nil); eq(err, "Brak podglądu VoS")
+  result, err = ui.sendVosPreview()
+  eq(result, nil); eq(err, "Brak podglądu VoS")
+
+  eq(ui.vosToggleRecording(), true)
+  eq(ui.vosToggleRecording(), true)
+  local captionErr = { message = "podpis odrzucony" }
+  f.controller.setCaption = function() return false, captionErr end
+  result, err = ui.vosSetCaption("podpis")
+  eq(result, false); eq(err, captionErr)
+
+  f.controller.playVariant = function(_, codec, done)
+    done(nil, { message = "odsluch callback" })
+    return true
+  end
+  eq(ui.vosPreviewPlay(0), true); hasStatus("odsluch callback")
+  f.controller.playVariant = function(_, codec, done)
+    done(nil, "odsluch callback tekst")
+    return true
+  end
+  eq(ui.vosPreviewPlay(0), true); hasStatus("odsluch callback tekst")
+
+  arkszept.logic = nil
+  result, err = ui.sendVosPreview()
+  eq(result, nil); eq(err, "Wysyłka VoS nie jest dostępna")
+
+  f = fixture()
+  eq(ui.vosToggleRecording(), true)
+  eq(ui.vosToggleRecording(), true)
+  arkszept.logic.sendVosPreview = nil
+  result, err = ui.sendVosPreview()
+  eq(result, nil); eq(err, "Wysyłka VoS nie jest dostępna")
 end)
 
 return function()
