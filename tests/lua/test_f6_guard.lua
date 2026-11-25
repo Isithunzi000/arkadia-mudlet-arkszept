@@ -97,6 +97,36 @@ local function t_dirty()
   ui.activeContact = nil
 end
 
+local function readUpvalue(fn, wanted)
+  local i = 1
+  while true do
+    local name, value = debug.getupvalue(fn, i)
+    if name == nil then break end
+    if name == wanted then return value end
+    i = i + 1
+  end
+  error("brak stanu produktu: " .. wanted)
+end
+
+local function t_missing_form_values()
+  cleanForm()
+  ui.activeContact = {}
+  ui.setInlineMode("edit")
+  assert(ui.inlineDirty() == false,
+    "edycja bez zgloszonych i zapisanych pol jest czysta")
+  ui.setInlineValues("edit", { genitive = "robocza", dative = "roboczemu" })
+  assert(ui.inlineDirty() == true,
+    "fixture: produkt zglosil niezapisane formy edycji")
+  ui.discardInlineChanges()
+  assert(ui.inlineDirty() == false,
+    "odrzucenie zmian przy pustym kontakcie przywraca czysty formularz")
+  local values = readUpvalue(ui.discardInlineChanges, "inlineValues")
+  assert(values.name == "" and values.genitive == "" and values.dative == "",
+    "odrzucenie zmian normalizuje wszystkie brakujace pola do pustych")
+  ui.activeContact = nil
+  cleanForm()
+end
+
 local function t_empty_onboarding_fallbacks()
   local withoutModule = withLogic(nil, function()
     return ui.renderEmptyOnboarding({})
@@ -341,6 +371,7 @@ end
 
 return function()
   t_dirty()
+  t_missing_form_values()
   t_empty_onboarding_fallbacks()
   t_guard_model()
   t_guard_buttons()

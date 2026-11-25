@@ -4619,3 +4619,41 @@ i SHA-256 `32c404e8d8031c7c3eb80550117da418ed3e8f0ae26201a2d8c0aed619e01519`. Od
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §114 — Puste pola formularza edycji (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `2be60805a996e8f03e7cec24b9416488a23270a3`
+i raport z §113. Rozszerzono `test_f6_guard.lua` o produktowy stan edycji bez zgłoszonych
+wartości i bez zapisanych pól kontaktu. Formularz ma być czysty, a odrzucenie zmian ma
+przywrócić trzy puste pola. Odczyt `inlineValues` przez `debug.getupvalue` służy wyłącznie
+asercji stanu po operacji produktu; test nie ustawia stanu przez debug ani nie zmienia
+kontaktów, historii, reakcji czy obserwacji.
+
+To jest partia pokrycia, nie naprawa defektu, dlatego nie wymagano RED na starym kodzie.
+Samodzielny test zakończył się RC=0 bez własnego wyjścia. Pełny zestaw bez instrumentacji
+oraz pomiar końcowy przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar
+przechodzi dodatkowo SAS 1/1. Siedem kontrolnych mutacji w izolowanej kopii osobno usunęło
+zapasowe puste wartości pól zgłoszonych, pól zapisanych oraz trzech pól przywracanych przez
+odrzucenie. Każdy mutant zakończył się RC=1 i właściwym podpisem. Baza przed i po każdej
+mutacji miała RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`86f05ade0c135808db6113e4827c4db0d1786d1a22ee7a3ab5f44a47911abf7d`.
+Test ma SHA-256 `4d17797ad551f5b5a83260851a23daabede7f65d81a00ebdc2ec79d6c9327f69`.
+
+Produkt, manifest, wszystkie statyczne miejsca, identyfikatory i skróty źródeł są bajtowo
+identyczne z §113, dlatego poprzedni agregat dodano mapą tożsamości dla 13331 miejsc.
+Surowy raport przeszedł walidację, kompakt wygenerowano dwa razy z identycznymi bajtami,
+a porównanie wszystkich plików i metryk nie wykazało regresji. Surowy pomiar ma 5701/8398
+gałęzi. Zmiana objętych liczników to siedem wyników w `src/arkszept/ui.lua`:
+`(7380, evaluated)`, `(7381, evaluated)`, `(7382, evaluated)`, `(7383, evaluated)`,
+`(7410, evaluated)`, `(7411, evaluated)` i `(7412, evaluated)`. Linie, funkcje, denominatory
+i pozostałe pliki są bez zmian; nie pojawił się żaden nowy brak.
+
+Wynik scalony to 7392/8131 linii (90.91%), 912/1001 funkcji (91.11%)
+i 5837/8398 gałęzi (69.50%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100.00%), 188/188 funkcji (100.00%)
+i 1346/1518 gałęzi (88.67%). Raport `docs/POKRYCIE-2BE60805-LUA.json` ma 418410 B
+i SHA-256 `62bf574b3c6e9d45b7136bbbf91f84ab364aa8c95b7157348d7dcda7e4f2d186`.
+Odtwarzalny rejestr roboczy zawiera 3389 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
