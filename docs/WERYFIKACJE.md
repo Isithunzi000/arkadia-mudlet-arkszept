@@ -4302,3 +4302,46 @@ Odtwarzalny rejestr roboczy zawiera 3449 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §106 — Przewijanie i warstwy kontaktów (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `ee832997066cbdce7895dbc86436d967b2d488e4`
+i raport z §105. Rozszerzono `test_ui_navigation_adapters.lua` o sześć ścieżek UI.
+Przycisk odbiorców bez kontaktu ma być nieaktywny i nie może otworzyć pickera. Wybór
+telepatii przez `ui.onBearerPick` musi pokazać właściwą pigułkę na liście kontaktów.
+Rzeczywista szyfrowana wysyłka tworzy wpis oczekujący i timer echa; wykonanie tego timera
+oznacza wpis jako nieudany i przerysowuje historię aktywnego kontaktu. Pusta drużyna
+przechodzi przez zdarzenie `pick-team`, a `renderPicker` musi pokazać notkę wyboru zera
+odbiorców. Kontakty i wpis historii powstają wyłącznie przez operacje produktu.
+
+Osobno sprawdzono model przewijania. Kontrolowane metryki `historyPane` są fixture dla
+stanu pustego, niepustego i chwilowego braku pomiaru wysokości. Samo przewinięcie wykonuje
+produktowy `togglePopup` i scheduler: pusty stan ustawia górę, a niepusta historia po
+odroczonej próbie przewija się na dół. Nie jest to dowód natywnego przewijania w Mudlecie;
+ten scenariusz obejmuje model Lua i jego rzeczywisty scheduler.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Samodzielny test zakończył się RC=0; ten plik nie wypisuje własnego
+podsumowania. Pełny zestaw bez instrumentacji oraz pomiar końcowy przechodzą 62/62 plików
+Lua i 250/250 stanowisk fixture, a pomiar dodatkowo przechodzi test SAS 1/1. Sześć
+kontrolnych mutacji w izolowanej kopii objęło cel pustego przewijania, odroczony scheduler,
+przerysowanie aktywnej historii, pigułkę telepatii, nieaktywny przycisk odbiorców oraz notkę
+automatycznego wyboru. Każdy mutant zakończył się lokalnym RED, RC=1 i właściwym podpisem.
+Baza przed i po każdej mutacji miała RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §105, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Zmiana objętych liczników to 6 linii i 17 wyników gałęzi
+w `src/arkszept/ui.lua`; liczba objętych funkcji oraz pozostałe pliki pozostają bez zmian.
+
+Wynik scalony to 7390/8131 linii (90,89%), 912/1001 funkcji (91,11%)
+i 5796/8392 gałęzi (69,07%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1343/1345 linii (99,85%), 188/188 funkcji (100%)
+i 1306/1512 gałęzi (86,38%). Pozostałe nieobjęte linie `ui.lua` to wyłącznie 7 i 11.
+Raport `docs/POKRYCIE-EE832997-LUA.json` ma 422789 B i SHA-256 `3f261454a9665d4a193908123512ddf6907575ce4cace3254900c821b411780f`.
+Odtwarzalny rejestr roboczy zawiera 3426 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

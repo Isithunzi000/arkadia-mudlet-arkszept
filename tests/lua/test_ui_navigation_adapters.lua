@@ -279,10 +279,106 @@ local function t_contacts_and_history_adapter()
   ui.setHistoryAdapter({})
 end
 
+local function historyPaneModel()
+  assert(type(_G.scrollHistoryToTarget) == "function",
+    "fixture: produkt udostepnia cel przewijania")
+  local i = 1
+  while true do
+    local name, value = debug.getupvalue(_G.scrollHistoryToTarget, i)
+    if not name then break end
+    if name == "activeRootHtml" then
+      local j = 1
+      while true do
+        local nestedName, nestedValue = debug.getupvalue(value, j)
+        if not nestedName then break end
+        if nestedName == "historyPane" then return nestedValue end
+        j = j + 1
+      end
+    end
+    i = i + 1
+  end
+  error("fixture: brak modelu metryk historii")
+end
+
+local function t_no_contact_composer()
+  assert(ui.activeContact == nil, "fixture: kompozer startuje bez kontaktu")
+  contains(ui.renderDoBtn(),
+    '<button class="arkszept-do-btn" disabled>Odbiorcy: —</button>',
+    "przycisk odbiorcow bez kontaktu jest nieaktywny i ma pusta etykiete")
+  ui.onComposerEvent("do-toggle")
+  assert(not ui.viewState().pickerOpen,
+    "przycisk odbiorcow bez kontaktu nie otwiera pickera")
+end
+
+local function t_scroll_list_timeout_and_note()
+  local c = pairedWorld("Navcoverage", 68, 6)
+  ui.switchTo(c.name)
+  ui.onBearerPick("telepatia")
+  contains(ui.renderContactList(),
+    '<span class="arkszept-pill arkszept-pill-tele">telepatia</span>',
+    "lista kontaktow pokazuje pigulke telepatii dla sparowanego kontaktu")
+
+  _G.composerText = "Synthetic active timeout"
+  ui.onComposerInput()
+  local timers = stub.state().widgets.timers
+  local timerCount = #timers
+  assert(ui.sendText() == "Synthetic active timeout",
+    "fixture: produkt przyjal szyfrowana wiadomosc")
+  local entry = c.history[#c.history]
+  assert(entry and entry.status == "pending" and #timers == timerCount + 1,
+    "fixture: wysylka utworzyla oczekujacy wpis i timer echa")
+  local historyRepaints = repaints.history or 0
+  timers[#timers].fn()
+  assert(entry.status == "failed", "timeout echa oznacza wpis jako nieudany")
+  assert((repaints.history or 0) > historyRepaints,
+    "timeout aktywnego kontaktu przerysowuje jego historie")
+  _G.composerText = nil
+  ui.onComposerInput()
+  ui.onBearerPick("szept")
+
+  local pane = historyPaneModel()
+  local saved = { scrollHeight = pane.scrollHeight, scrollTop = pane.scrollTop,
+    html = pane.html }
+  pane.scrollHeight = 480
+  pane.scrollTop = 37
+  pane.html = '<div class="arkszept-empty">Synthetic onboarding</div>'
+  assert(not ui.isConversationVisible(c), "fixture: panel jest zamkniety")
+  ui.togglePopup()
+  assert(pane.scrollTop == 0,
+    "pierwsze przewiniecie pustego stanu ustawia gore historii")
+  ui.togglePopup()
+
+  pane.scrollHeight = 0
+  pane.scrollTop = 0
+  pane.html = '<div class="arkszept-msg-own">Synthetic history</div>'
+  timerCount = #timers
+  ui.togglePopup()
+  assert(#timers == timerCount + 1,
+    "brak metryk historii odklada przewiniecie przez produktowy timer")
+  pane.scrollHeight = 320
+  timers[#timers].fn()
+  assert(pane.scrollTop == 320,
+    "odroczone przewiniecie ustawia dol niepustej historii")
+  ui.togglePopup()
+  pane.scrollHeight, pane.scrollTop, pane.html =
+    saved.scrollHeight, saved.scrollTop, saved.html
+
+  ui.onComposerEvent("do-toggle")
+  loaded.gmcp_objects.reset()
+  ui.onComposerEvent("pick-team")
+  contains(ui.renderPicker(),
+    'class="arkszept-picker-note">Drużyna: brak sparowanych kontaktów do zaznaczenia',
+    "picker renderuje notke pustego automatycznego wyboru")
+  ui.onComposerEvent("mc-radio-current")
+  ui.onComposerEvent("do-toggle")
+end
+
 return function()
+  t_no_contact_composer()
   t_default_panel()
   t_help_and_desync()
   t_switch_guard()
   t_ios_recipient_callback()
   t_contacts_and_history_adapter()
+  t_scroll_list_timeout_and_note()
 end
