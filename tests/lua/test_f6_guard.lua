@@ -60,8 +60,24 @@ local function cleanForm()
   ui.setInlineValues(nil, nil)
 end
 
+local function withLogic(replacement, callback)
+  local previous = arkszept.logic
+  arkszept.logic = replacement
+  local ok, result = pcall(callback)
+  arkszept.logic = previous
+  assert(ok, "kontrolowana podmiana logiki nie moze wyrzucac wyjatku: "
+    .. tostring(result))
+  assert(arkszept.logic == previous, "fixture: modul logiki przywrocony")
+  return result
+end
+
 -- --- G1: dirty per norma (add: dowolne pole niepuste; edit: != zapisane) ---
 local function t_dirty()
+  cleanForm()
+  ui.setInlineMode("edit")
+  ui.activeContact = nil
+  assert(ui.inlineDirty() == false,
+    "edit bez aktywnego kontaktu jest zawsze czysty")
   cleanForm()
   ui.setInlineMode("add")
   ui.setInlineValues("add", { name = "  ", genitive = "", dative = "" })
@@ -81,10 +97,30 @@ local function t_dirty()
   ui.activeContact = nil
 end
 
+local function t_empty_onboarding_fallbacks()
+  local withoutModule = withLogic(nil, function()
+    return ui.renderEmptyOnboarding({})
+  end)
+  local withoutFunction = withLogic({}, function()
+    return ui.renderEmptyOnboarding({})
+  end)
+  for _, html in ipairs({ withoutModule, withoutFunction }) do
+    assert(type(html) == "string", "stan pusty zwraca HTML bez logiki")
+    assert(string.find(html, 'data-action="pair"', 1, true),
+      "stan pusty zachowuje CTA parowania")
+    assert(string.find(html, 'title="' .. ui.TOOLTIP_PAIR .. '"', 1, true),
+      "bez podpowiedzi logiki stan pusty uzywa podpowiedzi domyslnej")
+  end
+end
+
 -- --- G2: model guardu — show/remove/cancel, podmiana akcji ---
 local function t_guard_model()
   cleanForm()
   assert(ui.guardActive() == false, "brak guardu na czysto")
+  ui.showInlineGuard()
+  assert(ui.guardActive() == true and ui.guardAction() == nil,
+    "guard bez akcji jest widoczny i nie zwraca akcji")
+  ui.removeInlineGuard()
   local ran1, ran2 = false, false
   ui.showInlineGuard(function() ran1 = true end)
   assert(ui.guardActive() == true, "show ustawia guard")
@@ -305,6 +341,7 @@ end
 
 return function()
   t_dirty()
+  t_empty_onboarding_fallbacks()
   t_guard_model()
   t_guard_buttons()
   t_triggers()
