@@ -214,6 +214,36 @@ local function t_voice_bind_gate()
   ui.setVosController(controller)
 end
 
+local function t_unpair_action_and_unknown(c)
+  ui.switchTo(c.name)
+  ui.openSasView(c)
+  local logicAdapter = _G.arkszept.logic
+  _G.arkszept.logic = nil
+  assert(ui.onAction(c, "unpair") == nil,
+    "rozparowanie bez adaptera logiki zwraca nil")
+  assert(ui.sasViewOpen(),
+    "brak adaptera logiki nie zamyka widoku SAS")
+  _G.arkszept.logic = logicAdapter
+
+  assert(ui.onAction(nil, "unpair") == nil,
+    "rozparowanie bez kontaktu jest odrzucone")
+  assert(ui.sasViewOpen(),
+    "odmowa rozparowania nie zamyka widoku SAS")
+
+  local status = ui.status.text
+  assert(ui.onAction(c, "synthetic-unknown-action") == nil,
+    "nieznana akcja panelu zwraca nil")
+  assert(ui.sasViewOpen() and c.machine.state == "sparowany"
+    and ui.status.text == status,
+    "nieznana akcja panelu nie zmienia widoku, parowania ani statusu")
+
+  local result = ui.onAction(c, "unpair")
+  assert(result, "udane rozparowanie zwraca ramke produktu")
+  assert(not ui.sasViewOpen(), "udane rozparowanie zamyka widok SAS")
+  assert(c.machine.state == "niesparowany",
+    "udane rozparowanie kasuje aktywna sesje przez produkt")
+end
+
 return function()
   local c = pairedWorld()
   t_sas_view(c)
@@ -222,4 +252,5 @@ return function()
   t_timed_delete(c)
   t_multicast_status()
   t_voice_bind_gate()
+  t_unpair_action_and_unknown(c)
 end

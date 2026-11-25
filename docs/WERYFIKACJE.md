@@ -4263,3 +4263,42 @@ Odtwarzalny rejestr roboczy zawiera 3462 otwarte braki.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §105 — Rozparowanie i nieznane akcje panelu (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `fb6010961c3abb0637e5ce8474d6cdbbe21f33c0`
+i raport z §104. Rozszerzono `test_ui_view_layers.lua` o rzeczywiste wywołania
+`ui.onAction` dla rozparowania oraz nieznanej akcji. Przy otwartym widoku SAS brak adaptera
+logiki i brak kontaktu zwracają `nil` bez zamykania widoku. Nieznana akcja również zwraca
+`nil` i nie zmienia widoku, stanu parowania ani statusu. Dopiero właściwe rozparowanie
+przechodzi przez `logic.doUnpairClick`, zwraca ramkę produktu, zamyka SAS i kasuje aktywną
+sesję. Scenariusz wykonano na końcu testu, po wcześniejszych warstwach i operacjach.
+Asercje odczytują wynik oraz publiczny stan; nie ustawiają historii, sesji ani widoku poza
+operacjami produktu.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Samodzielny test zakończył się RC=0; ten plik nie wypisuje własnego
+podsumowania. Pełny zestaw bez instrumentacji oraz pomiar końcowy przechodzą 62/62 plików
+Lua i 250/250 stanowisk fixture, a pomiar dodatkowo przechodzi test SAS 1/1. Cztery
+kontrolne mutacje w izolowanej kopii objęły wywołanie rozparowania, zamknięcie SAS po
+sukcesie, zakaz zamknięcia po odmowie oraz końcową ścieżkę nieznanej akcji. Każdy mutant
+zakończył się lokalnym RED, RC=1 i właściwym podpisem. Baza przed i po każdej mutacji miała
+RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §104, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Zmiana objętych liczników to 4 linie i 6 wyników gałęzi
+w `src/arkszept/ui.lua` oraz 3 wyniki gałęzi w `src/arkszept/logic.lua`; liczba objętych
+funkcji pozostaje bez zmian.
+
+Wynik scalony to 7384/8131 linii (90,81%), 912/1001 funkcji (91,11%)
+i 5779/8392 gałęzi (68,86%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1337/1345 linii (99,41%), 188/188 funkcji (100%)
+i 1289/1512 gałęzi (85,25%). Raport `docs/POKRYCIE-FB601096-LUA.json` ma 425483 B
+i SHA-256 `f00bef2ac2d950d7b2795489d3782c6623c9dd421b512b2195f34c5e76ed3293`.
+Odtwarzalny rejestr roboczy zawiera 3449 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
