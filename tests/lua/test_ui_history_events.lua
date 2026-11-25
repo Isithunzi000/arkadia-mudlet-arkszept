@@ -61,6 +61,17 @@ local function notContains(text, needle, message)
     message .. ": " .. tostring(text))
 end
 
+local function withEmojiTable(replacement, callback)
+  local previous = wire.REACTION_EMOJIS
+  wire.REACTION_EMOJIS = replacement
+  local ok, result = pcall(callback)
+  wire.REACTION_EMOJIS = previous
+  assert(ok, "kontrolowana podmiana emoji nie moze wyrzucac wyjatku: "
+    .. tostring(result))
+  assert(wire.REACTION_EMOJIS == previous, "fixture: tabela emoji przywrocona")
+  return result
+end
+
 local function hasEntry(c, wanted)
   for _, entry in ipairs(c.history) do
     if entry == wanted then return true end
@@ -185,6 +196,28 @@ local function t_timed_reveal_and_reaction(c, peer)
   contains(ui.renderHistory(c), (wire.REACTION_EMOJIS[3] or "?") .. " ja",
     "historia renderuje dodana reakcje")
   echoLast(c)
+  return entry, index
+end
+
+local function t_missing_emoji_table(c, entry, index)
+  ui.switchTo(c.name)
+  local html = withEmojiTable(nil, function() return ui.renderHistory(c) end)
+  contains(html, 'class="arkszept-reactions"',
+    "brak tabeli emoji nie usuwa rzedu istniejacych reakcji")
+  contains(html, "? ja",
+    "brak tabeli emoji renderuje znak zastepczy istniejacej reakcji")
+
+  ui.onHistoryEvent(c, "react-toggle", index)
+  assert(ui.viewState().reactPickerFor == entry,
+    "fixture: produkt otwiera picker przed degradacja emoji")
+  html = withEmojiTable(nil, function() return ui.renderHistory(c) end)
+  contains(html, 'class="arkszept-react-row"',
+    "brak tabeli emoji zachowuje rzad pickera")
+  notContains(html, 'data-event="react-pick"',
+    "brak tabeli emoji nie moze tworzyc falszywych przyciskow reakcji")
+  ui.onHistoryEvent(c, "react-toggle", index)
+  assert(ui.viewState().reactPickerFor == nil,
+    "picker po kontrolowanej degradacji zamyka sie produktowo")
 end
 
 local function t_generated_media_and_channel(c)
@@ -318,7 +351,8 @@ end
 return function()
   local host, peer = pairedWorld("Histprobealfa", 191)
   local beta = pairedWorld("Histprobebeta", 192)
-  t_timed_reveal_and_reaction(host, peer)
+  local timedEntry, timedIndex = t_timed_reveal_and_reaction(host, peer)
+  t_missing_emoji_table(host, timedEntry, timedIndex)
   t_generated_media_and_channel(host)
   t_local_delete(host)
   t_remote_delete(host)

@@ -4501,3 +4501,41 @@ Odtwarzalny rejestr roboczy zawiera 3413 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §111 — Nieobecność tabeli emoji w historii (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `f84f2f8a2364c8d02184ed44e0380d1b5e55e137`
+i raport z §110. Rozszerzono `test_ui_history_events.lua` o kontrolowaną nieobecność
+`wire.REACTION_EMOJIS`. Istniejąca reakcja i wpis historii powstają wcześniej przez
+rzeczywiste operacje produktu. Przy pustej zależności rząd reakcji ma pozostać widoczny,
+a reakcja lokalna ma użyć znaku zastępczego `?`. Następnie produktowy `react-toggle`
+otwiera picker; bez tabeli emoji rząd pickera ma istnieć, ale nie może zawierać żadnego
+przycisku `react-pick`. Pomocnik `withEmojiTable` przywraca zależność także po błędzie,
+a zamknięcie pickera odbywa się ponownie przez operację produktu. Asercje nie ustawiają
+historii, reakcji ani obserwacji.
+
+To jest partia pokrycia, nie naprawa defektu, dlatego nie wymagano RED na starym kodzie.
+Samodzielny test zakończył się RC=0 bez własnego wyjścia. Pełny zestaw bez instrumentacji
+oraz pomiar końcowy przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar
+przechodzi dodatkowo SAS 1/1. Trzy kontrolne mutacje w izolowanej kopii objęły zastępczą
+tabelę emoji, znak zastępczy istniejącej reakcji oraz pusty picker. Każdy mutant zakończył
+się RC=1 i właściwym podpisem. Baza przed i po każdej mutacji miała RC=0, a `ui.lua`
+przywrócono bajtowo do SHA-256
+`21234ad3922811d1444ce14f763aff43a8f620df0bc7f073117e4f4c654d0cd7`.
+
+Produkt, manifest, wszystkie statyczne miejsca, identyfikatory i skróty źródeł są bajtowo
+identyczne z §110, dlatego poprzedni agregat dodano bez mapy przesunięć. Surowy raport
+przeszedł walidację, kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie
+wszystkich plików i metryk nie wykazało regresji. Zmiana objętych liczników to cztery
+wyniki gałęzi w `src/arkszept/ui.lua`: `(7460, evaluated)`, `(7463, evaluated)`,
+`(7470, evaluated)` i `(7471, zero)`. Linie, funkcje i pozostałe pliki są bez zmian.
+
+Wynik scalony to 7392/8131 linii (90,91%), 912/1001 funkcji (91,11%)
+i 5811/8392 gałęzi (69,24%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100%), 188/188 funkcji (100%)
+i 1321/1512 gałęzi (87,37%). Raport `docs/POKRYCIE-F84F2F8A-LUA.json` ma 420787 B
+i SHA-256 `96fa6aa2d97e28863f870973f31106754d9669f105d518b3fbe7cc20a7c3ca4e`.
+Odtwarzalny rejestr roboczy zawiera 3409 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
