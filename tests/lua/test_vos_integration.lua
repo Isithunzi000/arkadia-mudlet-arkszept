@@ -179,12 +179,21 @@ end
 local function t_native_mic_preview_and_explicit_actions()
   openConversation()
   local sendCalls = 0
+  local sendDone = nil
   local originalSend = logic.sendVosPreview
   logic.sendVosPreview = function(c, controller, names, done)
     sendCalls = sendCalls + 1
+    sendDone = done
     assert(c == ui.activeContact and controller == wiring.vosController)
     assert(#names == 1 and names[1] == "Kazik")
-    return { ok = true }
+    return { ok = true, pending = true }
+  end
+  local originalRepaint = ui.onRepaint
+  assert(type(originalRepaint) == "function", "host podpina prawdziwe przerysowanie")
+  local vosRepaints = 0
+  ui.onRepaint = function(what)
+    if what == "vos" then vosRepaints = vosRepaints + 1 end
+    return originalRepaint(what)
   end
 
   startAndConfirmMic()
@@ -222,7 +231,13 @@ local function t_native_mic_preview_and_explicit_actions()
 
   assert(stub.click(WIN .. "/vos/send"), "jawna akceptacja VoS")
   assert(sendCalls == 1, "dokladnie jedna swiadoma wysylka")
+  assert(type(sendDone) == "function", "wysylka otrzymuje callback zakonczenia")
+  local beforeDoneRepaints = vosRepaints
+  sendDone({ ok = true })
+  assert(vosRepaints == beforeDoneRepaints + 1,
+    "zakonczenie wysylki VoS przerysowuje podglad")
   logic.sendVosPreview = originalSend
+  ui.onRepaint = originalRepaint
 
   assert(stub.click(WIN .. "/vos/cancel"), "anulowanie podgladu")
   assert(wiring.vosController.preview == nil, "anulowanie czysci preview")

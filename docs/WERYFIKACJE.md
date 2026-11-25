@@ -4055,3 +4055,45 @@ Odtwarzalny rejestr roboczy zawiera 3626 otwartych braków. Nie zmieniono liczni
 i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
 zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
 pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+
+## §100 — Callback zakończenia wysyłki VoS (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `2096ba56680056c7cf61d5d3ad6d6e0bdb305b88`
+i raport z §99. Jedyną nieobjętą funkcją `ui.lua` był callback przekazany do
+`lg.sendVosPreview`, odpowiedzialny za `notify("vos")` po zakończeniu wysyłki.
+Rozszerzono istniejący `test_vos_integration.lua`, który używa prawdziwych modułów
+VoS, kontrolera, wiringu, UI i natywnego hosta. Atrapa zastępuje wyłącznie proces
+runnera, API Mudleta i operację wysyłki logicznej. Kliknięcie natywnego przycisku
+`Wyślij VoS` wywołuje rzeczywiste `ui.sendVosPreview`. Atrapa zachowuje `done`, a test
+wywołuje je dopiero po kliknięciu i sprawdza dokładnie jedno dodatkowe przerysowanie
+`"vos"` przez rzeczywisty `ui.onRepaint` hosta. Nie ustawia bezpośrednio historii,
+podglądu ani stanu produktu w asercjach.
+
+To jest test pokrycia istniejącego zachowania, nie naprawa defektu. Na niezmienionym
+produkcie samodzielny scenariusz zakończył się RC=0 i `VOS INTEGRATION OK: 6 grup`.
+Skuteczność asercji potwierdziła kontrolna mutacja usuwająca wyłącznie `notify("vos")`
+z callbacku. Mutant zakończył się lokalnym RED, RC=1 i komunikatem
+`zakonczenie wysylki VoS przerysowuje podglad`; baza przed i po miała RC=0, a źródło
+przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+Nie zmieniono produktu ani manifestu. Pełny zestaw bez instrumentacji przechodzi 62/62
+plików Lua i 250/250 stanowisk fixture, a pomiar końcowy zakończył się RC=0, wynikiem
+62/62, 250/250 i dodatkowym testem SAS 1/1.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §99, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Jedyna zmiana objętych liczników to jedna linia
+i jedna funkcja w `ui.lua`.
+
+Wynik scalony to 7345/8131 linii (90,33%), 912/1001 funkcji (91,11%) i 5643/8392 gałęzi
+(67,24%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Aktualne `ui.lua`:
+1298/1345 linii (96,51%), 188/188 funkcji (100%) i 1170/1512 gałęzi (77,38%).
+Raport `docs/POKRYCIE-2096BA56-LUA.json` ma 446092 B i SHA-256
+`8e10c302408379571af21855cfdb60ed60c3839590f72b9f99da6ee018c5148b`.
+Odtwarzalny rejestr roboczy zawiera 3624 otwarte braki. Nie zmieniono liczników ręcznie
+i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08, nie dowodzi 100% parytetu i nie
+zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej macierzy ani fizycznych F9B. Wersja
+pozostaje 1.3.1; nie utworzono nowego wydania.
