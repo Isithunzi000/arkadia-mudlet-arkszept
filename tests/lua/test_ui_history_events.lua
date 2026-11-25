@@ -431,9 +431,55 @@ local function t_multicast_toggle_and_delete_all(host, beta)
     "echo ostatniej nogi usuwa caly wpis grupowy")
 end
 
+local function t_multicast_delete_guards(c, other)
+  ui.switchTo(c.name)
+  ui.resetMcState()
+  ui.onComposerEvent("do-toggle")
+  ui.onComposerEvent("mc-pick", { name = c.name, checked = true })
+  ui.onComposerEvent("mc-pick", { name = other.name, checked = true })
+  local entry, index = sendOwn(c, "Synthetic MC session guards")
+  assert(entry.recipients and #entry.recipients == 2
+    and ((entry.recipients[1].name == c.name and entry.recipients[2].name == other.name)
+      or (entry.recipients[1].name == other.name and entry.recipients[2].name == c.name)),
+    "fixture: grupowy wpis graniczny ma wlasciwe dwie nogi")
+  if entry.recipients[1].name == c.name then
+    echoLast(c)
+    echoLast(other)
+  else
+    echoLast(other)
+    echoLast(c)
+  end
+  assert(entry.status == "delivered", "fixture: obie nogi graniczne dostarczone")
+
+  ui.onHistoryEvent(c, "msg-del", index)
+  ui.onEncryptCheckChange(c, false)
+  local html = ui.renderHistory(c)
+  contains(html, 'data-event="del-local"',
+    "grupa bez szyfrowania zachowuje usuwanie lokalne")
+  notContains(html, 'data-event="del-all"',
+    "grupa bez szyfrowania blokuje usuwanie u wszystkich")
+  ui.onEncryptCheckChange(c, true)
+  ui.onHistoryEvent(c, "del-cancel", index)
+
+  assert(logic.doUnpairClick(c), "fixture: produkt rozparowal nadawce grupy")
+  ui.onHistoryEvent(c, "msg-del", index)
+  for _, rendered in ipairs({
+    ui.renderHistory(c),
+    withLogic(nil, function() return ui.renderHistory(c) end),
+    withLogic({}, function() return ui.renderHistory(c) end),
+  }) do
+    contains(rendered, 'data-event="del-local"',
+      "rozparowana grupa zachowuje usuwanie lokalne")
+    notContains(rendered, 'data-event="del-all"',
+      "rozparowana grupa blokuje usuwanie u wszystkich niezaleznie od logiki")
+  end
+  ui.onHistoryEvent(c, "del-cancel", index)
+end
+
 return function()
   local host, peer = pairedWorld("Histprobealfa", 191)
   local beta = pairedWorld("Histprobebeta", 192)
+  local gamma = pairedWorld("HistprobeGamma", 193)
   local timedEntry, timedIndex = t_timed_reveal_and_reaction(host, peer)
   t_history_without_clock(host, timedEntry)
   t_missing_emoji_table(host, timedEntry, timedIndex)
@@ -443,6 +489,7 @@ return function()
   t_delete_with_encryption_disabled(host)
   t_multicast_toggle_and_delete_all(host, beta)
   t_delete_after_unpair(host)
+  t_multicast_delete_guards(beta, gamma)
   _G.composerText = nil
   ui.onComposerInput()
 end

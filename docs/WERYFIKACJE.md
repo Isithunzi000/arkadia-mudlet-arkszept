@@ -4657,3 +4657,54 @@ Odtwarzalny rejestr roboczy zawiera 3389 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §115 — Grupowe usuwanie po rozparowaniu (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `52edc474d575db15d14feab5b09686a2f1407af2`
+i raport z §114. Rozszerzono `test_ui_history_events.lua` o świeży, dwunogowy wpis
+grupowy utworzony przez kompozer i dostarczony przez echa produktu. Wyłączenie
+szyfrowania ma zachować usuwanie lokalne i zablokować `del-all`. Następnie produktowe
+`logic.doUnpairClick` rozparowuje nadawcę; potwierdzenie nie może oferować usuwania u
+wszystkich przy zwykłej logice ani przy jej kontrolowanej nieobecności. Kolejność echa
+odpowiada kolejności nóg zwróconej przez produkt. Asercje nie ustawiają historii,
+`recipients`, reakcji, kontaktów, sesji ani obserwacji.
+
+Na starym kodzie samodzielny test dwukrotnie zakończył się lokalnym RED, RC=1
+i komunikatem „rozparowana grupa blokuje usuwanie u wszystkich niezaleznie od logiki”.
+HTML nadal zawierał `data-event="del-all"`, ponieważ funkcja `session.active` była
+traktowana jako prawdziwa po rozparowaniu. Nie użyto CI do dowodu RED. Poprawka stosuje
+`logic.sessionActive`, a przy nieobecnej logice akceptuje wyłącznie logiczną wartość
+`true`. Produkt ma 114355 B i SHA-256
+`42265101e05a6f47a040612d81c258a2564742cd39192b065bf9984499c19d94`;
+zaktualizowano jego wpis w manifeście. Po poprawce samodzielny test jest zielony,
+a pełny zestaw bez instrumentacji oraz końcowy pomiar przechodzą 62/62 plików Lua
+i 250/250 stanowisk fixture, z SAS 1/1 w pomiarze. Test ma SHA-256
+`a48114900bc237090a09fa4a92c16c9e11d99300c5e838226f3d6a1827961082`.
+
+Trzy kontrolne mutacje w izolowanej kopii objęły przywrócenie starego warunku sesji,
+pominięcie szyfrowania i wyłączenie oceny aktywnej sesji. Każdy mutant zakończył się
+RC=1 i właściwym podpisem. Baza przed i po każdej mutacji miała RC=0, a `ui.lua`
+przywrócono bajtowo. Dwa wcześniejsze przebiegi pomiaru odrzucono przed scaleniem:
+jeden przerwał lokalny odczyt wektora, drugi import parsera, oba komunikatem
+`Resource temporarily unavailable`. Końcowy, samodzielny pomiar PID 408084 ma RC=0;
+nie scalono żadnych trafień z przebiegów niekompletnych.
+
+Poprawka dodaje trzy logiczne miejsca pomiaru w linii 609. Poprzedni agregat odwzorowano
+przez strukturalną mapę dla 13331 miejsc; nowe miejsca `(7558, or)`, `(7559, and)`
+i `(7560, and)` nie odziedziczyły trafień. Mapa jest zapisana w dowodach
+`merged-multicast-session-final/site-map.json`. Zmienił się wyłącznie SHA `ui.lua`,
+a porównanie objętych liczników nie wykazało regresji. Łączna liczba wyników gałęzi
+wzrosła z 8398 do 8404; liczby linii i funkcji są bez zmian. Surowy pomiar ma 5709/8404
+gałęzi. Nowo objęte wyniki to odwzorowane `(7556, false)` i `(7557, short-circuit)`
+oraz oba wyniki każdego z nowych miejsc `(7558, or)`, `(7559, and)` i `(7560, and)`.
+Łącznie jest to osiem dodatkowych wyników; nie pojawił się żaden nowy brak.
+
+Wynik scalony to 7392/8131 linii (90.91%), 912/1001 funkcji (91.11%)
+i 5845/8404 gałęzi (69.55%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100.00%), 188/188 funkcji (100.00%)
+i 1354/1524 gałęzi (88.85%). Raport `docs/POKRYCIE-52EDC474-LUA.json` ma 418175 B
+i SHA-256 `36e0d6038f97efbcd12f94053114825260ad2ca9623f3da559440c69fb4f009f`.
+Odtwarzalny rejestr roboczy zawiera 3387 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

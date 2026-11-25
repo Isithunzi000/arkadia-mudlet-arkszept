@@ -606,7 +606,7 @@ local function renderHistory(c)
         -- C2 multicast: DELETE szeregowo per dostarczona noga (counter
         -- per noga z C1); wpis znika lokalnie dopiero gdy wszystkie
         -- dostarczone nogi oznaczono (mcDeleteAll — logika M6c)
-        if c.machine.session.active and c.encryptOut then
+        if (lg and lg.sessionActive and lg.sessionActive(c.machine.session) or c.machine.session.active == true) and c.encryptOut then
           row[#row + 1] = '<button class="arkszept-btn arkszept-btn-danger"'
             .. ' data-event="del-all" data-entry="' .. i .. '"'
             .. ' title="Usuwa wiadomość u Ciebie i u wszystkich odbiorców">'
