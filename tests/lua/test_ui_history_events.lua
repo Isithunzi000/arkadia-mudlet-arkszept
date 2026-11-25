@@ -270,6 +270,18 @@ local function t_generated_media_and_channel(c)
     "fixture: obraz jest ostatnim wpisem produktu")
   contains(ui.renderHistory(c), "arkszept-msg-image",
     "historia nadaje dymkowi obrazu wlasciwa klase")
+
+  assert(result.entry.counter ~= nil and result.entry.epoch == nil,
+    "fixture: obraz bez TTL ma licznik, ale nie ma epoki")
+  ui.onHistoryEvent(c, "msg-del", #c.history)
+  html = ui.renderHistory(c)
+  contains(html, 'data-event="del-local"',
+    "obraz bez epoki zachowuje usuwanie lokalne")
+  notContains(html, 'data-event="del-remote"',
+    "obraz bez epoki nie oferuje zdalnego usuwania")
+  ui.onHistoryEvent(c, "del-cancel", #c.history)
+  assert(ui.viewState().delConfirmEntry == nil,
+    "anulowanie zamyka potwierdzenie obrazu bez epoki")
 end
 
 local function t_local_delete(c)
@@ -306,6 +318,48 @@ local function t_remote_delete(c)
   echoLast(c)
   contains(ui.status.text, "Usunięto u rozmówcy — dostarczono do serwera",
     "echo DELETE potwierdza zdalne usuniecie")
+end
+
+local function t_delete_with_encryption_disabled(c)
+  local entry, index = sendOwn(c, "Synthetic encryption-off delete")
+  ui.onEncryptCheckChange(c, false)
+  assert(c.encryptOut == false and entry.epoch ~= nil,
+    "fixture: produkt wylaczyl szyfrowanie dla wpisu z epoka")
+  ui.onHistoryEvent(c, "msg-del", index)
+  local html = ui.renderHistory(c)
+  contains(html, 'data-event="del-local"',
+    "wylaczenie szyfrowania zachowuje usuwanie lokalne")
+  notContains(html, 'data-event="del-remote"',
+    "wylaczenie szyfrowania blokuje zdalne usuwanie")
+  ui.onHistoryEvent(c, "del-cancel", index)
+  ui.onEncryptCheckChange(c, true)
+  assert(c.encryptOut == true and ui.viewState().delConfirmEntry == nil,
+    "produkt przywraca szyfrowanie i zamyka potwierdzenie")
+end
+
+local function t_delete_after_unpair(c)
+  ui.resetMcState()
+  local _, index = sendOwn(c, "Synthetic unpaired delete")
+  assert(logic.doUnpairClick(c), "fixture: produkt wykonal rozparowanie")
+  assert(c.machine.state == "niesparowany" and #c.history > 0,
+    "fixture: po rozparowaniu historia pozostaje niepusta")
+  notContains(ui.renderHistory(c), 'data-action="pair"',
+    "niesparowany kontakt z historia nie pokazuje onboardingu")
+
+  ui.onHistoryEvent(c, "msg-del", index)
+  for _, html in ipairs({
+    ui.renderHistory(c),
+    withLogic(nil, function() return ui.renderHistory(c) end),
+    withLogic({}, function() return ui.renderHistory(c) end),
+  }) do
+    contains(html, 'data-event="del-local"',
+      "rozparowanie zachowuje usuwanie lokalne")
+    notContains(html, 'data-event="del-remote"',
+      "rozparowanie blokuje zdalne usuwanie niezaleznie od zaleznosci logiki")
+  end
+  ui.onHistoryEvent(c, "del-cancel", index)
+  assert(ui.viewState().delConfirmEntry == nil,
+    "anulowanie zamyka potwierdzenie po rozparowaniu")
 end
 
 local function t_multicast_toggle_and_delete_all(host, beta)
@@ -386,7 +440,9 @@ return function()
   t_generated_media_and_channel(host)
   t_local_delete(host)
   t_remote_delete(host)
+  t_delete_with_encryption_disabled(host)
   t_multicast_toggle_and_delete_all(host, beta)
+  t_delete_after_unpair(host)
   _G.composerText = nil
   ui.onComposerInput()
 end

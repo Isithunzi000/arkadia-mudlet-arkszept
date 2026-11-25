@@ -4577,3 +4577,45 @@ i SHA-256 `af7c98375e21fff513dd5dec6f6f8b17af37ec47e1a002802c4d5b8e224eadd8`. Od
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §113 — Zdalne usuwanie po rozparowaniu i granice epoki (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `98ce8faf5bcb860c806b5a91e000bd45e21efda4`
+i raport z §112. Rozszerzono `test_ui_history_events.lua` o trzy produktowe granice
+usuwania. Obraz bez TTL ma licznik ramki, ale nie ma epoki i może być usunięty tylko
+lokalnie. Wpis z epoką po produktowym wyłączeniu szyfrowania również nie może oferować
+zdalnego usuwania. Trzeci scenariusz wysyła wpis 1:1, wykonuje `logic.doUnpairClick`
+i sprawdza niepustą historię bez onboardingu oraz brak zdalnego usuwania przy zwykłej
+logice i przy jej kontrolowanej nieobecności. Wszystkie wpisy, parowanie, rozparowanie
+i zmiany szyfrowania powstają przez operacje produktu; asercje nie ustawiają historii,
+kontaktów, epok ani sesji.
+
+Test wykazał rzeczywisty defekt: `session.active` jest funkcją, a stary warunek traktował
+ją jako zawsze prawdziwą. Na starym kodzie samodzielny test zakończył się lokalnym RED,
+RC=1 i komunikatem „rozparowanie blokuje zdalne usuwanie niezaleznie od zaleznosci logiki”.
+Nie użyto CI do dowodu RED. Poprawka wywołuje `logic.sessionActive`; przy nieobecnej
+zależności akceptuje wyłącznie logiczną wartość `true`, nie funkcję. Produkt ma 114278 B
+i SHA-256 `86f05ade0c135808db6113e4827c4db0d1786d1a22ee7a3ab5f44a47911abf7d`;
+zaktualizowano jego wpis w `docs/PRODUKCJA-MP.json`. Po poprawce samodzielny test jest
+zielony, a pełny zestaw bez instrumentacji oraz pomiar przechodzą 62/62 plików Lua
+i 250/250 stanowisk fixture, z SAS 1/1 w pomiarze. Cztery kontrolne mutacje objęły epokę
+obrazu, szyfrowanie, onboarding i przywrócenie starego warunku sesji. Każda miała RC=1
+i właściwy podpis, baza przed i po miała RC=0, a źródło przywrócono bajtowo.
+
+Poprawka dodaje trzy logiczne miejsca pomiaru w linii 479. Poprzedni agregat odwzorowano
+przez strukturalną mapę linia–typ–wynik dla 13328 miejsc; trzy nowe miejsca `(7438, or)`,
+`(7439, and)` i `(7440, and)` nie odziedziczyły trafień. Mapa jest zapisana w dowodach
+`merged-delete-boundaries-final/site-map.json`. Zmienił się wyłącznie SHA `ui.lua`,
+a porównanie objętych liczników nie wykazało regresji. Łączna liczba wyników gałęzi
+wzrosła z 8392 do 8398; liczby linii i funkcji są bez zmian. Surowy pomiar ma 5694/8398 gałęzi.
+Nowo objęte wyniki `ui.lua` to: `(7432, true)`, `(7433, true)`, `(7434, short-circuit)`, `(7435, short-circuit)`, `(7436, true)`, `(7438, oba wyniki)`, `(7439, oba wyniki)`, `(7440, oba wyniki)`, `(7441, true)`, `(7559, false)`. Dodatkowy scenariusz rozparowania
+objął jeden wynik gałęzi w `logic.lua`; linie i funkcje obu plików są bez zmian.
+
+Wynik scalony to 7392/8131 linii (90.91%), 912/1001 funkcji (91.11%)
+i 5830/8398 gałęzi (69.42%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100.00%), 188/188 funkcji (100.00%)
+i 1339/1518 gałęzi (88.21%). Raport `docs/POKRYCIE-98CE8FAF-LUA.json` ma 419244 B
+i SHA-256 `32c404e8d8031c7c3eb80550117da418ed3e8f0ae26201a2d8c0aed619e01519`. Odtwarzalny rejestr roboczy zawiera 3396 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

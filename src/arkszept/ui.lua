@@ -476,7 +476,7 @@ local function canDeleteRemote(c, e)
   if not e.epoch then return false end
   local lg = logic()
   if lg and lg.epochOf and e.epoch ~= lg.epochOf(c) then return false end
-  if not (c.machine.session and c.machine.session.active) then return false end
+  if not (c.machine.session and (lg and lg.sessionActive and lg.sessionActive(c.machine.session) or c.machine.session.active == true)) then return false end
   if c.encryptOut == false then return false end
   return true
 end
