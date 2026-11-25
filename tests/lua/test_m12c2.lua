@@ -128,6 +128,17 @@ local function lastEcho(name)
   return e[#e]
 end
 
+local function withoutLogic(callback)
+  local previous = arkszept.logic
+  arkszept.logic = nil
+  local ok, first, second = pcall(callback)
+  arkszept.logic = previous
+  assert(ok, "kontrolowana nieobecnosc logiki nie moze wyrzucac wyjatku: "
+    .. tostring(first))
+  assert(arkszept.logic == previous, "fixture: modul logiki przywrocony")
+  return first, second
+end
+
 -- hex "#rrggbb" -> "r,g,b" (formulka decho hosta)
 local function rgbHex(hex)
   return string.format("%d,%d,%d",
@@ -229,6 +240,8 @@ end
 -- ============ baner: 5 galezi dg (3925-4009) ============
 
 local function t_banner_desync_dg()
+  assert(ui.renderBanner(nil) == nil, "brak kontaktu nie renderuje banera")
+  assert(ui.renderBanner({}) == nil, "kontakt bez maszyny nie renderuje banera")
   local c = pairedWorld("Banerdes", "banerdesa", "banerdesowi", 91)
   c.desync = true
   local b = ui.renderBanner(c)
@@ -258,6 +271,10 @@ local function t_banner_offer_dg()
   assert(b.action2 == "Odrzuć" and b.action2Tooltip
       == "Odrzucasz ofertę parowania — rozmówca dowie się o odrzuceniu",
     "CTA Odrzuc z tooltipem (dg 3958)")
+  local fallback = withoutLogic(function() return ui.renderBanner(c) end)
+  assert(fallback and fallback.kind == "crossed"
+      and fallback.action == nil and fallback.action2 == nil,
+    "bez logiki przychodzaca oferta ma jedynie informacyjny fallback")
 end
 
 local function t_banner_crossed_dg()
@@ -321,6 +338,10 @@ local function t_banner_unpaired_history()
   assert(b.actionTooltip == "Ustal szyfrowane połączenie z tym kontaktem",
     "actionTooltip = pairTooltip dg (4017), jest: "
       .. tostring(b.actionTooltip))
+  local withoutTooltip = withoutLogic(function() return ui.renderBanner(c) end)
+  assert(withoutTooltip and withoutTooltip.kind == "unpaired"
+      and withoutTooltip.actionTooltip == nil,
+    "bez logiki baner niesparowanego nie ma podpowiedzi parowania")
   -- pusta historia -> brak banera (zostaje duze CTA onboardingowe, dg U2)
   local c2 = wiring.addContact("Banerpusty", "banerpustego", "banerpustemu")
   assert(ui.renderBanner(c2) == nil, "pusta historia -> bez banera (dg)")

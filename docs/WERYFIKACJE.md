@@ -4426,3 +4426,40 @@ i SHA-256 `f4566dae461fe8df044f7548c9c65c06aebc61afd51fc557ba21eecfa505201f`. Od
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §109 — Puste wejścia i nieobecność logiki banera (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `8238e4acc47c59ab77ab82e08f52bf051529e97d`
+i raport z §108. Rozszerzono `test_m12c2.lua` o trzy klasy pokrycia istniejącego
+zachowania `renderBanner`. Pierwsza sprawdza `nil` dla braku kontaktu oraz kontaktu
+bez maszyny. Druga używa produktowo utworzonej oferty przychodzącej i na czas odczytu
+usuwa zależność `arkszept.logic`: baner ma przejść do informacyjnego wariantu bez CTA.
+Trzecia używa istniejącego banera niesparowanego kontaktu z historią i przy tej samej
+kontrolowanej nieobecności logiki wymaga zachowania banera bez `actionTooltip`.
+Pomocnik `withoutLogic` przywraca moduł także po błędzie wywołania. Nie ustawiono historii,
+`pending`, kontaktów ani innego stanu produktu w nowych asercjach i nie zmieniono produktu.
+
+To jest partia pokrycia, nie naprawa defektu, dlatego nie wymagano RED na starym kodzie.
+Samodzielny test zakończył się RC=0 bez własnego wyjścia. Pełny zestaw bez instrumentacji
+oraz pomiar końcowy przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar
+przechodzi dodatkowo SAS 1/1. Trzy kontrolne mutacje w izolowanej kopii objęły puste
+wejście, informacyjny wariant oferty bez logiki oraz brak podpowiedzi parowania bez logiki.
+Każdy mutant zakończył się RC=1 i właściwym podpisem. Baza przed i po każdej mutacji
+miała RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`21234ad3922811d1444ce14f763aff43a8f620df0bc7f073117e4f4c654d0cd7`.
+
+Produkt, manifest, wszystkie statyczne miejsca, identyfikatory i skróty źródeł są bajtowo
+identyczne z §108, dlatego poprzedni agregat dodano bez mapy przesunięć. Surowy raport
+przeszedł walidację, kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie
+wszystkich plików i metryk nie wykazało regresji. Zmiana objętych liczników to cztery
+wyniki gałęzi w `src/arkszept/ui.lua`: puste wejście, nieobecność logiki przy ofercie
+oraz oba wyniki wyrażenia podpowiedzi parowania przy nieobecnej logice.
+
+Wynik scalony to 7392/8131 linii (90,91%), 912/1001 funkcji (91,11%)
+i 5803/8392 gałęzi (69,15%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100%), 188/188 funkcji (100%)
+i 1313/1512 gałęzi (86,84%). Raport `docs/POKRYCIE-8238E4AC-LUA.json` ma 421729 B
+i SHA-256 `fe57db346dded69aec648dc88c1a90a7fe7ac0351fd10a6f07298352af89c8ba`. Odtwarzalny rejestr roboczy zawiera 3417 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
