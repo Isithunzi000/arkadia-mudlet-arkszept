@@ -4345,3 +4345,41 @@ Odtwarzalny rejestr roboczy zawiera 3426 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §107 — Błędy ładowania zależności UI (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `b2bda5b01788226a37369dba84713afbef4688a3`
+i raport z §106. Rozszerzono `test_ui_navigation_adapters.lua` o dwie izolowane awarie
+ładowania zależności. W każdej próbie prawdziwy `require("arkszept.ui")` uruchamia produkt
+z błędem jednego modułu: najpierw `arkszept.wire`, potem `arkszept.vos`. Moduł UI ma zwrócić
+dokładny `_error` bez wyrzucania wyjątku i bez częściowo zbudowanego interfejsu. Po każdej
+próbie test przywraca poprzedni rekord `package.loaded`, loader zależności i aktywny moduł UI.
+Końcowa asercja potwierdza, że wcześniej działające UI oraz jego aktywny kontakt pozostają
+niezmienione. Awarie dotyczą wyłącznie osobnych wywołań `require`; nie zmieniano produktu
+ani jego obsługi błędów.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Samodzielny test zakończył się RC=0; ten plik nie wypisuje własnego
+podsumowania. Pełny zestaw bez instrumentacji oraz pomiar końcowy przechodzą 62/62 plików
+Lua i 250/250 stanowisk fixture, a pomiar dodatkowo przechodzi test SAS 1/1. Dwie kontrolne
+mutacje w izolowanej kopii objęły jawny błąd ładowania `wire` oraz `vos`. Każdy mutant
+zakończył się lokalnym RED, RC=1 i właściwym podpisem. Baza przed i po każdej mutacji miała
+RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §106, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Zmiana objętych liczników to 2 linie i 2 wyniki gałęzi
+w `src/arkszept/ui.lua`; liczba objętych funkcji oraz pozostałe pliki pozostają bez zmian.
+
+Wynik scalony to 7392/8131 linii (90,91%), 912/1001 funkcji (91,11%)
+i 5798/8392 gałęzi (69,09%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100%), 188/188 funkcji (100%)
+i 1308/1512 gałęzi (86,51%). Nie pozostała żadna nieobjęta linia ani funkcja `ui.lua`;
+niedomknięte pozostają jego gałęzie oraz metryki pozostałych plików. Raport
+`docs/POKRYCIE-B2BDA5B0-LUA.json` ma 422331 B i SHA-256 `b03ea3d494d5423169b340f15c2725ba542eeaf8b3ea831408c88305106424de`.
+Odtwarzalny rejestr roboczy zawiera 3422 otwarte braki.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

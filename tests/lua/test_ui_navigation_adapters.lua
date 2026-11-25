@@ -373,6 +373,43 @@ local function t_scroll_list_timeout_and_note()
   ui.onComposerEvent("do-toggle")
 end
 
+local function loadUiWithout(dependency)
+  local uiKey = "arkszept.ui"
+  local dependencyKey = "arkszept." .. dependency
+  local oldUi = package.loaded[uiKey]
+  local oldDependency = package.loaded[dependencyKey]
+  local oldPreload = package.preload[dependencyKey]
+  package.loaded[uiKey] = nil
+  package.loaded[dependencyKey] = nil
+  package.preload[dependencyKey] = function()
+    error("synthetic unavailable " .. dependency)
+  end
+  local ok, result = pcall(require, uiKey)
+  package.loaded[uiKey] = oldUi
+  package.loaded[dependencyKey] = oldDependency
+  package.preload[dependencyKey] = oldPreload
+  assert(ok, "ladowanie UI bez " .. dependency .. " nie moze wyrzucac wyjatku: "
+    .. tostring(result))
+  assert(type(result) == "table" and result._error ==
+    "arkszept.ui: brak arkszept." .. dependency,
+    "brak " .. dependency .. " zwraca jawny blad zaleznosci UI")
+  local key, value = next(result)
+  assert(key == "_error" and next(result, key) == nil and value ~= nil,
+    "blad " .. dependency .. " nie zwraca czesciowo zbudowanego UI")
+  assert(package.loaded[uiKey] == ui
+    and package.loaded[dependencyKey] == oldDependency
+    and package.preload[dependencyKey] == oldPreload,
+    "fixture: moduly przywrócone po awarii " .. dependency)
+end
+
+local function t_dependency_load_errors()
+  loadUiWithout("wire")
+  loadUiWithout("vos")
+  assert(type(ui.renderContactList) == "function"
+    and ui.activeContact.name == "Navcoverage",
+    "awarie ladowania w izolowanych require nie zmieniaja aktywnego UI")
+end
+
 return function()
   t_no_contact_composer()
   t_default_panel()
@@ -381,4 +418,5 @@ return function()
   t_ios_recipient_callback()
   t_contacts_and_history_adapter()
   t_scroll_list_timeout_and_note()
+  t_dependency_load_errors()
 end
