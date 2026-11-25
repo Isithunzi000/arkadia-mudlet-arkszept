@@ -4539,3 +4539,41 @@ Odtwarzalny rejestr roboczy zawiera 3409 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §112 — Historia bez maszyny i zegara logiki (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `868691934f51f059c633e3006d5cf6d16e95eaab`
+i raport z §111. Rozszerzono `test_ui_history_events.lua` o dwie klasy pokrycia
+istniejącego zachowania historii. Kontakt z pustą historią i bez maszyny ma renderować
+pusty łańcuch bez wyjątku. Wpis TTL oraz jego `expiresAt` powstają wcześniej przez
+rzeczywiste odebranie i odsłonięcie wiadomości w produkcie. Pomocnik `withLogic`
+kontrolowanie podmienia moduł na `nil` oraz na moduł bez `nowMs`; w obu przypadkach
+licznik ma użyć zera jako chwili bieżącej, a zależność ma być przywrócona także po
+błędzie. Asercje nie ustawiają historii, `expiresAt`, kontaktów ani obserwacji.
+
+To jest partia pokrycia, nie naprawa defektu, dlatego nie wymagano RED na starym kodzie.
+Samodzielny test zakończył się RC=0 bez własnego wyjścia. Pełny zestaw bez instrumentacji
+oraz pomiar końcowy przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar
+przechodzi dodatkowo SAS 1/1. Dwie kontrolne mutacje w izolowanej kopii objęły kontakt
+bez maszyny oraz zastępczą chwilę bieżącą TTL. Każdy mutant zakończył się RC=1
+i właściwym podpisem. Baza przed i po każdej mutacji miała RC=0, a `ui.lua`
+przywrócono bajtowo do SHA-256
+`21234ad3922811d1444ce14f763aff43a8f620df0bc7f073117e4f4c654d0cd7`.
+
+Produkt, manifest, wszystkie statyczne miejsca, identyfikatory i skróty źródeł są bajtowo
+identyczne z §111, dlatego poprzedni agregat dodano bez mapy przesunięć. Surowy raport
+przeszedł walidację, kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie
+wszystkich plików i metryk nie wykazało regresji. Zmiana objętych liczników to pięć
+wyników gałęzi w `src/arkszept/ui.lua`: `(7500, evaluated)`, `(7501, short-circuit)`,
+`(7502, short-circuit)`, `(7541, short-circuit)` i `(7542, short-circuit)`. Trzy pierwsze
+dotyczą zegara TTL, a dwa kolejne warunku reakcji przy nieobecnej logice. Gałąź
+`(7488, short-circuit)` pozostaje otwarta. Linie, funkcje i pozostałe pliki są bez zmian.
+
+Wynik scalony to 7392/8131 linii (90.91%), 912/1001 funkcji (91.11%)
+i 5816/8392 gałęzi (69.30%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1345/1345 linii (100.00%), 188/188 funkcji (100.00%)
+i 1326/1512 gałęzi (87.70%). Raport `docs/POKRYCIE-86869193-LUA.json` ma 420174 B
+i SHA-256 `af7c98375e21fff513dd5dec6f6f8b17af37ec47e1a002802c4d5b8e224eadd8`. Odtwarzalny rejestr roboczy zawiera 3404 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

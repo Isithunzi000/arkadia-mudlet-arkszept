@@ -72,6 +72,17 @@ local function withEmojiTable(replacement, callback)
   return result
 end
 
+local function withLogic(replacement, callback)
+  local previous = arkszept.logic
+  arkszept.logic = replacement
+  local ok, result = pcall(callback)
+  arkszept.logic = previous
+  assert(ok, "kontrolowana podmiana logiki nie moze wyrzucac wyjatku: "
+    .. tostring(result))
+  assert(arkszept.logic == previous, "fixture: modul logiki przywrocony")
+  return result
+end
+
 local function hasEntry(c, wanted)
   for _, entry in ipairs(c.history) do
     if entry == wanted then return true end
@@ -220,6 +231,24 @@ local function t_missing_emoji_table(c, entry, index)
     "picker po kontrolowanej degradacji zamyka sie produktowo")
 end
 
+local function t_history_without_clock(c, entry)
+  local ok, empty = pcall(ui.renderHistory, { history = {} })
+  assert(ok and empty == "",
+    "kontakt bez maszyny renderuje pusta historie bez wyjatku: " .. tostring(empty))
+  assert(entry.expiresAt ~= nil, "fixture: produkt uruchomil odliczanie TTL")
+
+  local seconds = math.max(0, math.ceil(entry.expiresAt / 1000))
+  local expected = math.floor(seconds / 60) .. ":"
+    .. string.format("%02d", seconds % 60)
+  for _, html in ipairs({
+    withLogic(nil, function() return ui.renderHistory(c) end),
+    withLogic({}, function() return ui.renderHistory(c) end),
+  }) do
+    contains(html, "zniknie za " .. expected,
+      "bez zegara logiki odliczanie TTL uzywa zera jako chwili biezacej")
+  end
+end
+
 local function t_generated_media_and_channel(c)
   ui.switchTo(c.name)
   ui.onBearerPick("telepatia")
@@ -352,6 +381,7 @@ return function()
   local host, peer = pairedWorld("Histprobealfa", 191)
   local beta = pairedWorld("Histprobebeta", 192)
   local timedEntry, timedIndex = t_timed_reveal_and_reaction(host, peer)
+  t_history_without_clock(host, timedEntry)
   t_missing_emoji_table(host, timedEntry, timedIndex)
   t_generated_media_and_channel(host)
   t_local_delete(host)
