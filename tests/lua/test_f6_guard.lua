@@ -51,6 +51,8 @@ for _, name in ipairs(MODULES) do
 end
 
 local ui = loaded.ui
+local logic = loaded.logic
+local wiring = loaded.wiring
 
 local function cleanForm()
   ui.cancelInline()
@@ -203,10 +205,110 @@ local function t_modal_block()
   assert(ui.modalBlock() == false, "modalBlock po zamknieciu = false")
 end
 
+local function assertContains(text, fragment, message)
+  assert(string.find(tostring(text), fragment, 1, true) ~= nil,
+    (message or "brak fragmentu") .. ": " .. fragment .. "; tekst=" .. tostring(text))
+end
+
+local function t_contact_forms()
+  cleanForm()
+  local ok, err = ui.submitAddForm(" ", " ", " ")
+  assert(ok == false, "puste formy nie dodaja kontaktu")
+  assertContains(err, "Uzupełnij: Imię, Dopełniacz, Celownik",
+    "walidacja wypisuje wszystkie brakujace pola")
+
+  ok, err = ui.submitAddForm("Zły1", "dopełniacz", "cel ownik")
+  assert(ok == false, "nieASCII i znaki przestankowe sa odrzucane")
+  for _, label in ipairs({ "Imię", "Dopełniacz", "Celownik" }) do
+    assertContains(err, label .. ": tylko litery", "walidacja pola " .. label)
+  end
+  ok, err = ui.submitAddForm("", "abc def", "")
+  assert(ok == false)
+  assertContains(err, "Uzupełnij: Imię, Celownik", "walidacja mieszana: braki")
+  assertContains(err, "Dopełniacz: tylko litery", "walidacja mieszana: znaki")
+
+  local existing = wiring.addContact("Formprobe", "formprobe", "formprobe")
+  local other = wiring.addContact("Formother", "formother", "formother")
+  local contactCount = #ui.contacts
+  ui.switchTo(other.name)
+  ui.setInlineMode("add")
+  ok, err = ui.submitAddForm(" formprobe ", "FORMPROBE", "FORMPROBE")
+  assert(ok == true, "istniejacy kontakt przelacza zamiast duplikowac: " .. tostring(err))
+  assert(ui.activeContact == existing, "logic znajduje istniejacy kontakt")
+  assert(ui.viewState().inlineMode == nil, "przelaczenie zamyka formularz")
+  assertContains(ui.status.text, "Kontakt już jest na liście", "status duplikatu")
+  assert(#ui.contacts == contactCount, "duplikat nie powieksza listy")
+
+  ui.switchTo(other.name)
+  ui.setInlineMode("add")
+  local originalFind = logic.findContactCi
+  logic.findContactCi = nil
+  ok, err = ui.submitAddForm("FORMPROBE", "formprobe", "formprobe")
+  logic.findContactCi = originalFind
+  assert(ok == true, "fallback listy znajduje kontakt: " .. tostring(err))
+  assert(ui.activeContact == existing, "fallback przelacza na ten sam kontakt")
+  assert(#ui.contacts == contactCount, "fallback nie tworzy duplikatu")
+
+  cleanForm()
+  local loadedWiring = package.loaded["arkszept.wiring"]
+  package.loaded["arkszept.wiring"] = {}
+  ok, err = ui.submitAddForm("Formabsent", "formabsent", "formabsent")
+  package.loaded["arkszept.wiring"] = loadedWiring
+  assert(ok == false and err == "Wewnętrzny błąd: moduł kontaktów niedostępny",
+    "pusty modul kontaktow ma jawny blad")
+  assert(logic.findContactCi("Formabsent") == nil, "bledny modul nie zapisuje kontaktu")
+
+  local preloadedWiring = package.preload["arkszept.wiring"]
+  package.loaded["arkszept.wiring"] = nil
+  package.preload["arkszept.wiring"] = function() error("synthetic unavailable wiring") end
+  ok, err = ui.submitAddForm("Formerror", "formerror", "formerror")
+  package.preload["arkszept.wiring"] = preloadedWiring
+  package.loaded["arkszept.wiring"] = loadedWiring
+  assert(ok == false and err == "Wewnętrzny błąd: moduł kontaktów niedostępny",
+    "blad ladowania modulu kontaktow ma jawny blad")
+  assert(logic.findContactCi("Formerror") == nil, "blad ladowania nie zapisuje kontaktu")
+
+  ok, err = ui.submitEditForm(nil, "formprobe", "formprobe")
+  assert(ok == false and err == "Brak aktywnego kontaktu", "edycja wymaga kontaktu")
+  ok, err = ui.submitEditForm(existing, "", "formprobe")
+  assert(ok == false, "edycja odrzuca brak dopelniacza")
+  assertContains(err, "Uzupełnij: Dopełniacz", "edycja wskazuje brakujace pole")
+  ui.setInlineMode("edit")
+  ok, err = ui.submitEditForm(existing, " Formgen ", " FORMDAT ")
+  assert(ok == true, "edycja zapisuje poprawne formy: " .. tostring(err))
+  assert(existing.genitive == "formgen" and existing.dative == "formdat",
+    "edycja normalizuje zapisane formy")
+  assert(ui.viewState().inlineMode == nil, "edycja zamyka formularz")
+  assertContains(ui.status.text, "Zapisano formy kontaktu dla Formprobe",
+    "edycja ma status zapisu")
+  cleanForm()
+end
+
+local function t_escape_visible_guard()
+  cleanForm()
+  ui.setInlineMode("add")
+  ui.setInlineValues("add", { name = "Niezapisany", genitive = "", dative = "" })
+  local stops = 0
+  local event = { key = "Escape", ["repeat"] = false,
+    stopPropagation = function() stops = stops + 1 end }
+  assert(ui.onRootKeydown(event) == true and ui.guardActive(),
+    "pierwszy Escape pokazuje guard")
+  assert(ui.onRootKeydown(event) == true and not ui.guardActive(),
+    "Escape przy widocznym guardzie dziala jak Wroc")
+  assert(ui.viewState().inlineMode == "add" and ui.inlineDirty(),
+    "Wroc zachowuje formularz i niezapisane dane")
+  assert(ui.onRootKeydown(event) == true and ui.guardActive(),
+    "kolejny Escape ponownie pokazuje guard")
+  assert(stops == 3, "kazdy obsluzony Escape zatrzymuje propagacje")
+  cleanForm()
+end
+
 return function()
   t_dirty()
   t_guard_model()
   t_guard_buttons()
   t_triggers()
   t_modal_block()
+  t_contact_forms()
+  t_escape_visible_guard()
 end

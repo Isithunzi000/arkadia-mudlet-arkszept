@@ -4138,3 +4138,45 @@ Odtwarzalny rejestr roboczy zawiera 3541 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+## §102 — Formularze kontaktów i Escape (2026-11-25)
+
+Punktem wyjścia był zdalny `main` `8bc61d965dc8c01b5d5d1f75c5fdd305614aeedb`
+i raport z §101. Rozszerzono `test_f6_guard.lua` o dwie spójne grupy używające
+rzeczywistych operacji UI. Formularze kontaktów obejmują puste pola i dokładny komunikat
+o brakach, niepoprawne znaki we wszystkich trzech polach, mieszane błędy, istniejący
+kontakt znaleziony przez `logic.findContactCi`, awaryjne przeszukanie `ui.contacts`,
+brak `wiring.addContact`, wyjątek ładowania modułu, edycję bez kontaktu, brakujący
+dopełniacz oraz poprawny zapis z normalizacją form. Osobna grupa wykonuje trzy zdarzenia
+Escape: pierwsze pokazuje zabezpieczenie, drugie przy widocznym zabezpieczeniu działa jak
+powrót bez utraty niezapisanego formularza, a trzecie ponownie pokazuje zabezpieczenie.
+Każde obsłużone zdarzenie zatrzymuje propagację. Asercje odczytują wynik i publiczny stan;
+nie ustawiają kontaktów, formularzy ani zabezpieczenia poza operacjami produktu.
+
+To jest partia pokrycia istniejącego zachowania, nie naprawa defektu. Produkt i manifest
+pozostały niezmienione. Samodzielny test na zielonej bazie zakończył się RC=0; ten plik
+nie wypisuje własnego podsumowania. Pełny zestaw bez instrumentacji oraz pomiar końcowy
+przechodzą 62/62 plików Lua i 250/250 stanowisk fixture, a pomiar dodatkowo przechodzi
+test SAS 1/1. Osiem kontrolnych mutacji w izolowanej kopii objęło brakujące pola, etykietę
+niepoprawnego pola, status duplikatu, awaryjną listę kontaktów, niedostępny moduł, wymóg
+kontaktu przy edycji, normalizację form i Escape przy widocznym zabezpieczeniu. Każdy
+mutant zakończył się lokalnym RED, RC=1 i właściwym podpisem. Baza przed i po każdej
+mutacji miała RC=0, a `ui.lua` przywrócono bajtowo do SHA-256
+`df8679e339b679c823115f9cefd18ff266e554f1956182b9755387ec388fbe8c`.
+
+Statyczne miejsca i wszystkie identyfikatory są bajtowo identyczne z §101, dlatego
+poprzedni agregat dodano bez mapy przesunięć. Surowy raport przeszedł walidację,
+kompakt wygenerowano dwa razy z identycznymi bajtami, a porównanie wszystkich plików
+i metryk nie wykazało regresji. Zmiana objętych liczników to 8 linii i 18 wyników gałęzi
+w `src/arkszept/ui.lua`, 1 wynik gałęzi w `src/arkszept/logic.lua` oraz 4 wyniki gałęzi
+w `src/arkszept/storage.lua`; liczba objętych funkcji pozostaje bez zmian.
+
+Wynik scalony to 7365/8131 linii (90,58%), 912/1001 funkcji (91,11%)
+i 5737/8392 gałęzi (68,36%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `ui.lua`: 1318/1345 linii (97,92%), 188/188 funkcji (100%)
+i 1255/1512 gałęzi (83,00%). Raport `docs/POKRYCIE-8BC61D96-LUA.json` ma 432569 B
+i SHA-256 `ef960c46f75316f374ba7497c00ce950e7017faea09ccd2df5d24173e8f78bc2`.
+Odtwarzalny rejestr roboczy zawiera 3510 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
