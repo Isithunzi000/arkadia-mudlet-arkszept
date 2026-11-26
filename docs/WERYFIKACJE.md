@@ -4708,3 +4708,51 @@ Odtwarzalny rejestr roboczy zawiera 3387 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §116 — Reakcje po rozparowaniu (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `bcb3cdd436e7862bb9ca0baf3c23b150d0fb876c`
+i raport z §115. Audyt bezpośrednich odczytów `session.active` objął reakcje, wysyłkę
+grupową, wybierak odbiorców, emoji i obrazy. W `test_reactions.lua` dodano jednostkowe
+kontakty z `session.active` jako funkcją zwracającą odpowiednio `true` i `false`.
+Aktywna sesja ma zachować `canReact` oraz wysyłkę. Nieaktywna sesja ma zablokować
+`canReact`, a `sendReaction` nie może zmienić reakcji wpisu ani transportu.
+
+Na starym kodzie samodzielny test zakończył się lokalnym RED, RC=1 i komunikatem
+„wysylka reakcji po rozparowaniu nie zmienia wpisu ani transportu”. Po izolowanej
+poprawce samej wysyłki drugi przebieg wykazał RC=1 i komunikat „nieaktywna sesja
+funkcyjna blokuje reakcje” w `canReact`. Nie użyto CI do dowodu RED. Obie bramki
+wywołują teraz wspólne `sessionActive`, które wykonuje funkcję i akceptuje wartość
+logiczną wyłącznie jako `true`. Produkt ma 86176 B i SHA-256
+`06802892d4a4fb00c2a88d8e05528253d0a324c1c4cca0509f63f634972c719d`;
+zaktualizowano jego wpis w manifeście. Po poprawce samodzielny test jest zielony,
+a pełny zestaw bez instrumentacji oraz końcowy pomiar przechodzą 62/62 plików Lua
+i 250/250 stanowisk fixture, z SAS 1/1 w pomiarze. Test ma SHA-256
+`1ca5098dc26eca3e0f23762f87409dd24e06ba8265985db52e7e1e294015aa55`.
+
+Dwie kontrolne mutacje w izolowanej kopii przywróciły stary warunek osobno w `canReact`
+i `sendReaction`. Każdy mutant zakończył się RC=1 i właściwym podpisem. Baza przed
+i po każdej mutacji miała RC=0, a `logic.lua` przywrócono bajtowo. Końcowy pomiar
+PID 60072 ma RC=0. Surowy wynik to 7256/8131 linii, 891/1001 funkcji i 5709/8400
+gałęzi; nie scalono żadnego niekompletnego przebiegu.
+
+Poprzedni agregat odwzorowano strukturalnie dla 13332 miejsc. Nie dodano nowych miejsc.
+Usunięto dwa miejsca `(5384, and)` i `(6100, and)`, odpowiadające zbędnym operatorom
+w starych warunkach; ich poprzednie trafienia zapisano osobno w `removed-old-hits.json`
+i nie przeniesiono do nowego agregatu. Mapa znajduje się w
+`reaction-session/merged-final/site-map.json`. Zmienił się wyłącznie SHA `logic.lua`.
+Łączna liczba wyników gałęzi zmalała z 8404 do 8400. Nowo objęte wyniki to
+`(5383, true)` i `(6098, true)`. Usunięte miejsca miały po jednym objętym wyniku
+`evaluated` i jednym otwartym `short-circuit`, dlatego licznik objętych pozostał bez
+zmian, a rejestr zmniejszył się łącznie o cztery pozycje. Nie pojawił się żaden nowy brak
+ani regresja; liczby linii i funkcji są bez zmian.
+
+Wynik scalony to 7392/8131 linii (90.91%), 912/1001 funkcji (91.11%)
+i 5845/8400 gałęzi (69.58%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `logic.lua`: 861/1368 gałęzi (62.94%), bez zmiany licznika objętych względem
+861/1372 (62.76%) przed poprawką. Raport `docs/POKRYCIE-BCB3CDD4-LUA.json` ma 417696 B
+i SHA-256 `011fa7b37506e3ff649ba98d653be55e7b34543593ca85955e058729161b3c71`.
+Odtwarzalny rejestr roboczy zawiera 3383 otwarte braki.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

@@ -1042,7 +1042,7 @@ function M.canReact(c, e)
   if e.dir ~= "in" and e.dir ~= "out" then return false end
   if not c or not c.machine then return false end
   if e.epoch ~= M.epochOf(c) then return false end
-  if not (c.machine.session and c.machine.session.active) then return false end
+  if not sessionActive(c.machine.session) then return false end
   if c.encryptOut == false then return false end -- U7a
   return math.floor((c.machine.peerCaps or 0) / 16) % 2 == 1
 end
@@ -1758,7 +1758,7 @@ end
 -- (adaptacja: port pomija RNG pozaczasowy rp — crypto_lua miesza sama).
 function M.sendReaction(c, e, emoji)
   if not c or not c.machine or not e or e.counter == nil then return end
-  if not (c.machine.session and c.machine.session.active) then return end
+  if not sessionActive(c.machine.session) then return end
   M.toggleReactionLocal(e, emoji, "ja")
   local sealed = c.machine.session.seal(wire.buildReactionInner(emoji, e.counter, e.dir))
   if not sealed.ok then

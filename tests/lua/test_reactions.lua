@@ -275,6 +275,31 @@ local function t_send_reaction_przenosi_kierunek()
     "wysylka reakcji musi przenosic kierunek wlasnego wpisu")
 end
 
+local function t_reakcje_respektuja_aktywnosc_sesji()
+  local lg = loadLogic()
+  local active = mkContact("Aktywny")
+  local inactive = mkContact("Nieaktywny")
+  active.machine.peerCaps = 16
+  inactive.machine.peerCaps = 16
+  active.machine.session.active = function() return true end
+  inactive.machine.session.active = function() return false end
+
+  local activeEntry = { counter = 5, epoch = lg.epochOf(active), dir = "in" }
+  local inactiveEntry = { counter = 6, epoch = lg.epochOf(inactive), dir = "in" }
+  assert(lg.canReact(active, activeEntry) == true,
+    "fixture: aktywna sesja funkcyjna dopuszcza reakcje")
+  lg.sendReaction(inactive, inactiveEntry, 2)
+  assert(#sent == 0 and inactiveEntry.reactions == nil,
+    "wysylka reakcji po rozparowaniu nie zmienia wpisu ani transportu")
+  assert(lg.canReact(inactive, inactiveEntry) == false,
+    "nieaktywna sesja funkcyjna blokuje reakcje")
+
+  lg.sendReaction(active, activeEntry, 2)
+  assert(#sent == 1 and activeEntry.reactions
+    and activeEntry.reactions[1].emoji == 2,
+    "aktywna sesja funkcyjna zachowuje wysylke reakcji")
+end
+
 local function t_wiring_przekazuje_kierunek()
   assertIn("logic.reactionIncoming(contact, r.emoji, r.counter, r.dir)", SRC.wiring,
     "odbior przez sesje")
@@ -527,6 +552,7 @@ return function()
   t_toggle_semantyka()
   t_reaction_incoming_1na1_i_noga()
   t_send_reaction_przenosi_kierunek()
+  t_reakcje_respektuja_aktywnosc_sesji()
   t_wiring_przekazuje_kierunek()
   t_reaction_incoming_kierunek_przy_kolizji()
   t_reakcja_na_zwyklym_tekscie_bez_ttl()
