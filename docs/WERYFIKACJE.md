@@ -4810,3 +4810,48 @@ Odtwarzalny rejestr roboczy zawiera 3379 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §118 — Odmowy grupowego usuwania (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `e7b82d3454d9bcf3457e7dfd0c40e3e4fe80620f`
+i raport z §117. W `test_reactions.lua` dodano trzy produktowe ścieżki odmowy
+`mcDeleteLeg`. Rzeczywista bramka formularzy kończy operację jednym callbackiem `false`,
+zapisuje błąd w historii i zatrzymuje szyfrowanie oraz transport. Błąd `session.seal`
+kończy operację bez transportu i bez oznaczenia nogi. Błąd transportu również kończy
+operację bez oznaczenia nogi, a późniejsze syntetyczne echo nie może zostać uznane
+za potwierdzenie usunięcia, ponieważ rejestr echa został usunięty.
+
+To jest partia pokrycia, nie naprawa defektu, dlatego nie wymagano RED na starym kodzie.
+Samodzielny test zakończył się RC=0 bez własnego wyjścia, a pełny zestaw bez
+instrumentacji przechodzi 62/62 plików Lua i 250/250 stanowisk fixture. Produkt
+`logic.lua` pozostaje bajtowo niezmieniony: 86161 B i SHA-256
+`d572778101c699c5795fc797937044f4a94e77cb3b36c23d4b86a640f6c15994`.
+Manifest produktu również jest bez zmian. Test ma SHA-256
+`c23a49ff3bf045cbdd4cf581ad52bfe939ea6d0026f06996bc5e5a89828d2c29`.
+
+Trzy kontrolne mutacje w izolowanej kopii ominęły bramkę formularzy, zmieniły
+rozstrzygnięcie błędu szyfrowania na `true` i pozostawiły rejestr echa po błędzie
+transportu. Każdy mutant zakończył się RC=1 i właściwym podpisem. Baza przed i po
+każdej mutacji miała RC=0, a źródło przywrócono bajtowo. Końcowy pomiar PID 58914
+ma RC=0, 62/62 plików Lua, 250/250 stanowisk fixture i SAS 1/1. Surowy wynik to
+7268/8131 linii, 891/1001 funkcji i 5712/8398 gałęzi; dwa niepuste pliki trafień
+zostały poprawnie zagregowane.
+
+Produkt i wszystkie statyczne miejsca są identyczne z §117. Poprzedni agregat
+odwzorowano mapą tożsamości dla 13331 miejsc, bez miejsc nowych lub usuniętych.
+Mapa znajduje się w `mcdelete-errors/merged-final/site-map.json`. Nie pojawił się
+żaden nowy brak ani regresja, a mianowniki wszystkich metryk są bez zmian. Nowe
+scenariuszy objęły dziesięć linii `(6176, hit)`, `(6177, hit)`, `(6178, hit)`,
+`(6180, hit)`, `(6181, hit)`, `(6182, hit)`, `(6188, hit)`, `(6189, hit)`,
+`(6190, hit)`, `(6191, hit)` oraz trzy wyniki gałęzi `(6175, true)`,
+`(6179, true)` i `(6187, true)`.
+
+Wynik scalony to 7404/8131 linii (91.06%), 912/1001 funkcji (91.11%)
+i 5848/8398 gałęzi (69.64%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `logic.lua`: 1028/1209 linii (85.03%) i 864/1366 gałęzi (63.25%).
+Raport `docs/POKRYCIE-E7B82D34-LUA.json` ma 415743 B i SHA-256
+`b48e47f792b526dcc500e66ad2e539cbee6595d8979b5e66b7217449f2b2c33a`.
+Odtwarzalny rejestr roboczy zawiera 3366 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

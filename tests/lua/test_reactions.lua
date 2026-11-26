@@ -464,6 +464,63 @@ local function t_mcdelete_pomija_rozparowana_noge()
     "odmowa nie wysyla ramki ani nie oznacza rozparowanej nogi")
 end
 
+local function t_mcdelete_obsluguje_odmowy_operacji()
+  local lg = loadLogic()
+  local host = mkContact("Host")
+  local peer = mkContact("Peer")
+  lg.contacts = { host, peer }
+  local entry = { dir = "out", text = "grupa", status = "delivered" }
+  local leg = { name = peer.name, status = "delivered", counter = 1, epoch = "ab" }
+  local seals = 0
+  peer.machine.session.seal = function()
+    seals = seals + 1
+    return { ok = true, frame = { 9 } }
+  end
+  local function attempt()
+    local completions = {}
+    local result = lg.mcDeleteLeg(host, entry, leg, function(ok)
+      completions[#completions + 1] = ok
+    end)
+    return result, completions
+  end
+
+  peer.dative = ""
+  local result, completions = attempt()
+  assert(result == false and #completions == 1 and completions[1] == false,
+    "odmowa formularzy konczy DELETE jednym callbackiem false")
+  assert(seals == 0 and #sent == 0,
+    "odmowa formularzy zatrzymuje DELETE przed szyfrowaniem")
+  assert(#peer.history == 1 and peer.history[1].kind == "error",
+    "odmowa formularzy zachowuje produktowy wpis bledu")
+
+  peer.dative = peer.name
+  peer.machine.session.seal = function()
+    seals = seals + 1
+    return { ok = false, reason = "syntetyczny blad" }
+  end
+  result, completions = attempt()
+  assert(result == false and #completions == 1 and completions[1] == false,
+    "blad szyfrowania DELETE konczy sie jedna odmowa")
+  assert(seals == 1 and #sent == 0 and leg.deleted == nil,
+    "blad szyfrowania DELETE nie uruchamia transportu ani nie oznacza nogi")
+
+  peer.machine.session.seal = function()
+    seals = seals + 1
+    return { ok = true, frame = { 9 } }
+  end
+  local transport = require("arkszept.transport")
+  transport.sendFrameLines = function() return { ok = false, reason = "transport" } end
+  result, completions = attempt()
+  assert(result == false and #completions == 1 and completions[1] == false,
+    "blad transportu DELETE konczy sie jedna odmowa")
+  assert(seals == 2 and #sent == 0 and leg.deleted == nil,
+    "blad transportu DELETE nie oznacza nogi")
+  local wire = require("arkszept.wire")
+  local echoed = lg.handleEcho(peer.name, wire.MARKER2 .. wire.msgIdFromCounter(42), nil)
+  assert(echoed ~= "hide" and leg.deleted == nil,
+    "blad transportu DELETE usuwa rejestr echa")
+end
+
 local function t_delete_po_starszym_bledzie_zachowuje_usuniecie()
   local lg = loadLogic()
   local peer = mkContact("Peer")
@@ -589,6 +646,7 @@ return function()
   t_rejestr_bledow_wysylki_kontrakt()
   t_mcdelete_c2_szeregowo()
   t_mcdelete_pomija_rozparowana_noge()
+  t_mcdelete_obsluguje_odmowy_operacji()
   t_delete_po_starszym_bledzie_zachowuje_usuniecie()
   t_blad_samego_delete_przywraca_wpis_na_miejsce()
   t_pozne_echo_po_bledzie_nie_dopisuje_historii()
