@@ -4756,3 +4756,57 @@ Odtwarzalny rejestr roboczy zawiera 3383 otwarte braki.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+## §117 — Rozparowane nogi grupowego usuwania (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `55ccdab8516dff2ed7783444fb15cb8967520636`
+i raport z §116. Dokończono audyt bezpośrednich odczytów `session.active`. Miejsca
+`mcMatchContacts`, `sendMulticast` i `renderPicker` dodatkowo wymagają stanu `sparowany`,
+a `wire.teardown()` ustawia `niesparowany`; nie udowodniono tam osiągalnego defektu.
+Poprawnych wywołań funkcji w `host.lua`, `iosEntryError`, `wire.lua` i `wiring.lua`
+nie zmieniano. `mcDeleteLeg` nie sprawdza stanu maszyny, dlatego funkcję `active`
+traktował jako zawsze prawdziwą także po rozparowaniu. W `test_reactions.lua` dodano
+grupę z nogą nieaktywną i aktywną: kolejka ma pominąć pierwszą i wysłać tylko do drugiej.
+Bezpośrednia próba usunięcia nieaktywnej nogi ma zwrócić `false`, wykonać callback raz
+z `false`, nie wysłać ramki i nie oznaczyć nogi jako usuniętej.
+
+Na starym kodzie samodzielny test zakończył się lokalnym RED, RC=1 i komunikatem
+„kolejka grupowa pomija rozparowana noge i wysyla tylko do aktywnej”. Nie użyto CI
+do dowodu RED. Poprawka zastępuje kontrolę zagnieżdżonej wartości wywołaniem wspólnego
+`sessionActive`, które wykonuje funkcję i akceptuje wartość logiczną wyłącznie jako
+`true`. Produkt ma 86161 B i SHA-256
+`d572778101c699c5795fc797937044f4a94e77cb3b36c23d4b86a640f6c15994`;
+zaktualizowano jego wpis w manifeście. Test ma SHA-256
+`20d85596db7d7ba5816c3f646f84489ebc32adcf5762d3277e941ac00dfaf0b0`.
+Po poprawce samodzielny test jest zielony, a pełny zestaw bez instrumentacji przechodzi
+62/62 plików Lua i 250/250 stanowisk fixture.
+
+Dwie kontrolne mutacje w izolowanej kopii przywróciły stary warunek oraz wariant
+akceptujący wyłącznie logiczne `active == true`. Każdy mutant zakończył się RC=1
+i właściwym podpisem; baza przed i po miała RC=0, a źródło przywrócono bajtowo.
+Przed końcowym pomiarem odrzucono pięć uruchomień: dwa z RC=1 z powodu pustego pliku
+trafień i błędu odczytu `test_storage.lua`, jedno bez RC przed podsumowaniem i trafieniami,
+jedno przed otwarciem skryptu z powodu błędu wejścia/wyjścia oraz jedno z RC=1 przed
+testami z powodu nieobecnego interpretera. Przywrócono wymagane Lua 5.1.5. Końcowy,
+szósty start PID 4049 ma RC=0, 62/62 plików Lua, 250/250 stanowisk fixture i SAS 1/1.
+Surowy wynik to 7258/8131 linii, 891/1001 funkcji i 5709/8398 gałęzi. Żadne odrzucone
+uruchomienie nie dostarczyło trafień do agregatu.
+
+Poprzedni agregat odwzorowano strukturalnie dla 13331 miejsc. Nie dodano nowych miejsc.
+Usunięto `(6173, and)` z linii 1819; jego poprzednie trafienia zapisano osobno
+w `removed-old-hits.json` i nie przeniesiono do nowego agregatu. Mapa znajduje się
+w `mcdelete-session/merged-final/site-map.json`. Zmienił się wyłącznie SHA `logic.lua`.
+Łączna liczba wyników gałęzi zmalała z 8400 do 8398. Nowy scenariusz objął dwie linie
+oraz odwzorowany wynik `(6170, true)`. Usunięte miejsce miało jeden objęty i jeden
+otwarty wynik, dlatego licznik objętych gałęzi pozostał bez zmian. Nie pojawił się żaden
+nowy brak ani regresja; liczby funkcji są bez zmian.
+
+Wynik scalony to 7394/8131 linii (90.94%), 912/1001 funkcji (91.11%)
+i 5845/8398 gałęzi (69.60%), `complete=false`. Pełne trzy metryki mają 2/35 plików.
+Aktualne `logic.lua`: 861/1366 gałęzi (63.03%). Raport
+`docs/POKRYCIE-55CCDAB8-LUA.json` ma 417226 B i SHA-256
+`e88f3aec12c792de05602479a1c466680a4916a851c8760023cac850472db316`.
+Odtwarzalny rejestr roboczy zawiera 3379 otwartych braków.
+Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
+nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
+macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.

@@ -435,6 +435,35 @@ local function t_mcdelete_c2_szeregowo()
   assert(#host.history == 0, "C2: wpis grupowy znika gdy wszystkie nogi usuniete")
 end
 
+local function t_mcdelete_pomija_rozparowana_noge()
+  local lg = loadLogic()
+  local host = mkContact("Host")
+  local inactive = mkContact("Nieaktywny")
+  local active = mkContact("Aktywny")
+  inactive.machine.state = "niesparowany"
+  inactive.machine.session.active = function() return false end
+  active.machine.session.active = function() return true end
+  lg.contacts = { host, inactive, active }
+  host.history[1] = { dir = "out", text = "grupa", status = "delivered",
+    recipients = {
+      { name = inactive.name, status = "delivered", counter = 1, epoch = "ab" },
+      { name = active.name, status = "delivered", counter = 2, epoch = "ab" },
+    } }
+  local entry = host.history[1]
+
+  lg.mcDeleteAll(host, entry)
+  assert(#sent == 1 and sent[1].name == active.name,
+    "kolejka grupowa pomija rozparowana noge i wysyla tylko do aktywnej")
+  local completions = {}
+  local result = lg.mcDeleteLeg(host, entry, entry.recipients[1], function(ok)
+    completions[#completions + 1] = ok
+  end)
+  assert(result == false and #completions == 1 and completions[1] == false,
+    "bezposrednie usuniecie rozparowanej nogi konczy sie odmowa")
+  assert(#sent == 1 and entry.recipients[1].deleted == nil,
+    "odmowa nie wysyla ramki ani nie oznacza rozparowanej nogi")
+end
+
 local function t_delete_po_starszym_bledzie_zachowuje_usuniecie()
   local lg = loadLogic()
   local peer = mkContact("Peer")
@@ -559,6 +588,7 @@ return function()
   t_blad_transportu_trafia_do_najstarszej_wysylki()
   t_rejestr_bledow_wysylki_kontrakt()
   t_mcdelete_c2_szeregowo()
+  t_mcdelete_pomija_rozparowana_noge()
   t_delete_po_starszym_bledzie_zachowuje_usuniecie()
   t_blad_samego_delete_przywraca_wpis_na_miejsce()
   t_pozne_echo_po_bledzie_nie_dopisuje_historii()

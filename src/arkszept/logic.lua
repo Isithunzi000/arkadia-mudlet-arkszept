@@ -1816,7 +1816,7 @@ function M.mcDeleteLeg(host, entry, leg, onDone)
   if not host or not entry or not leg then done(false) return false end
   if leg.counter == nil or leg.deleted then done(false) return false end
   local rc = findContactByName(leg.name)
-  if not rc or not (rc.machine and rc.machine.session and rc.machine.session.active) then
+  if not rc or not (rc.machine and sessionActive(rc.machine.session)) then
     done(false)
     return false
   end
