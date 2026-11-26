@@ -1518,7 +1518,7 @@
       "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
     },
     {
-      "bytes": 86272,
+      "bytes": 86546,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1530,7 +1530,7 @@
       "path": "src/arkszept/logic.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "0c6120acfb9b0ebf2934e8052146a28327817c3300a80d69b8e314674a43967d"
+      "sha256": "acac4b333a8a6ff3a780ea765b0c2c6782e7e2ac79581574cf764c83fb27a849"
     },
     {
       "bytes": 8762,

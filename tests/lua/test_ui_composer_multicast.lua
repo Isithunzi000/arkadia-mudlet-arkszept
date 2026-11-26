@@ -300,17 +300,83 @@ local function t_invalid_utf8_leg(host)
     "status zbiorczy pokazuje blad UTF-8")
 end
 
-return function()
+local function assertAsyncFailureAggregated(result, plain, text, reason, label)
+  local legs = result.entry.recipients
+  assert(result.ok and result.entry.status == "failed"
+    and legs[1].status == "failed" and legs[1].reason == reason
+    and legs[2].status == "delivered" and legs[2].plain == true,
+    label .. " konczy tylko swoja noge i kontynuuje multicast")
+  contains(ui.status.text, "Niedoręczono:",
+    label .. " trafia do zbiorczego komunikatu")
+  contains(ui.status.text, reason,
+    label .. " zachowuje powod w zbiorczym komunikacie")
+  local sent = stub.state().sends[#stub.state().sends]
+  assert(sent.cmd == "szepnij " .. string.lower(plain.name) .. " " .. text,
+    label .. " nie blokuje transportu kolejnej nogi")
+end
+
+local function t_encrypted_transport_failure(host)
+  local bad = pairedWorld("Mcprobetransportbad", 192)
+  local plain = pairedWorld("Mcprobetransportnext", 193)
+  plain.encryptOut = false
+  local transport = loaded.transport
+  local originalSend = transport.sendFrameLines
+  transport.sendFrameLines = function()
+    return { ok = false, reason = "synthetic-transport" }
+  end
+  local text = "Synthetic transport failure"
+  local ok, result = pcall(logic.sendMulticast, host, text, { bad.name, plain.name })
+  transport.sendFrameLines = originalSend
+  assert(ok, result)
+  assertAsyncFailureAggregated(result, plain, text,
+    "błąd wysyłki: synthetic-transport", "blad transportu")
+end
+
+local function t_encrypted_timeout_failure(host)
+  local bad = pairedWorld("Mcprobetimeoutbad", 194)
+  local plain = pairedWorld("Mcprobetimeoutnext", 195)
+  plain.encryptOut = false
+  local text = "Synthetic timeout failure"
+  local result = logic.sendMulticast(host, text, { bad.name, plain.name })
+  assert(result.ok and result.entry.recipients[1].status == "pending"
+    and result.entry.recipients[2].status == "pending",
+    "fixture: timeout nie jest rozstrzygniety przed odpaleniem timera")
+  local timer = table.remove(stub.state().widgets.timers)
+  assert(timer, "fixture: szyfrowana noga rejestruje timeout echa")
+  timer.fn()
+  assertAsyncFailureAggregated(result, plain, text, "brak echa", "brak echa")
+end
+
+local function t_encrypted_game_error_failure(host)
+  local bad = pairedWorld("Mcprobegamebad", 196)
+  local plain = pairedWorld("Mcprobegamenext", 197)
+  plain.encryptOut = false
+  logic.sendErrors.clear()
+  local text = "Synthetic game error failure"
+  local result = logic.sendMulticast(host, text, { bad.name, plain.name })
+  assert(logic.handleSendError("offline", "szept") == true,
+    "fixture: blad gry zostal przypisany do szyfrowanej nogi")
+  assertAsyncFailureAggregated(result, plain, text, "offline", "blad gry")
+end
+
+return function(only)
+  assert(only == nil or only == "transport" or only == "timeout"
+    or only == "gameerror", "nieznany filtr scenariusza multicastu")
   local host = pairedWorld("Mcprobealfa", 181)
   local beta = pairedWorld("Mcprobebeta", 182)
   local gamma = pairedWorld("Mcprobegamma", 183)
   local unpaired = wiring.addContact("Mcprobeomega", "mcprobeomega", "mcprobeomega")
   assert(unpaired.machine.state ~= "sparowany", "fixture: kontakt niesparowany")
-  t_picker_render_and_send(host, beta, gamma, unpaired)
-  t_empty_and_telepathy(host, beta)
-  t_escape_layers(host)
-  t_plain_leg_success(host)
-  t_mixed_leg_outcomes(host, unpaired)
-  t_encrypted_seal_failure(host)
-  t_invalid_utf8_leg(host)
+  if not only then
+    t_picker_render_and_send(host, beta, gamma, unpaired)
+    t_empty_and_telepathy(host, beta)
+    t_escape_layers(host)
+    t_plain_leg_success(host)
+    t_mixed_leg_outcomes(host, unpaired)
+    t_encrypted_seal_failure(host)
+  end
+  if not only or only == "transport" then t_encrypted_transport_failure(host) end
+  if not only or only == "timeout" then t_encrypted_timeout_failure(host) end
+  if not only or only == "gameerror" then t_encrypted_game_error_failure(host) end
+  if not only then t_invalid_utf8_leg(host) end
 end

@@ -916,7 +916,9 @@ function M.handleSendError(errKind, bearer)
       sooner(p.timer)
       pendingSends[id] = nil
       if p.viewName then contactName = p.viewName end
-      if p.onDone then p.onDone() end -- kolejka szeregowa U3 (M6)
+      if p.onDone then
+        p.onDone(p.mcLeg and { name = p.mcLeg.name, reason = p.mcLeg.reason } or nil)
+      end -- kolejka szeregowa U3 (M6)
     end
   end
   local msg = SEND_ERROR_MSGS[errKind] or SEND_ERROR_MSGS.generic
@@ -925,7 +927,8 @@ function M.handleSendError(errKind, bearer)
     wire.pushCapped(c.history, { ts = os.time(), dir = "info", kind = "error", text = msg }, HISTORY_CAP, purgeEntry)
   end
   persistContacts()
-  M.setStatus(msg, "error")
+  -- Multicast ma juz zbiorczy powod per noga; komunikat 1:1 nie moze go przykryc.
+  if not mcLeg then M.setStatus(msg, "error") end
   return true
 end
 
@@ -1377,7 +1380,7 @@ local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advanc
     M.mcAggregate(entry)
     persistContacts()
     if M.onPendingTimeout then M.onPendingTimeout(p) end
-    if p.onDone then p.onDone() end
+    if p.onDone then p.onDone({ name = p.mcLeg.name, reason = p.mcLeg.reason }) end
   end, SEND_ECHO_TIMEOUT_MS)
   pendingSends[legKey] = {
     contactName = rc.name,
@@ -1394,7 +1397,7 @@ local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advanc
     leg.status = "failed"
     leg.reason = "błąd wysyłki: " .. tostring(sent.reason)
     M.mcAggregate(entry)
-    if advance then advance() end
+    if advance then advance({ name = leg.name, reason = leg.reason }) end
     return
   end
 end

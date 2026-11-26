@@ -5025,3 +5025,64 @@ potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie 
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Raport nie zamyka MP-01 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu. Wersja pozostaje 1.3.1; nie utworzono
 tagu ani nowego wydania.
+
+
+## §123 — Asynchroniczne błędy nóg multicastu (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `0e0305e5a9ebcd7e667552a56b6159a667deca2d`
+z zielonymi kontrolami `Tests`, `Validate XML` i `Native Mudlet E2E`. Do
+`tests/lua/test_ui_composer_multicast.lua` dodano trzy niezależnie wywoływane scenariusze:
+błąd transportu szyfrowanej nogi, brak echa oraz błąd gry. Każdy kończy pierwszą nogę jako
+błędną, wymaga kontynuacji drugiej nogi jawnej i sprawdza zbiorczy komunikat oraz dokładną
+komendę wysłaną do gry. Na niezmienionym produkcie wszystkie trzy zakończyły się lokalnie
+RC=1. Błąd transportu i brak echa dawały podpis `Wysłano do 2 odbiorców` zamiast zbiorczego
+`Niedoręczono`; błąd gry był przykrywany ogólnym komunikatem o niedostępnym rozmówcy.
+Są to rzeczywiste defekty produktu, a nie testy wyłącznie pokryciowe.
+
+Poprawka przekazuje nazwę i powód błędnej nogi do istniejącego agregatu w ścieżkach transportu,
+timeoutu i błędu gry. Dodatkowo ogólny komunikat 1:1 nie jest już ustawiany dla `mcLeg`, więc
+nie przykrywa zbiorczego wyniku multicastu. Nie zmieniono transportu, formatu ramek, timerów,
+znaczenia echa ani zasad uznawania nóg za dostarczone lub błędne. Rozdzielenie semantyki echa
+i timeoutu pozostaje zakresem MP-02. Wszystkie trzy scenariusze oraz pełny plik multicastu
+przechodzą po poprawce z RC=0. Pełny zestaw bez instrumentacji przechodzi 62/62 plików Lua
+i 250/250 stanowisk fixture.
+
+Ostateczna seria w izolowanym drzewie obejmuje cztery kontrolne mutacje: usunięcie wyniku
+błędu transportu z `advance`, usunięcie wyniku timeoutu i błędu gry z `p.onDone` oraz przywrócenie
+bezwarunkowego komunikatu 1:1. Każda zakończyła się RC=1 z oczekiwanym podpisem właściwego
+scenariusza. Baza przed i po serii miała RC=0, a produkt oraz test przywrócono bajtowo.
+Dowody zapisano w `multicast-async-failures/mutations-verified-final/summary.json`.
+
+Produkt `src/arkszept/logic.lua` ma 86546 B i SHA-256
+`acac4b333a8a6ff3a780ea765b0c2c6782e7e2ac79581574cf764c83fb27a849`; przed poprawką
+miał 86272 B i SHA-256 `0c6120acfb9b0ebf2934e8052146a28327817c3300a80d69b8e314674a43967d`.
+Test ma 15385 B i SHA-256 `0399f1917199bf0f9a8c9b4e3ba95c55cd5fe4f9a3700240827d88870b9515d4`.
+Zaktualizowany manifest `docs/PRODUKCJA-MP.json` ma 67514 B i SHA-256
+`c03f0e61d3233d78c985e18de1292cb45beb356b0f73c4f882b1cbfa25c060bc`.
+
+Końcowy pomiar ma RC=0, 62/62 plików Lua, 250/250 stanowisk fixture, SAS 1/1 i dwa
+niepuste pliki liczników. Samodzielne `validate` dało identyczne podsumowanie. Surowy wynik
+to 7315/8134 linii, 892/1001 funkcji i 5751/8406 gałęzi. Scalanie wyszło z raportu
+`POKRYCIE-0CDFECCF-LUA.json` i zgodnego z nim agregatu. Mapa `structural-site-map-v1`
+odwzorowała 12642 starych miejsc. Zmiana źródła dotyczy wyłącznie `logic.lua`; 692 stare
+miejsca usunięto z bieżącej mapy, a 696 nowych miejsc nie odziedziczyło trafień automatycznie.
+Trafienia usuniętych miejsc zachowano osobno. Nie ma regresji, a powtórzone scalenie nie
+zmieniło bajtów żadnego z ośmiu plików wynikowych.
+
+Partia dodaje 28 objętych linii i 15 wyników gałęzi, bez zmiany liczby objętych funkcji;
+mianowniki `logic.lua` rosną o jedną linię i sześć wyników gałęzi z powodu poprawki. Wynik
+scalony to 7492/8134 linii (92.11%), 912/1001 funkcji (91.11%) i 5897/8406 gałęzi (70.15%),
+`complete=false`. Pełne trzy metryki mają 2/35 plików. Aktualne `logic.lua`: 1116/1212 linii
+(92.08%), 89/98 funkcji (90.82%) i 913/1374 gałęzi (66.45%). Rejestr ma 3240 otwartych braków.
+Raport `docs/POKRYCIE-0E0305E5-LUA.json` ma 401254 B i SHA-256
+`5b9158e9fd019b80699425761ab8948bc9f73b66d6dfca81d5bd69e7ebd971a4`.
+
+Końcowe kontrole przechodzą: higiena 537 plików, generowanie i walidacja XML, Lua 62/62,
+fixture 250/250, Node 24 72/72 oraz Python 69 testów z jednym planowanym pominięciem.
+Dwa buildy `.mpackage` są identyczne; paczka ma 36978695 B i SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Inspekcja
+potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Raport nie zamyka MP-01 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu. Wersja pozostaje 1.3.1; nie utworzono
+tagu ani nowego wydania.
