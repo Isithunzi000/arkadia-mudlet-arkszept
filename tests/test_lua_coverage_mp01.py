@@ -107,6 +107,56 @@ os.exit(0)
             self.assertTrue(any(int(site_id) in {s["id"] for s in record["sites"]}
                                 for site_id in hits))
 
+    def test_nonempty_constant_loops_do_not_require_impossible_zero_outcome(self):
+        cov = load_module()
+        source = """local total = 0
+for i = 1, 4 do total = total + i end
+for j = 3, 1, -1 do total = total + 1 end
+for k = 1, #arg do total = total + 1 end
+local BLOCK = 2
+for b = 1, BLOCK do total = total + 1 end
+local ALPHABET = "xy"
+for a = 1, #ALPHABET do total = total + 1 end
+print(total)
+os.exit(0)
+"""
+        instrumented, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        for line in (2, 3, 6, 8):
+            self.assertEqual(["taken"], loops[line]["outcomes"],
+                             "niepusta pętla stała nie może wymagać zera iteracji")
+        self.assertEqual(["taken", "zero"], loops[4]["outcomes"],
+                         "pętla zależna od danych zachowuje oba wyniki")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            modified = work / "sample.lua"
+            modified.write_text(instrumented)
+            out = work / "hits"
+            out.mkdir()
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(ROOT / "scripts" / "lua_coverage_runtime.lua"),
+                "ARKSZEPT_COVERAGE_OUT": str(out),
+            })
+            measured = subprocess.run(["lua5.1", str(modified)], cwd=work, env=env,
+                                      text=True, capture_output=True, check=True)
+            self.assertEqual("17\n", measured.stdout)
+            hits = cov.aggregate_hit_files(out.glob("*.json"))
+            static = {"schemaVersion": 1, "language": "Lua", "files": [record]}
+            manifest = {"files": [{
+                "path": "src/sample.lua", "sha256": record["sha256"],
+                "coverageRequired": True,
+            }]}
+            report = cov.build_report(manifest, static, hits)
+            cov.validate_report(manifest, static, report, require_complete=False)
+            for line in (2, 3, 6, 8):
+                values = report["hits"][str(loops[line]["id"])]
+                self.assertEqual(1, len(values))
+                self.assertGreater(values[0], 0)
+            self.assertEqual([0, 1], report["hits"][str(loops[4]["id"])])
+
     def test_require_uses_instrumented_module_from_original_package_path(self):
         cov = load_module()
         source = """local M = {}

@@ -5186,3 +5186,33 @@ SHA-256 `600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XM
 
 Nie zmieniono produktu, wersji, tagu ani wydania. Nie uruchamiano lokalnych pełnych macierzy
 natywnych ani przeglądarkowych.
+
+
+## §126 — Niepuste pętle stałe bez niemożliwego wyniku zero (2026-11-27)
+
+Instrumentator traktował każdą pętlę `Fornum` jako dwa wyniki `taken/zero`, także gdy stałe
+granice i krok dowodziły co najmniej jednej iteracji. Przykładowo `for i = 1, 16` nie może
+wykonać zera iteracji, więc żaden uczciwy test produktu nie mógł objąć wyniku `zero`. Nowy test
+w `tests/test_lua_coverage_mp01.py` obejmuje granice dosłowne dodatnie i ujemne, prostą stałą
+liczbową `BLOCK`, stałą długość tekstu `#ALPHABET` oraz pętlę zależną od `#arg`. Na starym
+narzędziu zakończył się lokalnie RC=1: pętla stała nadal miała `['taken', 'zero']`.
+
+Implementacja rozpoznaje literały liczbowe, jednoznaczne i niezmienne stałe najwyższego poziomu
+oraz długość stałego tekstu. Każde ponowne przypisanie albo przesłonięcie nazwy wyklucza
+rozpoznanie. Dowodliwie niepusta pętla ma jeden wynik `taken` i jeden rzeczywisty licznik
+iteracji; pętla dynamiczna zachowuje `taken/zero`. Nie dodano sztucznych wywołań liczników ani
+nie zmieniono produktu. Po implementacji nowy test przechodzi, a wspólny zestaw instrumentacji
+i pomiaru ma 18/18 zielonych testów.
+
+Trzy kontrolne mutacje dały RC=1 z oczekiwanymi podpisami: przywrócenie wyniku `zero`, utrata
+rozpoznawania stałej liczbowej oraz odrzucenie jednowynikowego licznika. Baza przed i po serii
+miała RC=0, a instrumentator i test przywrócono bajtowo. Dowody zapisano w
+`constant-loops/mutations/`. `scripts/lua_coverage.py` ma 25380 B i SHA-256
+`92bc35d2f3710b637ad1b9aa0b913a944c2e32b1a562027f06d1c4f7da10cf40`; test ma SHA-256
+`030154e01940c863f932c25dc7d19b42a5a533ed2c20c13e31bfdb6d586e6d7a`.
+
+Roboczy pomiar `test_crypto.lua` po korekcie zakończył się RC=0. Dla sześciu wybranych modułów
+pozostało 28 braków zamiast 94 w poprzednim raporcie publikacyjnym; ta liczba opisuje wyłącznie
+roboczy, jednoplikowy pomiar i nie zastępuje wyniku scalonego. Dwa pozostałe miejsca AES-GCM
+i SHA-256 wymagają odrębnego dowodu niepustości wynikającego z obliczeń lub otaczającej pętli.
+Nie zapisano raportu publikacyjnego, nie wykonano scalenia i nie zmieniono wersji ani wydań.

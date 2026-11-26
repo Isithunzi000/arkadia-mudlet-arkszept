@@ -100,6 +100,80 @@ def instrument_source(rel, source, start_id=1):
             position += 1
         return position
 
+    def literal(node):
+        if isinstance(node, (int, float)) and not isinstance(node, bool):
+            return node
+        name = type(node).__name__ if isinstance(node, Node) else None
+        if name == "Number":
+            return node.n
+        if name == "String":
+            return node.s
+        if name == "UMinusOp":
+            value = literal(node.operand)
+            return -value if isinstance(value, (int, float)) else None
+        return None
+
+    # Wyłącznie proste stałe najwyższego poziomu. Ponowne przypisanie lub
+    # przesłonięcie nazwy w jakimkolwiek miejscu wyklucza dowodzenie zakresu.
+    assignments = defaultdict(int)
+
+    def scan_assignments(node):
+        if isinstance(node, list):
+            for item in node:
+                scan_assignments(item)
+            return
+        if not isinstance(node, Node):
+            return
+        name = type(node).__name__
+        targets = []
+        if name in ("Assign", "LocalAssign"):
+            targets = node.targets
+        elif name == "Fornum":
+            targets = [node.target]
+        elif name == "Forin":
+            targets = node.targets
+        for target in targets:
+            if type(target).__name__ == "Name":
+                assignments[target.id] += 1
+        for key, value in node.__dict__.items():
+            if key not in ("_first_token", "_last_token", "comments") and isinstance(value, (list, Node)):
+                scan_assignments(value)
+
+    scan_assignments(tree)
+    constants = {}
+    for statement in tree.body.body:
+        if type(statement).__name__ != "LocalAssign" or len(statement.targets) != 1:
+            continue
+        target = statement.targets[0]
+        if type(target).__name__ != "Name" or assignments[target.id] != 1:
+            continue
+        value = literal(statement.values[0]) if len(statement.values) == 1 else None
+        if isinstance(value, (int, float, bytes)) and not isinstance(value, bool):
+            constants[target.id] = value
+
+    def constant_number(node):
+        value = literal(node)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return value
+        name = type(node).__name__ if isinstance(node, Node) else None
+        if name == "Name":
+            value = constants.get(node.id)
+            return value if isinstance(value, (int, float)) else None
+        if name == "ULengthOP":
+            value = literal(node.operand)
+            if value is None and type(node.operand).__name__ == "Name":
+                value = constants.get(node.operand.id)
+            return len(value) if isinstance(value, bytes) else None
+        return None
+
+    def provably_nonempty_fornum(node):
+        start = constant_number(node.start)
+        stop = constant_number(node.stop)
+        step = constant_number(node.step)
+        if start is None or stop is None or step is None or step == 0:
+            return False
+        return start <= stop if step > 0 else start >= stop
+
     def visit(node, logic_depth=0):
         if node is None:
             return
@@ -140,10 +214,15 @@ def instrument_source(rel, source, start_id=1):
             insert(node.test._last_token.stop + 1, 1000, '))')
 
         if name in ("Fornum", "Forin"):
-            site = add_site("branch", node._first_token.line, ["taken", "zero"], "for")
-            insert(node._first_token.start, 30, f'__cov_for_enter({site["id"]});')
-            insert(block_start(node.body), 25, f'__cov_for_taken({site["id"]});')
-            insert(node._last_token.stop + 1, 70, f' __cov_for_exit({site["id"]})')
+            nonempty = name == "Fornum" and provably_nonempty_fornum(node)
+            outcomes = ["taken"] if nonempty else ["taken", "zero"]
+            site = add_site("branch", node._first_token.line, outcomes, "for")
+            if nonempty:
+                insert(block_start(node.body), 25, f'__cov_line({site["id"]});')
+            else:
+                insert(node._first_token.start, 30, f'__cov_for_enter({site["id"]});')
+                insert(block_start(node.body), 25, f'__cov_for_taken({site["id"]});')
+                insert(node._last_token.stop + 1, 70, f' __cov_for_exit({site["id"]})')
 
         is_logic = name in ("AndLoOp", "OrLoOp")
         if is_logic:
@@ -229,7 +308,8 @@ def static_index(static, manifest=None):
             if site.get("kind") not in ("line", "function", "branch"):
                 raise CoverageError(f"nieznany rodzaj pomiaru: {site.get('kind')}")
             outcomes = site.get("outcomes")
-            expected_count = 1 if site["kind"] in ("line", "function") else 2
+            expected_count = (1 if site["kind"] in ("line", "function")
+                              or outcomes == ["taken"] else 2)
             if not isinstance(outcomes, list) or len(outcomes) != expected_count:
                 raise CoverageError(f"nieprawidłowe wyniki miejsca: {site_id}")
             index[site_id] = (record, site)
