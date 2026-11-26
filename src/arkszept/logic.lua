@@ -1353,7 +1353,7 @@ local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advanc
     leg.status = "failed"
     leg.reason = "błąd szyfrowania" .. (sealed.reason and (": " .. tostring(sealed.reason)) or "")
     M.mcAggregate(entry)
-    if advance then advance() end
+    if advance then advance({ name = leg.name, reason = leg.reason }) end
     return
   end
   -- C1: meta per noga — counter ramki + epoka sesji (lookup reakcji
@@ -1445,7 +1445,10 @@ function M.sendMulticast(host, text, targetNames)
   local failed = {}
   -- kolejka szeregowa: noga i+1 startuje po rozstrzygnieciu nogi i
   local i = 0
-  local function advance()
+  local function advance(failure)
+    if failure then
+      failed[#failed + 1] = failure
+    end
     persistContacts()
     i = i + 1
     local rc = targets[i]

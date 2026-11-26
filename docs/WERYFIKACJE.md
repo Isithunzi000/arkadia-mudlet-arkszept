@@ -4969,3 +4969,59 @@ buildy `.mpackage`. Paczka ma SHA-256
 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Zmiany dotyczą wyłącznie testów,
 raportu pokrycia i dokumentacji; produkt oraz wersja 1.3.1 pozostają bez zmian. Nie utworzono
 tagu ani wydania i nie uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych.
+
+
+## §122 — Błąd szyfrowania nogi multicastu (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `0cdfeccf06a1a361b0ae5a536cb7aa7aa01ca7d7`
+z zielonymi kontrolami `Tests` i `Validate XML`. Nowy scenariusz
+`t_encrypted_seal_failure` w `tests/lua/test_ui_composer_multicast.lua` wymusza błąd
+`session.seal` dla pierwszej szyfrowanej nogi i poprawne dostarczenie następnej nogi
+jawnej. Na starym produkcie test zakończył się lokalnie RC=1 z podpisem
+`blad seal trafia do zbiorczego komunikatu: Wysłano do 2 odbiorców`. Noga była
+oznaczona jako błędna, lecz jej powód nie trafiał do zbiorczego komunikatu
+`Niedoręczono`. Jest to rzeczywisty defekt produktu, a nie partia wyłącznie pokryciowa.
+
+Poprawka w `sendMulticastLeg` przekazuje do `advance` nazwę i powód błędnej nogi,
+a tekstowy `advance(failure)` dopisuje je do istniejącej kolekcji `failed`. Kolejna
+noga nadal jest obsługiwana, a callback głosowy zachowuje dotychczasową semantykę.
+Nie zmieniono protokołu, transportu ani formatu ramek. Po poprawce samodzielny test
+ma RC=0. Trzy kontrolne mutacje w izolowanej kopii zakończyły się RC=1 z oczekiwanymi
+podpisami: usunięcie argumentu błędu z wywołania `advance`, wyłączenie kolekcji
+błędów oraz utrata powodu `seal`. Baza przed i po mutacjach miała RC=0, a produkt
+przywrócono bajtowo. Dowody znajdują się w `seal-failure/mutations/summary.json`.
+
+Produkt `src/arkszept/logic.lua` ma 86272 B i SHA-256
+`0c6120acfb9b0ebf2934e8052146a28327817c3300a80d69b8e314674a43967d`; przed poprawką
+miał 86161 B i SHA-256 `d572778101c699c5795fc797937044f4a94e77cb3b36c23d4b86a640f6c15994`.
+Test ma 12259 B i SHA-256 `c517d2b6be94a539b870d361e26c698e37756fb56771de4dd42678d2db8f3c8c`.
+Zaktualizowany manifest `docs/PRODUKCJA-MP.json` ma SHA-256
+`34962a4ed239903c4e6bc63ffe55242bd375ae112edc64eafea2d06b559e6f25`.
+Pełny zestaw bez instrumentacji przechodzi 62/62 plików Lua i 250/250 stanowisk fixture.
+
+Końcowy pomiar ma RC=0, 62/62 plików Lua, 250/250 stanowisk fixture, SAS 1/1 i dwa
+niepuste pliki liczników. Samodzielne `validate` potwierdziło kompletność. Surowy wynik
+to 7302/8133 linii, 891/1001 funkcji i 5738/8400 gałęzi. Scalanie wyszło z raportu
+`POKRYCIE-EE953F20-LUA.json` i zgodnego z nim agregatu. Mapa `structural-site-map-v1`
+odwzorowała 12932 starych miejsc. Zmiana źródła dotyczy wyłącznie `logic.lua`; 399
+starych miejsc usunięto z bieżącej mapy, a 402 nowe miejsca nie odziedziczyły trafień
+automatycznie. Trafienia usuniętych miejsc zachowano osobno. Nie ma regresji, a powtórzone
+scalenie dało identyczne bajty wszystkich wyników.
+
+Partia dodaje 33 objęte linie i 14 wyników gałęzi, bez zmiany liczby objętych funkcji;
+mianowniki `logic.lua` rosną o dwie linie i dwa wyniki gałęzi z powodu poprawki. Wynik
+scalony to 7464/8133 linii (91.77%), 912/1001 funkcji (91.11%) i 5882/8400 gałęzi
+(70.02%), `complete=false`. Pełne trzy metryki mają 2/35 plików. Aktualne `logic.lua`:
+1088/1211 linii (89.84%), 89/98 funkcji (90.82%) i 898/1368 gałęzi (65.64%). Rejestr ma
+3276 otwartych braków. Raport `docs/POKRYCIE-0CDFECCF-LUA.json` ma 405364 B i SHA-256
+`c0b142d49d95031ff533ffc12d814978f8463e7e0af336451258b42651345fdb`.
+
+Końcowe kontrole przechodzą: higiena 536 plików, generowanie i walidacja XML, Lua 62/62,
+fixture 250/250, Node 24 72/72 oraz Python 69 testów z jednym planowanym pominięciem.
+Dwa buildy `.mpackage` są identyczne; paczka ma SHA-256
+`24fa08639041ab40fd6f81d626cf769b1cd5d6fac98ef5c60b68f40b39b9a22d`, a XML ma SHA-256
+`4c5fe2245291a17d8cd1583d3b4b6c8a7fbc6365f535886351db34a8a82f73c1`. Inspekcja
+potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Raport nie zamyka MP-01 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu. Wersja pozostaje 1.3.1; nie utworzono
+tagu ani nowego wydania.

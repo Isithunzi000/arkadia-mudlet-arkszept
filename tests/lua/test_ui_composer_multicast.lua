@@ -257,6 +257,34 @@ local function t_mixed_leg_outcomes(host, unpaired)
     "status zbiorczy zawiera bledne nogi")
 end
 
+local function t_encrypted_seal_failure(host)
+  local bad = pairedWorld("Mcprobesealbad", 190)
+  local plain = pairedWorld("Mcprobesealnext", 191)
+  plain.encryptOut = false
+  local originalSeal = bad.machine.session.seal
+  bad.machine.session.seal = function()
+    return { ok = false, reason = "synthetic-seal" }
+  end
+  local ok, result = pcall(logic.sendMulticast, host, "Synthetic seal failure", {
+    bad.name, plain.name,
+  })
+  bad.machine.session.seal = originalSeal
+  assert(ok, result)
+  local legs = result.entry.recipients
+  assert(result.ok and result.entry.status == "failed"
+    and legs[1].status == "failed"
+    and legs[1].reason == "błąd szyfrowania: synthetic-seal"
+    and legs[2].status == "delivered" and legs[2].plain == true,
+    "blad seal konczy tylko swoja noge i kontynuuje multicast")
+  contains(ui.status.text, "Niedoręczono:",
+    "blad seal trafia do zbiorczego komunikatu")
+  contains(ui.status.text, "błąd szyfrowania: synthetic-seal",
+    "zbiorczy komunikat zachowuje powod bledu seal")
+  local sent = stub.state().sends[#stub.state().sends]
+  assert(sent.cmd == "szepnij mcprobesealnext Synthetic seal failure",
+    "po bledzie seal transport przechodzi do kolejnej nogi")
+end
+
 local function t_invalid_utf8_leg(host)
   local contact = pairedWorld("Mcprobeutfbad", 188)
   local sendsBefore = #stub.state().sends
@@ -283,5 +311,6 @@ return function()
   t_escape_layers(host)
   t_plain_leg_success(host)
   t_mixed_leg_outcomes(host, unpaired)
+  t_encrypted_seal_failure(host)
   t_invalid_utf8_leg(host)
 end
