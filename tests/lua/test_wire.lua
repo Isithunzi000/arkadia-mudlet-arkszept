@@ -936,7 +936,123 @@ local function runStanza(path, defs, st, idx)
   end
 end
 
+local function t_utf8_rfc3629_boundaries()
+  local U = _G.arkszept.utf8
+  local function raw(bytes)
+    local chars = {}
+    for i = 1, #bytes do chars[i] = string.char(bytes[i]) end
+    return table.concat(chars)
+  end
+  local function valid(label, bytes)
+    local text = raw(bytes)
+    assert(U.validate(bytes) and U.validate(text), label .. ": validate akceptuje tablice i tekst")
+    assert(U.decode(bytes) == text and U.decode(text) == text, label .. ": decode zachowuje bajty")
+    assert(bytesEqual(U.encode(text), bytes), label .. ": encode wykonuje roundtrip")
+  end
+  local function invalid(label, bytes)
+    local text = raw(bytes)
+    assert(not U.validate(bytes) and not U.validate(text), label .. ": validate odrzuca tablice i tekst")
+    assert(U.decode(bytes) == nil and U.decode(text) == nil, label .. ": decode zwraca nil")
+    assert(U.encode(text) == nil, label .. ": encode zwraca nil")
+  end
+
+  assert(not U.validate(nil) and not U.validate(false) and not U.validate(1),
+    "UTF-8: validate odrzuca typy inne niz tablica i tekst")
+  assert(U.decode(nil) == nil and U.decode(false) == nil and U.decode(1) == nil,
+    "UTF-8: decode odrzuca typy inne niz tablica i tekst")
+  assert(U.encode(nil) == nil and U.encode(false) == nil and U.encode(1) == nil
+    and U.encode({}) == nil, "UTF-8: encode przyjmuje wylacznie tekst")
+
+  local validCases = {
+    { "pusty", {} },
+    { "ASCII z NUL", { 0, 65, 127 } },
+    { "dwubajtowy minimum", { 0xC2, 0x80 } },
+    { "dwubajtowy maksimum", { 0xDF, 0xBF } },
+    { "E0 minimum", { 0xE0, 0xA0, 0x80 } },
+    { "E0 maksimum", { 0xE0, 0xBF, 0xBF } },
+    { "E1 minimum", { 0xE1, 0x80, 0x80 } },
+    { "EC maksimum", { 0xEC, 0xBF, 0xBF } },
+    { "ED minimum", { 0xED, 0x80, 0x80 } },
+    { "ED przed surrogatem", { 0xED, 0x9F, 0xBF } },
+    { "EE minimum", { 0xEE, 0x80, 0x80 } },
+    { "EF maksimum", { 0xEF, 0xBF, 0xBF } },
+    { "F0 minimum", { 0xF0, 0x90, 0x80, 0x80 } },
+    { "F0 maksimum", { 0xF0, 0xBF, 0xBF, 0xBF } },
+    { "F1 minimum", { 0xF1, 0x80, 0x80, 0x80 } },
+    { "F3 maksimum", { 0xF3, 0xBF, 0xBF, 0xBF } },
+    { "F4 minimum", { 0xF4, 0x80, 0x80, 0x80 } },
+    { "U+10FFFF", { 0xF4, 0x8F, 0xBF, 0xBF } },
+  }
+  for _, case in ipairs(validCases) do valid(case[1], case[2]) end
+
+  local invalidCases = {
+    { "kontynuacja bez glowy", { 0x80 } },
+    { "C0 overlong", { 0xC0, 0x80 } },
+    { "C1 overlong", { 0xC1, 0xBF } },
+    { "F5 poza zakresem", { 0xF5, 0x80, 0x80, 0x80 } },
+    { "FF poza zakresem", { 0xFF } },
+    { "C2 urwany", { 0xC2 } },
+    { "C2 kontynuacja za niska", { 0xC2, 0x7F } },
+    { "C2 kontynuacja za wysoka", { 0xC2, 0xC0 } },
+    { "E0 urwany po glowie", { 0xE0 } },
+    { "E0 urwany po c1", { 0xE0, 0xA0 } },
+    { "E0 c1 overlong", { 0xE0, 0x9F, 0x80 } },
+    { "E0 c1 za wysoki", { 0xE0, 0xC0, 0x80 } },
+    { "E0 c2 za niski", { 0xE0, 0xA0, 0x7F } },
+    { "E0 c2 za wysoki", { 0xE0, 0xA0, 0xC0 } },
+    { "E1 urwany po glowie", { 0xE1 } },
+    { "E1 urwany po c1", { 0xE1, 0x80 } },
+    { "E1 c1 za niski", { 0xE1, 0x7F, 0x80 } },
+    { "E1 c1 za wysoki", { 0xE1, 0xC0, 0x80 } },
+    { "E1 c2 za niski", { 0xE1, 0x80, 0x7F } },
+    { "E1 c2 za wysoki", { 0xE1, 0x80, 0xC0 } },
+    { "ED urwany po glowie", { 0xED } },
+    { "ED urwany po c1", { 0xED, 0x80 } },
+    { "ED c1 za niski", { 0xED, 0x7F, 0x80 } },
+    { "ED surrogate", { 0xED, 0xA0, 0x80 } },
+    { "ED c2 za niski", { 0xED, 0x80, 0x7F } },
+    { "ED c2 za wysoki", { 0xED, 0x80, 0xC0 } },
+    { "EE urwany po glowie", { 0xEE } },
+    { "EE urwany po c1", { 0xEE, 0x80 } },
+    { "EE c1 za niski", { 0xEE, 0x7F, 0x80 } },
+    { "EE c1 za wysoki", { 0xEE, 0xC0, 0x80 } },
+    { "EE c2 za niski", { 0xEE, 0x80, 0x7F } },
+    { "EE c2 za wysoki", { 0xEE, 0x80, 0xC0 } },
+    { "F0 urwany po glowie", { 0xF0 } },
+    { "F0 urwany po c1", { 0xF0, 0x90 } },
+    { "F0 urwany po c2", { 0xF0, 0x90, 0x80 } },
+    { "F0 c1 overlong", { 0xF0, 0x8F, 0x80, 0x80 } },
+    { "F0 c1 za wysoki", { 0xF0, 0xC0, 0x80, 0x80 } },
+    { "F0 c2 za niski", { 0xF0, 0x90, 0x7F, 0x80 } },
+    { "F0 c2 za wysoki", { 0xF0, 0x90, 0xC0, 0x80 } },
+    { "F0 c3 za niski", { 0xF0, 0x90, 0x80, 0x7F } },
+    { "F0 c3 za wysoki", { 0xF0, 0x90, 0x80, 0xC0 } },
+    { "F1 urwany po glowie", { 0xF1 } },
+    { "F1 urwany po c1", { 0xF1, 0x80 } },
+    { "F1 urwany po c2", { 0xF1, 0x80, 0x80 } },
+    { "F1 c1 za niski", { 0xF1, 0x7F, 0x80, 0x80 } },
+    { "F1 c1 za wysoki", { 0xF1, 0xC0, 0x80, 0x80 } },
+    { "F1 c2 za niski", { 0xF1, 0x80, 0x7F, 0x80 } },
+    { "F1 c2 za wysoki", { 0xF1, 0x80, 0xC0, 0x80 } },
+    { "F1 c3 za niski", { 0xF1, 0x80, 0x80, 0x7F } },
+    { "F1 c3 za wysoki", { 0xF1, 0x80, 0x80, 0xC0 } },
+    { "F4 urwany po glowie", { 0xF4 } },
+    { "F4 urwany po c1", { 0xF4, 0x80 } },
+    { "F4 urwany po c2", { 0xF4, 0x80, 0x80 } },
+    { "F4 c1 za niski", { 0xF4, 0x7F, 0x80, 0x80 } },
+    { "F4 powyzej U+10FFFF", { 0xF4, 0x90, 0x80, 0x80 } },
+    { "F4 c2 za niski", { 0xF4, 0x80, 0x7F, 0x80 } },
+    { "F4 c2 za wysoki", { 0xF4, 0x80, 0xC0, 0x80 } },
+    { "F4 c3 za niski", { 0xF4, 0x80, 0x80, 0x7F } },
+    { "F4 c3 za wysoki", { 0xF4, 0x80, 0x80, 0xC0 } },
+  }
+  for _, case in ipairs(invalidCases) do invalid(case[1], case[2]) end
+  print(string.format("UTF8 RFC3629 OK: %d poprawnych, %d blednych, typy wejscia OK",
+    #validCases, #invalidCases))
+end
+
 local function run()
+  t_utf8_rfc3629_boundaries()
   local pipe = assert(io.popen('ls tests/fixtures/*.txt'))
   local files = {}
   for f in pipe:lines() do files[#files + 1] = f end

@@ -5086,3 +5086,60 @@ potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie 
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Raport nie zamyka MP-01 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu. Wersja pozostaje 1.3.1; nie utworzono
 tagu ani nowego wydania.
+
+
+## §124 — Pełne granice RFC 3629 w UTF-8 (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `4a90a3e85d6910f09b2bb7bb4a9520ae8bd60d1b`
+z zielonymi kontrolami `Tests`, `Validate XML` i `Native Mudlet E2E`. Partia objęła
+wyłącznie `tests/lua/test_wire.lua`; produkt `src/arkszept/utf8.lua` i manifest pozostają
+bez zmian. Jeden zbiorczy scenariusz sprawdza `validate`, `decode` i `encode` dla tekstu
+oraz tablic bajtów. Obejmuje 18 poprawnych przypadków granicznych, 59 błędnych sekwencji
+i nieprawidłowe typy wejścia. Są to testy behawioralne poprawnego produktu, nie zmiana
+implementacji i nie sztuczne odwołania do wewnętrznych liczników pokrycia.
+
+Zakres obejmuje puste wejście, ASCII, wszystkie klasy sekwencji dwu-, trzy- i czterobajtowych,
+urwanie na każdej pozycji, bajty kontynuacji poza zakresem, kodowania nadmiarowe, surrogaty,
+bajty bez głowy oraz wartości powyżej U+10FFFF. Dla poprawnych danych test wymaga zachowania
+bajtów i roundtripu; dla błędnych wymaga `false` z `validate` oraz `nil` z `decode` i `encode`.
+Samodzielny plik przechodzi z RC=0 i wypisuje `UTF8 RFC3629 OK: 18 poprawnych, 59 blednych`.
+Pełny zestaw bez instrumentacji przechodzi 62/62 plików Lua i 250/250 stanowisk fixture.
+
+Siedem kontrolnych mutacji w izolowanym drzewie zakończyło się RC=1 z oczekiwanymi podpisami:
+odrzucenie wejścia tabelarycznego, usunięcie kontroli pierwszego bajtu kontynuacji E1,
+dopuszczenie surrogatu, dopuszczenie nadmiarowego F0, zniesienie górnej granicy F4,
+ominięcie walidacji w `decode` oraz usunięcie kontroli typu w `encode`. Baza przed i po serii
+miała RC=0, a produkt i test przywrócono bajtowo. Dowody zapisano w
+`utf8-rfc3629/mutations-verified/summary.json`.
+
+Test ma 40638 B i SHA-256 `dcea5bbd3886fe7a5cca6e28549d36e360c7551f21a88d15f41a47379499eb4d`;
+przed rozszerzeniem miał 35282 B i SHA-256
+`9c1e6352a4d7ea8c07d3827ffc4c6338561024e4005d210b6e6bb771432c39eb`.
+Niezmieniony produkt `src/arkszept/utf8.lua` ma SHA-256
+`707611a848d9eef7227ae2b21504ee1b6371909fc542bf94a5fc1bf4140f71ee`.
+
+Końcowy pomiar ma RC=0, 62/62 plików Lua, 250/250 stanowisk fixture, SAS 1/1 i dwa
+niepuste pliki liczników. Samodzielne `validate` dało identyczne podsumowanie. Surowy wynik
+to 7335/8134 linii, 892/1001 funkcji i 5818/8406 gałęzi oraz 3/35 plików z pełnymi trzema
+metrykami. Scalanie wyszło z raportu `POKRYCIE-0E0305E5-LUA.json` i zgodnego z nim agregatu.
+Mapa `structural-site-map-v1` odwzorowała 13338 starych miejsc. Nie ma zmian źródeł, miejsc
+usuniętych ani nowych miejsc bez odziedziczonych trafień. Nie ma regresji, a powtórzone
+scalenie nie zmieniło bajtów żadnego z ośmiu plików wynikowych.
+
+Partia dodaje 20 objętych linii i 67 wyników gałęzi, bez zmiany mianowników i liczby objętych
+funkcji. `src/arkszept/utf8.lua` osiąga 74/74 linie, 5/5 funkcji i 136/136 gałęzi, czyli 100%
+wszystkich trzech metryk bez otwartych braków. Wynik globalny to 7512/8134 linii (92.35%),
+912/1001 funkcji (91.11%) i 5964/8406 gałęzi (70.95%), `complete=false`. Pełne trzy metryki
+mają 3/35 plików, a rejestr zawiera 3153 otwarte braki. Raport
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 391206 B i SHA-256
+`338b792bd16d68ad4249904fb7aaa6160e9336091b105717aed87609ab89623e`.
+
+Końcowe kontrole przechodzą: higiena 538 plików, generowanie i walidacja XML, Lua 62/62,
+fixture 250/250, Node 24 72/72 oraz Python 69 testów z jednym planowanym pominięciem.
+Dwa buildy `.mpackage` są identyczne; paczka ma 36978695 B i SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Inspekcja
+potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Raport nie zamyka MP-01 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
+nie utworzono tagu ani nowego wydania.
