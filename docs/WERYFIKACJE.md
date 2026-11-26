@@ -5216,3 +5216,76 @@ pozostało 28 braków zamiast 94 w poprzednim raporcie publikacyjnym; ta liczba 
 roboczy, jednoplikowy pomiar i nie zastępuje wyniku scalonego. Dwa pozostałe miejsca AES-GCM
 i SHA-256 wymagają odrębnego dowodu niepustości wynikającego z obliczeń lub otaczającej pętli.
 Nie zapisano raportu publikacyjnego, nie wykonano scalenia i nie zmieniono wersji ani wydań.
+
+
+## §127 — Pelne pokrycie szesciu prymitywow kryptograficznych (2026-11-27)
+
+Partia domyka `base32.lua`, `crypto_lua/aes_gcm.lua`, `crypto_lua/x25519.lua`,
+`crypto_lua/hmac.lua`, `crypto_lua/sha256.lua` i `crypto_lua/hkdf.lua`. Nie zmieniono
+implementacji produktu. Rozszerzono `tests/lua/test_crypto.lua` o puste i nietekstowe wejscia
+Base32, zerowa dlugosc HKDF, pusty HMAC zgodny z RFC 2104, granice 55 bajtow SHA-256,
+krotkie dane i dopelnianie bloku AES-GCM oraz konwersje X25519. Samodzielny test produktu
+przechodzi z RC=0. Wlasciwy skrot SHA-256 dla 55 bajtow potwierdzono niezaleznie przez
+`hashlib` i systemowy `sha256sum`; wczesniejsza roznica byla literowka oczekiwania testu.
+
+Dwa ostatnie miejsca wymagaly korekty modelu instrumentacji, a nie sztucznych trafien. Nowy
+test obejmuje pętle po `total` wyliczonym z dlugosci i paddingu SHA-256 oraz wewnetrzna pętle
+AES-GCM z `n = math.min(16, #data - off + 1)`. Na starym narzedziu test zakonczyl sie lokalnie
+RC=1, poniewaz pętla SHA-256 nadal miala `['taken', 'zero']`. Implementacja wyprowadza
+konserwatywne zakresy z literałów, dlugosci danych, sekwencyjnych przypisan, dodawania,
+odejmowania, reszty z dodatnim dzielnikiem i `math.min`. Uwzglednia tez granice otaczajacej
+pętli `for off = 1, #data`. Bez dowodu zachowywane sa oba wyniki `taken/zero`.
+
+Nowy test przechodzi, a wspolny zestaw instrumentacji i pomiaru ma 18/18 zielonych testow.
+Trzy mutacje instrumentatora daly RC=1 z oczekiwanymi podpisami: wylaczenie zakresow
+sekwencyjnych, wylaczenie `math.min` oraz usuniecie relacji z pętla zewnetrzna. Baza przed
+i po serii miala RC=0, a pliki przywrocono bajtowo. Dowody sa w `derived-loops/mutations/`.
+Instrumentator ma 29776 B i SHA-256
+`11d6fe2dd5f61f6203e1d70d62eb4166e77c4a40becef263d1082f3b305f2571`; jego test ma SHA-256
+`d2e1f5916f627828480eca6b63354811bcd1536069fcd137934c082aca43ac78`.
+
+Siedem mutacji produktu zakonczylo sie RC=1 z konkretnymi komunikatami nowych asercji:
+akceptacja nietekstowego Base32, niepusty HKDF o zerowej dlugosci, uszkodzony pusty HMAC,
+uszkodzony SHA-256 dla 55 bajtow, akceptacja krotkiego AES-GCM, bledne dopelnienie
+`bytesToWords` i niepusta konwersja pustego hex X25519. Baza przed i po serii miala RC=0,
+a wszystkie zrodla przywrocono bajtowo. Dowody sa w `crypto-primitives/mutations/`.
+Test `tests/lua/test_crypto.lua` ma 14667 B i SHA-256
+`79824d56d0ac92638890bbb198130311c393d68c7b3b086e61391753b84a5302`.
+
+Roboczy `focus` po korekcie instrumentatora dal RC=0 i 100% linii, funkcji oraz galezi dla
+wszystkich szesciu modulow. Nie byl to wynik publikacyjny ani material do scalenia. Koncowy
+pelny `measure` zakonczyl sie RC=0: 62/62 plikow Lua, 250/250 stanowisk fixture, SAS 1/1
+i dwa niepuste pliki licznikow. Samodzielne `validate` dalo identyczne podsumowanie. Pierwsza
+proba walidacji przez pomocniczy skrypt wskazala katalog zamiast pliku raportu w `--run` i
+zglosila zero plikow licznikow; po korekcie argumentu uzyto tego samego, niezmienionego
+pomiaru. Nie byla to regresja produktu ani nowy pomiar.
+
+Scalenie zachowalo zasade `structural-site-map-v1`: 13248 starych miejsc odwzorowano, a 90
+miejsc pętli ze zmienionym zbiorem wynikow pozostawiono jako usuniete i nowe. Wszystkie 90
+starych licznikow zachowano w `removed-old-hits.json`; nie przepisano ich recznie do nowych
+jednowynikowych miejsc. Biezacy pelny pomiar rzeczywiscie wykonal nowe miejsca. Nie ma zmian
+zrodel, regresji ani brakow w trafieniach usunietych miejsc. Powtorzone scalenie nie zmienilo
+bajtow zadnego z osmiu plikow wynikowych. Raport zapisano dopiero po tych kontrolach.
+
+Wszystkie szesc modulow ma komplet trzech metryk w raporcie scalonym: Base32 49/49 linii,
+5/5 funkcji i 31/31 galezi; AES-GCM 164/164, 18/18 i 69/69; X25519 105/105, 14/14 i 32/32;
+HMAC 36/36, 3/3 i 19/19; SHA-256 85/85, 13/13 i 38/38; HKDF 18/18, 3/3 i 9/9. Pelne trzy
+metryki ma teraz 9/35 plikow. Globalny wynik to 7518/8134 linii (92.43%), 914/1001 funkcji
+(91.31%) i 5980/8316 galezi (71.91%), `complete=false` oraz 3039 otwartych brakow. Zmiana
+instrumentatora usunela 90 nieosiagalnych wynikow `zero`, dlatego mianownik galezi spadl
+z 8406 do 8316; nie jest to manipulowanie licznikami ani dowod parytetu calego produktu.
+
+Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma 378183 B i SHA-256
+`105567200d9c35bc34a1548c8d99db193dd7285b211b8fbf7e55f633b00e39e5`. Manifest po aktualizacji
+instrumentatora ma 67514 B i SHA-256
+`4459c1e44500cbc633cc53b7e658e1f188d12754d1d940cb223788ccdca346e5`.
+
+Końcowe kontrole przechodzą: higiena 538 plików, generowanie i walidacja XML, Lua 62/62,
+fixture 250/250, Node 24 72/72 oraz Python 72 testy z jednym planowanym pominięciem.
+Dwa buildy `.mpackage` są identyczne; paczka ma 36978695 B i SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02
+ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
+nie utworzono tagu ani nowego wydania.

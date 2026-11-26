@@ -117,6 +117,15 @@ local BLOCK = 2
 for b = 1, BLOCK do total = total + 1 end
 local ALPHABET = "xy"
 for a = 1, #ALPHABET do total = total + 1 end
+local length = #arg
+local padded = length + 1
+local pad = (56 - padded % 64) % 64
+padded = padded + pad + 8
+for off = 1, padded, 64 do total = total + 1 end
+for outer = 1, #arg, 16 do
+  local width = math.min(16, #arg - outer + 1)
+  for inner = 1, width do total = total + 1 end
+end
 print(total)
 os.exit(0)
 """
@@ -128,6 +137,11 @@ os.exit(0)
                              "niepusta pętla stała nie może wymagać zera iteracji")
         self.assertEqual(["taken", "zero"], loops[4]["outcomes"],
                          "pętla zależna od danych zachowuje oba wyniki")
+        self.assertEqual(["taken"], loops[13]["outcomes"],
+                         "zakres arytmetyki paddingu dowodzi niepustości")
+        self.assertEqual(["taken", "zero"], loops[14]["outcomes"])
+        self.assertEqual(["taken"], loops[16]["outcomes"],
+                         "granice pętli zewnętrznej dowodzą niepustości wewnętrznej")
 
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -142,7 +156,7 @@ os.exit(0)
             })
             measured = subprocess.run(["lua5.1", str(modified)], cwd=work, env=env,
                                       text=True, capture_output=True, check=True)
-            self.assertEqual("17\n", measured.stdout)
+            self.assertEqual("18\n", measured.stdout)
             hits = cov.aggregate_hit_files(out.glob("*.json"))
             static = {"schemaVersion": 1, "language": "Lua", "files": [record]}
             manifest = {"files": [{
@@ -151,11 +165,13 @@ os.exit(0)
             }]}
             report = cov.build_report(manifest, static, hits)
             cov.validate_report(manifest, static, report, require_complete=False)
-            for line in (2, 3, 6, 8):
+            for line in (2, 3, 6, 8, 13):
                 values = report["hits"][str(loops[line]["id"])]
                 self.assertEqual(1, len(values))
                 self.assertGreater(values[0], 0)
+            self.assertEqual([0], report["hits"][str(loops[16]["id"])])
             self.assertEqual([0, 1], report["hits"][str(loops[4]["id"])])
+            self.assertEqual([0, 1], report["hits"][str(loops[14]["id"])])
 
     def test_require_uses_instrumented_module_from_original_package_path(self):
         cov = load_module()

@@ -1998,14 +1998,14 @@
       "sha256": "79444865bb8dedd10565153ddf6050fb90e6f321adfc63fcb4e633e382685b11"
     },
     {
-      "bytes": 25380,
+      "bytes": 29776,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",
       "language": "Python",
       "path": "scripts/lua_coverage.py",
       "platform": "build-host",
       "role": "build-tool",
-      "sha256": "92bc35d2f3710b637ad1b9aa0b913a944c2e32b1a562027f06d1c4f7da10cf40"
+      "sha256": "11d6fe2dd5f61f6203e1d70d62eb4166e77c4a40becef263d1082f3b305f2571"
     },
     {
       "bytes": 5323,

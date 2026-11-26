@@ -296,6 +296,48 @@ return function()
     assert(B32.enc2(1024) == nil, "b32: enc2 poza zakresem")
   end
 
+  -- ===== granice API prymitywow: puste dane, typy i krotkie wejscia =====
+  do
+    assert(B32.base32Decode(nil) == nil and B32.base32Decode(42) == nil,
+      "b32: decode odrzuca wejscie nietekstowe")
+    assert(type(B32.base32Decode("")) == "table" and #B32.base32Decode("") == 0,
+      "b32: pusty tekst daje pusta tablice")
+    assert(B32.enc2("1") == nil and B32.enc2(-1) == nil and B32.enc2(1.5) == nil,
+      "b32: enc2 odrzuca typ, ujemny zakres i ulamek")
+    assert(B32.dec2(nil) == nil and B32.dec2("A") == nil and B32.dec2("1A") == nil,
+      "b32: dec2 odrzuca typ, dlugosc i zly pierwszy znak")
+
+    assert(#HKDF.expand(keysTV2.prk, {}, 0) == 0,
+      "hkdf: zerowa dlugosc daje pusty OKM")
+    assert(b2h(HMAC.mac({}, {})) == "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad",
+      "hmac: pusty klucz i komunikat zgodne z RFC 2104")
+    assert(b2h(SHA256.digest(strBytes(string.rep("a", 55))))
+      == "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318",
+      "sha256: 55 bajtow pomija petle zer paddingu")
+
+    assert(AESGCM.open({}, {}, {}, {}) == nil,
+      "aes-gcm: dane krotsze niz tag sa odrzucane przed obliczeniami")
+    local function getUpvalue(fn, wanted)
+      for i = 1, math.huge do
+        local name, value = debug.getupvalue(fn, i)
+        if not name then return nil end
+        if name == wanted then return value end
+      end
+    end
+    local ghash = assert(getUpvalue(AESGCM.seal, "ghash"))
+    local bytesToWords = assert(getUpvalue(ghash, "bytesToWords"))
+    local padded = bytesToWords({ 0x12 })
+    assert(#padded == 4 and padded[1] == 0x12000000
+      and padded[2] == 0 and padded[3] == 0 and padded[4] == 0,
+      "aes-gcm: bytesToWords dopelnia krotki blok zerami")
+
+    assert(X25519.bytes2hex(X25519.hex2bytes("00a5ff")) == "00a5ff",
+      "x25519: pomocnicze konwersje hex zachowuja bajty")
+    assert(#X25519.hex2bytes("") == 0 and #X25519.bytes2hex({}) == 0
+      and X25519.bytes2hex({}) == "",
+      "x25519: pomocnicze konwersje obsluguja puste wejscie")
+  end
+
   -- ===== utf8: walidacja scisla =====
   do
     local good = {

@@ -116,14 +116,16 @@ def instrument_source(rel, source, start_id=1):
     # Wyłącznie proste stałe najwyższego poziomu. Ponowne przypisanie lub
     # przesłonięcie nazwy w jakimkolwiek miejscu wyklucza dowodzenie zakresu.
     assignments = defaultdict(int)
+    parents = {}
 
-    def scan_assignments(node):
+    def scan_assignments(node, parent=None):
         if isinstance(node, list):
             for item in node:
-                scan_assignments(item)
+                scan_assignments(item, parent)
             return
         if not isinstance(node, Node):
             return
+        parents[id(node)] = parent
         name = type(node).__name__
         targets = []
         if name in ("Assign", "LocalAssign"):
@@ -137,7 +139,7 @@ def instrument_source(rel, source, start_id=1):
                 assignments[target.id] += 1
         for key, value in node.__dict__.items():
             if key not in ("_first_token", "_last_token", "comments") and isinstance(value, (list, Node)):
-                scan_assignments(value)
+                scan_assignments(value, node)
 
     scan_assignments(tree)
     constants = {}
@@ -166,13 +168,107 @@ def instrument_source(rel, source, start_id=1):
             return len(value) if isinstance(value, bytes) else None
         return None
 
+    def add_bound(left, right):
+        return None if left is None or right is None else left + right
+
+    def sub_bound(left, right):
+        return None if left is None or right is None else left - right
+
+    def enclosing_length_loop(node, name):
+        current = node
+        while id(current) in parents:
+            current = parents[id(current)]
+            if (type(current).__name__ == "Fornum"
+                    and type(current.target).__name__ == "Name"
+                    and current.target.id == name
+                    and type(current.stop).__name__ == "ULengthOP"
+                    and type(current.stop.operand).__name__ == "Name"):
+                return current.stop.operand.id
+        return None
+
+    def number_range(node, environment, location):
+        value = constant_number(node)
+        if value is not None:
+            return value, value
+        if not isinstance(node, Node):
+            return None, None
+        name = type(node).__name__
+        if name == "Name":
+            return environment.get(node.id, (None, None))
+        if name == "ULengthOP":
+            return 0, None
+        if name in ("AddOp", "SubOp"):
+            left = number_range(node.left, environment, location)
+            right = number_range(node.right, environment, location)
+            if name == "AddOp":
+                return add_bound(left[0], right[0]), add_bound(left[1], right[1])
+            # W ciele `for i = 1, #t` zachodzi i <= #t. To wystarcza
+            # do dowodu #t - i >= 0 bez znajomości rozmiaru tabeli.
+            if (type(node.left).__name__ == "ULengthOP"
+                    and type(node.left.operand).__name__ == "Name"
+                    and type(node.right).__name__ == "Name"
+                    and enclosing_length_loop(location, node.right.id)
+                    == node.left.operand.id):
+                return 0, None
+            return sub_bound(left[0], right[1]), sub_bound(left[1], right[0])
+        if name == "ModOp":
+            divisor = constant_number(node.right)
+            if divisor is not None and divisor > 0:
+                return 0, divisor - 1
+            return None, None
+        if (name == "Call" and type(node.func).__name__ == "Index"
+                and type(node.func.value).__name__ == "Name"
+                and node.func.value.id == "math"
+                and type(node.func.idx).__name__ == "Name"
+                and node.func.idx.id == "min"):
+            arguments = [number_range(argument, environment, location)
+                         for argument in node.args]
+            if not arguments or any(lower is None for lower, _ in arguments):
+                lower = None
+            else:
+                lower = min(lower for lower, _ in arguments)
+            upper = (min(upper for _, upper in arguments)
+                     if arguments and all(upper is not None for _, upper in arguments)
+                     else None)
+            return lower, upper
+        return None, None
+
+    def ranges_before(node):
+        environment = {}
+        current = node
+        while id(current) in parents:
+            parent = parents[id(current)]
+            if type(parent).__name__ != "Block":
+                current = parent
+                continue
+            for statement in parent.body:
+                if statement is current:
+                    return environment
+                if type(statement).__name__ not in ("Assign", "LocalAssign"):
+                    continue
+                names = [target.id for target in statement.targets
+                         if type(target).__name__ == "Name"]
+                if len(names) != len(statement.targets):
+                    continue
+                if len(names) == 1 and len(statement.values) == 1:
+                    environment[names[0]] = number_range(
+                        statement.values[0], environment, statement)
+                else:
+                    for name in names:
+                        environment[name] = (None, None)
+            return environment
+        return environment
+
     def provably_nonempty_fornum(node):
-        start = constant_number(node.start)
-        stop = constant_number(node.stop)
-        step = constant_number(node.step)
-        if start is None or stop is None or step is None or step == 0:
-            return False
-        return start <= stop if step > 0 else start >= stop
+        environment = ranges_before(node)
+        start = number_range(node.start, environment, node)
+        stop = number_range(node.stop, environment, node)
+        step = number_range(node.step, environment, node) if node.step else (1, 1)
+        if step[0] is not None and step[0] > 0:
+            return start[1] is not None and stop[0] is not None and start[1] <= stop[0]
+        if step[1] is not None and step[1] < 0:
+            return start[0] is not None and stop[1] is not None and start[0] >= stop[1]
+        return False
 
     def visit(node, logic_depth=0):
         if node is None:
