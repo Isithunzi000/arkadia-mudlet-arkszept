@@ -4897,3 +4897,75 @@ i 5848/8398 gałęzi (69.64%), `complete=false`, z pełnymi trzema metrykami dla
 Produkt `src`, opublikowany raport i wersja 1.3.1 pozostają bez zmian. Nie dodano wykluczeń,
 nie zmieniono liczników ręcznie i nie utworzono nowego wydania. Narzędzie automatyzuje dowody,
 ale nie zamyka MP-01 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu.
+
+## §120 — Jawne i błędne nogi multicastu (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `ee953f20a7d347baf1c75b975439d802ac6e1792`
+z zielonymi kontrolami `Tests` i `Validate XML`. Rozszerzono wyłącznie
+`tests/lua/test_ui_composer_multicast.lua`. Trzy nowe scenariusze wywołują publiczne
+`logic.sendMulticast` na rzeczywistych, sparowanych kontaktach: dostarczenie jawnej nogi
+z ustawionym `plain`, mieszany wynik z odmową form jawnej i szyfrowanej nogi oraz jednym
+odbiorcą niesparowanym, a także odmowę niepoprawnego UTF-8 przed transportem. Asercje
+sprawdzają wynik całego wpisu, wyniki i powody poszczególnych nóg, status zbiorczy,
+dokładne komendy do gry oraz brak transportu dla błędnego UTF-8.
+
+Początkowe samodzielne wywołanie `assert(loadfile(...))()` wykonywało jedynie chunk i nie
+wywoływało zwróconej funkcji scenariuszy. Jego RC=0 odrzucono jako dowód. Właściwe wywołanie
+ma postać `local runner = assert(loadfile(...))(); runner()`. Na nim baza przed mutacjami
+miała RC=0, cztery kontrolne mutacje zakończyły się RC=1 z właściwymi podpisami, a baza po
+mutacjach ponownie RC=0. Mutacje objęły zmianę `plain` na `false`, ominięcie odmowy form
+jawnej nogi, usunięcie błędnych nóg ze statusu zbiorczego i zaakceptowanie niepoprawnego
+UTF-8. `logic.lua` przywrócono bajtowo; jego SHA-256 pozostaje
+`d572778101c699c5795fc797937044f4a94e77cb3b36c23d4b86a640f6c15994`.
+Test ma 11004 B i SHA-256 `9db1b4ea2e991c5329be13ba32548aed2fe26b11e9937fb1ad6eee78d394b99c`.
+Pełny zestaw bez instrumentacji przechodzi 62/62 plików Lua i 250/250 stanowisk fixture.
+
+Końcowy pomiar PID 109813 ma RC=0, 62/62 plików Lua, 250/250 stanowisk fixture, SAS 1/1
+i dwa niepuste pliki liczników. Niezależne `validate` przeszło bez zmiany podsumowania.
+Surowy wynik to 7295/8131 linii, 891/1001 funkcji i 5732/8398 gałęzi. Pierwsze scalanie
+odrzucono przed zapisem, ponieważ wybrany agregat nie odpowiadał skrótowi trafień
+opublikowanego raportu. Powtórzone scalanie użyło agregatu zgodnego z raportem o SHA-256
+`b48e47f792b526dcc500e66ad2e539cbee6595d8979b5e66b7217449f2b2c33a`.
+Odwzorowano 13331 miejsc, bez zmian źródeł, miejsc usuniętych ani nowych niezmapowanych.
+Nie ma regresji; powtórzenie scalenia z identycznym wynikiem przeszło bez zmiany bajtów.
+
+Partia dodaje 27 objętych linii i 20 wyników gałęzi, wszystkie w `logic.lua`; metryki
+pozostałych plików są niezmienione. Wynik scalony to 7431/8131 linii (91.39%),
+912/1001 funkcji (91.11%) i 5868/8398 gałęzi (69.87%), `complete=false`.
+Pełne trzy metryki mają 2/35 plików. Aktualne `logic.lua`: 1055/1209 linii,
+89/98 funkcji i 884/1366 gałęzi. W zakresie 1448–1505 nie pozostała żadna nieobjęta
+linia, lecz pozostają trzy wyniki gałęzi przy linii 1475 dla wejścia bez celownika.
+Próbny scenariusz `dative=nil` zakończył się RC=1, ponieważ produktowe `gateForms`
+blokuje wysyłkę przed fallbackiem. Scenariusz cofnięto, nie obejmowano bramki atrapą
+i nie zmieniano produktu dla samego pokrycia. Rejestr ma 3319 otwartych braków.
+
+Raport `docs/POKRYCIE-EE953F20-LUA.json` ma 410297 B i SHA-256
+`27f6970eefd5e14963bc02c55babe1030a011d6077b4440365995d96550253c2`.
+Nie zmieniono liczników ręcznie, nie dodano wykluczeń i nie zmieniono produktu ani manifestu.
+Raport nie zamyka MP-01 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu. Wersja pozostaje
+1.3.1; nie utworzono tagu ani nowego wydania.
+
+## §121 — Odczyt źródeł wymagań w kontroli MP00 (2026-11-26)
+
+Końcowe kontrole partii §120 dwukrotnie zatrzymały pełny zestaw Node na losowym
+wymaganiu: najpierw `MP-PARITY-033`, potem `MP-PARITY-113`. Oba komunikaty wskazywały
+nieobecność `docs/PARITY-v1.json`, mimo że plik istniał, a izolowana kontrola inwentaryzacji
+przechodziła 6/6. Dodatkowa sonda wykonała 4540 sprawdzeń `existsSync` dla 227 wymagań
+i zarejestrowała trzy fałszywe wyniki `false`: dwukrotnie `docs/PARITY-v1.json` i raz
+`docs/UI-MUDLET.md`. Nie zmieniono wymagań ani produktu i nie uznano tych przebiegów za zielone.
+
+Kontrola `tests/node/mp00_inventory.test.mjs` nie wykonuje już 227 powtarzanych sprawdzeń
+istnienia. Zbiera unikalne ścieżki źródeł i każdy dokument odczytuje raz przez `readFileSync`.
+Brak lub brak możliwości odczytu nadal zatrzymuje test. W izolowanej kopii baza przed kontrolą
+negatywną miała RC=0, celowo nieistniejące źródło dało RC=1 z właściwą ścieżką, a przywrócona
+macierz ponownie RC=0. Macierz przywrócono bajtowo. Po poprawce izolowana kontrola przechodzi
+6/6, a pełny zestaw Node 24 przechodzi 72/72 z RC=0.
+
+Końcowe kontrole obu partii obejmują także higienę, generowany i zwalidowany XML, Lua 62/62,
+250/250 stanowisk fixture, Python 69 testów z jednym planowanym pominięciem oraz dwa identyczne
+buildy `.mpackage`. Paczka ma SHA-256
+`616ac22a2182a9037a3748e1bcf4522ffb38bd71e544fce52323f6eaa3dd8245`, XML ma SHA-256
+`f11c933fb0f2ba3b346116cea0900468181fad6fca3e350e7f9313f9a4be1c39`, a inspekcja potwierdza
+70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Zmiany dotyczą wyłącznie testów,
+raportu pokrycia i dokumentacji; produkt oraz wersja 1.3.1 pozostają bez zmian. Nie utworzono
+tagu ani wydania i nie uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych.

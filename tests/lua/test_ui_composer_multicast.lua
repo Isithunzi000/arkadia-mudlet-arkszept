@@ -48,6 +48,7 @@ end
 local ui = loaded.ui
 local wire = loaded.wire
 local wiring = loaded.wiring
+local logic = loaded.logic
 
 local function contains(text, needle, message)
   assert(string.find(text, needle, 1, true) ~= nil,
@@ -210,6 +211,67 @@ local function t_escape_layers(host)
   assert(handled == false, "zwykly klawisz nie jest konsumowany przez Escape")
 end
 
+local function t_plain_leg_success(host)
+  local plain = pairedWorld("Mcprobeplainok", 184)
+  plain.encryptOut = false
+  local result = logic.sendMulticast(host, "Synthetic plain multicast", { plain.name })
+  assert(result.ok and result.entry.status == "delivered",
+    "jawna noga konczy caly multicast jako delivered")
+  assert(#result.entry.recipients == 1
+    and result.entry.recipients[1].status == "delivered"
+    and result.entry.recipients[1].plain == true,
+    "jawna noga zapisuje dostarczenie i znacznik plain")
+  contains(ui.status.text, "Wysłano do 1 odbiorców",
+    "wynik bez pominietych i bledow ma zwykly status")
+  local sent = stub.state().sends[#stub.state().sends]
+  assert(sent.cmd == "szepnij mcprobeplainok Synthetic plain multicast"
+    and sent.show == false,
+    "jawna noga wysyla tekst przez gre bez wlasnego echa")
+end
+
+local function t_mixed_leg_outcomes(host, unpaired)
+  local plainMissing = pairedWorld("Mcprobeplainbad", 185)
+  plainMissing.encryptOut = false
+  plainMissing.dative = ""
+  local plainOk = pairedWorld("Mcprobeplainmix", 186)
+  plainOk.encryptOut = false
+  local encryptedMissing = pairedWorld("Mcprobegatebad", 187)
+  encryptedMissing.dative = ""
+
+  local result = logic.sendMulticast(host, "Synthetic mixed multicast", {
+    plainMissing.name, plainOk.name, encryptedMissing.name, unpaired.name,
+  })
+  assert(result.ok and #result.skipped == 1
+    and result.skipped[1].reason == "niesparowany",
+    "mieszany multicast zwraca jednego pominietego odbiorce")
+  local legs = result.entry.recipients
+  assert(legs[1].status == "failed" and legs[1].reason
+    and legs[2].status == "delivered" and legs[2].plain == true
+    and legs[3].status == "failed" and legs[3].reason == "zła forma",
+    "kazda noga zachowuje wlasny wynik i powod")
+  assert(result.entry.status == "failed",
+    "obecnosc blednej nogi ustawia wynik calego wpisu")
+  contains(ui.status.text, "Pominięto:",
+    "status zbiorczy zawiera pominietych odbiorcow")
+  contains(ui.status.text, "Niedoręczono:",
+    "status zbiorczy zawiera bledne nogi")
+end
+
+local function t_invalid_utf8_leg(host)
+  local contact = pairedWorld("Mcprobeutfbad", 188)
+  local sendsBefore = #stub.state().sends
+  local result = logic.sendMulticast(host, "Synthetic invalid UTF-8: \255", { contact.name })
+  assert(result.ok and result.entry.status == "failed",
+    "blad UTF-8 konczy noge i wpis jako failed")
+  assert(result.entry.recipients[1].status == "failed"
+    and result.entry.recipients[1].reason == "Błąd kodowania UTF-8",
+    "blad UTF-8 ma jawny powod przed szyfrowaniem")
+  assert(#stub.state().sends == sendsBefore,
+    "blad UTF-8 nie uruchamia transportu")
+  contains(ui.status.text, "Błąd kodowania UTF-8",
+    "status zbiorczy pokazuje blad UTF-8")
+end
+
 return function()
   local host = pairedWorld("Mcprobealfa", 181)
   local beta = pairedWorld("Mcprobebeta", 182)
@@ -219,4 +281,7 @@ return function()
   t_picker_render_and_send(host, beta, gamma, unpaired)
   t_empty_and_telepathy(host, beta)
   t_escape_layers(host)
+  t_plain_leg_success(host)
+  t_mixed_leg_outcomes(host, unpaired)
+  t_invalid_utf8_leg(host)
 end

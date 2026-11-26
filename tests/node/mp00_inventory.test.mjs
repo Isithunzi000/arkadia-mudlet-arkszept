@@ -54,6 +54,7 @@ test("MP00: kazde wymaganie ma identyfikator, zrodlo, klase i status", () => {
   assert.equal(matrix.norm.wwwCommit, "22035f5da6dbf7b20893a30ffcddf76d66f41d42");
   assert.equal(matrix.norm.dargothCommit, "0e9633767e86ec373dd817a87a19046a5f80e6e8");
   const ids = new Set();
+  const sourceFiles = new Set();
   const statuses = new Set(["open", "in-progress", "verified", "physical-open"]);
   const classes = new Set(["positive", "negative", "race", "restart", "native", "interop", "physical", "audit"]);
   for (const item of matrix.requirements) {
@@ -62,13 +63,16 @@ test("MP00: kazde wymaganie ma identyfikator, zrodlo, klase i status", () => {
     ids.add(item.id);
     assert.ok(item.source.includes("#"), item.id);
     const sourceFile = item.source.split("#", 1)[0];
-    assert.ok(existsSync(join(ROOT, sourceFile)), `${item.id}: ${sourceFile}`);
+    sourceFiles.add(sourceFile);
     assert.ok(item.surface.length > 0, item.id);
     assert.ok(Array.isArray(item.testClasses) && item.testClasses.length > 0, item.id);
     for (const kind of item.testClasses) assert.ok(classes.has(kind), `${item.id}: ${kind}`);
     assert.ok(statuses.has(item.status), item.id);
     assert.ok(Array.isArray(item.evidence), item.id);
     assert.equal(typeof item.physical, "boolean", item.id);
+  }
+  for (const sourceFile of sourceFiles) {
+    assert.doesNotThrow(() => readFileSync(join(ROOT, sourceFile)), sourceFile);
   }
   for (const id of [
     "MP-COVERAGE-001", "MP-COVERAGE-002", "MP-COVERAGE-003",
