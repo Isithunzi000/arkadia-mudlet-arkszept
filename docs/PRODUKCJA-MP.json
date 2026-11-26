@@ -1988,6 +1988,16 @@
       "sha256": "88948b544ee55efa54ebb86efc14b3c6a8997eb6d8e223dbf8685024a23e5d73"
     },
     {
+      "bytes": 20677,
+      "coverageRequired": false,
+      "exclusionReason": "not owned executable runtime source",
+      "language": "Python",
+      "path": "scripts/coverage_batch.py",
+      "platform": "build-host",
+      "role": "build-tool",
+      "sha256": "4bde9c96e4db7236366c727168559219de55a0bea35eafb28ed490b3fff4a08b"
+    },
+    {
       "bytes": 22069,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",

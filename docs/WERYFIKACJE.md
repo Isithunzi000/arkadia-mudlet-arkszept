@@ -4855,3 +4855,45 @@ Odtwarzalny rejestr roboczy zawiera 3366 otwartych braków.
 Nie zmieniono liczników ręcznie i nie dodano wykluczeń. Raport nie zamyka MP-01 ani MP-08,
 nie dowodzi 100% parytetu i nie zastępuje pomiaru natywnego Windows/macOS/Linux, pełnej
 macierzy ani fizycznych F9B. Wersja pozostaje 1.3.1; nie utworzono nowego wydania.
+
+
+## §119 — Automatyzacja pomiaru i scalania pokrycia (2026-11-26)
+
+Punktem wyjścia był zdalny `main` `63c23c5e784f2e8cbe45bb48dbad33a9b6160a8e`.
+Dodano `scripts/coverage_batch.py`, jedno narzędzie z poleceniami `measure`, `validate`
+i `merge`. Nie zawiera ono stałych identyfikatorów commitów, ścieżek partii, oczekiwanych
+delt ani liczby odwzorowań. `measure` sprawdza Node 24, Lua 5.1 i zależności przed
+utworzeniem wyników, nie usuwa istniejących dowodów i po pomiarze wykonuje pełną walidację.
+`validate` wymaga RC=0, 62/62 plików Lua, 250/250 stanowisk fixture, SAS 1/1, dwóch
+niepustych plików liczników oraz zgodności raportu z licznikami. `merge` odwzorowuje miejsca
+strukturalnie bez identyfikatorów, odrzuca regresje, przechowuje trafienia usuniętych miejsc
+osobno i zapisuje wszystkie wyniki atomowo oraz idempotentnie. Ponowienie z identycznym
+wynikiem przechodzi bez zmian, a istniejąca inna treść zatrzymuje zapis.
+
+Testy w `tests/test_coverage_batch.py` obejmują poprawny i niepełny pomiar, puste liczniki,
+ochronę starych dowodów, kontrolę środowiska przed utworzeniem artefaktów, strukturalne
+odwzorowanie, idempotentne scalanie oraz rozdzielenie trafień usuniętych miejsc. Przed
+implementacją trzy pierwsze testy kończyły się niepowodzeniem z powodu braku narzędzia,
+dwa testy scalania z powodu braku polecenia `merge`, a test środowiska wykazał brak kontroli
+`lua5.1` przed utworzeniem logu. Po poprawkach wszystkie 6 testów przechodzi. Kontrola MP00
+przed dodaniem wpisu manifestu miała 5 zaliczonych i 1 niezaliczony test; po dodaniu wpisu
+cały zestaw MP00 przechodzi 6/6. Skrypt ma 20677 B i SHA-256
+`4bde9c96e4db7236366c727168559219de55a0bea35eafb28ed490b3fff4a08b`.
+
+Pierwszy rzeczywisty pomiar odrzucono z RC=1 z powodu braku interpretera Lua; drugi odrzucono
+bez RC, z częściowym logiem i bez kompletu wyników. Oba przebiegi zachowano i nie użyto ich
+danych. Trzeci, niezależny pomiar zakończył się RC=0, 62/62 plików Lua, 250/250 stanowisk
+fixture, SAS 1/1 i dwoma niepustymi plikami liczników. Ponowne `validate` przeszło bez zmiany
+podsumowania. Surowy wynik to 7268/8131 linii, 891/1001 funkcji i 5712/8398 gałęzi.
+
+Rzeczywiste scalanie odtworzyło bajtowo raport `docs/POKRYCIE-E7B82D34-LUA.json`: 415743 B,
+SHA-256 `b48e47f792b526dcc500e66ad2e539cbee6595d8979b5e66b7217449f2b2c33a`,
+13331 odwzorowanych miejsc, 3366 otwartych braków i zero regresji. Niezależny, powtórzony
+pomiar po scaleniu dał identyczne `files`, `summary` i wszystkie 3366 wpisów rejestru braków.
+Różni się wyłącznie `hitsSha256`, dlatego zachowano wcześniejszy raport bez nadpisywania.
+Wynik pokrycia pozostaje 7404/8131 linii (91.06%), 912/1001 funkcji (91.11%)
+i 5848/8398 gałęzi (69.64%), `complete=false`, z pełnymi trzema metrykami dla 2/35 plików.
+
+Produkt `src`, opublikowany raport i wersja 1.3.1 pozostają bez zmian. Nie dodano wykluczeń,
+nie zmieniono liczników ręcznie i nie utworzono nowego wydania. Narzędzie automatyzuje dowody,
+ale nie zamyka MP-01 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu.
