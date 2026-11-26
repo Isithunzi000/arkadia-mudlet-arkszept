@@ -5143,3 +5143,46 @@ potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie 
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Raport nie zamyka MP-01 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
 nie utworzono tagu ani nowego wydania.
+
+
+## §125 — Roboczy pomiar fokusowy wybranych testów (2026-11-27)
+
+Dodano generyczne polecenie `coverage_batch.py focus`, które uruchamia wyłącznie jawnie
+wskazane, istniejące pliki `tests/lua/test_*.lua` i raportuje wskazane pliki produktu. Nie
+zawiera stałych ścieżek żadnej partii ani osobnego mechanizmu scalania. Wynik trafia do nowego
+katalogu, ma `status=focus`, `complete=false` i `mergeEligible=false`; publikacyjne `merge`
+odrzuca je przed odczytem pozostałych danych wejściowych. Narzędzie odmawia nadpisania
+istniejącego katalogu, logu, pliku RC lub podsumowania. Nie zastępuje to końcowego
+`measure -> validate -> merge` i nie zmienia raportu publikacyjnego.
+
+Dwa nowe testy wykorzystują minimalne, rzeczywiste drzewo Lua oraz pełną instrumentację.
+Sprawdzają wykonanie tylko wybranego testu, obecność drugiego, celowo błędnego testu bez jego
+uruchomienia, oznaczenie wyniku jako roboczego, zakaz scalenia, ochronę istniejących dowodów
+oraz odrzucenie nieistniejących i zewnętrznych ścieżek przed utworzeniem artefaktów. Na
+niezmienionym narzędziu oba zakończyły się lokalnie RC=2 z podpisem `invalid choice: 'focus'`.
+Po implementacji oba przechodzą, a pełny `tests.test_coverage_batch` ma 8/8 zielonych testów.
+
+Trzy kontrolne mutacje zakończyły się RC=1 z oczekiwanymi podpisami: uruchomienie
+niewybranego testu, usunięcie zakazu scalenia wyniku `focus` oraz usunięcie ochrony istniejących
+wyników. Baza przed i po serii miała RC=0, a oba zmieniane pliki przywrócono bajtowo. Dowody
+zapisano w `focus-tool/mutations/`. Skrypt `scripts/coverage_batch.py` ma SHA-256
+`79444865bb8dedd10565153ddf6050fb90e6f321adfc63fcb4e633e382685b11`, a
+`tests/test_coverage_batch.py` ma SHA-256
+`0a5d4b7e877b868d99a7864af56cb8346e01ac35d8616108a748fefcfc6beca7`.
+
+Kontrola na rzeczywistym `tests/lua/test_crypto.lua` zakończyła się RC=0 i wykonała tylko ten
+plik. Roboczy wynik dla sześciu wskazanych modułów nie został zwalidowany jako pełny pomiar,
+scalony ani zapisany w `docs/POKRYCIE-*`.
+
+Pierwsza pełna seria kontroli wykryła nieaktualny wpis `scripts/coverage_batch.py` w manifeście:
+71/72 testów Node przeszło, a kontrola inwentarza zgłosiła różnicę rozmiaru. Po uzupełnieniu
+wyłącznie pól `bytes` i `sha256` powtórzono wszystkie kontrole. Manifest ma 67514 B i SHA-256
+`3dc23ed480e58e255a3f687f4740fb8d4c6715a2d9d4a62a55010bbaa40a14b8`. Końcowa seria
+przechodzi: higiena 538 plików, XML, Lua 62/62, fixture 250/250, Node 24 72/72 oraz Python
+71 testów z jednym planowanym pominięciem. Dwa buildy `.mpackage` są identyczne; paczka ma
+SHA-256 `600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XML
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Inspekcja potwierdza
+70 plików helpera, manifest SHA-256 i bity POSIX.
+
+Nie zmieniono produktu, wersji, tagu ani wydania. Nie uruchamiano lokalnych pełnych macierzy
+natywnych ani przeglądarkowych.

@@ -5,7 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -214,6 +214,118 @@ def site_signature(cov, site):
     return cov.canonical_json({key: value for key, value in site.items() if key != "id"})
 
 
+def focus(args):
+    """Wykonuje wyłącznie wskazane testy; wynik nie jest dowodem publikacyjnym."""
+    output = args.output.resolve()
+    protected = (output, args.log, args.rc, args.summary)
+    for path in protected:
+        if path.exists():
+            raise BatchError(f"wynik lub dowód już istnieje: {path}")
+    root = args.root.resolve()
+    coverage_script = root / "scripts" / "lua_coverage.py"
+    if not coverage_script.is_file():
+        raise BatchError("brak scripts/lua_coverage.py we wskazanym katalogu")
+    if shutil.which("lua5.1") is None:
+        raise BatchError("brak lua5.1 w PATH; pomiar nie został uruchomiony")
+
+    def relative_inputs(values, prefix, label):
+        if not values:
+            raise BatchError(f"wymagany co najmniej jeden {label}")
+        result = []
+        for value in values:
+            path = PurePosixPath(value)
+            if (path.is_absolute() or ".." in path.parts or not path.parts
+                    or path.parts[0] != prefix[0]
+                    or list(path.parts[:len(prefix)]) != list(prefix)):
+                raise BatchError(f"nieprawidłowy {label}: {value}")
+            if not (root / Path(*path.parts)).is_file():
+                raise BatchError(f"nieprawidłowy {label}: {value}")
+            normalized = path.as_posix()
+            if normalized in result:
+                raise BatchError(f"powtórzony {label}: {value}")
+            result.append(normalized)
+        return sorted(result)
+
+    tests = relative_inputs(args.test, ("tests", "lua"), "test fokusowy")
+    for test in tests:
+        if not PurePosixPath(test).name.startswith("test_") or not test.endswith(".lua"):
+            raise BatchError(f"nieprawidłowy test fokusowy: {test}")
+    sources = relative_inputs(args.source, ("src",), "plik fokusowy")
+    cov = load_coverage(root)
+    manifest = read_json(root / "docs" / "PRODUKCJA-MP.json")
+    required = {item["path"] for item in manifest["files"]
+                if item.get("coverageRequired") and item.get("language") == "Lua"}
+    for source in sources:
+        if source not in required:
+            raise BatchError(f"plik fokusowy nie wymaga pokrycia Lua: {source}")
+
+    static = cov.prepare(root, manifest, output)
+    (output / "hits").mkdir()
+    args.log.parent.mkdir(parents=True, exist_ok=True)
+    snippet = (
+        "local p=assert(os.getenv('ARKSZEPT_FOCUS_TEST'));"
+        "local ok,r=pcall(assert(loadfile(p)));"
+        "if ok and type(r)=='function' then ok,r=pcall(r) end;"
+        "if _G.__cov_flush then _G.__cov_flush() end;"
+        "if not ok then error(r,0) end"
+    )
+    env = os.environ.copy()
+    env["LUA_INIT"] = "@" + str(root / "scripts" / "lua_coverage_runtime.lua")
+    env["ARKSZEPT_COVERAGE_ROOT"] = str(root)
+    env["ARKSZEPT_COVERAGE_INSTRUMENTED"] = str(output / "instrumented")
+    env["ARKSZEPT_COVERAGE_OUT"] = str(output / "hits")
+    with args.log.open("x", encoding="utf-8") as log:
+        for test in tests:
+            log.write("FOCUS TEST " + test + "\n")
+            log.flush()
+            completed = subprocess.run(
+                ["lua5.1", "-e", snippet], cwd=root,
+                env=dict(env, ARKSZEPT_FOCUS_TEST=test),
+                text=True, stdout=log, stderr=subprocess.STDOUT)
+            log.write(f"FOCUS RC {completed.returncode} {test}\n")
+            log.flush()
+            if completed.returncode != 0:
+                args.rc.write_text(str(completed.returncode) + "\n", encoding="ascii")
+                raise BatchError(f"test fokusowy nie przeszedł: {test}; szczegóły: {args.log}")
+    args.rc.write_text("0\n", encoding="ascii")
+
+    hit_paths = sorted((output / "hits").glob("*.json"))
+    if not hit_paths:
+        raise BatchError("pomiar fokusowy nie utworzył liczników")
+    raw_hits = cov.aggregate_hit_files(hit_paths)
+    measured = cov.build_report(manifest, static, raw_hits)
+    measured["measurementKind"] = "focus"
+    measured["mergeEligible"] = False
+    measured["selectedTests"] = tests
+    measured["selectedSources"] = sources
+    cov.validate_report(manifest, static, measured, require_complete=False)
+    write_json(output / "lua-report.json", measured)
+    metrics = {}
+    for record in measured["files"]:
+        if record["path"] in sources:
+            metrics[record["path"]] = {
+                key: {"covered": record["metrics"][key]["covered"],
+                      "total": record["metrics"][key]["total"]}
+                for key in ("lines", "functions", "branches")
+            }
+    summary = {
+        "schemaVersion": 1,
+        "status": "focus",
+        "complete": False,
+        "mergeEligible": False,
+        "root": str(root),
+        "run": str(output),
+        "selectedTests": tests,
+        "selectedSources": sources,
+        "metrics": metrics,
+        "rawReportSha256": hashlib.sha256((output / "lua-report.json").read_bytes()).hexdigest(),
+    }
+    write_json(args.summary, summary)
+    print(json.dumps({"status": "focus", "mergeEligible": False, "metrics": metrics},
+                     ensure_ascii=False, sort_keys=True))
+    return summary
+
+
 def site_description(path, site, id_key="id"):
     return {
         "path": path, id_key: site["id"], "line": site["line"], "kind": site["kind"],
@@ -270,6 +382,8 @@ def merge_reports(args):
     cov = load_coverage(root)
     manifest = read_json(root / "docs" / "PRODUKCJA-MP.json")
     measurement = read_json(args.current_summary)
+    if measurement.get("status") == "focus" or measurement.get("mergeEligible") is False:
+        raise BatchError("nie można scalić roboczego pomiaru focus")
     if measurement.get("schemaVersion") != 1 or measurement.get("status") != "ok":
         raise BatchError("bieżący pomiar nie ma zatwierdzonego podsumowania")
     if measurement.get("root") != str(root):
@@ -429,6 +543,14 @@ def main():
     add_validation_arguments(measure_parser, summary_required=False)
     measure_parser.add_argument("--output", type=Path, required=True)
     measure_parser.add_argument("--node")
+    focus_parser = sub.add_parser("focus")
+    focus_parser.add_argument("--root", type=Path, default=Path.cwd())
+    focus_parser.add_argument("--output", type=Path, required=True)
+    focus_parser.add_argument("--log", type=Path, required=True)
+    focus_parser.add_argument("--rc", type=Path, required=True)
+    focus_parser.add_argument("--summary", type=Path, required=True)
+    focus_parser.add_argument("--test", action="append", required=True)
+    focus_parser.add_argument("--source", action="append", required=True)
     merge_parser = sub.add_parser("merge")
     merge_parser.add_argument("--root", type=Path, default=ROOT)
     merge_parser.add_argument("--previous-static", type=Path, required=True)
@@ -446,6 +568,8 @@ def main():
             result = validate_measurement(args)
         elif args.command == "measure":
             result = measure(args)
+        elif args.command == "focus":
+            result = focus(args)
         else:
             result = merge_reports(args)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))

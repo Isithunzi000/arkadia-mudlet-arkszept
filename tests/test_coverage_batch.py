@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -256,6 +257,135 @@ class CoverageBatchMeasurementTests(unittest.TestCase):
         self.assertEqual(set(removed_hits), removed_ids)
         aggregate = json.loads((output / "hits-aggregate.json").read_text())["hits"]
         self.assertTrue(removed_ids.isdisjoint(aggregate))
+
+
+    def run_batch(self, root, *args, check=True):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *map(str, args)],
+            cwd=root, text=True, capture_output=True, check=check,
+        )
+
+    def focus_root(self, root):
+        """Minimalne, rzeczywiste repozytorium Lua do pomiaru roboczego."""
+        (root / "scripts").mkdir(parents=True)
+        (root / "docs").mkdir()
+        (root / "src").mkdir()
+        (root / "tests" / "lua").mkdir(parents=True)
+        for name in ("lua_coverage.py", "lua_coverage_runtime.lua"):
+            shutil.copy2(SCRIPT.parent / name, root / "scripts" / name)
+        source = root / "src" / "demo.lua"
+        source.write_text(
+            "local M = {}\n"
+            "function M.pick(value)\n"
+            "  if value then return 1 end\n"
+            "  return 2\n"
+            "end\n"
+            "return M\n",
+            encoding="utf-8",
+        )
+        (root / "tests" / "lua" / "test_demo.lua").write_text(
+            "local M = assert(loadfile('src/demo.lua'))()\n"
+            "assert(M.pick(true) == 1)\n",
+            encoding="utf-8",
+        )
+        (root / "tests" / "lua" / "test_unselected.lua").write_text(
+            "error('nie wybrany test nie moze zostac uruchomiony')\n",
+            encoding="utf-8",
+        )
+        (root / "docs" / "PRODUKCJA-MP.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "files": [{
+                "path": "src/demo.lua",
+                "role": "runtime",
+                "language": "Lua",
+                "platform": "mudlet",
+                "coverageRequired": True,
+                "metrics": ["lines", "functions", "branches"],
+                "bytes": len(source.read_bytes()),
+                "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+            }],
+        }), encoding="utf-8")
+
+    def test_focus_runs_only_selected_test_and_is_not_mergeable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.focus_root(root)
+            output = root / "work" / "focus"
+            summary = output / "summary.json"
+            result = self.run_batch(
+                root,
+                "focus",
+                "--root", str(root),
+                "--output", str(output),
+                "--log", str(output / "run.log"),
+                "--rc", str(output / "run.rc"),
+                "--summary", str(summary),
+                "--test", "tests/lua/test_demo.lua",
+                "--source", "src/demo.lua",
+                check=False,
+            )
+            self.assertEqual(0, result.returncode, result.stderr + result.stdout)
+            payload = json.loads(summary.read_text(encoding="utf-8"))
+            self.assertEqual("focus", payload["status"])
+            self.assertFalse(payload["complete"])
+            self.assertFalse(payload["mergeEligible"])
+            self.assertEqual(["tests/lua/test_demo.lua"], payload["selectedTests"])
+            self.assertEqual(["src/demo.lua"], payload["selectedSources"])
+            report = json.loads((output / "lua-report.json").read_text(encoding="utf-8"))
+            self.assertEqual("focus", report["measurementKind"])
+            self.assertFalse(report["mergeEligible"])
+            merge = self.run_batch(
+                root,
+                "merge",
+                "--root", str(root),
+                "--previous-static", str(root / "missing-static.json"),
+                "--previous-hits", str(root / "missing-hits.json"),
+                "--previous-report", str(root / "missing-report.json"),
+                "--current-summary", str(summary),
+                "--output", str(root / "work" / "merged"),
+                "--report-output", str(root / "docs" / "POKRYCIE-LUA.json"),
+                "--gap-register", str(root / "docs" / "BRAKI-LUA.json"),
+                check=False,
+            )
+            self.assertNotEqual(0, merge.returncode)
+            self.assertIn("roboczego pomiaru focus", merge.stderr)
+            self.assertFalse((root / "work" / "merge.rc").exists())
+            again = self.run_batch(
+                root,
+                "focus",
+                "--root", str(root),
+                "--output", str(output),
+                "--log", str(output / "run.log"),
+                "--rc", str(output / "run.rc"),
+                "--summary", str(summary),
+                "--test", "tests/lua/test_demo.lua",
+                "--source", "src/demo.lua",
+                check=False,
+            )
+            self.assertNotEqual(0, again.returncode)
+            self.assertIn("już istnieje", again.stderr)
+
+    def test_focus_rejects_missing_or_outside_test_before_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.focus_root(root)
+            output = root / "work" / "focus"
+            for selected in ("tests/lua/missing.lua", "src/demo.lua"):
+                result = self.run_batch(
+                    root,
+                    "focus",
+                    "--root", str(root),
+                    "--output", str(output),
+                    "--log", str(output / "run.log"),
+                    "--rc", str(output / "run.rc"),
+                    "--summary", str(output / "summary.json"),
+                    "--test", selected,
+                    "--source", "src/demo.lua",
+                    check=False,
+                )
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("test fokusowy", result.stderr)
+                self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":
