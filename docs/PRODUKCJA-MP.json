@@ -1938,14 +1938,14 @@
       "sha256": "f655ff618bd050bc93a60ef5379d50cbc995265b4c3e16b94096a736dd4d5f97"
     },
     {
-      "bytes": 16373,
+      "bytes": 18208,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",
       "language": "Python",
       "path": "scripts/build_mpackage.py",
       "platform": "build-host",
       "role": "build-tool",
-      "sha256": "32aa4409ce2a8adc0269332883f2a70be175a0dc30a895942a58217e9e70b306"
+      "sha256": "7b61a1915a9f58d6ac8a13614961c5eebd8fc00c0108c0dfc35027a745df8965"
     },
     {
       "bytes": 8450,

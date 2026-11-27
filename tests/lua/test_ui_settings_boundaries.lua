@@ -139,6 +139,32 @@ local function t_preferences()
   assert(ui.voiceBindCapture() == false, "przechwytywanie bindu mozna zamknac")
 end
 
+local function t_missing_preference_adapters()
+  local originalLoad, originalSave = _G.loadPrefs, _G.savePrefs
+  local ok, err = pcall(function()
+    _G.loadPrefs = nil
+    _G.savePrefs = nil
+
+    assert(ui.loadVoiceAutoplay() == true,
+      "autoplay bez adaptera pozostaje domyslnie wlaczone")
+    ui.saveVoiceAutoplay(false)
+
+    assert(ui.loadVoicePtt() == false,
+      "PTT bez adaptera pozostaje wylaczone")
+    ui.saveVoicePtt(true)
+
+    assert(ui.loadVoiceBind() == nil,
+      "bind bez adaptera jest niedostepny")
+    ui.saveVoiceBind({ code = "KeyQ" })
+
+    assert(ui.loadEnterSends() == true,
+      "Enter bez adaptera pozostaje domyslnie wysylany")
+    ui.saveEnterSends(false)
+  end)
+  _G.loadPrefs, _G.savePrefs = originalLoad, originalSave
+  assert(ok, err)
+end
+
 local function discardAndRunDeferred()
   local deferred = ui.guardAction()
   assert(type(deferred) == "function", "guard zachowuje odlozona akcje")
@@ -306,6 +332,7 @@ end
 return function()
   t_empty_surface()
   t_preferences()
+  t_missing_preference_adapters()
   local c = wiring.addContact("Probegamma", "probegammy", "probegammie")
   t_menu_settings_and_ttl(c)
   t_bearer_and_counter(c)

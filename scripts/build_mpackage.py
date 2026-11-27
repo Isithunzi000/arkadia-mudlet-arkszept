@@ -52,6 +52,49 @@ ARTIFACTS = {
     "macos-arm64": "arkszept-audio",
     "macos-x86_64": "arkszept-audio",
 }
+REQUIRED_THIRD_PARTY = {
+    "third-party/README.md",
+    "third-party/rebuild.py",
+    "third-party/sources/codec2.tar.gz",
+    "third-party/sources/opus.tar.gz",
+    "third-party/sources/miniaudio/miniaudio.h",
+    "third-party/sources/miniaudio/LICENSE",
+    "third-party/helper/ha0/CMakeLists.txt",
+    "third-party/helper/ha0/arkszept_audio.cpp",
+    "third-party/helper/ha0/fetch_deps.py",
+    "third-party/helper/ha0/dependencies.json",
+    "third-party/licenses/Apache-2.0",
+    "third-party/licenses/Artistic",
+    "third-party/licenses/CC0-1.0",
+    "third-party/licenses/GFDL-1.2",
+    "third-party/licenses/GPL-2",
+    "third-party/licenses/GPL-3",
+    "third-party/licenses/LGPL-3",
+    "third-party/licenses/abseil-copyright",
+    "third-party/licenses/aom-copyright",
+    "third-party/licenses/codec2-COPYING",
+    "third-party/licenses/dav1d-copyright",
+    "third-party/licenses/gcc-runtime-copyright",
+    "third-party/licenses/libavif-copyright",
+    "third-party/licenses/libbsd-copyright",
+    "third-party/licenses/libgav1-copyright",
+    "third-party/licenses/libjpeg-turbo-copyright",
+    "third-party/licenses/libmd-copyright",
+    "third-party/licenses/libpng-copyright",
+    "third-party/licenses/libspng-LICENSE",
+    "third-party/licenses/libvmaf-LICENSE",
+    "third-party/licenses/libyuv-copyright",
+    "third-party/licenses/mingw-w64-runtime-COPYING",
+    "third-party/licenses/miniaudio-LICENSE",
+    "third-party/licenses/opus-COPYING",
+    "third-party/licenses/opus-LICENSE_PLEASE_READ.txt",
+    "third-party/licenses/webp-copyright",
+    "third-party/licenses/x11-copyright",
+    "third-party/licenses/xau-copyright",
+    "third-party/licenses/xcb-copyright",
+    "third-party/licenses/xdmcp-copyright",
+    "third-party/licenses/zlib-copyright",
+}
 
 
 def plugin_version():
@@ -168,17 +211,22 @@ def collect_third_party():
         if path.suffix not in (".cpp", ".h", ".mm", ".py", ".json", ".txt"):
             continue
         entries["third-party/helper/ha0/" + path.name] = (path.read_bytes(), 0o644)
-    required = {
-        "third-party/README.md", "third-party/rebuild.py",
-        "third-party/sources/codec2.tar.gz", "third-party/sources/opus.tar.gz",
-        "third-party/sources/miniaudio/miniaudio.h",
-        "third-party/sources/miniaudio/LICENSE",
-        "third-party/helper/ha0/CMakeLists.txt",
-        "third-party/helper/ha0/arkszept_audio.cpp",
-        "third-party/helper/ha0/fetch_deps.py",
-        "third-party/helper/ha0/dependencies.json",
-    }
-    missing = required - set(entries)
+    missing = REQUIRED_THIRD_PARTY - set(entries)
+    for arcname in sorted(missing):
+        if not arcname.startswith("third-party/licenses/"):
+            continue
+        relative = arcname[len("third-party/"):]
+        path = root / relative
+        if path.is_symlink() or not path.is_file():
+            raise RuntimeError("brak wymaganej licencji: " + relative)
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            raise RuntimeError("nie mozna odczytac wymaganej licencji: " + relative) from exc
+        if not data:
+            raise RuntimeError("pusta wymagana licencja: " + relative)
+        entries[arcname] = (data, 0o644)
+    missing = REQUIRED_THIRD_PARTY - set(entries)
     if missing:
         raise RuntimeError("niekompletny pakiet zrodel: " + ", ".join(sorted(missing)))
     deps = json.loads(entries["third-party/helper/ha0/dependencies.json"][0])
@@ -213,11 +261,8 @@ def inspect_third_party(zf, names):
     actual = sorted(name for name in names if name.startswith("third-party/"))
     if paths != actual:
         raise RuntimeError("paczka nie ma dokladnej listy zrodel z manifestu")
-    required = {"third-party/rebuild.py", "third-party/sources/codec2.tar.gz",
-                "third-party/sources/opus.tar.gz",
-                "third-party/helper/ha0/arkszept_audio.cpp"}
-    if not required.issubset(set(paths)):
-        raise RuntimeError("paczka nie zawiera kompletu zrodel rebuild")
+    if not REQUIRED_THIRD_PARTY.issubset(set(paths)):
+        raise RuntimeError("paczka nie zawiera kompletu zrodel i licencji")
     for item in items:
         path = item["path"]
         parsed = PurePosixPath(path)

@@ -5424,3 +5424,66 @@ potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie 
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02
 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
 nie utworzono tagu ani nowego wydania.
+
+
+## §130 — Opcjonalne adaptery preferencji i kompletność licencji pakietu (2026-11-27)
+
+Partia rozszerza `tests/lua/test_ui_settings_boundaries.lua` o rzeczywiste wywołania ośmiu
+funkcji preferencji bez globalnych adapterów `loadPrefs` i `savePrefs`: odczyt i zapis
+autoodtwarzania, PTT, skrótu głosowego oraz wysyłania klawiszem Enter. Są to wyłącznie testy
+pokrycia na poprawnym produkcie. Implementacja `src/arkszept/ui.lua` pozostaje bajtowo
+niezmieniona i ma SHA-256
+`42265101e05a6f47a040612d81c258a2564742cd39192b065bf9984499c19d94`.
+
+Samodzielny test przechodzi. Roboczy `focus` zakończył się RC=0 i potwierdził wykonanie ośmiu
+docelowych wyników: krótkiego spięcia odczytu oraz odmowy zapisu dla każdej z czterech
+preferencji. Kontrolne mutacje dały 8/8 skutecznych wyników RC=1 z oczekiwanymi podpisami;
+baza przed i po serii miała RC=0, a produkt przywrócono bajtowo. Dowody znajdują się w
+`ui-preference-adapters/mutations/`.
+
+Końcowy pełny `measure` zakończył się RC=0: 62/62 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i dwa niepuste pliki liczników. Samodzielne `validate` dało identyczne podsumowanie.
+Surowy wynik to 7394/8134 linii, 899/1001 funkcji i 6080/8305 gałęzi oraz 12/35 plików
+z pełnymi trzema metrykami. Scalanie odwzorowało 13338 starych miejsc bez regresji, zmian
+mierzonych źródeł, usuniętych miejsc i nieodwzorowanych nowych miejsc. Dokładna zmiana to
++8 gałęzi w `ui.lua`. Powtórzone scalenie z identycznymi ścieżkami nie zmieniło bajtów
+żadnego z ośmiu plików wynikowych.
+
+Raport scalony ma 7553/8134 linii (92.86%), 919/1001 funkcji (91.81%) i 6211/8305 gałęzi
+(74.79%), `complete=false`, 12/35 plików z pełnymi trzema metrykami oraz 2757 otwartych
+braków. `ui.lua` zachowuje 1345/1345 linii i 188/188 funkcji, a jego gałęzie rosną do
+1362/1524; pozostaje 162 braki gałęzi. Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma
+344950 B i SHA-256 `0736fb14a1c77ad3cadc8fcd9bcfc5b39e47b7e513b4918a5e2fc0bebbc4c74a`.
+
+Końcowa kontrola determinizmu wykryła rzeczywisty defekt buildu: pierwszy build miał SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a drugi
+`a6230a13d59a50fdbb408fd149ae56ed155b2f00d88c6498e21b6d67544912b1`. Zachowane artefakty
+mają odpowiednio 241 i 210 wpisów; różnica to dokładnie 31 nieobecnych plików
+`third-party/licenses/`. Defekt powtórzono na zachowanych artefaktach. Nie zgadywano przyczyny
+z samego przekroczenia terminu i nie uznano przerwanego przebiegu za dowód.
+
+Nowy test `test_05_przywraca_licencje_pominiete_przez_listowanie` ma lokalny RED na starym
+`build_mpackage.py`: symulowane pominięcie `Apache-2.0` przez listowanie dawało pakiet bez
+tej licencji. Drugi test `test_06_inspekcja_odrzuca_paczke_bez_wymaganej_licencji` ma osobny
+lokalny RED: stara inspekcja akceptowała paczkę bez `Apache-2.0`, jeśli usunięto także jej wpis
+z manifestu. Oba testy przechodzą po poprawce.
+
+`collect_third_party()` ma teraz jawny inwentarz wymaganych źródeł i wszystkich 31 licencji.
+Brakującą wymaganą licencję odczytuje bezpośrednio, odrzucając symlink, brak pliku, pusty plik
+i błąd odczytu. Pozostałe braki wymaganych źródeł nadal odrzucają build. Inspekcja wymaga tego
+samego pełnego inwentarza, więc zgodność manifestu z okrojoną paczką nie maskuje już braku
+licencji. Poprawiony `scripts/build_mpackage.py` ma 18208 B i SHA-256
+`7b61a1915a9f58d6ac8a13614961c5eebd8fc00c0108c0dfc35027a745df8965`. Manifest
+`docs/PRODUKCJA-MP.json` ma 67514 B i SHA-256
+`944689c31c259670b815f746b0557020644d89a7aafc1442953def5c4cf77b9e`.
+
+Końcowe kontrole przed publikacją przechodzą: higiena 538 plików, generowanie i walidacja XML,
+Lua 62/62, fixture 250/250, Node 24 72/72 oraz Python 78 testów z jednym planowanym
+pominięciem. Dwa pełne buildy są identyczne i zachowują poprawną sumę
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`. Paczka ma 36978695 B,
+241 wpisów, 46 wpisów źródeł w manifeście i wszystkie 31 licencji. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02
+ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
+nie utworzono tagu ani nowego wydania.

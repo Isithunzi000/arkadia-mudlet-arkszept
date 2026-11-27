@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,6 +100,38 @@ class TestSourceBundle(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--output", result.stdout)
         self.assertIn("--cmake-arg", result.stdout)
+
+    def test_05_przywraca_licencje_pominiete_przez_listowanie(self):
+        original_rglob = Path.rglob
+
+        def without_one_license(path, pattern):
+            paths = original_rglob(path, pattern)
+            if path == ROOT / "third_party":
+                return (item for item in paths if item.name != "Apache-2.0")
+            return paths
+
+        with mock.patch.object(Path, "rglob", new=without_one_license):
+            entries, _ = build_mpackage.collect_third_party()
+        self.assertIn("third-party/licenses/Apache-2.0", entries)
+
+    def test_06_inspekcja_odrzuca_paczke_bez_wymaganej_licencji(self):
+        target = Path(self.temp.name) / "missing-license.mpackage"
+        omitted = "third-party/licenses/Apache-2.0"
+        with zipfile.ZipFile(self.package) as zin:
+            manifest = json.loads(zin.read("third-party-manifest.json"))
+            manifest["files"] = [item for item in manifest["files"]
+                                 if item["path"] != omitted]
+            with zipfile.ZipFile(target, "w") as zout:
+                for info in zin.infolist():
+                    if info.filename == omitted:
+                        continue
+                    data = zin.read(info.filename)
+                    if info.filename == "third-party-manifest.json":
+                        data = (json.dumps(manifest, indent=2, sort_keys=True)
+                                + "\n").encode("utf-8")
+                    zout.writestr(info, data)
+        with self.assertRaisesRegex(RuntimeError, "kompletu.*licenc"):
+            build_mpackage.inspect_zip(target)
 
 
 if __name__ == "__main__":
