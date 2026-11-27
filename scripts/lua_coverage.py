@@ -116,6 +116,7 @@ def instrument_source(rel, source, start_id=1):
     # Wyłącznie proste stałe najwyższego poziomu. Ponowne przypisanie lub
     # przesłonięcie nazwy w jakimkolwiek miejscu wyklucza dowodzenie zakresu.
     assignments = defaultdict(int)
+    parameters = defaultdict(int)
     parents = {}
 
     def scan_assignments(node, parent=None):
@@ -130,6 +131,8 @@ def instrument_source(rel, source, start_id=1):
         targets = []
         if name in ("Assign", "LocalAssign"):
             targets = node.targets
+        elif name == "LocalFunction":
+            targets = [node.name]
         elif name == "Fornum":
             targets = [node.target]
         elif name == "Forin":
@@ -137,12 +140,17 @@ def instrument_source(rel, source, start_id=1):
         for target in targets:
             if type(target).__name__ == "Name":
                 assignments[target.id] += 1
+        if name in ("Function", "LocalFunction", "AnonymousFunction"):
+            for argument in node.args:
+                if type(argument).__name__ == "Name":
+                    parameters[argument.id] += 1
         for key, value in node.__dict__.items():
             if key not in ("_first_token", "_last_token", "comments") and isinstance(value, (list, Node)):
                 scan_assignments(value, node)
 
     scan_assignments(tree)
     constants = {}
+    local_returns = defaultdict(list)
     for statement in tree.body.body:
         if type(statement).__name__ != "LocalAssign" or len(statement.targets) != 1:
             continue
@@ -196,6 +204,11 @@ def instrument_source(rel, source, start_id=1):
             left = expression_key(node.left)
             right = expression_key(node.right)
             return (name, left, right) if left and right else None
+        if name == "Call":
+            function = expression_key(node.func)
+            arguments = tuple(expression_key(argument) for argument in node.args)
+            if function and all(argument is not None for argument in arguments):
+                return "call", function, arguments
         return None
 
     def merge_range(old, new):
@@ -512,7 +525,51 @@ def instrument_source(rel, source, start_id=1):
                          if node.func.idx.id == "min"
                          else max(upper for _, upper in arguments))
             return lower, upper
+        if name == "Call" and type(node.func).__name__ == "Name":
+            candidates = [bounds for position, bounds in local_returns.get(node.func.id, [])
+                          if position < token_start(node)]
+            if candidates:
+                return candidates[-1]
         return None, None
+
+    def exhaustive_assignment(statement, environment):
+        """Scala jedno proste przypisanie ze wszystkich dochodzacych sciezek."""
+        branches = []
+        current = statement
+        while type(current).__name__ in ("If", "ElseIf"):
+            branches.append(current.body)
+            alternative = current.orelse
+            if alternative is None:
+                return None
+            if type(alternative).__name__ == "Block":
+                branches.append(alternative)
+                break
+            current = alternative
+        target_node = None
+        ranges = []
+        for block in branches:
+            if block_exits(block):
+                continue
+            if len(block.body) != 1:
+                return None
+            assignment = block.body[0]
+            if (type(assignment).__name__ not in ("Assign", "LocalAssign")
+                    or len(assignment.targets) != 1 or len(assignment.values) != 1
+                    or type(assignment.targets[0]).__name__ != "Name"):
+                return None
+            name = assignment.targets[0].id
+            if target_node is not None and name != target_node.id:
+                return None
+            target_node = assignment.targets[0]
+            bounds = number_range(assignment.values[0], environment, assignment)
+            if bounds == (None, None):
+                return None
+            ranges.append(bounds)
+        if target_node is None or not ranges:
+            return None
+        lower = min(item[0] for item in ranges) if all(item[0] is not None for item in ranges) else None
+        upper = max(item[1] for item in ranges) if all(item[1] is not None for item in ranges) else None
+        return target_node, (lower, upper)
 
     def ranges_before(node):
         environment = {}
@@ -545,15 +602,29 @@ def instrument_source(rel, source, start_id=1):
                         else:
                             for target in statement.targets:
                                 set_range(environment, target, (None, None))
-                    elif (statement_name == "If" and statement.orelse is None
-                          and block_exits(statement.body)):
-                        # Po warunku kończącym blok wykonanie istnieje tylko
-                        # wtedy, gdy jego test był fałszywy.
-                        add_condition(environment, statement.test, False)
-                        conditions.append((statement.test, False))
+                    elif statement_name == "If":
+                        merged = exhaustive_assignment(statement, environment)
+                        if merged is not None:
+                            target_node, bounds = merged
+                            set_range(environment, target_node, bounds)
+                        if statement.orelse is None and block_exits(statement.body):
+                            # Po warunku kończącym blok wykonanie istnieje tylko
+                            # wtedy, gdy jego test był fałszywy.
+                            add_condition(environment, statement.test, False)
+                            conditions.append((statement.test, False))
             elif parent_name in ("If", "While") and child is parent.body:
                 add_condition(environment, parent.test, True)
                 conditions.append((parent.test, True))
+            elif parent_name == "Fornum" and child is parent.body:
+                # Wykonanie ciala dowodzi, ze zmienna sterujaca miesci sie
+                # miedzy granicami. Krok o nieznanym znaku nie daje zakresu.
+                start = number_range(parent.start, environment, parent)
+                stop = number_range(parent.stop, environment, parent)
+                step = number_range(parent.step, environment, parent) if parent.step else (1, 1)
+                if step[0] is not None and step[0] > 0:
+                    set_range(environment, parent.target, (start[0], stop[1]))
+                elif step[1] is not None and step[1] < 0:
+                    set_range(environment, parent.target, (stop[0], start[1]))
         # Równość może wykluczyć NaN dopiero po wcześniejszym porównaniu
         # w tym samym guardzie. Powtarzaj aktywne warunki do punktu stałego.
         for _ in range(len(conditions) + 1):
@@ -582,6 +653,230 @@ def instrument_source(rel, source, start_id=1):
         return (type(node).__name__ == "GreaterThanOp"
                 and (prove_relation(environment, "ge", node.right, node.left)
                      or prove_not_greater(environment, node.left, node.right)))
+
+    def summarize_local_returns(statement):
+        name = statement.name.id
+        if assignments[name] != 1 or parameters[name]:
+            return
+        if not statement.body.body or type(statement.body.body[-1]).__name__ != "Return":
+            return
+        ranges = []
+        valid = [True]
+
+        def collect(node, root=False):
+            if isinstance(node, list):
+                for item in node:
+                    collect(item)
+                return
+            if not isinstance(node, Node):
+                return
+            node_name = type(node).__name__
+            if not root and node_name in ("Function", "LocalFunction", "AnonymousFunction"):
+                return
+            if node_name == "Return":
+                if len(node.values) != 1:
+                    valid[0] = False
+                    return
+                bounds = number_range(node.values[0], ranges_before(node), node)
+                if bounds == (None, None):
+                    valid[0] = False
+                else:
+                    ranges.append(bounds)
+                return
+            for key, value in node.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    collect(value)
+
+        collect(statement.body, root=True)
+        if not valid[0] or not ranges:
+            return
+        lower = min(item[0] for item in ranges) if all(item[0] is not None for item in ranges) else None
+        upper = max(item[1] for item in ranges) if all(item[1] is not None for item in ranges) else None
+        if lower is not None or upper is not None:
+            local_returns[name].append((token_start(statement), (lower, upper)))
+
+    for statement in tree.body.body:
+        if type(statement).__name__ == "LocalFunction":
+            summarize_local_returns(statement)
+
+    def writes_name(node, name):
+        if isinstance(node, list):
+            return any(writes_name(item, name) for item in node)
+        if not isinstance(node, Node):
+            return False
+        node_name = type(node).__name__
+        if node_name == "LocalFunction":
+            return type(node.name).__name__ == "Name" and node.name.id == name
+        if node_name in ("Function", "AnonymousFunction"):
+            return False
+        targets = []
+        if node_name in ("Assign", "LocalAssign"):
+            targets = node.targets
+        elif node_name == "Fornum":
+            targets = [node.target]
+        elif node_name == "Forin":
+            targets = node.targets
+        for target in targets:
+            key = expression_key(target)
+            if key is not None and depends_on(key, name):
+                return True
+        return any(writes_name(value, name)
+                   for key, value in node.__dict__.items()
+                   if key not in ("_first_token", "_last_token", "comments")
+                   and isinstance(value, (list, Node)))
+
+    def loop_assignment(block, name):
+        state = {"assigned": False, "shadowed": False}
+
+        def scan(node):
+            if isinstance(node, list):
+                for item in node:
+                    scan(item)
+                return
+            if not isinstance(node, Node):
+                return
+            node_name = type(node).__name__
+            if node_name in ("Function", "LocalFunction", "AnonymousFunction"):
+                if node_name == "LocalFunction" and node.name.id == name:
+                    state["shadowed"] = True
+                return
+            targets = []
+            if node_name == "Assign":
+                targets = node.targets
+                if any(type(target).__name__ == "Name" and target.id == name
+                       for target in targets):
+                    state["assigned"] = True
+            elif node_name in ("LocalAssign", "Forin"):
+                targets = node.targets
+            elif node_name == "Fornum":
+                targets = [node.target]
+            if node_name != "Assign" and any(
+                    type(target).__name__ == "Name" and target.id == name
+                    for target in targets):
+                state["shadowed"] = True
+            for key, value in node.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    scan(value)
+
+        scan(block)
+        return state["assigned"] and not state["shadowed"]
+
+    def bounded_iterator_factory(call):
+        if type(call).__name__ != "Call" or type(call.func).__name__ != "Name":
+            return False
+        name = call.func.id
+        if assignments[name] != 1 or parameters[name]:
+            return False
+        declarations = [statement for statement in tree.body.body
+                        if type(statement).__name__ == "LocalFunction"
+                        and statement.name.id == name
+                        and token_start(statement) < token_start(call)]
+        if len(declarations) != 1:
+            return False
+        declaration = declarations[0]
+        if (len(declaration.args) != 3 or len(call.args) != 3
+                or any(type(argument).__name__ != "Name" for argument in declaration.args)
+                or len(declaration.body.body) != 2):
+            return False
+        initial, returned = declaration.body.body
+        if (type(initial).__name__ != "LocalAssign" or len(initial.targets) != 1
+                or len(initial.values) != 1
+                or type(initial.targets[0]).__name__ != "Name"
+                or type(initial.values[0]).__name__ != "Name"
+                or initial.values[0].id not in {argument.id for argument in declaration.args}
+                or type(returned).__name__ != "Return" or len(returned.values) != 1
+                or type(returned.values[0]).__name__ != "AnonymousFunction"):
+            return False
+        state = initial.targets[0].id
+        start_name = initial.values[0].id
+        closure = returned.values[0]
+        if not closure.body.body or type(closure.body.body[0]).__name__ != "If":
+            return False
+        guard = closure.body.body[0]
+        test = guard.test
+        if (guard.orelse is not None or type(test).__name__ != "GreaterOrEqThanOp"
+                or type(test.left).__name__ != "Name" or test.left.id != state
+                or type(test.right).__name__ != "Name"
+                or test.right.id not in {argument.id for argument in declaration.args}
+                or test.right.id == start_name
+                or len(guard.body.body) != 1
+                or type(guard.body.body[0]).__name__ != "Return"
+                or len(guard.body.body[0].values) != 1
+                or type(guard.body.body[0].values[0]).__name__ != "Nil"):
+            return False
+        end_name = test.right.id
+        return not writes_name(closure.body, start_name) and not writes_name(closure.body, end_name)
+
+    def key_names(key):
+        if not isinstance(key, tuple):
+            return set()
+        result = {key[1]} if key and key[0] == "name" else set()
+        for part in key:
+            if isinstance(part, tuple):
+                result.update(key_names(part))
+        return result
+
+    def direct_assignment_value(statement, name):
+        if type(statement).__name__ not in ("Assign", "LocalAssign"):
+            return False, None
+        for index, target in enumerate(statement.targets):
+            if type(target).__name__ == "Name" and target.id == name:
+                if len(statement.targets) != len(statement.values):
+                    return True, None
+                return True, statement.values[index]
+        return False, None
+
+    def provably_repeated_forin(node):
+        if len(node.iter) != 1 or not bounded_iterator_factory(node.iter[0]):
+            return False
+        block = parents.get(id(node))
+        if type(block).__name__ != "Block":
+            return False
+        statements = block.body
+        current_index = next(index for index, statement in enumerate(statements)
+                             if statement is node)
+        if current_index < 2:
+            return False
+        guard = statements[current_index - 1]
+        if (type(guard).__name__ != "If" or guard.orelse is not None
+                or not block_exits(guard.body)
+                or type(guard.test).__name__ != "LessThanOp"
+                or type(guard.test.left).__name__ != "Name"
+                or constant_number(guard.test.right) != 0):
+            return False
+        iterator = expression_key(node.iter[0])
+        first_index = None
+        for index in range(current_index - 2, -1, -1):
+            candidate = statements[index]
+            if (type(candidate).__name__ == "Forin" and len(candidate.iter) == 1
+                    and expression_key(candidate.iter[0]) == iterator):
+                first_index = index
+                break
+        if first_index is None:
+            return False
+        first = statements[first_index]
+        name = guard.test.left.id
+        if not loop_assignment(first.body, name):
+            return False
+        initial_index, initial_value = None, None
+        for index in range(first_index - 1, -1, -1):
+            found, value = direct_assignment_value(statements[index], name)
+            if found:
+                initial_index, initial_value = index, value
+                break
+        if (initial_index is None or initial_value is None
+                or constant_number(initial_value) is None
+                or constant_number(initial_value) >= 0):
+            return False
+        between = statements[initial_index + 1:first_index] + statements[first_index + 1:current_index - 1]
+        if any(writes_name(statement, name) for statement in between):
+            return False
+        stable_names = key_names(iterator)
+        changed = [first] + statements[first_index + 1:current_index]
+        return not any(writes_name(statement, stable_name)
+                       for statement in changed for stable_name in stable_names)
 
     def visit(node, logic_depth=0):
         if node is None:
@@ -626,7 +921,8 @@ def instrument_source(rel, source, start_id=1):
             insert(node.test._last_token.stop + 1, 1000, '))')
 
         if name in ("Fornum", "Forin"):
-            nonempty = name == "Fornum" and provably_nonempty_fornum(node)
+            nonempty = (name == "Fornum" and provably_nonempty_fornum(node)) \
+                or (name == "Forin" and provably_repeated_forin(node))
             outcomes = ["taken"] if nonempty else ["taken", "zero"]
             site = add_site("branch", node._first_token.line, outcomes, "for")
             if nonempty:

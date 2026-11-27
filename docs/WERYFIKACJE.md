@@ -5360,3 +5360,67 @@ plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano lo
 macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi
 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego
 wydania.
+
+
+## §129 — Pełne pokrycie WebM oraz dowody zakresów i iteratorów (2026-11-27)
+
+Partia rozszerza `tests/lua/test_webm.lua` o granice pomocników bajtowych, VINT 7/8,
+dokładne zero float64, walidację diet, rzadkie listy, granice EBML, nieznany rozmiar,
+puste i niezgodne elementy demuxu, niezerowy Timecode, pusty payload, ujemny timestamp
+i lacing. Nie zmieniono implementacji `src/arkszept/webm.lua`; jej SHA-256 pozostaje
+`99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2`.
+
+Instrumentator uzyskał trzy niezależne, konserwatywne dowody, każde z osobnym lokalnym
+RED→GREEN: zakres wartości zwracanych przez lokalną funkcję, zakres zmiennej sterującej
+w wykonanym `Fornum` oraz scalenie prostych przypisań z pełnej drabinki
+`if/elseif/else`. Czwarty mechanizm rozpoznaje powtórzony, ściśle ograniczony iterator
+po wcześniej dowiedzionym niepustym skanie. Nie wprowadza ogólnego założenia, że każdy
+powtórzony iterator jest niepusty. Dowody obejmują wyłącznie nieprzesłonięte nazwy,
+odpowiednią kolejność instrukcji, brak zmian argumentów i rozpoznaną fabrykę graniczną.
+Wykonawcze zabezpieczenie nadal przerywa pomiar po naruszeniu dowodu fałszywości.
+
+Wszystkie 14 testów `tests.test_lua_coverage_mp01` przechodzi. Pięć kontrolnych mutacji
+analizatora dało RC=1 z oczekiwanymi podpisami, a baza przed i po serii miała RC=0.
+Instrumentator przywrócono bajtowo; jego SHA-256 to
+`c2a87d57851178605ac6fb18bc98af6c64f299a1e1a319dd2cc321d492616a8b`, runtime ma
+`de2be0ec6e1d3b7dd57212170f8c72ce75f8ae76cf8bfe5f612467ab872fbf4e`, a test
+instrumentatora `86f58cdc8706d09860ffdc5f771ee0414252d65d0eb3a6abe32b88ed0fc426c7`.
+Dowody znajdują się w `webm/analyzer-mutations/`.
+
+Kontrolne mutacje produktu dały 31/31 skutecznych wyników RC=1 z oczekiwanymi podpisami.
+Obejmują m.in. VINT 7/8, zero i znak float64, zakres float64, walidację diet, rzadkie
+listy, NaN, urwane i puste pakiety, dodatkowe bajty, ID i rozmiar EBML, nieznany rozmiar,
+brak Segmentu i toru, wybór TrackEntry/CodecID/TrackNumber, Cluster, Timecode, inny tor,
+ujemny timestamp i lacing. Bazy przed i po serii przechodzą, a produkt przywrócono bajtowo.
+Dowody znajdują się w `webm/product-mutations/`.
+
+Roboczy `focus` zakończył się RC=0: WebM ma 157/157 linii, 21/21 funkcji i 149/149 gałęzi.
+Trzy pętle w liniach 23, 123 i 218 mają po tych dowodach wyłącznie wynik `taken`.
+Końcowy pełny `measure` zakończył się RC=0: 62/62 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i dwa niepuste pliki liczników. Samodzielne `validate` dało identyczne podsumowanie.
+Surowy wynik to 7394/8134 linii, 899/1001 funkcji i 6072/8305 gałęzi oraz 12/35 plików
+z pełnymi trzema metrykami.
+
+Scalanie odwzorowało 13335 starych miejsc bez regresji i bez zmian mierzonych źródeł.
+Dokładnie trzy miejsca WebM ze zmienionym zbiorem wyników pozostawiono jako usunięte i nowe;
+ich stare liczniki zachowano w `removed-old-hits.json`, bez przepisywania do niezgodnych
+struktur. Powtórzone scalenie z identycznymi ścieżkami nie zmieniło bajtów żadnego z ośmiu
+plików wynikowych. Raport scalony ma 7553/8134 linii (92.86%), 919/1001 funkcji (91.81%)
+i 6203/8305 gałęzi (74.69%), `complete=false`, 12/35 plików z pełnymi trzema metrykami
+oraz 2765 otwartych braków. Zmiana mianownika gałęzi o trzy wynika wyłącznie z udowodnionych
+zmian struktury miejsc; nie jest manipulowaniem licznikami.
+
+Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma 345909 B i SHA-256
+`21efc83b9725133f67a2b85ae41e712fdfec70cad9ecaff48fc15b201291c133`. Manifest po aktualizacji
+instrumentatora ma 67514 B i SHA-256
+`c5e7a9324110578ed6dbdba3fddf0d7ae3db2ad730a3789e2f9422e016f7da29`.
+
+Kontrole przed publikacją przechodzą: higiena 538 plików, generowanie i walidacja XML,
+Lua 62/62, fixture 250/250, Node 24 72/72 oraz Python 76 testów z jednym planowanym
+pominięciem. Dwa buildy `.mpackage` są identyczne; paczka ma 36978695 B i SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02
+ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
+nie utworzono tagu ani nowego wydania.

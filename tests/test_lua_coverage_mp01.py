@@ -173,6 +173,124 @@ os.exit(0)
             self.assertEqual([0, 1], report["hits"][str(loops[4]["id"])])
             self.assertEqual([0, 1], report["hits"][str(loops[14]["id"])])
 
+    def test_local_function_return_range_proves_descending_loop_nonempty(self):
+        cov = load_module()
+        source = """local total = 0
+local function vintSize(n)
+  for w = 1, 7 do
+    if n < 2 ^ (7 * w) - 1 then return w end
+  end
+  return 8
+end
+local function maybeWidth(n)
+  if n then return 1 end
+end
+local function write(n)
+  local w = vintSize(n)
+  for i = w - 1, 0, -1 do total = total + 1 end
+  local u = maybeWidth(n)
+  for i = u - 1, 0, -1 do total = total + 1 end
+end
+"""
+        _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        self.assertEqual(["taken"], loops[13]["outcomes"],
+                         "wszystkie zwroty lokalnej funkcji daja zakres 1..8")
+        self.assertEqual(["taken", "zero"], loops[15]["outcomes"],
+                         "mozliwy zwrot bez wartosci uniewaznia dowod zakresu")
+
+    def test_exhaustive_if_assignments_prove_loop_bound(self):
+        cov = load_module()
+        source = """local total = 0
+local function read(b0)
+  local w
+  if b0 and b0 >= 0x80 then w = 1
+  elseif b0 and b0 >= 0x40 then w = 2
+  elseif b0 and b0 >= 0x20 then w = 3
+  else error("nieprawidlowe ID") end
+  for i = 0, w - 1 do total = total + 1 end
+  local u
+  if b0 then u = 1 elseif b0 == nil then u = 2 end
+  for i = 0, u - 1 do total = total + 1 end
+end
+"""
+        _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        self.assertEqual(["taken"], loops[8]["outcomes"],
+                         "pelna drabinka scalila przypisania w=1..3")
+        self.assertEqual(["taken", "zero"], loops[11]["outcomes"],
+                         "drabinka bez koncowego else nie daje dowodu")
+
+    def test_repeated_bounded_iterator_inherits_proven_nonempty_scan(self):
+        cov = load_module()
+        source = """local total = 0
+local function children(buf, start0, end0)
+  local off = start0
+  return function()
+    if off >= end0 then return nil end
+    off = off + 1
+    return off
+  end
+end
+local function scan(buf, segStart, segEnd)
+  local trackNo = -1
+  for c in children(buf, segStart, segEnd) do
+    trackNo = c
+  end
+  if trackNo < 0 then error("brak toru") end
+  for c in children(buf, segStart, segEnd) do total = total + 1 end
+  for c in children(buf, segStart, 0) do total = total + 1 end
+end
+local function varying(buf, start0, end0)
+  local off = start0 + 0
+  return function()
+    if off >= end0 then return nil end
+    off = off + 1
+    return off
+  end
+end
+local function unproven(buf, segStart, segEnd)
+  local trackNo = -1
+  for c in varying(buf, segStart, segEnd) do trackNo = c end
+  if trackNo < 0 then error("brak toru") end
+  for c in varying(buf, segStart, segEnd) do total = total + 1 end
+end
+scan({}, 0, 1)
+print(total)
+os.exit(0)
+"""
+        instrumented, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        self.assertEqual(["taken"], loops[16]["outcomes"],
+                         "powtorzony iterator dziedziczy niepustosc pierwszego skanu")
+        self.assertEqual(["taken", "zero"], loops[17]["outcomes"],
+                         "inna granica koncowa nie dziedziczy dowodu")
+        unproven_line = source.splitlines().index(
+            "  for c in varying(buf, segStart, segEnd) do total = total + 1 end") + 1
+        self.assertEqual(["taken", "zero"], loops[unproven_line]["outcomes"],
+                         "iterator spoza scislego wzorca nie daje dowodu")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            modified = work / "sample.lua"
+            modified.write_text(instrumented)
+            out = work / "hits"
+            out.mkdir()
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(ROOT / "scripts" / "lua_coverage_runtime.lua"),
+                "ARKSZEPT_COVERAGE_OUT": str(out),
+            })
+            measured = subprocess.run(["lua5.1", str(modified)], cwd=work, env=env,
+                                      text=True, capture_output=True, check=True)
+            self.assertEqual("1\n", measured.stdout)
+            hits = cov.aggregate_hit_files(out.glob("*.json"))
+            self.assertEqual([1], hits[str(loops[16]["id"])])
+            self.assertEqual([0, 1], hits[str(loops[17]["id"])])
+
     def test_guarded_loops_and_redundant_conditions_have_only_reachable_outcomes(self):
         cov = load_module()
         source = """local total = 0
