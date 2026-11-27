@@ -1051,7 +1051,517 @@ local function t_utf8_rfc3629_boundaries()
     #validCases, #invalidCases))
 end
 
+local function expectError(needle, fn)
+  local ok, err = pcall(fn)
+  assert(not ok, "oczekiwany blad: " .. needle)
+  assert(tostring(err):find(needle, 1, true),
+    "blad '" .. tostring(err) .. "' nie zawiera '" .. needle .. "'")
+end
+
+local function repeatBytes(n, value)
+  local out = {}
+  for i = 1, n do out[i] = value or 0 end
+  return out
+end
+
+local function getUpvalue(fn, wanted)
+  for i = 1, math.huge do
+    local name, value = debug.getupvalue(fn, i)
+    if not name then return nil end
+    if name == wanted then return value end
+  end
+end
+
+local function withUpvalue(fn, wanted, value, body)
+  for i = 1, math.huge do
+    local name, old = debug.getupvalue(fn, i)
+    assert(name, "brak upvalue " .. wanted)
+    if name == wanted then
+      debug.setupvalue(fn, i, value)
+      local ok, err = pcall(body)
+      debug.setupvalue(fn, i, old)
+      assert(ok, err)
+      return
+    end
+  end
+end
+
+-- Granice walidacji i puste wejscia czystych funkcji drutu.
+local function t_wire_validation_and_empty_inputs()
+  expectError("oczekiwany string", function() W.buildTextTimedInner(1, nil) end)
+  local timed = W.buildTextTimedInner(nil, "")
+  assert(#timed == 5 and timed[1] == W.INNER2_TEXT_TIMED,
+    "pusty tekst czasowy i domyslny TTL")
+  assert(W.buildTextTimedInner("nie-liczba", "")[5] == 0,
+    "nieliczbowy TTL jest konwertowany do zera")
+  assert(W.stripNonAlpha("") == "", "pusty tekst po filtrze base32")
+
+  expectError("msgId: licznik", function() W.msgIdFromCounter("0") end)
+  expectError("msgId: licznik", function() W.msgIdFromCounter(-1) end)
+  local pub = repeatBytes(32, 1)
+  expectError("caps: bajt", function() W.buildPairOfferFrame(pub, "0") end)
+  expectError("PAIR_ACCEPT: pub", function()
+    W.buildPairAcceptFrame({}, repeatBytes(8, 0), 0)
+  end)
+  expectError("MSG: licznik", function() W.buildMsgFrame("0", {}) end)
+  expectError("MSG: licznik", function() W.buildMsgFrame(-1, {}) end)
+  assert(#W.buildMsgFrame(0, {}) == 9, "MSG bez ciphertext i tagu")
+
+  expectError("DELETE: pusta lista", function() W.buildDeleteInner(nil) end)
+  expectError("DELETE: pusta lista", function() W.buildDeleteInner({}) end)
+  local sparseDelete = {}
+  for i = 1, 4 do sparseDelete[i] = i end
+  sparseDelete[1] = nil
+  assert(#sparseDelete == 4 and sparseDelete[1] == nil,
+    "fixture DELETE musi miec dodatnia dlugosc i pusty poczatek ipairs")
+  local sparseInner = W.buildDeleteInner(sparseDelete)
+  assert(sparseInner[2] == 4 and #sparseInner == 2,
+    "rzadka lista DELETE przechodzi bez elementow ipairs")
+  expectError("VOICE: duration_ms", function()
+    W.buildVoiceInner(0, "1", {}, {})
+  end)
+  local emptyVoice = W.buildVoiceInner(0, 1, {}, {})
+  assert(#emptyVoice == 5, "VOICE bez bitstreamu w builderze")
+  assert(W.parseVoiceInner({0, 0, 1, 0, 0, 9}) == nil, "VOICE: zly typ inner")
+  assert(W.parseVoiceInner({3, 0, 0, 0, 0, 9}) == nil, "VOICE: duration zero")
+  assert(W.parseVoiceInner({3, 0, 0, 118, 0, 9}) == nil, "VOICE: duration ponad cap")
+  assert(W.parseVoiceInner({3, 0, 1, 0, 2, 65}) == nil, "VOICE: urwany caption")
+  local nanCaption = assert(W.parseVoiceInner({3, 0, 1, 0, 0 / 0, 9}),
+    "VOICE parser zachowuje NaN caption")
+  assert(#nanCaption.caption == 0 and #nanCaption.bitstream == 0,
+    "NaN caption wykonuje zero iteracji bitstreamu")
+
+  expectError("REACTION: emoji_id", function() W.buildReactionInner("0", 0) end)
+  expectError("REACTION: counter", function() W.buildReactionInner(0, "0") end)
+  expectError("REACTION: kierunek", function() W.buildReactionInner(0, 0, "bok") end)
+
+  expectError("x25519: skalar i punkt", function() W.x25519(nil, {}) end)
+  expectError("x25519: skalar i punkt", function() W.x25519({}, {}) end)
+  expectError("x25519Base: skalar", function() W.x25519Base(nil) end)
+  expectError("SAS: fp8", function() W.sasFromFp8(nil) end)
+  expectError("HKDF-Expand: dlugosc", function()
+    W.hkdfExpand2(repeatBytes(32, 0), {}, "1", fakeCryptFullLua())
+  end)
+  assert(#W.hkdfExpand2(repeatBytes(32, 0), {}, 1, fakeCryptFullLua()) == 1,
+    "HKDF z pustym info")
+  assert(W.compareBytes({}, {}) == 0, "porownanie pustych bajtow")
+  local zeros = assert(getUpvalue(W.deriveSessionKeys2, "zeros"))
+  local concatBytes = assert(getUpvalue(W.deriveSessionKeys2, "concatBytes"))
+  assert(#zeros(0) == 0, "pusta tablica zer")
+  assert(#concatBytes() == 0 and #concatBytes({}, {}) == 0,
+    "konkatenacja bez argumentow i z pustymi argumentami")
+
+  local evicted = W.pushCapped({}, "wpis", 0, nil)
+  assert(evicted == 1, "pushCapped bez callbacku")
+
+  local oldGlobal = _G.arkszept
+  _G.arkszept = nil
+  expectError("brak modulu arkszept.crypto.sha256", function()
+    W.createCrypt().sha256({})
+  end)
+  _G.arkszept = {}
+  expectError("brak modulu arkszept.crypto.sha256", function()
+    W.createCrypt().sha256({})
+  end)
+  _G.arkszept = {crypto = {}}
+  expectError("brak modulu arkszept.crypto.sha256", function()
+    W.createCrypt().sha256({})
+  end)
+  _G.arkszept = oldGlobal
+
+  local crypt = fakeCryptFullLua()
+  W.setDefaultCrypt(crypt)
+  assert(#W.hkdfExtract2({1}, {2}) == 32 and crypt.calls.hmacSha256 == 1,
+    "domyslny adapter krypto jest wstrzykiwany")
+  W.setDefaultCrypt(nil)
+end
+
+-- IMAGE: pelne granice buildera i parsera, z TTL i caption.
+local function t_wire_image_boundaries()
+  local function build(overrides)
+    local opts = {format = 0, width = 1, height = 1, bytes = {7}}
+    for k, v in pairs(overrides or {}) do opts[k] = v end
+    return W.buildImageInner(opts)
+  end
+  expectError("IMAGE: format", function() build({format = 4}) end)
+  for _, opts in ipairs({
+    {width = "1"}, {height = "1"}, {width = 0}, {height = 0},
+    {width = 1025}, {height = 1025},
+  }) do
+    expectError("IMAGE: wymiary", function() build(opts) end)
+  end
+  for _, ttl in ipairs({"1", 0, 4294967296}) do
+    expectError("IMAGE: ttlSec", function() build({ttlSec = ttl}) end)
+  end
+  expectError("IMAGE: caption", function() build({caption = repeatBytes(101, 65)}) end)
+  expectError("IMAGE: puste bajty", function() build({bytes = {}}) end)
+  expectError("IMAGE: puste bajty", function()
+    W.buildImageInner({format = 0, width = 1, height = 1})
+  end)
+
+  local withTtl = build({ttlSec = 16909060, caption = {65, 66}, bytes = {7, 8}})
+  assert(withTtl[7] == 1 and withTtl[8] == 1 and withTtl[9] == 2 and
+    withTtl[10] == 3 and withTtl[11] == 4, "TTL uint32 big-endian")
+  local parsed = assert(W.parseImageInner(withTtl))
+  assert(parsed.ttlSec == 16909060 and bytesEqual(parsed.caption, {65, 66}) and
+    bytesEqual(parsed.bytes, {7, 8}), "IMAGE roundtrip z TTL i caption")
+  local noTtl = build({})
+  parsed = assert(W.parseImageInner(noTtl))
+  assert(parsed.ttlSec == nil and #parsed.caption == 0 and bytesEqual(parsed.bytes, {7}),
+    "IMAGE roundtrip bez TTL")
+
+  local base = {4, 0, 1, 0, 1, 0, 0, 0, 7}
+  local function changed(index, value)
+    local out = {}
+    for i = 1, #base do out[i] = base[i] end
+    out[index] = value
+    return out
+  end
+  assert(W.parseImageInner(changed(1, 0)) == nil, "IMAGE parser: zly typ")
+  assert(W.parseImageInner(changed(2, 4)) == nil, "IMAGE parser: format")
+  assert(W.parseImageInner(changed(3, 0)) == nil, "IMAGE parser: width zero")
+  assert(W.parseImageInner(changed(5, 0)) == nil, "IMAGE parser: height zero")
+  assert(W.parseImageInner(changed(4, 5)) == nil, "IMAGE parser: width ponad cap")
+  assert(W.parseImageInner(changed(6, 5)) == nil, "IMAGE parser: height ponad cap")
+  assert(W.parseImageInner(changed(7, 1)) == nil, "IMAGE parser: niepelny TTL")
+  assert(W.parseImageInner({4, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 7}) == nil,
+    "IMAGE parser: TTL zero")
+  assert(W.parseImageInner(changed(7, 2)) == nil, "IMAGE parser: nieznana flaga")
+  assert(W.parseImageInner(changed(8, 101)) == nil, "IMAGE parser: caption ponad cap")
+  assert(W.parseImageInner({4, 0, 1, 0, 1, 0, 0, 1, 65}) == nil,
+    "IMAGE parser: brak bajtow po caption")
+  local fractionalCaption = assert(W.parseImageInner(
+    {4, 0, 1, 0, 1, 0, 0, 1.5, 65, 66}),
+    "IMAGE parser zachowuje niecalkowity caption")
+  assert(#fractionalCaption.caption == 1 and #fractionalCaption.bytes == 0,
+    "niecalkowity caption dopuszcza pusta petle bajtow IMAGE")
+end
+
+-- Zbroja: bledny identyfikator, limit czesci i zakresy naglowka.
+local function t_wire_armor_boundaries()
+  expectError("armorPayload: msgId", function() W.armorPayload({}, nil) end)
+  expectError("armorPayload: msgId", function() W.armorPayload({}, "AA") end)
+  withUpvalue(W.armorPayload, "MAX_PARTS", 0, function()
+    expectError("armorPayload: ramka za dluga", function() W.armorPayload({}, "AAA") end)
+  end)
+  local prefix = W.MARKER2 .. "AAA"
+  assert(W.matchHeader2(prefix .. "AA" .. "AB").kind == "invalid",
+    "naglowek: partIdx zero")
+  assert(W.matchHeader2(prefix .. "AC" .. "AB").kind == "invalid",
+    "naglowek: partIdx ponad partCount")
+end
+
+-- Pozostale czyste granice: RESET/REJECT, DELETE, VOICE i pomocnicze bajty.
+local function t_wire_remaining_pure_boundaries()
+  local reject = W.buildPairRejectFrame()
+  assert(#reject == 1 and W.parseFrame2(reject).type == "reject", "PAIR_REJECT roundtrip")
+  assert(W.parseFrame2({W.FRAME_PAIR_REJECT, 0}) == nil, "PAIR_REJECT musi byc pusty")
+
+  for _, counters in ipairs({{"0"}, {-1}, {4294967296}}) do
+    expectError("DELETE: licznik", function() W.buildDeleteInner(counters) end)
+  end
+  local voice = W.buildVoiceInner(0, 1, {}, {9}, W.VOICE_MAX_BODY)
+  assert(#voice == 6 and voice[6] == 9, "VOICE z jawnym budzetem")
+  assert(W.buildReactionInner(0, 1, "in")[7] == 1 and
+    W.buildReactionInner(0, 1, "out")[7] == 0, "kierunki reakcji")
+  assert(W.voiceBudgetBytes(1) == 2305 and W.voiceBudgetBytes(6) == 13980,
+    "budzet VoS dla skrajnych tierow")
+  for _, lines in ipairs({"1", 0, 7}) do
+    expectError("VOICE: tier linii", function() W.voiceBudgetBytes(lines) end)
+  end
+
+  local bytesEq = assert(getUpvalue(W.newContactMachine2, "bytesEq"))
+  local sliceBytes = assert(getUpvalue(W.newContactMachine2, "sliceBytes"))
+  assert(bytesEq({}, {}) and not bytesEq({}, {1}), "bytesEq: puste i roznej dlugosci")
+  assert(#sliceBytes({1}, 2) == 0, "sliceBytes za koncem")
+end
+
+-- Reassembler, EchoTracker, SendErrorTracker i TtlSet bez fixture posrednich.
+local function t_wire_reassembly_and_trackers()
+  local clock = newVClock()
+  local completed, timedOut = {}, {}
+  local r = W.newReassembler{
+    timeoutMs = 10,
+    setTimeoutFn = clock.setTimeout,
+    clearTimeoutFn = clock.clearTimeout,
+    onComplete = function(key, full, metas)
+      completed[#completed + 1] = {key = key, full = full, metas = metas}
+    end,
+    onTimeout = function(key) timedOut[#timedOut + 1] = key end,
+  }
+  r.clear()
+  local capped = W.newReassembler{timeoutMs = 10, maxBuffersPerBucket = 1,
+    setTimeoutFn = clock.setTimeout, clearTimeoutFn = clock.clearTimeout,
+    onComplete = function() end, onTimeout = function() end}
+  capped.ingest("plain", 1, 1, "x", "meta")
+  local emptyCompleted = false
+  local emptyFragment = W.newReassembler{timeoutMs = 10,
+    setTimeoutFn = clock.setTimeout, clearTimeoutFn = clock.clearTimeout,
+    onComplete = function() emptyCompleted = true end, onTimeout = function() end}
+  emptyFragment.ingest("nil-part", 1, 1, nil, nil)
+  emptyFragment.clear()
+  assert(not emptyCompleted, "pusty fragment nie tworzy kompletu")
+  r.ingest("plain", 1, 1, "x", "meta")
+  assert(#completed == 1 and completed[1].key == "plain" and
+    completed[1].full == "x" and completed[1].metas[1] == "meta",
+    "klucz bez dwukropka i komplet jednej czesci")
+  r.ingest("hole", 1.5, 2, "a", "pierwsza")
+  r.ingest("hole", 2, 2, "b", "druga")
+  assert(#completed == 1, "luka w indeksach nie moze zlozyc ramki")
+
+  local callbacks, cleared = {}, {}
+  local e = W.newEchoTracker{
+    timeoutMs = 10,
+    setTimeoutFn = function(cb)
+      callbacks[#callbacks + 1] = cb
+      return #callbacks
+    end,
+    clearTimeoutFn = function(id) cleared[#cleared + 1] = id end,
+    onDelivered = function() end,
+    onTimeout = function() end,
+  }
+  e.clear()
+  e.register("id", "pierwsza")
+  e.register("id", "druga")
+  assert(#cleared == 1 and cleared[1] == 1, "ponowna rejestracja gasi stary timer")
+  e.discard("brak")
+  e.discard("id")
+  assert(not e.has("id") and #cleared == 2, "discard zdejmuje dokladny wpis")
+  callbacks[2]()
+  assert(not e.has("id"), "stary callback nie odtwarza wpisu")
+
+  local now = 0
+  local s = W.newSendErrorTracker{timeoutMs = 10, now = function() return now end}
+  assert(s.discard({}) == false and not s.matchEcho{recipient = "x", payload = "x",
+    bearer = "szept"} and s.matchError("szept") == nil,
+    "pusty SendErrorTracker")
+  s.clear()
+  local token = s.register("operacja", {recipient = nil, payload = nil, bearer = "szept"})
+  assert(s.discard({}) == false, "obcy token nie pasuje do istniejacego rekordu")
+  assert(s.discard(token) == true and s.discard(token) == false,
+    "discard tokenu jest jednorazowy")
+
+  s.register("szept", {recipient = " Ktos ", payload = "abc", bearer = "szept"})
+  assert(not s.matchEcho{recipient = "Ktos", payload = "abc", bearer = "telepatia"},
+    "echo innego nosnika nie pasuje")
+  assert(not s.matchEcho{recipient = "Inny", payload = "abc", bearer = "szept"},
+    "echo innego adresata nie pasuje")
+  assert(not s.matchEcho{recipient = "Ktos", payload = "zle", bearer = "szept"},
+    "echo z inna trescia nie pasuje")
+  assert(s.matchEcho{recipient = " KTOS ", payload = " abc ", bearer = "szept"},
+    "echo normalizuje wielkie litery i biale znaki")
+
+  s.register("telepatia", {recipient = "Ktos", payload = "mysl", bearer = "telepatia"})
+  assert(s.matchEcho{recipient = "Ktos", payload = "mysl.", bearer = "telepatia"},
+    "echo telepatii dopuszcza kropke")
+  s.register("telepatia2", {recipient = "Ktos", payload = "mysl.", bearer = "telepatia"})
+  assert(s.matchEcho{recipient = "Ktos", payload = "mysl.", bearer = "telepatia"},
+    "echo telepatii zachowuje istniejaca kropke")
+
+  s.register("duplikat", {recipient = "Ktos", payload = "x", bearer = "szept"})
+  s.register("duplikat", {recipient = "Ktos", payload = "x", bearer = "szept"})
+  assert(not s.matchEcho{recipient = "Ktos", payload = "x", bearer = "szept"},
+    "zduplikowane echo jest niejednoznaczne")
+  s.clear()
+  s.register("tele", {recipient = "Ktos", payload = "x", bearer = "telepatia"})
+  s.register("szept", {recipient = "Ktos", payload = "x", bearer = "szept"})
+  assert(s.matchError("szept") == "szept" and s.matchError("szept") == nil,
+    "blad wybiera najstarszy wpis nosnika")
+  now = 100
+  assert(s.matchError("telepatia") == nil, "prune usuwa przedawnione wpisy")
+
+  local ttl = W.newTtlSet{ttlMs = 10, setTimeoutFn = clock.setTimeout,
+    clearTimeoutFn = clock.clearTimeout}
+  ttl.clear()
+  assert(ttl.size() == 0, "pusty TtlSet")
+  ttl.add("id")
+  assert(ttl.size() == 1 and ttl.has("id"), "TtlSet liczy aktywny wpis")
+  ttl.clear()
+end
+
+-- Domyslne zaleznosci sesji, okno grace i obronne granice maszyny kontaktu.
+local function t_wire_session_and_contact_boundaries()
+  local crypt = fakeCryptFullLua()
+  W.setDefaultCrypt(crypt)
+  local callbacks = {}
+  local function timers(cb)
+    callbacks[#callbacks + 1] = cb
+    return #callbacks
+  end
+  local function contact(opts)
+    opts = opts or {}
+    local priv = opts.priv or repeatBytes(32, 7)
+    local pub = opts.pub or W.x25519Base(priv)
+    return W.newContactMachine2{
+      generateKeyPair = opts.generate or function() return {priv = priv, pub = pub} end,
+      persist = opts.persist or function() return true end,
+      setTimeoutFn = opts.setTimeout,
+      clearTimeoutFn = opts.clearTimeout,
+      crypt = opts.crypt,
+      caps = opts.caps,
+      snapshot = opts.snapshot,
+    }
+  end
+
+  local s = W.newSession2{kSend = {1}, kRecv = {2}, persist = function() return true end}
+  assert(s.seal({0}).ok, "sesja korzysta z domyslnego krypto")
+  assert(s.open(W.buildResetNotifyFrame()).kind == "badframe", "open przyjmuje tylko MSG")
+  expectError("brak setTimeoutFn", function() s.demoteRecvToGrace() end)
+
+  callbacks = {}
+  s = W.newSession2{kRecv = {2}, persist = function() return true end,
+    setTimeoutFn = timers, crypt = crypt, graceMs = 1}
+  s.demoteRecvToGrace()
+  s.demoteRecvToGrace()
+  callbacks[1]()
+  callbacks[2]()
+  callbacks[2]()
+
+  callbacks = {}
+  s = W.newSession2{kRecv = {2}, persist = function() return true end,
+    setTimeoutFn = timers, clearTimeoutFn = function() end, crypt = crypt}
+  s.demoteRecvToGrace()
+  s.kRecv = nil
+  s.lastRecv = -1
+  local frame = W.buildMsgFrame(W.MAX_SKIP + 1, repeatBytes(16, 0))
+  assert(s.open(frame).kind == "badtag", "grace egzekwuje MAX_SKIP")
+
+  local missingTimers = contact{snapshot = {pending = {}, session = {kRecv = {2}}}, crypt = crypt}
+  expectError("brak setTimeoutFn", function() missingTimers.session.demoteRecvToGrace() end)
+  callbacks = {}
+  local defaultClear = contact{snapshot = {pending = {}, session = {kRecv = {2}}},
+    setTimeout = timers, crypt = crypt}
+  defaultClear.session.demoteRecvToGrace()
+  defaultClear.session.demoteRecvToGrace()
+
+  local priv1, priv2, priv3 = repeatBytes(32, 1), repeatBytes(32, 2), repeatBytes(32, 3)
+  local pub1, pub2, pub3 = W.x25519Base(priv1), W.x25519Base(priv2), W.x25519Base(priv3)
+  local invalid = contact{snapshot = {state = "sparowany", verified = true,
+    incoming = pub1, pending = {{pub = pub1, priv = priv1}, {pub = pub2, priv = priv2}}},
+    crypt = crypt}
+  assert(invalid.state == "niesparowany" and invalid.incoming == nil and
+    invalid.pendingCount() == 0, "snapshot z wieloma ofertami jest odrzucany atomowo")
+  local verified = contact{snapshot = {state = "sparowany", verified = true,
+    pending = {}}, crypt = crypt}
+  assert(verified.verified == true, "snapshot zachowuje potwierdzenie SAS")
+  assert(contact{persist = function() error("zapis") end, crypt = crypt}.persist() == false,
+    "wyjatek zapisu jest sygnalem awarii")
+
+  local failed = contact{persist = function() return false end, crypt = crypt}
+  local result = failed.clickPair()
+  assert(not result.ok and failed.pendingCount() == 0 and failed.state == "niesparowany",
+    "clickPair cofa oferte po bledzie zapisu")
+
+  local cancelled = contact{snapshot = {state = "sparowany",
+    pending = {{pub = pub1, priv = priv1}}}, crypt = crypt}
+  assert(cancelled.cancelPairOffer().ok and cancelled.state == "sparowany",
+    "anulowanie w stanie sparowanym nie zmienia stanu")
+  local cancelFailed = contact{persist = function() return false end,
+    snapshot = {state = "oczekuje", pending = {{pub = pub1, priv = priv1}}}, crypt = crypt}
+  result = cancelFailed.cancelPairOffer()
+  assert(not result.ok and cancelFailed.pendingCount() == 1 and
+    cancelFailed.state == "oczekuje", "anulowanie po bledzie zapisu przywraca oferte")
+
+  local noOffer = contact{}
+  assert(noOffer.clickAccept().reason == "brak oferty do akceptacji", "akceptacja bez oferty")
+  local selfPair = contact{snapshot = {state = "oczekuje", incoming = pub1,
+    pending = {{pub = pub1, priv = priv1}}}, crypt = crypt}
+  assert(selfPair.clickAccept().reason == "self-pair zakazany", "skrzyzowany self-pair")
+
+  local accepted = contact{crypt = crypt}
+  accepted.state = "oczekuje"
+  accepted.pending = {{pub = pub1, priv = priv1}, {pub = pub2, priv = priv2}}
+  local rx = accepted.rxAccept(pub3, {unpack(pub1, 1, 8)})
+  assert(rx.kind == "paired" and accepted.pendingCount() == 1 and
+    accepted.pending[1].pub == pub2 and accepted.state == "sparowany",
+    "rxAccept przesuwa i usuwa tylko dopasowana oferte")
+
+  local rejected = contact{crypt = crypt}
+  assert(rejected.rxReject().kind == "ignored", "REJECT bez oferty")
+  rejected.state = "sparowany"
+  rejected.pending = {{pub = pub1, priv = priv1}}
+  assert(rejected.rxReject().kind == "rejected" and rejected.state == "sparowany",
+    "REJECT w stanie sparowanym zachowuje stan")
+  rejected.state = "oczekuje"
+  rejected.pending = {{pub = pub1, priv = priv1}}
+  assert(rejected.rxReject().kind == "rejected" and rejected.state == "niesparowany",
+    "REJECT konczy oczekiwanie")
+
+  local pairFailed = contact{crypt = crypt}
+  assert(pairFailed.clickPairFailed().kind == "ignored", "rollback bez oferty")
+  pairFailed.state = "sparowany"
+  pairFailed.pending = {{pub = pub1, priv = priv1}}
+  assert(pairFailed.clickPairFailed().kind == "rolled-back" and
+    pairFailed.state == "sparowany", "rollback zachowuje sparowanie")
+  pairFailed.state = "oczekuje"
+  pairFailed.pending = {{pub = pub1, priv = priv1}}
+  assert(pairFailed.clickPairFailed().kind == "rolled-back" and
+    pairFailed.state == "niesparowany", "rollback konczy oczekiwanie")
+
+  local incoming = contact{crypt = crypt}
+  assert(incoming.clearIncomingOffer() == false, "brak oferty przychodzacej")
+  assert(incoming.rxOffer(pub1).canAccept and incoming.peerCaps == 0,
+    "oferta bez caps przyjmuje zero")
+  assert(incoming.clearIncomingOffer() == true and incoming.incoming == nil,
+    "czyszczenie oferty przychodzacej")
+
+  assert(contact{crypt = crypt}.clickUnpair().frame == nil,
+    "UNPAIR bez aktywnej sesji nie tworzy ramki")
+  local sealFailed = contact{persist = function() return false end,
+    snapshot = {pending = {}, session = {kSend = {1}}}, crypt = crypt}
+  assert(sealFailed.clickUnpair().frame == nil and sealFailed.state == "niesparowany",
+    "UNPAIR nie publikuje ramki po awarii zapisu")
+
+  local apply = contact{crypt = crypt}
+  assert(apply.applyInner({}).kind == "unknown", "pusty inner")
+  assert(apply.applyInner(W.buildVoiceInner(0, 1, {}, {9})).kind == "voice",
+    "poprawny VOICE")
+  assert(apply.applyInner(W.buildImageInner{format = 0, width = 1, height = 1,
+    bytes = {7}}).kind == "image", "poprawny IMAGE")
+  assert(apply.applyInner({W.INNER2_TEXT_TIMED, 0, 0, 0}).kind == "unknown",
+    "urwany TEXT_TIMED")
+  assert(apply.applyInner({W.INNER2_DELETE}).kind == "unknown", "urwany DELETE")
+  assert(apply.applyInner({W.INNER2_DELETE, 0}).kind == "unknown", "DELETE count zero")
+  assert(apply.applyInner({W.INNER2_DELETE, 1, 0}).kind == "unknown",
+    "DELETE z niezgodna dlugoscia")
+  local deleted = apply.applyInner(W.buildDeleteInner({1, 4294967295}))
+  assert(deleted.kind == "delete" and deleted.counters[1] == 1 and
+    deleted.counters[2] == 4294967295, "DELETE dekoduje liczniki")
+  assert(apply.applyInner({99}).kind == "unknown", "nieznany jednobajtowy inner")
+  apply.markVerified()
+  assert(not apply.verified, "SAS bez parowania nie ustawia verified")
+
+  local keygen = W.makeKeygen2{}
+  expectError("za malo entropii", keygen)
+  W.setDefaultCrypt(nil)
+end
+
+-- Entropia z pustymi skladnikami i domyslnym adapterem krypto.
+local function t_wire_entropy_empty_inputs()
+  local crypt = fakeCryptFullLua()
+  W.setDefaultCrypt(crypt)
+  local pool = W.newEntropyPool{persist = function() return true end,
+    snapshot = {pool = {}, events = 64, draws = 0}}
+  local snap = pool.snapshot()
+  for i = 1, #snap.pool do snap.pool[i] = nil end
+  pool.addEvent({})
+  snap = pool.snapshot()
+  for i = 1, #snap.pool do snap.pool[i] = nil end
+  assert(pool.draw() ~= nil, "pobor po progu takze z pusta pula robocza")
+  W.setDefaultCrypt(nil)
+end
+
 local function run()
+  t_wire_validation_and_empty_inputs()
+  t_wire_image_boundaries()
+  t_wire_armor_boundaries()
+  t_wire_remaining_pure_boundaries()
+  t_wire_reassembly_and_trackers()
+  t_wire_session_and_contact_boundaries()
+  t_wire_entropy_empty_inputs()
+  t_utf8_rfc3629_boundaries()
+  t_wire_image_boundaries()
+  t_wire_armor_boundaries()
   t_utf8_rfc3629_boundaries()
   local pipe = assert(io.popen('ls tests/fixtures/*.txt'))
   local files = {}

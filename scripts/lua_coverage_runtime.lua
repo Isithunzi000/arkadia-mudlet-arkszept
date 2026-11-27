@@ -35,6 +35,12 @@ if output_dir and output_dir ~= "" and not _G.__cov_runtime_loaded then
     return value
   end
 
+  function _G.__cov_cond_false(id, value)
+    if value then error('dowod falszywosci warunku zostal naruszony: ' .. tostring(id)) end
+    __cov_line(id)
+    return value
+  end
+
   function _G.__cov_logic_left(id, is_and, value)
     local truthy = not not value
     local short_circuit = (is_and and not truthy) or ((not is_and) and truthy)

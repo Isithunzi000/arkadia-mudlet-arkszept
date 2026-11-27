@@ -61,6 +61,7 @@ test("diet: uszkodzone dane zwracaja nil bez wyjatku", function()
   eq(webm.unpackOpusDiet({}), nil); eq(webm.unpackOpusDiet({0,0}), nil)
   eq(webm.unpackOpusDiet({1,0,0,0}), nil); eq(webm.unpackOpusDiet({1,0,5,1,2}), nil)
   eq(webm.unpackOpusDiet({1,0,2,1,2,9}), nil); eq(webm.unpackOpusDiet({1,0}), nil)
+  eq(webm.unpackOpusDiet({0 / 0, 0, 0, 0, 0}), nil, "diet: NaN count")
 end)
 
 test("webm -> demux -> diet -> unpack", function()

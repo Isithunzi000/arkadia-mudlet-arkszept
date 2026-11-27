@@ -227,6 +227,256 @@ local function t_split()
   resetHandlers()
 end
 
+local function withModule(name, loader, fn)
+  local oldPreload, oldLoaded = package.preload[name], package.loaded[name]
+  package.preload[name], package.loaded[name] = loader, nil
+  local ok, err = pcall(fn)
+  package.preload[name], package.loaded[name] = oldPreload, oldLoaded
+  assert(ok, err)
+end
+
+local function withDefs(defs, fn)
+  local i = 1
+  while true do
+    local name, old = debug.getupvalue(T.dispatch, i)
+    assert(name, "brak upvalue DEFS")
+    if name == "DEFS" then
+      debug.setupvalue(T.dispatch, i, defs)
+      local ok, err = pcall(fn)
+      debug.setupvalue(T.dispatch, i, old)
+      assert(ok, err)
+      return
+    end
+    i = i + 1
+  end
+end
+
+local function withSend(fn, body)
+  local old = T.send
+  T.send = fn
+  local ok, err = pcall(body)
+  T.send = old
+  assert(ok, err)
+end
+
+-- T19: nieznany trigger, brak handlera i pusta definicja sa cicha.
+local function t_dispatch_guards()
+  local c = cap()
+  _G.matches = {"linia", "Ktos", "ladunek"}
+  T.dispatch("NIE_ZNANY")
+  assert(c.ev == nil, "nieznana definicja jest ignorowana")
+  resetHandlers()
+  T.dispatch("INCOMING")
+  withDefs({}, function()
+    T.dispatch("INCOMING")
+    T.init()
+    assert(#S().triggers == 0 and #S().aliases == 1,
+      "pusta definicja nie rejestruje triggerow")
+  end)
+  T.init()
+  assert(#S().triggers == 9 and #S().aliases == 1, "DEFS przywrocone")
+end
+
+-- T20: alias bez matches oraz wszystkie warianty opcjonalnego updatera.
+local function t_alias_update_dependencies()
+  local oldMatches = _G.matches
+  _G.matches = nil
+  local c = cap()
+  T.onAlias()
+  assert(c.ev == "panel", "brak matches otwiera zwykly panel")
+  resetHandlers()
+
+  local checks = 0
+  local function updateWith(loader)
+    withModule("arkszept.updater", loader, function()
+      _G.matches = {[2] = "AKTUALIZUJ"}
+      T.onAlias()
+    end)
+  end
+  updateWith(function() error("brak updatera") end)
+  updateWith(function() return false end)
+  updateWith(function() return {} end)
+  updateWith(function()
+    return {check = function(manual)
+      assert(manual == true, "reczne sprawdzenie aktualizacji")
+      checks = checks + 1
+    end}
+  end)
+  assert(checks == 1, "updater wywolany tylko z dostepnym check")
+  _G.matches = oldMatches
+end
+
+-- T21: szerokosc obsluguje brak hosta, hosta bez metody i brak echo.
+local function t_alias_width_dependencies()
+  local oldMatches, oldEcho = _G.matches, _G.echo
+  local echoes, modes = {}, {}
+  _G.echo = function(text) echoes[#echoes + 1] = text end
+  local function widthWith(loader, mode)
+    withModule("arkszept.host", loader, function()
+      _G.matches = {[3] = "SZEROKOSC", [4] = mode}
+      T.onAlias()
+    end)
+  end
+  widthWith(function() error("brak hosta") end, false)
+  widthWith(function() error("brak hosta") end, "waska")
+  widthWith(function() return false end, "szeroka")
+  widthWith(function() return {} end, "auto")
+  widthWith(function()
+    return {setWidthMode = function(mode) modes[#modes + 1] = mode end}
+  end, "waska")
+  assert(#modes == 1 and modes[1] == "waska", "setWidthMode tylko z metoda")
+  assert(#echoes == 5 and echoes[1]:match("^Użycie:"),
+    "brak trybu pokazuje uzycie, poprawne tryby maja potwierdzenie")
+
+  widthWith(function() return {} end, "zla")
+  assert(echoes[#echoes]:match("^Użycie:"), "bledny tryb pokazuje uzycie")
+  _G.echo = nil
+  widthWith(function() return {} end, "zla")
+  widthWith(function() return {} end, "auto")
+  _G.matches, _G.echo = oldMatches, oldEcho
+end
+
+-- T22: filtr i panel sa niezalezne od dostepnosci hosta i handlera.
+local function t_alias_filter_dependencies()
+  local oldMatches = _G.matches
+  local filters = {}
+  local function filterWith(loader, phrase, withPanel)
+    withModule("arkszept.host", loader, function()
+      resetHandlers()
+      if withPanel then T.handlers.panel = function() filters.panel = true end end
+      _G.matches = {[5] = "SZUKAJ", [6] = phrase}
+      T.onAlias()
+    end)
+  end
+  filterWith(function() error("brak hosta") end, "abc", false)
+  filterWith(function() return false end, false, false)
+  filterWith(function() return {} end, "", false)
+  filterWith(function()
+    return {setFilter = function(text) filters[#filters + 1] = text end}
+  end, "abc", true)
+  assert(#filters == 1 and filters[1] == "abc" and filters.panel,
+    "filtr i panel z dostepnymi zaleznosciami")
+  resetHandlers()
+  _G.matches = {}
+  T.onAlias()
+  _G.matches = oldMatches
+end
+
+-- T23: odrzucenie komendy cofa tylko zarejestrowany token korelacji.
+local function t_send_conscious_failures()
+  local registered, discarded, sent = {}, {}, {}
+  local ref
+  ref = {sendErrors = {
+    register = function(self, record)
+      assert(self == ref, "register dostaje sentRef")
+      assert(record.bearer and record.recipient and record.payload,
+        "register dostaje kompletny rekord")
+      registered[#registered + 1] = record
+      return "token-" .. #registered
+    end,
+    discard = function(token) discarded[#discarded + 1] = token end,
+  }}
+  withSend(function() error("odrzucenie lokalne") end, function()
+    local ok, err = T.sendConscious("szepnij Ktos tajne", ref)
+    assert(not ok and tostring(err):match("odrzucenie lokalne"), "blad wysylki")
+    assert(#registered == 1 and #discarded == 1 and discarded[1] == "token-1",
+      "token cofniety po odrzuceniu")
+    ok = T.sendConscious("pokaz mape", ref)
+    assert(not ok and #registered == 1 and #discarded == 1,
+      "nieznana komenda nie tworzy tokenu")
+    ok = T.sendConscious("pomysl do Ktos tajne", nil)
+    assert(not ok, "blad bez sentRef jest zwracany")
+  end)
+  withSend(function(cmd) sent[#sent + 1] = cmd end, function()
+    assert(T.sendConscious("pomysl do Ktos tajne", ref))
+    assert(#registered == 2 and registered[2].bearer == "telepatia",
+      "telepatia rejestruje wlasciwy nosnik")
+    assert(#discarded == 1 and #sent == 1, "sukces nie cofa tokenu")
+  end)
+end
+
+-- T24: granice zbroi, telepatii, form adresata i bledu pojedynczej linii.
+local function t_send_frame_boundaries()
+  local lines, armorError, armorArgs = {}, nil, nil
+  local fake = {
+    armorPayload = function(frame, msgId)
+      armorArgs = {frame, msgId}
+      if armorError then error(armorError) end
+      return lines
+    end,
+    whisperCommand = function(who, line)
+      return "szepnij " .. tostring(who) .. " " .. line
+    end,
+    telepathyCommand = function(who, line)
+      return "pomysl do " .. tostring(who) .. " " .. line
+    end,
+  }
+  withModule("arkszept.wire", function() return fake end, function()
+    armorError = "za dluga"
+    local result = T.sendFrameLines(nil, {type = "msg"}, "abc")
+    assert(not result.ok and result.reason == "Wiadomość za długa",
+      "blad zbroi jest mapowany")
+    assert(armorArgs[1].type == "msg" and armorArgs[2] == "abc",
+      "armorPayload dostaje ramke i msgId")
+
+    armorError, lines = nil, {"x"}
+    result = T.sendFrameLines({bearer = "telepatia", recipients = {"A", "B"}},
+      {}, "abc")
+    assert(not result.ok and result.reason:match("multicast"), "telepatia 1:1")
+
+    lines = {"1", "2", "3"}
+    result = T.sendFrameLines({bearer = "telepatia", name = "Ktos"}, {}, "abc")
+    assert(not result.ok and result.reason:match("Za długie na telepatię"),
+      "telepatia ma najwyzej dwie linie")
+
+    lines = {}
+    resetSends()
+    result = T.sendFrameLines(nil, {}, "abc", "telepatia")
+    assert(result.ok and #S().sends == 0, "pusta zbroj nie wysyla komend")
+
+    lines = {"x"}
+    resetSends()
+    assert(T.sendFrameLines(nil, {}, "abc", "telepatia").ok)
+    assert(T.sendFrameLines({}, {}, "abc", "telepatia").ok)
+    assert(T.sendFrameLines(nil, {}, "abc").ok)
+    assert(T.sendFrameLines({}, {}, "abc").ok)
+    assert(#S().sends == 4, "brak kontaktu i pol nazw nie blokuja transportu")
+
+    resetSends()
+    assert(T.sendFrameLines({bearer = "telepatia", name = "Ktos", genitive = ""},
+      {}, "abc").ok)
+    assert(T.sendFrameLines({bearer = "telepatia", name = "Ktos", genitive = "Kogos"},
+      {}, "abc").ok)
+    assert(S().sends[1].cmd == "pomysl do Ktos x" and
+      S().sends[2].cmd == "pomysl do Kogos x", "genitive i nazwa zapasowa")
+
+    resetSends()
+    assert(T.sendFrameLines({name = "Ktos", dative = ""}, {}, "abc").ok)
+    assert(T.sendFrameLines({name = "Ktos", dative = "Komus"}, {}, "abc").ok)
+    assert(S().sends[1].cmd == "szepnij Ktos x" and
+      S().sends[2].cmd == "szepnij Komus x", "dative i nazwa zapasowa")
+
+    withSend(function() error("brak polaczenia") end, function()
+      result = T.sendFrameLines({name = "Ktos"}, {}, "abc")
+      assert(not result.ok and result.reason == "Błąd wysyłki",
+        "blad linii przerywa wysylke")
+    end)
+  end)
+end
+
+-- T25: modul bez opcjonalnych API laduje sie bez inicjalizacji.
+local function t_load_without_optional_api()
+  local oldPerm, oldGlobal, oldRegister =
+    _G.permGroup, _G.arkszept, _G.registerAnonymousEventHandler
+  _G.permGroup, _G.arkszept, _G.registerAnonymousEventHandler = nil, nil, nil
+  local ok, isolated = pcall(assert(loadfile("src/arkszept/transport.lua")))
+  _G.permGroup, _G.arkszept, _G.registerAnonymousEventHandler =
+    oldPerm, oldGlobal, oldRegister
+  assert(ok and type(isolated) == "table", "ladunek bez API Mudleta")
+  assert(type(isolated.dispatch) == "function" and type(isolated.onAlias) == "function",
+    "eksport pozostaje dostepny bez API")
+end
+
 return function()
   t_init()
   t_init_idempotent()
@@ -239,6 +489,13 @@ return function()
   t_nomatch()
   t_alias()
   t_send()
+  t_dispatch_guards()
+  t_alias_update_dependencies()
+  t_alias_width_dependencies()
+  t_alias_filter_dependencies()
+  t_send_conscious_failures()
+  t_send_frame_boundaries()
+  t_load_without_optional_api()
   t_teardown()
   t_uninstall_event()
   t_reinit()

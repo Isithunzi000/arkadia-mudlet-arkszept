@@ -174,6 +174,276 @@ def instrument_source(rel, source, start_id=1):
     def sub_bound(left, right):
         return None if left is None or right is None else left - right
 
+    def expression_key(node):
+        """Stabilny klucz prostego wyrażenia, niezależny od pozycji AST."""
+        if not isinstance(node, Node):
+            return None
+        name = type(node).__name__
+        if name == "Name":
+            return "name", node.id
+        if name == "Number":
+            return "number", node.n
+        if name == "String":
+            return "string", node.s
+        if name == "ULengthOP":
+            operand = expression_key(node.operand)
+            return ("length", operand) if operand else None
+        if name == "Index":
+            value = expression_key(node.value)
+            index = expression_key(node.idx)
+            return ("index", value, index) if value and index else None
+        if name in ("AddOp", "SubOp", "MultOp", "DivOp", "ModOp"):
+            left = expression_key(node.left)
+            right = expression_key(node.right)
+            return (name, left, right) if left and right else None
+        return None
+
+    def merge_range(old, new):
+        if old is None:
+            return new
+        lower = old[0] if new[0] is None else new[0] if old[0] is None else max(old[0], new[0])
+        upper = old[1] if new[1] is None else new[1] if old[1] is None else min(old[1], new[1])
+        return lower, upper
+
+    def add_range(environment, node, bounds):
+        key = expression_key(node)
+        if key is None:
+            return
+        bounds = merge_range(environment.get(("range", key)), bounds)
+        environment[("range", key)] = bounds
+        if type(node).__name__ == "Name":
+            environment[node.id] = bounds
+
+    def depends_on(key, name):
+        return (isinstance(key, tuple)
+                and (key == ("name", name)
+                     or any(depends_on(part, name) for part in key
+                            if isinstance(part, tuple))))
+
+    def node_uses_name(node, name):
+        if isinstance(node, list):
+            return any(node_uses_name(item, name) for item in node)
+        if not isinstance(node, Node):
+            return False
+        if type(node).__name__ == "Name":
+            return node.id == name
+        return any(node_uses_name(value, name)
+                   for key, value in node.__dict__.items()
+                   if key not in ("_first_token", "_last_token", "comments")
+                   and isinstance(value, (list, Node)))
+
+    def set_range(environment, node, bounds):
+        key = expression_key(node)
+        if type(node).__name__ == "Name":
+            for fact in list(environment):
+                if (isinstance(fact, tuple)
+                        and ((len(fact) == 2 and fact[0] in ("range", "ordered")
+                              and depends_on(fact[1], node.id))
+                             or (len(fact) == 3
+                                 and (depends_on(fact[1], node.id)
+                                      or depends_on(fact[2], node.id))))):
+                    del environment[fact]
+        if key is not None:
+            environment[("range", key)] = bounds
+        if type(node).__name__ == "Name":
+            environment[node.id] = bounds
+
+    def add_relation(environment, relation, left, right):
+        left_key, right_key = expression_key(left), expression_key(right)
+        if left_key is None or right_key is None:
+            return
+        environment[(relation, left_key, right_key)] = True
+        left_range = number_range(left, environment, left)
+        right_range = number_range(right, environment, right)
+        if relation == "ge":
+            if right_range[0] is not None and right_range[0] == right_range[1]:
+                add_range(environment, left, (right_range[0], None))
+            if left_range[0] is not None and left_range[0] == left_range[1]:
+                add_range(environment, right, (None, left_range[0]))
+
+    def prove_relation(environment, relation, left, right):
+        left_key, right_key = expression_key(left), expression_key(right)
+        if left_key is None or right_key is None:
+            return False
+        if left_key == right_key:
+            return relation == "ge"
+        pending = [(left_key, False)]
+        seen = set()
+        while pending:
+            current, strict = pending.pop()
+            state = current, strict
+            if state in seen:
+                continue
+            seen.add(state)
+            for key in environment:
+                if not isinstance(key, tuple) or len(key) != 3:
+                    continue
+                edge, source, target = key
+                if edge not in ("ge", "gt", "eq"):
+                    continue
+                directions = [(source, target)]
+                if edge == "eq":
+                    directions.append((target, source))
+                for source, target in directions:
+                    if source != current:
+                        continue
+                    next_strict = strict or edge == "gt"
+                    if target == right_key and (relation == "ge" or next_strict):
+                        return True
+                    pending.append((target, next_strict))
+        return False
+
+    def prove_not_greater(environment, left, right):
+        """Dowodzi falszu `left > right`, takze gdy left jest NaN.
+
+        Relacja powstaje z wykonanego, falszywego `left > right`. Rownosci
+        przenosza ja bez zamiany na `>=`, ktora nie obejmuje przypadku NaN.
+        """
+        left_key, right_key = expression_key(left), expression_key(right)
+        if left_key is None or right_key is None:
+            return False
+        if left_key == right_key:
+            return True
+        pending, seen = [left_key], set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            for key in environment:
+                if not isinstance(key, tuple) or len(key) != 3:
+                    continue
+                relation, source, target = key
+                directions = []
+                if relation == "ngt":
+                    directions.append((source, target))
+                elif relation == "eq":
+                    directions.extend(((source, target), (target, source)))
+                for source, target in directions:
+                    if source != current:
+                        continue
+                    if target == right_key:
+                        return True
+                    pending.append(target)
+        return False
+
+    def equivalent_range(node, environment):
+        key = expression_key(node)
+        if key is None:
+            return None, None
+        result = environment.get(("range", key))
+        pending, seen = [key], set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            result = merge_range(result, environment.get(("range", current), (None, None)))
+            for relation, left, right in [item for item in environment
+                                          if isinstance(item, tuple) and len(item) == 3
+                                          and item[0] == "eq"]:
+                if left == current:
+                    pending.append(right)
+                elif right == current:
+                    pending.append(left)
+        return result or (None, None)
+
+    def mark_ordered(environment, node):
+        key = expression_key(node)
+        if key is not None:
+            environment[("ordered", key)] = True
+        if type(node).__name__ in ("AddOp", "SubOp", "MultOp", "DivOp", "ModOp"):
+            mark_ordered(environment, node.left)
+            mark_ordered(environment, node.right)
+
+    def provably_ordered(node, environment):
+        name = type(node).__name__
+        if name in ("Number", "ULengthOP"):
+            return True
+        if constant_number(node) is not None:
+            return True
+        key = expression_key(node)
+        if key is not None and environment.get(("ordered", key)):
+            return True
+        if name in ("AddOp", "SubOp", "MultOp"):
+            return (provably_ordered(node.left, environment)
+                    and provably_ordered(node.right, environment))
+        if name in ("DivOp", "ModOp"):
+            return (constant_number(node.right) not in (None, 0)
+                    and provably_ordered(node.left, environment)
+                    and provably_ordered(node.right, environment))
+        if (name == "Call" and type(node.func).__name__ == "Index"
+                and type(node.func.value).__name__ == "Name"
+                and node.func.value.id == "math"
+                and type(node.func.idx).__name__ == "Name"
+                and node.func.idx.id in ("floor", "ceil", "min", "max")):
+            return bool(node.args) and all(provably_ordered(argument, environment)
+                                          for argument in node.args)
+        return False
+
+    def add_condition(environment, test, positive):
+        name = type(test).__name__
+        if name == "AndLoOp" and positive:
+            add_condition(environment, test.left, True)
+            add_condition(environment, test.right, True)
+            return
+        if name == "OrLoOp" and not positive:
+            add_condition(environment, test.left, False)
+            add_condition(environment, test.right, False)
+            return
+        relations = {
+            ("LessThanOp", True): ("gt", True),
+            ("LessOrEqThanOp", True): ("ge", True),
+            ("GreaterThanOp", True): ("gt", False),
+            ("GreaterOrEqThanOp", True): ("ge", False),
+            ("EqToOp", True): ("eq", False),
+            ("LessThanOp", False): ("ge", False),
+            ("LessOrEqThanOp", False): ("gt", False),
+            ("GreaterThanOp", False): ("ge", True),
+            ("GreaterOrEqThanOp", False): ("gt", True),
+            ("NotEqToOp", False): ("eq", False),
+        }
+        relation = relations.get((name, positive))
+        if relation:
+            kind, reverse = relation
+            left, right = (test.right, test.left) if reverse else (test.left, test.right)
+            comparison = name in ("LessThanOp", "LessOrEqThanOp",
+                                  "GreaterThanOp", "GreaterOrEqThanOp")
+            equality = (name == "EqToOp" and positive) or (name == "NotEqToOp" and not positive)
+            if name == "GreaterThanOp" and not positive:
+                # Slaba relacja obejmuje zarowno <=, jak i NaN. Nie wolno
+                # uzywac jej jako >= przy dowodzeniu niepustosci petli.
+                add_relation(environment, "ngt", test.left, test.right)
+            if positive and comparison:
+                # Prawdziwe porównanie wykonało się i wyklucza NaN.
+                mark_ordered(environment, left)
+                mark_ordered(environment, right)
+            elif comparison and not (provably_ordered(left, environment)
+                                     and provably_ordered(right, environment)):
+                # Fałszywe porównanie nie rozstrzyga NaN. Nie wolno wtedy
+                # wyprowadzać >= ani <= z samego faktu przejścia guardu.
+                return
+            if equality:
+                # NaN nie jest równe sobie, więc osiągalna równość go wyklucza.
+                mark_ordered(environment, left)
+                mark_ordered(environment, right)
+            add_relation(environment, kind, left, right)
+        elif name == "EqToOp" and not positive:
+            # Długość jest nieujemną liczbą całkowitą; różna od zera jest >= 1.
+            for length, other in ((test.left, test.right), (test.right, test.left)):
+                if (type(length).__name__ == "ULengthOP"
+                        and constant_number(other) == 0):
+                    add_range(environment, length, (1, None))
+
+    def block_exits(block):
+        if not block.body:
+            return False
+        last = block.body[-1]
+        return (type(last).__name__ == "Return"
+                or (type(last).__name__ == "Call"
+                    and type(last.func).__name__ == "Name"
+                    and last.func.id == "error"))
+
     def enclosing_length_loop(node, name):
         current = node
         while id(current) in parents:
@@ -193,22 +463,28 @@ def instrument_source(rel, source, start_id=1):
         if not isinstance(node, Node):
             return None, None
         name = type(node).__name__
+        known = equivalent_range(node, environment)
         if name == "Name":
-            return environment.get(node.id, (None, None))
+            return merge_range(known, environment.get(node.id, (None, None)))
         if name == "ULengthOP":
-            return 0, None
+            return merge_range(known, (0, None))
+        if known != (None, None):
+            return known
         if name in ("AddOp", "SubOp"):
             left = number_range(node.left, environment, location)
             right = number_range(node.right, environment, location)
             if name == "AddOp":
                 return add_bound(left[0], right[0]), add_bound(left[1], right[1])
+            if prove_relation(environment, "gt", node.left, node.right):
+                return 1, None
             # W ciele `for i = 1, #t` zachodzi i <= #t. To wystarcza
             # do dowodu #t - i >= 0 bez znajomości rozmiaru tabeli.
-            if (type(node.left).__name__ == "ULengthOP"
-                    and type(node.left.operand).__name__ == "Name"
-                    and type(node.right).__name__ == "Name"
-                    and enclosing_length_loop(location, node.right.id)
-                    == node.left.operand.id):
+            if (prove_relation(environment, "ge", node.left, node.right)
+                    or (type(node.left).__name__ == "ULengthOP"
+                        and type(node.left.operand).__name__ == "Name"
+                        and type(node.right).__name__ == "Name"
+                        and enclosing_length_loop(location, node.right.id)
+                        == node.left.operand.id)):
                 return 0, None
             return sub_bound(left[0], right[1]), sub_bound(left[1], right[0])
         if name == "ModOp":
@@ -220,43 +496,72 @@ def instrument_source(rel, source, start_id=1):
                 and type(node.func.value).__name__ == "Name"
                 and node.func.value.id == "math"
                 and type(node.func.idx).__name__ == "Name"
-                and node.func.idx.id == "min"):
+                and node.func.idx.id in ("min", "max")):
             arguments = [number_range(argument, environment, location)
                          for argument in node.args]
-            if not arguments or any(lower is None for lower, _ in arguments):
+            if node.func.idx.id == "max":
+                known_lowers = [lower for lower, _ in arguments if lower is not None]
+                lower = max(known_lowers) if known_lowers else None
+            elif not arguments or any(lower is None for lower, _ in arguments):
                 lower = None
             else:
                 lower = min(lower for lower, _ in arguments)
-            upper = (min(upper for _, upper in arguments)
-                     if arguments and all(upper is not None for _, upper in arguments)
-                     else None)
+            upper = None
+            if arguments and all(upper is not None for _, upper in arguments):
+                upper = (min(upper for _, upper in arguments)
+                         if node.func.idx.id == "min"
+                         else max(upper for _, upper in arguments))
             return lower, upper
         return None, None
 
     def ranges_before(node):
         environment = {}
+        conditions = []
+        chain = []
         current = node
         while id(current) in parents:
             parent = parents[id(current)]
-            if type(parent).__name__ != "Block":
-                current = parent
-                continue
-            for statement in parent.body:
-                if statement is current:
-                    return environment
-                if type(statement).__name__ not in ("Assign", "LocalAssign"):
-                    continue
-                names = [target.id for target in statement.targets
-                         if type(target).__name__ == "Name"]
-                if len(names) != len(statement.targets):
-                    continue
-                if len(names) == 1 and len(statement.values) == 1:
-                    environment[names[0]] = number_range(
-                        statement.values[0], environment, statement)
-                else:
-                    for name in names:
-                        environment[name] = (None, None)
-            return environment
+            chain.append((parent, current))
+            current = parent
+        for parent, child in reversed(chain):
+            parent_name = type(parent).__name__
+            if parent_name == "Block":
+                for statement in parent.body:
+                    if statement is child:
+                        break
+                    statement_name = type(statement).__name__
+                    if statement_name in ("Assign", "LocalAssign"):
+                        for target in statement.targets:
+                            if type(target).__name__ == "Name":
+                                conditions = [item for item in conditions
+                                              if not node_uses_name(item[0], target.id)]
+                        names = [target.id for target in statement.targets
+                                 if type(target).__name__ == "Name"]
+                        if len(names) != len(statement.targets):
+                            continue
+                        if len(names) == 1 and len(statement.values) == 1:
+                            set_range(environment, statement.targets[0], number_range(
+                                statement.values[0], environment, statement))
+                        else:
+                            for target in statement.targets:
+                                set_range(environment, target, (None, None))
+                    elif (statement_name == "If" and statement.orelse is None
+                          and block_exits(statement.body)):
+                        # Po warunku kończącym blok wykonanie istnieje tylko
+                        # wtedy, gdy jego test był fałszywy.
+                        add_condition(environment, statement.test, False)
+                        conditions.append((statement.test, False))
+            elif parent_name in ("If", "While") and child is parent.body:
+                add_condition(environment, parent.test, True)
+                conditions.append((parent.test, True))
+        # Równość może wykluczyć NaN dopiero po wcześniejszym porównaniu
+        # w tym samym guardzie. Powtarzaj aktywne warunki do punktu stałego.
+        for _ in range(len(conditions) + 1):
+            before = repr(environment)
+            for test, positive in conditions:
+                add_condition(environment, test, positive)
+            if repr(environment) == before:
+                break
         return environment
 
     def provably_nonempty_fornum(node):
@@ -265,10 +570,18 @@ def instrument_source(rel, source, start_id=1):
         stop = number_range(node.stop, environment, node)
         step = number_range(node.step, environment, node) if node.step else (1, 1)
         if step[0] is not None and step[0] > 0:
-            return start[1] is not None and stop[0] is not None and start[1] <= stop[0]
+            return (prove_relation(environment, "ge", node.stop, node.start)
+                    or (start[1] is not None and stop[0] is not None
+                        and start[1] <= stop[0]))
         if step[1] is not None and step[1] < 0:
             return start[0] is not None and stop[1] is not None and start[0] >= stop[1]
         return False
+
+    def provably_false_condition(node):
+        environment = ranges_before(node)
+        return (type(node).__name__ == "GreaterThanOp"
+                and (prove_relation(environment, "ge", node.right, node.left)
+                     or prove_not_greater(environment, node.left, node.right)))
 
     def visit(node, logic_depth=0):
         if node is None:
@@ -284,9 +597,9 @@ def instrument_source(rel, source, start_id=1):
         if name == "Chunk":
             site = add_site("function", 1, ["hit"])
             insert(0, 10, f'__cov_function({site["id"]});')
-            insert(0, 15, "local __cov_line,__cov_cond,__cov_logic_left,__cov_logic_right,"
+            insert(0, 15, "local __cov_line,__cov_cond,__cov_cond_false,__cov_logic_left,__cov_logic_right,"
                           "__cov_for_enter,__cov_for_taken,__cov_for_exit="
-                          "__cov_line,__cov_cond,__cov_logic_left,__cov_logic_right,"
+                          "__cov_line,__cov_cond,__cov_cond_false,__cov_logic_left,__cov_logic_right,"
                           "__cov_for_enter,__cov_for_taken,__cov_for_exit;")
 
         if name == "Block":
@@ -305,8 +618,11 @@ def instrument_source(rel, source, start_id=1):
             insert(block_start(node.body), 20, f'__cov_function({site["id"]});')
 
         if name in ("If", "ElseIf", "While", "Repeat"):
-            site = add_site("branch", node._first_token.line, ["true", "false"], "condition")
-            insert(token_start(node.test), 100, f'__cov_cond({site["id"]},(')
+            false_only = name == "If" and provably_false_condition(node.test)
+            outcomes = ["false"] if false_only else ["true", "false"]
+            site = add_site("branch", node._first_token.line, outcomes, "condition")
+            helper = "__cov_cond_false" if false_only else "__cov_cond"
+            insert(token_start(node.test), 100, f'{helper}({site["id"]},(')
             insert(node.test._last_token.stop + 1, 1000, '))')
 
         if name in ("Fornum", "Forin"):
@@ -405,7 +721,7 @@ def static_index(static, manifest=None):
                 raise CoverageError(f"nieznany rodzaj pomiaru: {site.get('kind')}")
             outcomes = site.get("outcomes")
             expected_count = (1 if site["kind"] in ("line", "function")
-                              or outcomes == ["taken"] else 2)
+                              or outcomes in (["taken"], ["false"]) else 2)
             if not isinstance(outcomes, list) or len(outcomes) != expected_count:
                 raise CoverageError(f"nieprawidłowe wyniki miejsca: {site_id}")
             index[site_id] = (record, site)

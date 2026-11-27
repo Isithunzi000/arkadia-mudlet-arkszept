@@ -5289,3 +5289,74 @@ potwierdza 70 plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie 
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02
 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
 nie utworzono tagu ani nowego wydania.
+
+## §128 — Pelne pokrycie transportu i wire oraz dowody odporne na NaN (2026-11-27)
+
+Partia rozszerza `tests/lua/test_transport.lua` o siedem spójnych grup: zabezpieczenia
+`dispatch`, zależności aktualizacji, tryby szerokości, filtr i panel, błędy wysyłki, granice
+ramek oraz ładowanie bez opcjonalnych API Mudleta. `tests/lua/test_wire.lua` obejmuje m.in.
+rzadką listę DELETE z pustym `ipairs`, niecałkowity caption IMAGE z pustą pętlą bajtów, pusty
+fragment reassemblera, obcy token, niezgodne echo, domyślny timeout i zachowanie `verified`.
+`tests/lua/test_webm.lua` oraz wire dodatkowo wykonują wejścia z NaN. Nie zmieniono produktu.
+
+Instrumentator wyprowadza zakresy i relacje z wcześniejszych zabezpieczeń oraz warunków
+otaczających, obsługuje `math.max`, prostą arytmetykę i punkt stały aktywnych warunków.
+Prawdziwe porównanie oraz osiągalna równość wykluczają NaN. Fałszywe porównanie daje relację
+numeryczną dopiero po dowodzie uporządkowania argumentów. Osobna słaba relacja „nie większe”
+jest przechodnia przez równości i może dowieść fałszu kolejnego `>`, także dla NaN, ale nigdy
+nie dowodzi niepustości pętli. Ponowne przypisanie unieważnia zakresy, relacje i znaczniki
+uporządkowania zależne od zmiennej. Warunek uznany za zawsze fałszywy ma wyłącznie wynik
+`false`, a wykonawcze `__cov_cond_false` przerywa pomiar, jeśli dowód został naruszony.
+
+Zmiany analizatora mają lokalne RED→GREEN. Po zaostrzeniu NaN test wykazał utratę dowodu dla
+redundantnego `partIdx > oldCount`. Osobny fixture najpierw przechodzi prawdziwe porównanie,
+potem przypisuje NaN; przed unieważnianiem `ordered` pętla otrzymała błędnie wyłącznie `taken`
+zamiast `taken/zero`. Po poprawce wszystkie 11 testów `tests.test_lua_coverage_mp01` przechodzi.
+Dziewięć kontrolnych mutacji analizatora dało RC=1 z oczekiwanymi podpisami, w tym mutacje
+negacji porównania, przechodniości przez równość i unieważniania po przypisaniu. Baza przed i po
+serii miała RC=0, a narzędzie przywrócono bajtowo. Dowody są w
+`transport-wire/analyzer-mutations/`.
+
+Kontrolne mutacje produktu dały 22/22 skutecznych wyników RC=1 z oczekiwanymi podpisami,
+włącznie z NaN w VOICE i WebM. Bazy przed i po serii przechodzą, a produkty przywrócono bajtowo:
+`transport.lua` ma SHA-256 `ac8d145d520eed2b400378db4642968b80cea1e5e548559f1716357d8966b862`,
+`wire.lua` `ae2456633306ec6dcedc51cbf722e00758e55126c63d0d94c5dad9843b7e4e3e`, a
+`webm.lua` `99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2`.
+Dowody są w `transport-wire/product-mutations/`. Instrumentator ma SHA-256
+`3a5ead55f1625aba12006ee042e80fb43a2be6d55f498ae75e304d9b7cfa048e`, runtime
+`de2be0ec6e1d3b7dd57212170f8c72ce75f8ae76cf8bfe5f612467ab872fbf4e`, a test instrumentatora
+`e5429b1beeab72c8aee305f8951d89119e735f9dc6445688e4f8f5db09412c17`.
+
+Ostateczny roboczy `focus` zakończył się RC=0 i nie był materiałem publikacyjnego scalenia.
+Transport ma 107/107 linii, 12/12 funkcji i 146/146 gałęzi; wire ma 958/958 linii, 134/134
+funkcje i 712/712 gałęzi. Pętla VOICE w `wire.lua:288` zachowuje `taken/zero` i ma liczniki
+2812/1, a WebM w `webm.lua:178` ma 8/1. Dowiedziona niepustość `wiring.lua:64` wykonała się
+224 razy. Przed ostatecznym pomiarem przerwano dwa nieaktualne przebiegi po wykryciu braków
+w dowodach NaN; nie zapisały one podsumowań i nie zostały scalone.
+
+Końcowy pełny `measure` zakończył się RC=0: 62/62 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i dwa niepuste pliki liczników. Samodzielne `validate` dało identyczne podsumowanie.
+Surowy wynik to 7392/8134 linii, 899/1001 funkcji i 6028/8308 gałęzi oraz 11/35 plików z
+pełnymi trzema metrykami. Scalanie odwzorowało 13330 starych miejsc. Osiem miejsc ze zmienionym
+zbiorem wyników pozostawiono jako usunięte i nowe; wszystkie osiem starych liczników zachowano
+w `removed-old-hits.json` bez przepisywania ich do niezgodnych struktur. Nie ma zmian mierzonych
+źródeł produktu, regresji ani braków w trafieniach usuniętych miejsc. Powtórzone scalenie nie
+zmieniło bajtów żadnego z ośmiu plików wynikowych.
+
+Raport scalony ma 7551/8134 linii (92.83%), 919/1001 funkcji (91.81%) i 6159/8308 gałęzi
+(74.13%), `complete=false`, 11/35 plików z pełnymi trzema metrykami oraz 2814 otwartych braków.
+Usunięcie ośmiu udowodnionych nieosiągalnych wyników zmniejszyło mianownik gałęzi; wszystkie
+osiągalne wyniki zerowe, w tym oba przypadki NaN, pozostają mierzone i pokryte. Raport
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 351683 B i SHA-256
+`0cd8b036634890a596eeba53d78ec4eed9cc74f2616575b1bb698e40e4615b1f`. Manifest po aktualizacji
+narzędzi ma 67514 B i SHA-256 `0979238941862ed208d03617ec26c2c8db66840b2405e26fa372aac6b4309bbe`.
+
+Kontrole przed publikacją przechodzą: higiena 538 plików, generowanie i walidacja XML, Lua 62/62,
+fixture 250/250, Node 24 72/72 oraz Python 73 testy z jednym planowanym pominięciem. Dwa buildy
+`.mpackage` są identyczne; paczka ma SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`, a XML
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Inspekcja potwierdza 70
+plików helpera, zgodność manifestu SHA-256 i bitów POSIX. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi
+100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego
+wydania.

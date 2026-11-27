@@ -173,6 +173,109 @@ os.exit(0)
             self.assertEqual([0, 1], report["hits"][str(loops[4]["id"])])
             self.assertEqual([0, 1], report["hits"][str(loops[14]["id"])])
 
+    def test_guarded_loops_and_redundant_conditions_have_only_reachable_outcomes(self):
+        cov = load_module()
+        source = """local total = 0
+local function parse(bytes)
+  if #bytes < 1 + 8 + 16 then return end
+  for i = 10, #bytes do total = total + 1 end
+end
+local function image(bytes)
+  if #bytes == 0 then error("puste") end
+  for i = 1, #bytes do total = total + 1 end
+end
+local function armor(n)
+  local count = math.max(1, n)
+  for i = 1, count do total = total + 1 end
+end
+local function expand(length)
+  local offset = 0
+  while offset < length do
+    local take = math.min(32, length - offset)
+    for j = 1, take do total = total + 1 end
+    offset = offset + 32
+  end
+end
+local function reassemble(partIdx, partCount, oldCount)
+  if partCount < 1 then return end
+  if partIdx < 1 or partIdx > partCount then return end
+  if partCount ~= oldCount then return end
+  if partIdx > oldCount then total = total + 1000 end
+  local parts = {}
+  parts[partIdx] = "x"
+  local count = 0
+  for _ in pairs(parts) do count = count + 1 end
+  if count == oldCount then
+    for i = 1, oldCount do total = total + 1 end
+  end
+end
+local function unknown(n)
+  for i = 1, n do total = total + 1 end
+  if n > 0 then total = total + 1 end
+end
+local function unordered(count)
+  if count < 1 then return end
+  for i = 1, count do total = total + 1 end
+end
+local function reassigned(count)
+  if count >= 0 then
+    count = 0 / 0
+    if count < 1 then return end
+    for i = 1, count do total = total + 1 end
+  end
+end
+parse({})
+parse({1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1})
+image({1})
+armor(0)
+expand(33)
+reassemble(1, 1, 1)
+unknown(0)
+unknown(1)
+unordered(0 / 0)
+reassigned(2)
+print(total)
+os.exit(0)
+"""
+        instrumented, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        for line in (4, 8, 12, 18, 32):
+            self.assertEqual(["taken"], loops[line]["outcomes"],
+                             "wczesniejsze warunki dowodza niepustosci linii " + str(line))
+        for line in (30, 36, 41, 47):
+            self.assertEqual(["taken", "zero"], loops[line]["outcomes"],
+                             "brak dowodu zachowuje oba wyniki petli")
+        redundant = next(site for site in record["sites"]
+                         if site.get("branchType") == "condition" and site["line"] == 26)
+        self.assertEqual(["false"], redundant["outcomes"],
+                         "redundantny warunek nie moze wymagac wyniku true")
+        ordinary = next(site for site in record["sites"]
+                        if site.get("branchType") == "condition" and site["line"] == 37)
+        self.assertEqual(["true", "false"], ordinary["outcomes"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            modified = work / "sample.lua"
+            modified.write_text(instrumented)
+            out = work / "hits"
+            out.mkdir()
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(ROOT / "scripts" / "lua_coverage_runtime.lua"),
+                "ARKSZEPT_COVERAGE_OUT": str(out),
+            })
+            measured = subprocess.run(["lua5.1", str(modified)], cwd=work, env=env,
+                                      text=True, capture_output=True, check=True)
+            self.assertEqual("54\n", measured.stdout)
+            hits = cov.aggregate_hit_files(out.glob("*.json"))
+            for line in (4, 8, 12, 18, 32):
+                self.assertGreater(hits[str(loops[line]["id"])][0], 0)
+            for line in (41, 47):
+                self.assertEqual([0, 1], hits[str(loops[line]["id"])],
+                                 "NaN ma wykonac zero iteracji petli bez dowodu")
+            self.assertEqual([1], hits[str(redundant["id"])])
+
     def test_require_uses_instrumented_module_from_original_package_path(self):
         cov = load_module()
         source = """local M = {}
