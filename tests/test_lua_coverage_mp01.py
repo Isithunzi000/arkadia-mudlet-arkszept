@@ -711,6 +711,63 @@ __cov_flush()
             payload = json.loads(files[0].read_text())
             self.assertEqual({"schemaVersion": 1, "hits": {"7": [1]}}, payload)
 
+    def test_flush_retries_bounded_transient_open_eagain(self):
+        runtime = ROOT / "scripts" / "lua_coverage_runtime.lua"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "hits"
+            out.mkdir()
+            script = f"""
+local real_open = io.open
+local output = {json.dumps(str(out))}
+local attempts = 0
+io.open = function(path, mode)
+  if mode == 'w' and path:sub(1, #output + 1) == output .. '/' then
+    attempts = attempts + 1
+    if attempts == 1 then return nil, 'Resource temporarily unavailable' end
+  end
+  return real_open(path, mode)
+end
+dofile({json.dumps(str(runtime))})
+__cov_line(7)
+__cov_flush()
+assert(attempts == 2, 'oczekiwano dokladnie dwoch otwarc, jest ' .. attempts)
+"""
+            env = dict(os.environ, ARKSZEPT_COVERAGE_OUT=str(out))
+            completed = subprocess.run(["lua5.1", "-e", script], env=env,
+                                       text=True, capture_output=True)
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual([], list(out.glob("*.tmp")))
+            files = list(out.glob("*.json"))
+            self.assertEqual(1, len(files))
+            payload = json.loads(files[0].read_text())
+            self.assertEqual({"schemaVersion": 1, "hits": {"7": [1]}}, payload)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "hits"
+            out.mkdir()
+            script = f"""
+local output = {json.dumps(str(out))}
+local attempts = 0
+io.open = function(path, mode)
+  if mode == 'w' and path:sub(1, #output + 1) == output .. '/' then
+    attempts = attempts + 1
+    return nil, 'Resource temporarily unavailable'
+  end
+  error('nieoczekiwane otwarcie poza katalogiem licznikow')
+end
+dofile({json.dumps(str(runtime))})
+__cov_line(7)
+local ok, message = pcall(__cov_flush)
+assert(not ok and tostring(message):find('Resource temporarily unavailable', 1, true))
+assert(attempts == 4, 'trwaly blad musi miec dokladnie cztery proby, jest ' .. attempts)
+"""
+            env = dict(os.environ, ARKSZEPT_COVERAGE_OUT=str(out))
+            completed = subprocess.run(["lua5.1", "-e", script], env=env,
+                                       text=True, capture_output=True)
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual([], list(out.glob("*.json")))
+            self.assertEqual([], list(out.glob("*.tmp")))
+
     def test_sas_e2e_waits_for_both_coverage_flushes(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)

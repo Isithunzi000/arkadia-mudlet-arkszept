@@ -5727,3 +5727,80 @@ potwierdza zgodność manifestów SHA-256 i bitów POSIX. Nie uruchamiano lokaln
 natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
 pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego
 wydania.
+
+
+## §135 — Pełne pokrycie loadera audio i odbiornika IoS oraz odporne zapisywanie liczników (2026-11-28)
+
+Partia rozszerza `tests/lua/test_audio_loader.lua` do 15 grup i `tests/lua/test_ios_receiver.lua`
+do 14 grup. Nowe scenariusze obejmują domyślne argumenty, walidację wyniku probe, pustą listę
+ścieżek, jawne zależności helpera, brak komunikatu spawnu, zakończoną i wyczerpaną kolejkę prób,
+nieaktualne oraz powtórne callbacki, błąd callbacku użytkownika, brak zapisu miniatury, brak
+wymiarów, niepoprawne dane wejściowe i nieobecne adaptery. Są to testy pokrycia na poprawnym
+produkcie. Źródła pozostają bajtowo niezmienione: `src/arkszept/audio/loader.lua` ma SHA-256
+`8900cb8b395203bc2717dd9359220c0ab825b1a0ef6981605b6a74607e0db7b5`, a
+`src/arkszept/ios_receiver.lua` ma SHA-256
+`e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12`.
+
+Samodzielne uruchomienia kończą się wynikiem 15/15 grup dla loadera i 14/14 dla odbiornika.
+Pierwszy fokus dał 96/96 linii i 13/13 funkcji oraz 117/118 gałęzi w loaderze; w IoS było już
+58/58 linii, 6/6 funkcji i 56/56 gałęzi. Brakujący wynik `short-circuit` dotyczył jawnie
+zgłoszonych `data.dependencies`; dodano ten scenariusz. Końcowy fokus po wszystkich zmianach ma
+96/96 linii, 13/13 funkcji i 118/118 gałęzi w loaderze oraz 58/58, 6/6 i 56/56 w IoS. Surowy
+raport fokusu ma SHA-256 `5fcc8a2d527544cc94528554a3d2ab03dddc742ccbc68e23090b986b92b277bb`.
+
+Końcowa seria kontrolna odrzuciła 25/25 mutacji źródeł, każdą z bazą RC=0 przed i po oraz
+oczekiwanym podpisem błędu. Wcześniejsze serie wykryły trzy zbyt słabe asercje: wynik walidacji
+i komunikat spawnu sprawdzano w callbacku objętym ochroną runnera, a zakończenie kolejki
+kontrolowano tylko liczbą callbacków. Asercje przeniesiono poza `probe`, a kontrolę kolejki
+wzmocniono licznikiem uruchomień runnera. Poprawiono również same podpisy harnessu mutacji. Nie
+zmieniono w tym celu produktu. Po serii oba źródła przywrócono bajtowo, a końcowe testy bazowe
+ponownie mają RC=0.
+
+Pierwszy pełny pomiar partii przeszedł 63/63 pliki Lua i 250/250 fixture, ale jedna strona SAS
+zakończyła się RC=1: `io.open` pliku tymczasowego zwróciło `Resource temporarily unavailable`.
+Powstały tylko dwa z trzech wymaganych liczników. Pomiar nie ma podsumowania, nie został
+zwalidowany ani scalony i nie zmienił raportu publikacyjnego. Nowy test wykonawczy dla
+pojedynczego przejściowego `EAGAIN` oraz trwałego błędu otwarcia dał lokalny RED z tym samym
+podpisem. Runtime wykonuje teraz najwyżej cztery otwarcia wyłącznie dla tego komunikatu; inne
+błędy przerywają natychmiast, a trwały `EAGAIN` nadal kończy się błędem bez JSON i bez TMP.
+Test przechodzi, pełny zestaw analizatora ma 20/20, a kontrolna mutacja wyłączająca rozpoznanie
+`EAGAIN` została odrzucona z bazą przed i po. Runtime przywrócono bajtowo po mutacji. Plik
+`scripts/lua_coverage_runtime.lua` ma 5935 B i SHA-256
+`6c3c6f2543ae8335f397b5b04f487c42d089b0dfccda59a0e2d25b3cfc940c23`.
+
+Kontrola manifestu miała lokalny RED `5795 !== 5935` przed aktualizacją wpisu runtime i 6/6 po
+niej. Manifest ma 67514 B i SHA-256
+`ee9763172e12e1a5862eba21924103c3eb03fae5a6b3ca7c688785c960490085`.
+Drugi, osobno katalogowany pełny pomiar zakończył się RC=0: 63/63 Lua, 250/250 fixture w 9
+plikach, SAS 1/1 i trzy kompletne pliki liczników. Surowy raport ma 7402/8134 linii, 903/1001
+funkcji i 6177/8293 gałęzi oraz 23/35 pełnych plików. Pomiar ma `staticSha256`
+`5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`, `measuredHitsSha256`
+`82b4ff54ec13203560496cb537617432ccddf20de770791974a82e1ac4a57fd5` i `rawReportSha256`
+`759c6110c4670086adeeaa11b487609ae31019c06e008a275ccb891d2244773e`. Osobne `validate` dało
+bajtowo identyczne podsumowanie.
+
+Przed scaleniem bieżący raport publiczny potwierdzono bajtowo z poprzednim wynikiem i zachowano
+jego kopię kontrolną. Pierwsza próba scalenia odmówiła nadpisania istniejącego raportu; druga
+nie rozpoczęła pracy z powodu zniknięcia `luaparser`. Żadna nie zapisała wyniku. Po przywróceniu
+przypiętego `luaparser==4.2.0` właściwe scalenie odwzorowało 13338 starych miejsc bez regresji,
+zmian źródeł, usuniętych miejsc i niezmapowanych nowych miejsc. Przyrost to +1 linia i +16
+gałęzi w loaderze oraz +1 linia i +21 gałęzi w IoS. Powtórzone scalenie zachowało bajty
+wszystkich ośmiu plików wynikowych.
+
+Raport scalony ma 7561/8134 linii (92.96%), 923/1001 funkcji (92.21%) i 6308/8293 gałęzi
+(76.06%), `complete=false`, 23/35 plików z pełnymi trzema metrykami oraz 2636 otwartych braków.
+Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma 330675 B i SHA-256
+`8ffbd9d5c440adeb8e1d26f83356ecd7b430922c492dd88c2350e56333c5bef6`; jego `hitsSha256` to
+`7fc604f4944f4cabba29150319c28968bc207272800ec116a33a79bb4e5c134d`.
+
+Pierwsze końcowe bramki przeszły higienę i XML, po czym zatrzymały się na zniknięciu `lua5.1`
+z RC=127. Po przywróceniu Lua 5.1.5 cały zestaw uruchomiono od nowa w nowym katalogu i zakończono
+`ALL-GATES-OK`: higiena 539 plików i zero imion z bloklisty, generowanie oraz walidacja XML,
+Lua 63/63, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym planowanym pominięciem.
+Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`. Paczka ma 36978695 B,
+a inspekcja potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma
+SHA-256 `af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
+utworzono tagu ani nowego wydania.

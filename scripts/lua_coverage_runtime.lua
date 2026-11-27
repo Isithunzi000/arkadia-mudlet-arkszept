@@ -113,7 +113,11 @@ if output_dir and output_dir ~= "" and not _G.__cov_runtime_loaded then
     local identity = tostring({}):match('0x(%x+)') or tostring(os.time())
     local path = output_dir .. '/lua-' .. tostring(os.time()) .. '-' .. identity .. '-' .. sequence .. '.json'
     local temporary = path .. '.tmp'
-    local handle, message = io.open(temporary, 'w')
+    local handle, message
+    for _ = 1, 4 do
+      handle, message = io.open(temporary, 'w')
+      if handle or tostring(message) ~= 'Resource temporarily unavailable' then break end
+    end
     if not handle then error('nie można zapisać pokrycia: ' .. tostring(message)) end
     handle:write(encode_hits(), '\n')
     handle:close()

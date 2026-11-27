@@ -2008,14 +2008,14 @@
       "sha256": "22b9b65fab9820cbbeb43dd675a2c92cd8d04828ce5fc90ddfdd90a3150edf14"
     },
     {
-      "bytes": 5795,
+      "bytes": 5935,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",
       "language": "Lua",
       "path": "scripts/lua_coverage_runtime.lua",
       "platform": "build-host",
       "role": "build-tool",
-      "sha256": "7a8c1ce69066db914f3b26f3b89d38c18feae623cd73ba24321bc13157973310"
+      "sha256": "6c3c6f2543ae8335f397b5b04f487c42d089b0dfccda59a0e2d25b3cfc940c23"
     },
     {
       "bytes": 10160,

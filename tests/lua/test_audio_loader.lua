@@ -111,6 +111,114 @@ test("odmowa uprawnien nie jest zglaszana jako brak pliku", function()
   end
 end)
 
+local function upvalue(fn, wanted)
+  for index = 1, 100 do
+    local name, value = debug.getupvalue(fn, index)
+    if not name then break end
+    if name == wanted then return value, index end
+  end
+  error("brak upvalue " .. wanted)
+end
+
+test("domyslne argumenty i asercje sciezek", function()
+  eq(loader.artifactFor(nil, nil), nil)
+  local selected = loader.candidates("linux")[1]
+  assert(loader.paths(nil, selected)[1]:match("^%./arkadia_mudlet_arkszept/"))
+  eq(pcall(loader.paths, ".", nil), false)
+  eq(pcall(loader.paths, ".", {}), false)
+end)
+
+test("validate odrzuca brak tabeli wyniku i niezgodny system", function()
+  local selected = loader.candidates("linux")[1]
+  local info, err = loader.validate(selected, nil)
+  eq(info, nil); eq(err.code, "BAD_DATA")
+  info, err = loader.validate(selected, {})
+  eq(info, nil); eq(err.code, "BAD_DATA")
+  local result = probeResult("windows", "x86_64")
+  info, err = loader.validate(selected, result)
+  eq(info, nil); eq(err.code, "BAD_DATA")
+end)
+
+test("niepoprawne opcje i pusta lista sciezek koncza probe bezpiecznie", function()
+  eq(pcall(loader.probe, nil, function() end), false)
+  eq(pcall(loader.probe, {}, function() end), false)
+  local original = loader.paths
+  loader.paths = function() return {} end
+  local ok, failure = pcall(loader.probe, { os = "linux", run = function()
+    error("runner nie moze zostac wywolany")
+  end }, function(info, err)
+    eq(info, nil); eq(err.code, "UNSUPPORTED")
+  end)
+  loader.paths = original
+  eq(ok, true, tostring(failure))
+end)
+
+test("niezgodny wynik runnera przechodzi przez walidacje i konczy probe", function()
+  local calls = 0; local info, failure
+  loader.probe({ os = "linux", home = "/p", run = function(candidate, path, done)
+    calls = calls + 1
+    done(probeResult("linux", "arm64"))
+  end }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "BAD_DATA")
+  eq(calls, 1)
+end)
+
+test("brak komunikatu spawnu zachowuje stabilny opis", function()
+  local info, failure
+  loader.probe({ os = "linux", home = "/p", run = function(candidate, path, done)
+    done(nil, { code = "SPAWN" })
+  end }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "MISSING_HELPER")
+  assert(failure.message:find("nieznany blad", 1, true))
+end)
+
+test("wewnetrzne granice uprawnien i zakonczonej kolejki", function()
+  local captured; local callbacks = 0; local runs = 0
+  loader.probe({ os = "linux", home = "/p", run = function(candidate, path, done)
+    runs = runs + 1
+    captured = done
+  end }, function() callbacks = callbacks + 1 end)
+  local permission = upvalue(captured, "isPermissionError")
+  eq(permission(nil), false)
+  eq(permission({ code = "OTHER" }), false)
+  eq(permission({ code = "SPAWN", message = "EACCES" }), true)
+  local nextAttempt = upvalue(captured, "nextAttempt")
+  captured(probeResult("linux", "x86_64"))
+  eq(callbacks, 1); eq(runs, 1)
+  nextAttempt()
+  eq(callbacks, 1); eq(runs, 1)
+end)
+
+test("wyczerpanie prob bez szczegolow uzywa domyslnego opisu", function()
+  local captured, failure
+  loader.probe({ os = "linux", home = "/p", run = function(candidate, path, done)
+    captured = done
+  end }, function(info, err)
+    eq(info, nil); failure = err
+  end)
+  local nextAttempt = upvalue(captured, "nextAttempt")
+  local attempts = upvalue(nextAttempt, "attempts")
+  local _, index = upvalue(nextAttempt, "index")
+  debug.setupvalue(nextAttempt, index, #attempts)
+  nextAttempt()
+  eq(failure.code, "MISSING_HELPER")
+  assert(failure.message:find("brak szczegolow", 1, true))
+end)
+
+test("validate zachowuje jawnie zgloszone zaleznosci helpera", function()
+  local selected = loader.candidates("linux")[1]
+  local result = probeResult("linux", "x86_64")
+  result.data.dependencies = { "codec2", "opus" }
+  local info, err = loader.validate(selected, result)
+  assert(info, tostring(err))
+  eq(info.dependencies, result.data.dependencies)
+  eq(info.dependencies[1], "codec2"); eq(info.dependencies[2], "opus")
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS audio-loader/" .. t.name) end
   print("AUDIO LOADER OK: " .. #tests .. " grup")
