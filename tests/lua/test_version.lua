@@ -15,6 +15,8 @@ return function()
   local build = read("build.lua")
   assert(build:match('local ARKSZEPT_BUILD%s+= "%d%d%-%d%d%-%d%d%d%d"'),
     "build.lua: brak poprawnego stempla ARKSZEPT_BUILD (DD-MM-YYYY)")
+  assert(loadfile("src/arkszept/build.lua"))()
+  assert(loadfile("src/arkszept/bootstrap.lua"))()
 
   local caps = read("caps.lua")
   assert(caps:match("local ARKSZEPT_CAPS = 0x%x+"),

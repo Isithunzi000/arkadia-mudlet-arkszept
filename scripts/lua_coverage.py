@@ -878,6 +878,145 @@ def instrument_source(rel, source, start_id=1):
         return not any(writes_name(statement, stable_name)
                        for statement in changed for stable_name in stable_names)
 
+    def contains_call(node):
+        if isinstance(node, list):
+            return any(contains_call(item) for item in node)
+        if not isinstance(node, Node):
+            return False
+        if type(node).__name__ == "Call":
+            return True
+        return any(contains_call(value)
+                   for key, value in node.__dict__.items()
+                   if key not in ("_first_token", "_last_token", "comments")
+                   and isinstance(value, (list, Node)))
+
+    def pure_data_table(node):
+        """Zwraca tylko statyczny konstruktor bez wywolan i skutkow ubocznych."""
+        if type(node).__name__ != "Table":
+            return None
+        allowed = {"Table", "String", "Number", "True", "False", "Nil"}
+        for field in node.fields:
+            if type(field.value).__name__ not in allowed:
+                return None
+            if type(field.value).__name__ == "Table" and pure_data_table(field.value) is None:
+                return None
+        return node
+
+    def statement_index(block, statement):
+        for index, candidate in enumerate(block.body):
+            if candidate is statement:
+                return index
+        return None
+
+    def stable_data_table_before(expression, location):
+        """Wczytuje konstruktor tylko z ostatniego prostego przypisania w bloku."""
+        direct = pure_data_table(expression)
+        if direct is not None:
+            return direct
+        key = expression_key(expression)
+        block = parents.get(id(location))
+        if key is None or type(block).__name__ != "Block":
+            return None
+        current_index = statement_index(block, location)
+        if current_index is None:
+            return None
+        # Dowolne wczesniejsze wywolanie moglo zmienic tabele, metatabele albo
+        # samo ipairs. Brak wywolan jest celowo konserwatywnym warunkiem dowodu.
+        if any(contains_call(statement) for statement in block.body[:current_index]):
+            return None
+        assignment_index = None
+        assigned_value = None
+        for index in range(current_index - 1, -1, -1):
+            statement = block.body[index]
+            if type(statement).__name__ not in ("Assign", "LocalAssign"):
+                continue
+            if len(statement.targets) != 1 or len(statement.values) != 1:
+                continue
+            if expression_key(statement.targets[0]) == key:
+                assignment_index = index
+                assigned_value = statement.values[0]
+                break
+        if assignment_index is None:
+            return None
+        stable_names = key_names(key)
+        between = block.body[assignment_index + 1:current_index]
+        if any(writes_name(statement, name)
+               for statement in between for name in stable_names):
+            return None
+        return pure_data_table(assigned_value)
+
+    def constructor_has_first_item(table):
+        positional = [field for field in table.fields if field.key is None]
+        return bool(positional) and type(positional[0].value).__name__ != "Nil"
+
+    def ipairs_argument(node):
+        if assignments["ipairs"] or parameters["ipairs"]:
+            return None
+        if len(node.iter) != 1:
+            return None
+        call = node.iter[0]
+        if (type(call).__name__ != "Call" or type(call.func).__name__ != "Name"
+                or call.func.id != "ipairs" or len(call.args) != 1):
+            return None
+        return call.args[0]
+
+    def enclosing_ipairs_element_field(expression, location):
+        """Dowodzi niepustosci pola kazdego elementu znanego ipairs."""
+        if (type(expression).__name__ != "Index"
+                or type(expression.value).__name__ != "Name"
+                or type(expression.idx).__name__ != "Name"):
+            return False
+        element_name = expression.value.id
+        field_name = expression.idx.id
+        current = location
+        outer = None
+        while id(current) in parents:
+            current = parents[id(current)]
+            if type(current).__name__ in ("Function", "LocalFunction", "AnonymousFunction"):
+                return False
+            if (type(current).__name__ == "Forin" and len(current.targets) >= 2
+                    and type(current.targets[1]).__name__ == "Name"
+                    and current.targets[1].id == element_name):
+                outer = current
+                break
+        if outer is None:
+            return False
+        source = ipairs_argument(outer)
+        if source is None:
+            return False
+        table = stable_data_table_before(source, outer)
+        if table is None or not constructor_has_first_item(table):
+            return False
+        block = parents.get(id(location))
+        current_index = statement_index(block, location) if type(block).__name__ == "Block" else None
+        if current_index is None:
+            return False
+        before = block.body[:current_index]
+        if any(contains_call(statement) or writes_name(statement, element_name)
+               for statement in before):
+            return False
+        positional = [field for field in table.fields if field.key is None]
+        for element in positional:
+            if type(element.value).__name__ != "Table":
+                return False
+            matching = [field for field in element.value.fields
+                        if type(field.key).__name__ == "Name" and field.key.id == field_name]
+            if len(matching) != 1:
+                return False
+            items = pure_data_table(matching[0].value)
+            if items is None or not constructor_has_first_item(items):
+                return False
+        return True
+
+    def provably_nonempty_ipairs(node):
+        argument = ipairs_argument(node)
+        if argument is None:
+            return False
+        table = stable_data_table_before(argument, node)
+        if table is not None and constructor_has_first_item(table):
+            return True
+        return enclosing_ipairs_element_field(argument, node)
+
     def visit(node, logic_depth=0):
         if node is None:
             return
@@ -922,7 +1061,8 @@ def instrument_source(rel, source, start_id=1):
 
         if name in ("Fornum", "Forin"):
             nonempty = (name == "Fornum" and provably_nonempty_fornum(node)) \
-                or (name == "Forin" and provably_repeated_forin(node))
+                or (name == "Forin" and (provably_repeated_forin(node)
+                                         or provably_nonempty_ipairs(node)))
             outcomes = ["taken"] if nonempty else ["taken", "zero"]
             site = add_site("branch", node._first_token.line, outcomes, "for")
             if nonempty:

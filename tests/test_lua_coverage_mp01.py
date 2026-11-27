@@ -394,6 +394,70 @@ os.exit(0)
                                  "NaN ma wykonac zero iteracji petli bez dowodu")
             self.assertEqual([1], hits[str(redundant["id"])])
 
+    def test_literal_ipairs_tables_do_not_require_impossible_zero_outcome(self):
+        cov = load_module()
+
+        def outcomes(source):
+            _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+            return [site["outcomes"] for site in record["sites"]
+                    if site.get("branchType") == "for"]
+
+        proven = """local M = {}
+M.rows = {{ items = { "a" } }, { items = { "b" } }}
+for _, row in ipairs(M.rows) do
+  for _, item in ipairs(row.items) do print(item) end
+end
+"""
+        self.assertEqual([["taken"], ["taken"]], outcomes(proven),
+                         "stala tabela i jej pola maja dowiedzione niepuste skany")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "for _, row in ipairs({}) do print(row) end\n"),
+            "pusty konstruktor zachowuje wynik zero")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "for _, row in ipairs({nil}) do print(row) end\n"),
+            "nil na pierwszej pozycji zachowuje wynik zero")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "local rows = {}\nfor _, row in ipairs(rows) do print(row) end\n"),
+            "pusta nazwana tabela zachowuje wynik zero")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "local M = {}\nM.rows = {{ items = { 1 } }}\nM.rows = nil\n"
+            "for _, row in ipairs(M.rows) do print(row) end\n"),
+            "pozniejsze przypisanie uniewaznia dowod")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "local M = {}\nM.rows = {{ items = { 1 } }}\nM.rows[1] = nil\n"
+            "for _, row in ipairs(M.rows) do print(row) end\n"),
+            "zapis w element miedzy przypisaniem a skanem uniewaznia dowod")
+        self.assertEqual([["taken"], ["taken", "zero"]], outcomes(
+            "local M = {}\nM.rows = {{ items = { 1 } }}\n"
+            "for _, row in ipairs(M.rows) do\n  row.items = {}\n"
+            "  for _, item in ipairs(row.items) do print(item) end\nend\n"),
+            "puste pole w ciele zachowuje wynik zero")
+        self.assertEqual([["taken", "zero"], ["taken", "zero"]], outcomes(
+            "local M = {}\nM.rows = {{ items = { 1 } }}\n"
+            "for _, row in pairs(M.rows) do\n"
+            "  for _, item in ipairs(row.items) do print(item) end\nend\n"),
+            "pairs nie daje dowodu kolejnosci ani niepustosci")
+        self.assertEqual([["taken"], ["taken", "zero"]], outcomes(
+            "local M = {}\nM.rows = {{ items = { 1 } }, {}}\n"
+            "for _, row in ipairs(M.rows) do\n"
+            "  for _, item in ipairs(row.items) do print(item) end\nend\n"),
+            "brak pola w dowolnym elemencie uniewaznia dowod")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "local M = {}\nM.rows = {{ items = { 1 } }}\n touch(M)\n"
+            "for _, row in ipairs(M.rows) do print(row) end\n"),
+            "obce wywolanie miedzy przypisaniem a skanem uniewaznia dowod")
+        self.assertEqual([["taken", "zero"]], outcomes(
+            "local ipairs = function() return function() return nil end end\n"
+            "for _, row in ipairs({1}) do print(row) end\n"),
+            "przesloniete ipairs nie daje dowodu")
+
+        source = (ROOT / "src" / "arkszept" / "emoji.lua").read_text()
+        _, record, _ = cov.instrument_source("src/arkszept/emoji.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        self.assertEqual(["taken"], loops[121]["outcomes"])
+        self.assertEqual(["taken"], loops[122]["outcomes"])
+
     def test_require_uses_instrumented_module_from_original_package_path(self):
         cov = load_module()
         source = """local M = {}

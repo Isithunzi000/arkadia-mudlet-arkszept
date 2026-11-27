@@ -67,6 +67,28 @@ test("pojedyncze galezie nie wlaczaja obcych bitow", function()
   })), 0x13, "tylko VoS; fixture nie dodaje caps")
 end)
 
+test("pusta lista zdolnosci jest spelniona bez wywolania runtime", function()
+  local index = 1
+  local supportsAll
+  while true do
+    local name, value = debug.getupvalue(caps.forRuntime, index)
+    assert(name, "brak upvalue supportsAll")
+    if name == "supportsAll" then
+      supportsAll = value
+      break
+    end
+    index = index + 1
+  end
+  local calls = 0
+  local probe = runtime("ready", FULL)
+  function probe:supports(name)
+    calls = calls + 1
+    return true
+  end
+  eq(supportsAll(probe, {}) and 1 or 0, 1, "pusta lista")
+  eq(calls, 0, "liczba wywolan runtime")
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS caps/" .. t.name) end
   print("CAPS OK: " .. #tests .. " grup")

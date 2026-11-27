@@ -5581,3 +5581,67 @@ potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Ni
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
 utworzono tagu ani nowego wydania.
+
+
+## §133 — Pełne pokrycie małych modułów i niepustych konstruktorów `ipairs` (2026-11-27)
+
+Partia rozszerza `tests/lua/test_version.lua` o rzeczywiste wykonanie chunków `bootstrap.lua` i
+`build.lua`, a `tests/lua/test_caps.lua` o pustą listę zdolności. Test pustej listy potwierdza
+wynik spełniony bez wywołania `runtime.supports`. Są to wyłącznie testy pokrycia na poprawnym
+produkcie. Wszystkie cztery mierzone źródła pozostają bajtowo niezmienione: `bootstrap.lua` ma
+SHA-256 `76a2012ce7792a1eb675e6e93652f12a87e410c2ead7749e5735da574ba16974`, `build.lua`
+`ce8cd1cc74069ceb380e58a492c99d33f80190fa502bc44f9053edc0bddfa32e`, `caps.lua`
+`192a1c8922a4a20d6406e11ffeb6badb3caecf782c5c0f3c44706b36532454c0`, a `emoji.lua`
+`2bee974496109a0c76cc4593975aa80811ee063a8b9a727946c5bd299a3e5851`.
+
+Instrumentator uzyskał konserwatywny dowód niepustości `ipairs` dla statycznych konstruktorów
+bez wywołań. Wymaga niepierwszego elementu `nil`, unieważnia dowód po zapisach, wywołaniach lub
+przesłonięciu `ipairs`, nie przenosi go na `pairs`, a dla zagnieżdżonego pola wymaga poprawnego,
+niepustego pola w każdym elemencie zewnętrznej tabeli. Nowy test ma lokalny RED na starym
+analizatorze: rzeczywiste pętle `emoji.lua:121` i `emoji.lua:122` zwracały `taken` oraz `zero`
+zamiast wyłącznie `taken`. Po implementacji wszystkie 15 testów `tests.test_lua_coverage_mp01`
+przechodzi. `scripts/lua_coverage.py` ma 64757 B i SHA-256
+`54173bd6f9010991f2d28d90c54a3f1ffcc8899a88a8a187212108a183bd8692`; runtime pozostaje
+niezmieniony z SHA-256 `de2be0ec6e1d3b7dd57212170f8c72ce75f8ae76cf8bfe5f612467ab872fbf4e`.
+Test analizatora ma SHA-256 `270543fd24ffbceea6a970422231acd1383c4509ffb25eb4e889a3f0632b8c9d`.
+
+Roboczy `focus` zakończył się RC=0 i dał komplet trzech metryk: `bootstrap.lua` 1/1 funkcji,
+`build.lua` 2/2 linii i 1/1 funkcji, `caps.lua` 17/17 linii, 4/4 funkcji i 14/14 gałęzi oraz
+`emoji.lua` 8/8 linii, 1/1 funkcji i 2/2 gałęzi. Fokus ma `mergeEligible=false` i nie był
+materiałem publikacyjnego scalenia. Kontrolne mutacje dały 11/11 skutecznych wyników RC=1 z
+oczekiwanymi podpisami. Bazy przed i po serii miały RC=0, a wszystkie źródła przywrócono bajtowo.
+Dowody znajdują się w `small-modules/mutations/`.
+
+Końcowy pełny `measure` zakończył się RC=0: 63/63 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i dwa niepuste pliki liczników. Samodzielne `validate` dało bajtowo identyczne
+podsumowanie. Surowy wynik to 7399/8134 linii, 903/1001 funkcji i 6114/8298 gałęzi oraz 19/35
+plików z pełnymi trzema metrykami. Pierwsze scalenie zostało odrzucone przed zapisem przez
+zabezpieczenie istniejącego raportu; zachowano raport bazowy, potwierdzono jego bajtową zgodność
+z wejściem i dopiero wtedy wykonano kontrolowane ponowienie.
+
+Zatwierdzone scalenie odwzorowało 13331 starych miejsc bez regresji i bez zmian mierzonych
+źródeł. Dokładnie siedem miejsc ze zmienionym zbiorem wyników pozostawiono jako usunięte i nowe:
+`emoji.lua:121`, `emoji.lua:122`, `host.lua:1340`, `host.lua:1985`, `storage.lua:135`,
+`ui.lua:1604` i `vos.lua:86`. Każde jest pętlą po udowodnionej niepustej, statycznej tabeli.
+Ich stare liczniki zachowano w `removed-old-hits.json`, bez przepisywania do niezgodnych struktur.
+Dokładna zmiana pokrycia to +1 funkcja w `bootstrap.lua`, +2 linie i +1 funkcja w `build.lua`
+oraz +1 gałąź w `caps.lua`. Powtórzone scalenie z identycznymi ścieżkami nie zmieniło bajtów
+żadnego z ośmiu plików wynikowych.
+
+Raport scalony ma 7558/8134 linii (92.92%), 923/1001 funkcji (92.21%) i 6245/8298 gałęzi
+(75.26%), `complete=false`, 19/35 plików z pełnymi trzema metrykami oraz 2707 otwartych braków.
+Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma 339082 B i SHA-256
+`955de786986500f5f57f75bfcf30b2e9b1410d135c0a7f15b185d46f709c16a7`. Manifest po aktualizacji
+instrumentatora ma 67514 B i SHA-256 `eb652e8f6fe17b9c9c91a124e2be8d36290a4e9acbf846c4baa4e72f2fe33262`.
+Kontrola manifestu miała lokalny RED przed aktualizacją wpisu analizatora i przechodzi po niej.
+
+Końcowe kontrole przechodzą: higiena 539 plików, generowanie i walidacja XML, Lua 63/63,
+fixture 250/250, Node 24 72/72 oraz Python 79 testów z jednym planowanym pominięciem. Dwa pełne
+buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`. Paczka ma 36978695 B,
+241 wpisów, 46 wpisów źródeł w manifeście i wszystkie 31 licencji. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
+utworzono tagu ani nowego wydania.
