@@ -648,6 +648,9 @@ def instrument_source(rel, source, start_id=1):
             return start[0] is not None and stop[1] is not None and start[0] >= stop[1]
         return False
 
+    def provably_nonempty_window(node):
+        return provably_bounded_integer_window(node)
+
     def provably_false_condition(node):
         environment = ranges_before(node)
         return (type(node).__name__ == "GreaterThanOp"
@@ -827,6 +830,227 @@ def instrument_source(rel, source, start_id=1):
                     return True, None
                 return True, statement.values[index]
         return False, None
+
+    def owner_function(location):
+        current = location
+        while id(current) in parents:
+            current = parents[id(current)]
+            if type(current).__name__ in ("Function", "LocalFunction", "AnonymousFunction"):
+                return current
+        return None
+
+    def scope_write_count(name, location):
+        owner = owner_function(location)
+        root = owner.body if owner is not None else tree.body
+        count = 0
+
+        def scan(current):
+            nonlocal count
+            if isinstance(current, list):
+                for item in current:
+                    scan(item)
+                return
+            if not isinstance(current, Node):
+                return
+            name_of_node = type(current).__name__
+            if name_of_node in ("Function", "LocalFunction", "AnonymousFunction"):
+                if name_of_node == "LocalFunction" and type(current.name).__name__ == "Name" \
+                        and current.name.id == name:
+                    count += 1
+                return
+            targets = []
+            if name_of_node in ("Assign", "LocalAssign"):
+                targets = current.targets
+            elif name_of_node in ("Fornum", "Forin"):
+                targets = [current.target] if name_of_node == "Fornum" else current.targets
+            for target in targets:
+                if type(target).__name__ == "Name" and target.id == name:
+                    count += 1
+            for key, value in current.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    scan(value)
+
+        scan(root)
+        return count
+
+    def stable_value_before(name, location):
+        owner = owner_function(location)
+        if owner is not None and any(type(argument).__name__ == "Name" and argument.id == name
+                                     for argument in owner.args):
+            return None
+        writes = scope_write_count(name, location)
+        if writes == 0:
+            # Stala z zakresu otaczajacego jest widoczna tylko wtedy, gdy jej
+            # nazwa nie ma zadnego innego zapisu ani parametru w calym pliku.
+            if assignments[name] != 1 or parameters[name]:
+                return None
+        elif writes != 1:
+            return None
+        current = location
+        while id(current) in parents:
+            parent = parents[id(current)]
+            if type(parent).__name__ == "Block":
+                for statement in parent.body:
+                    if statement is current:
+                        break
+                    found, value = direct_assignment_value(statement, name)
+                    if found:
+                        return value
+            current = parent
+        return None
+
+    def local_function_before(name, location):
+        writes = scope_write_count(name, location)
+        if writes == 0:
+            if assignments[name] != 1 or parameters[name]:
+                return None
+        elif writes != 1:
+            return None
+        current = location
+        while id(current) in parents:
+            parent = parents[id(current)]
+            if type(parent).__name__ == "Block":
+                for statement in parent.body:
+                    if statement is current:
+                        break
+                    if (type(statement).__name__ == "LocalFunction"
+                            and type(statement.name).__name__ == "Name"
+                            and statement.name.id == name):
+                        return statement
+            current = parent
+        return None
+
+    def integer_expression(node, location, seen=None):
+        if seen is None:
+            seen = set()
+        if not isinstance(node, Node):
+            return False
+        name = type(node).__name__
+        if name == "Number":
+            value = constant_number(node)
+            return value is not None and float(value).is_integer()
+        if name == "ULengthOP":
+            return True
+        if name == "Name":
+            owner = owner_function(location)
+            marker = "name", node.id, id(owner)
+            if marker in seen:
+                return False
+            value = stable_value_before(node.id, location)
+            return value is not None and integer_expression(
+                value, location, seen | {marker})
+        if name in ("AddOp", "SubOp", "MultOp", "ModOp"):
+            return (integer_expression(node.left, location, seen)
+                    and integer_expression(node.right, location, seen))
+        if name == "UMinusOp":
+            return integer_expression(node.operand, location, seen)
+        if name != "Call":
+            return False
+
+        def math_function(function):
+            if (type(function).__name__ == "Index"
+                    and type(function.value).__name__ == "Name"
+                    and function.value.id == "math"
+                    and type(function.idx).__name__ == "Name"):
+                return function.idx.id
+            return None
+
+        function_name = math_function(node.func)
+        if function_name is None and type(node.func).__name__ == "Name":
+            alias = stable_value_before(node.func.id, location)
+            if alias is not None:
+                function_name = math_function(alias)
+        if function_name in ("floor", "ceil"):
+            return True
+        if function_name in ("min", "max"):
+            return bool(node.args) and all(integer_expression(argument, location, seen)
+                                          for argument in node.args)
+        if type(node.func).__name__ == "Name":
+            function = local_function_before(node.func.id, location)
+            if (function is not None and len(function.body.body) == 1
+                    and type(function.body.body[0]).__name__ == "Return"
+                    and len(function.body.body[0].values) == 1):
+                returned = function.body.body[0].values[0]
+                return integer_expression(returned, returned, seen)
+        return False
+
+    def provably_bounded_integer_window(node):
+        """Dowodzi min(i0+win,n)-1 >= i0 dla calkowitego okna while."""
+        if node.step not in (None, 1):
+            return False
+        if (type(node.start).__name__ != "Name"
+                or type(node.stop).__name__ != "SubOp"
+                or type(node.stop.left).__name__ != "Name"
+                or constant_number(node.stop.right) != 1):
+            return False
+        start_name, last_name = node.start.id, node.stop.left.id
+        block = parents.get(id(node))
+        while_loop = parents.get(id(block)) if block is not None else None
+        if (type(block).__name__ != "Block" or type(while_loop).__name__ != "While"
+                or block is not while_loop.body):
+            return False
+        test = while_loop.test
+        if (type(test).__name__ != "LessThanOp"
+                or type(test.left).__name__ != "Name" or test.left.id != start_name
+                or type(test.right).__name__ != "Name"):
+            return False
+        limit_name = test.right.id
+        statements = block.body
+        index = statement_index(block, node)
+        if index is None or index == 0:
+            return False
+        found, minimum = direct_assignment_value(statements[index - 1], last_name)
+        if not found:
+            return False
+        if (type(minimum).__name__ != "Call"
+                or type(minimum.func).__name__ != "Index"
+                or type(minimum.func.value).__name__ != "Name"
+                or minimum.func.value.id != "math"
+                or type(minimum.func.idx).__name__ != "Name"
+                or minimum.func.idx.id != "min" or len(minimum.args) != 2):
+            return False
+        lower, upper = minimum.args
+        if (type(lower).__name__ != "AddOp"
+                or type(lower.left).__name__ != "Name" or lower.left.id != start_name
+                or type(lower.right).__name__ != "Name"
+                or type(upper).__name__ != "Name" or upper.id != limit_name):
+            return False
+        window_name = lower.right.id
+        environment = ranges_before(node)
+        window_range = number_range(lower.right, environment, node)
+        if window_range[0] is None or window_range[0] < 1:
+            return False
+        if not integer_expression(lower.right, node) or not integer_expression(test.right, node):
+            return False
+
+        outer_block = parents.get(id(while_loop))
+        if type(outer_block).__name__ != "Block":
+            return False
+        initial = None
+        for statement in outer_block.body:
+            if statement is while_loop:
+                break
+            found, value = direct_assignment_value(statement, start_name)
+            if found:
+                initial = value
+        if initial is None or not integer_expression(initial, initial):
+            return False
+        updates = []
+        for statement in statements[index + 1:]:
+            found, value = direct_assignment_value(statement, start_name)
+            if found:
+                updates.append(value)
+        if (len(updates) != 1 or scope_write_count(start_name, node) != 2
+                or type(updates[0]).__name__ != "AddOp"
+                or type(updates[0].left).__name__ != "Name"
+                or updates[0].left.id != start_name
+                or type(updates[0].right).__name__ != "Name"
+                or updates[0].right.id != window_name):
+            return False
+        # Poczatkowe i0 oraz win sa calkowite, wiec kazdy kolejny stan
+        # i0 = i0 + win rowniez jest calkowity.
+        return True
 
     def provably_repeated_forin(node):
         if len(node.iter) != 1 or not bounded_iterator_factory(node.iter[0]):
@@ -1017,6 +1241,12 @@ def instrument_source(rel, source, start_id=1):
             return True
         return enclosing_ipairs_element_field(argument, node)
 
+    def provably_falsy(node):
+        name = type(node).__name__
+        if name in ("Nil", "FalseExpr"):
+            return True
+        return name == "AndLoOp" and (provably_falsy(node.left) or provably_falsy(node.right))
+
     def visit(node, logic_depth=0):
         if node is None:
             return
@@ -1060,7 +1290,8 @@ def instrument_source(rel, source, start_id=1):
             insert(node.test._last_token.stop + 1, 1000, '))')
 
         if name in ("Fornum", "Forin"):
-            nonempty = (name == "Fornum" and provably_nonempty_fornum(node)) \
+            nonempty = (name == "Fornum" and (provably_nonempty_fornum(node)
+                                              or provably_nonempty_window(node))) \
                 or (name == "Forin" and (provably_repeated_forin(node)
                                          or provably_nonempty_ipairs(node)))
             outcomes = ["taken"] if nonempty else ["taken", "zero"]
@@ -1075,15 +1306,17 @@ def instrument_source(rel, source, start_id=1):
         is_logic = name in ("AndLoOp", "OrLoOp")
         if is_logic:
             logic = "and" if name == "AndLoOp" else "or"
-            site = add_site("branch", node._first_token.line,
-                            ["short-circuit", "evaluated"], "logic", logic)
+            always_evaluated = logic == "or" and provably_falsy(node.left)
+            outcomes = ["evaluated"] if always_evaluated else ["short-circuit", "evaluated"]
+            site = add_site("branch", node._first_token.line, outcomes, "logic", logic)
             prefix_order = 200 + logic_depth
             suffix_order = 900 - logic_depth
-            insert(token_start(node.left), prefix_order,
-                   f'__cov_logic_left({site["id"]},{"true" if logic == "and" else "false"},(')
-            insert(node.left._last_token.stop + 1, suffix_order, '))')
-            insert(token_start(node.right), prefix_order,
-                   f'__cov_logic_right({site["id"]},(')
+            if not always_evaluated:
+                insert(token_start(node.left), prefix_order,
+                       f'__cov_logic_left({site["id"]},{"true" if logic == "and" else "false"},(')
+                insert(node.left._last_token.stop + 1, suffix_order, '))')
+            helper = "__cov_logic_evaluated" if always_evaluated else "__cov_logic_right"
+            insert(token_start(node.right), prefix_order, f'{helper}({site["id"]},(')
             insert(node.right._last_token.stop + 1, suffix_order, '))')
 
         child_depth = logic_depth + 1 if is_logic else logic_depth
@@ -1157,7 +1390,7 @@ def static_index(static, manifest=None):
                 raise CoverageError(f"nieznany rodzaj pomiaru: {site.get('kind')}")
             outcomes = site.get("outcomes")
             expected_count = (1 if site["kind"] in ("line", "function")
-                              or outcomes in (["taken"], ["false"]) else 2)
+                              or outcomes in (["taken"], ["false"], ["evaluated"]) else 2)
             if not isinstance(outcomes, list) or len(outcomes) != expected_count:
                 raise CoverageError(f"nieprawidłowe wyniki miejsca: {site_id}")
             index[site_id] = (record, site)

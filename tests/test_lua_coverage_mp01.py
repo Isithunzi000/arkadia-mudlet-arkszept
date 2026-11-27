@@ -458,6 +458,107 @@ end
         self.assertEqual(["taken"], loops[121]["outcomes"])
         self.assertEqual(["taken"], loops[122]["outcomes"])
 
+    def test_or_after_statically_falsy_and_always_evaluates_right_side(self):
+        cov = load_module()
+
+        def or_outcomes(source):
+            _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+            return [site["outcomes"] for site in record["sites"]
+                    if site.get("logic") == "or"]
+
+        self.assertEqual([["evaluated"]], or_outcomes(
+            "local function f(v) return v and nil or 2 end\n"))
+        self.assertEqual([["evaluated"]], or_outcomes(
+            "local function f(v) return v and false or 2 end\n"))
+        self.assertEqual([["short-circuit", "evaluated"]], or_outcomes(
+            "local function f(v) return v and 1 or 2 end\n"))
+        self.assertEqual([["short-circuit", "evaluated"]], or_outcomes(
+            "local function f(v) return v and unknown() or 2 end\n"))
+
+        source = (ROOT / "src" / "arkszept" / "vos.lua").read_text()
+        _, record, _ = cov.instrument_source("src/arkszept/vos.lua", source, 1)
+        operator = next(site for site in record["sites"]
+                        if site["line"] == 131 and site.get("logic") == "or")
+        self.assertEqual(["evaluated"], operator["outcomes"])
+
+        executable = ("local function f(v) return v and false or 2 end\n"
+                      "print(f(false))\nprint(f(true))\nos.exit(0)\n")
+        instrumented, record, _ = cov.instrument_source("src/sample.lua", executable, 1)
+        operator = next(site for site in record["sites"] if site.get("logic") == "or")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            modified = work / "instrumented" / "src" / "sample.lua"
+            modified.parent.mkdir(parents=True)
+            modified.write_text(instrumented)
+            out = work / "hits"
+            out.mkdir()
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(ROOT / "scripts" / "lua_coverage_runtime.lua"),
+                "ARKSZEPT_COVERAGE_OUT": str(out),
+                "ARKSZEPT_COVERAGE_ROOT": str(work),
+                "ARKSZEPT_COVERAGE_INSTR": str(work / "instrumented"),
+            })
+            measured = subprocess.run(["lua5.1", str(modified)], cwd=work, env=env,
+                                      text=True, capture_output=True, check=True)
+            self.assertEqual("2\n2\n", measured.stdout)
+            hits = cov.aggregate_hit_files(out.glob("*.json"))
+            self.assertEqual([2], hits.get(str(operator["id"])))
+
+        static = {"schemaVersion": 1, "language": "Lua", "files": [record]}
+        manifest = {"files": [{
+            "path": "src/sample.lua", "sha256": record["sha256"],
+            "coverageRequired": True,
+        }]}
+        report = cov.build_report(manifest, static, {str(operator["id"]): [2]})
+        self.assertEqual(1, report["files"][0]["metrics"]["branches"]["covered"])
+
+    def test_integer_bounded_while_window_has_no_zero_iteration_outcome(self):
+        cov = load_module()
+        proven = """local floor = math.floor
+local function round(n) return floor(n + 0.5) end
+local function trim(pcm, sampleRate)
+  local win = math.max(1, round(10 * sampleRate / 1000))
+  local n = #pcm
+  local i0 = 0
+  while i0 < n do
+    local last = math.min(i0 + win, n)
+    for j0 = i0, last - 1 do print(j0) end
+    i0 = i0 + win
+  end
+end
+"""
+
+        def loop_outcomes(source):
+            _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+            loops = [site["outcomes"] for site in record["sites"]
+                     if site.get("branchType") == "for"]
+            self.assertEqual(1, len(loops))
+            return loops[0]
+
+        self.assertEqual(["taken"], loop_outcomes(proven))
+        # max(i0 + win, n) - 1 >= i0 rowniez wynika z win >= 1.
+        self.assertEqual(["taken"], loop_outcomes(
+            proven.replace("math.min(i0 + win, n)", "math.max(i0 + win, n)")))
+        rejected = [
+            proven.replace("math.max(1,", "math.max(0,"),
+            proven.replace("local n = #pcm", "local n = length"),
+            proven.replace("local i0 = 0", "local i0 = 0.5"),
+            proven.replace("i0 = i0 + win", "i0 = i0 + 0.5"),
+            proven.replace("while i0 < n", "while i0 <= n"),
+            proven.replace("return floor(n + 0.5)", "return n + 0.5"),
+            proven.replace("  while i0 < n do", "  win = 0\n  while i0 < n do"),
+        ]
+        for source in rejected:
+            with self.subTest(source=source):
+                self.assertEqual(["taken", "zero"], loop_outcomes(source))
+
+        source = (ROOT / "src" / "arkszept" / "vos.lua").read_text()
+        _, record, _ = cov.instrument_source("src/arkszept/vos.lua", source, 1)
+        loop = next(site for site in record["sites"]
+                    if site["line"] == 52 and site.get("branchType") == "for")
+        self.assertEqual(["taken"], loop["outcomes"])
+
     def test_require_uses_instrumented_module_from_original_package_path(self):
         cov = load_module()
         source = """local M = {}
@@ -551,6 +652,101 @@ os.exit(0)
     def test_sas_driver_flushes_coverage_on_natural_exit(self):
         driver = (ROOT / "tests" / "lua" / "sas_driver.lua").read_text()
         self.assertIn("if _G.__cov_flush then _G.__cov_flush() end", driver)
+
+    def test_interrupted_flush_never_publishes_partial_json(self):
+        runtime = ROOT / "scripts" / "lua_coverage_runtime.lua"
+        for phase in ("write", "close"):
+            with self.subTest(przerwanie=phase), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "hits"
+                out.mkdir()
+                script = f"""
+local immediate_exit = os.exit
+local real_open = io.open
+local output = {json.dumps(str(out))}
+local phase = {json.dumps(phase)}
+local intercepted = false
+io.open = function(path, mode)
+  local handle = real_open(path, mode)
+  if not intercepted and handle and mode == 'w'
+      and path:sub(1, #output + 1) == output .. '/' then
+    intercepted = true
+    local wrapped = {{}}
+    wrapped.write = function(_, ...)
+      if phase == 'write' then handle:close() immediate_exit(0) end
+      return handle:write(...)
+    end
+    wrapped.close = function(...)
+      handle:close(...)
+      if phase == 'close' then immediate_exit(0) end
+      return true
+    end
+    return wrapped
+  end
+  return handle
+end
+dofile({json.dumps(str(runtime))})
+__cov_line(7)
+__cov_flush()
+"""
+                env = dict(os.environ, ARKSZEPT_COVERAGE_OUT=str(out))
+                interrupted = subprocess.run(["lua5.1", "-e", script], env=env,
+                                              text=True, capture_output=True)
+                self.assertEqual(0, interrupted.returncode, interrupted.stderr)
+                self.assertEqual([], list(out.glob("*.json")),
+                                 "przerwany zapis nie moze publikowac pliku JSON")
+                self.assertEqual(1, len(list(out.glob("*.tmp"))))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "hits"
+            out.mkdir()
+            env = dict(os.environ, ARKSZEPT_COVERAGE_OUT=str(out))
+            completed = subprocess.run(
+                ["lua5.1", "-e",
+                 f"dofile({json.dumps(str(runtime))}) __cov_line(7) __cov_flush()"],
+                env=env, text=True, capture_output=True)
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual([], list(out.glob("*.tmp")))
+            files = list(out.glob("*.json"))
+            self.assertEqual(1, len(files))
+            payload = json.loads(files[0].read_text())
+            self.assertEqual({"schemaVersion": 1, "hits": {"7": [1]}}, payload)
+
+    def test_sas_e2e_waits_for_both_coverage_flushes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            out = work / "hits"
+            out.mkdir()
+            delayed = work / "delayed-runtime.lua"
+            delayed.write_text(
+                f"dofile({json.dumps(str(ROOT / 'scripts' / 'lua_coverage_runtime.lua'))})\n"
+                "local flush = _G.__cov_flush\n"
+                "local delayed = false\n"
+                "_G.__cov_flush = function()\n"
+                "  if delayed then return flush() end\n"
+                "  delayed = true\n"
+                "  local deadline = os.clock() + 0.25\n"
+                "  while os.clock() < deadline do end\n"
+                "  return flush()\n"
+                "end\n")
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(delayed),
+                "ARKSZEPT_COVERAGE_OUT": str(out),
+                "ARKSZEPT_COVERAGE_ROOT": str(ROOT),
+                "ARKSZEPT_COVERAGE_INSTR": str(work / "brak-instrumentacji"),
+            })
+            completed = subprocess.run(
+                ["node", "--test", "tests/node/sas_e2e.test.mjs"], cwd=ROOT, env=env,
+                text=True, capture_output=True, timeout=40)
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual([], list(out.glob("*.tmp")))
+            files = list(out.glob("*.json"))
+            self.assertEqual(2, len(files),
+                             "obie strony SAS musza zakonczyc naturalnie i zapisac liczniki")
+            for path in files:
+                payload = json.loads(path.read_text())
+                self.assertEqual(1, payload["schemaVersion"])
+                self.assertIsInstance(payload["hits"], dict)
 
     def test_workflow_installs_pinned_coverage_dependency(self):
         workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text()

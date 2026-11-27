@@ -5645,3 +5645,85 @@ potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Ni
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
 utworzono tagu ani nowego wydania.
+
+
+## §134 — Pełne pokrycie VOS, atomowy zapis liczników i naturalne kończenie SAS (2026-11-28)
+
+Partia rozszerza `tests/lua/test_vos.lua` do 12 grup o puste granice przekroju, downmixu i
+resamplingu, jawny zerowy `captionLen` oraz wszystkie tiery diety. `test_vos_receiver.lua`
+rozszerzono do 11 grup o niepoprawne argumenty, błędy startu, puste nazwy, nieobecne adaptery,
+`onChanged` i brak tabeli zależności. Są to testy pokrycia na poprawnym produkcie. Źródła
+pozostają bajtowo niezmienione: `src/arkszept/vos.lua` ma SHA-256
+`caf329e35a166f75e097911e0ac292b2eff4c0792752842ec28e31345f4f6804`, a
+`src/arkszept/vos_receiver.lua`
+`4f0a1a062095bc4822025e06d2bbdcc0a3ae4f6a51123093b6d8132dd684e2e7`.
+
+Instrumentator rozpoznaje literał `FalseExpr`, traktuje prawą stronę `or` po statycznie
+fałszywym `and nil` lub `and false` jako zawsze wykonywaną i uzyskał konserwatywny dowód
+niepustości całkowitego okna `while`/`for`. Nowe testy miały lokalny RED na starym kodzie:
+operator zwracał `short-circuit` i `evaluated`, okno wymagało niemożliwego `zero`, a walidator
+odrzucał jednowynikowy licznik `evaluated`. Odrzucenia wariantów z nieznanym zakresem,
+niecałkowitym krokiem, ponownym zapisem i osłabionym warunkiem pozostają aktywne. Po poprawkach
+`tests.test_lua_coverage_mp01` ma 19/19 zielonych testów. `scripts/lua_coverage.py` ma 75089 B
+i SHA-256 `22b9b65fab9820cbbeb43dd675a2c92cd8d04828ce5fc90ddfdd90a3150edf14`.
+
+Roboczy `focus-fourth` zakończył się RC=0 i `mergeEligible=false`: `vos.lua` ma 126/126 linii,
+15/15 funkcji i 90/90 gałęzi, a `vos_receiver.lua` 70/70 linii, 9/9 funkcji i 70/70 gałęzi.
+Kontrolne mutacje dały 15/15 skutecznych wyników RC!=0 z oczekiwanymi podpisami; baza przed i po
+serii miała RC=0, a wszystkie źródła przywrócono bajtowo. Obejmują one analizator, runtime,
+walidator raportu oraz nowe scenariusze VOS. Dowody są w `vos-boundaries/mutations/`.
+
+Pierwszy pełny pomiar wykonał wszystkie testy, ale zakończył agregację RC=1 na pustym pliku
+`.json`. Przyczyną było opublikowanie docelowej nazwy przed zapisem: zakończenie procesu SAS
+mogło pozostawić pusty lub częściowy plik. Nowy wykonawczy test przerywa zapis przed `write` i
+przed `close`; na starym runtime oba przypadki dały lokalny RED przez widoczny `.json`. Runtime
+zapisuje teraz do `.tmp`, zamyka plik i dopiero wtedy wykonuje `os.rename`. Poprawny zapis nadal
+daje jeden kompletny JSON. Po poprawce test i cały zestaw analizatora przechodzą.
+`scripts/lua_coverage_runtime.lua` ma 5795 B i SHA-256
+`7a8c1ce69066db914f3b26f3b89d38c18feae623cd73ba24321bc13157973310`.
+
+Drugi pomiar potwierdził atomowość, lecz walidacja odrzuciła go przed zapisem podsumowania:
+był jeden kompletny `.json` i jeden `.tmp`, ponieważ harness SAS ubijał procesy natychmiast po
+odebraniu komunikatów. Nie obniżono oczekiwanej liczby liczników. Nowy test całego SAS opóźnia
+zapis obu stron; stary harness dał lokalny RED z zerem plików JSON. Poprawiony
+`tests/node/sas_e2e.test.mjs` czeka na `close` obu procesów i wymaga kodów 0, z zabezpieczeniem
+5 s na wypadek zawieszenia. Test daje teraz dokładnie dwa kompletne pliki i zero `.tmp`, a
+samodzielny SAS przechodzi. Plik ma SHA-256
+`45776e01bcfce0ac0a8845db4fa782dccd1b2d93b64215923e6a4f7225169844`; test analizatora ma
+SHA-256 `bb87ee80838d6b2eec5b1081a0c8919bdfbdfb41faa4dc2737dc5d2a4de68844`.
+Żaden z dwóch odrzuconych pomiarów nie był scalany ani publikowany.
+
+Zatwierdzony pełny `measure` zakończył się RC=0: 63/63 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i trzy kompletne pliki liczników — główny runner oraz obie strony SAS. Samodzielne
+`validate` dało bajtowo identyczne podsumowanie. Surowy wynik to 7400/8134 linii, 903/1001
+funkcji i 6140/8293 gałęzi oraz 21/35 plików z pełnymi trzema metrykami. Pierwsza próba scalenia
+została odrzucona przed zapisem, ponieważ wskazano pełny zamiast zwartego raportu bazowego;
+po potwierdzeniu pól `staticSha256` i `hitsSha256` użyto właściwego wejścia.
+
+Zatwierdzone scalenie odwzorowało 13333 stare miejsca bez regresji i zmian mierzonych źródeł.
+Dokładna zmiana pokrycia to +12 gałęzi w `vos.lua` oraz +1 linia i +14 gałęzi w
+`vos_receiver.lua`. Pięć miejsc ze zmienionym zbiorem wyników zachowano jako usunięte i nowe:
+`host.lua:1569`, `host.lua:1660`, `ui.lua:1443`, `vos.lua:52` i `vos.lua:131`. Trzy pierwsze
+operatory mają kształt `and nil or`, więc prawa strona jest zawsze wykonywana; `vos.lua:131` ma
+ten sam dowód, a `vos.lua:52` jest dowiedzionym niepustym oknem. Stare liczniki zachowano w
+`removed-old-hits.json`. Powtórzone scalenie nie zmieniło bajtów żadnego z ośmiu plików
+wynikowych.
+
+Raport scalony ma 7559/8134 linii (92.93%), 923/1001 funkcji (92.21%) i 6271/8293 gałęzi
+(75.62%), `complete=false`, 21/35 plików z pełnymi trzema metrykami oraz 2675 otwartych braków.
+Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma 335279 B i SHA-256
+`ac044a22f02b05db81c02f9c237d413652ddadbce919ece90aadb00944652ffd`. Manifest po aktualizacji
+runtime ma 67514 B i SHA-256
+`805aafa95bf4a31a26f1dc431484f2569171694cf50f826e55c7727c802f8fee`; jego kontrola miała
+lokalny RED przed aktualizacją wpisu i 6/6 po niej.
+
+Końcowe kontrole przechodzą: higiena 539 plików, generowanie i walidacja XML, Lua 63/63,
+fixture 250/250, Node 24 72/72 oraz Python 83 testy z jednym planowanym pominięciem. Dwa pełne
+buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`. Paczka ma 36978695 B,
+241 wpisów, 70 plików helpera i wszystkie 31 licencji. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza zgodność manifestów SHA-256 i bitów POSIX. Nie uruchamiano lokalnych pełnych macierzy
+natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
+pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego
+wydania.

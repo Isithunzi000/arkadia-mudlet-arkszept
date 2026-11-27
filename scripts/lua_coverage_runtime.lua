@@ -57,6 +57,11 @@ if output_dir and output_dir ~= "" and not _G.__cov_runtime_loaded then
     return value
   end
 
+  function _G.__cov_logic_evaluated(id, value)
+    __cov_line(id)
+    return value
+  end
+
   function _G.__cov_for_enter(id)
     local counter = cell(id, 2)
     local stack = loop_stacks[id]
@@ -107,10 +112,13 @@ if output_dir and output_dir ~= "" and not _G.__cov_runtime_loaded then
     sequence = sequence + 1
     local identity = tostring({}):match('0x(%x+)') or tostring(os.time())
     local path = output_dir .. '/lua-' .. tostring(os.time()) .. '-' .. identity .. '-' .. sequence .. '.json'
-    local handle, message = io.open(path, 'w')
+    local temporary = path .. '.tmp'
+    local handle, message = io.open(temporary, 'w')
     if not handle then error('nie można zapisać pokrycia: ' .. tostring(message)) end
     handle:write(encode_hits(), '\n')
     handle:close()
+    local renamed, rename_message = os.rename(temporary, path)
+    if not renamed then error('nie można opublikować pokrycia: ' .. tostring(rename_message)) end
     return true
   end
 

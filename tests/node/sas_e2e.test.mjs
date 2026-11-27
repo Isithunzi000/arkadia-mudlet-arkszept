@@ -47,6 +47,9 @@ function lines(proc) {
 test("SAS e2e: dwie instancje Lua sparowane, zgodny fp8 + SAS, roundtrip", async () => {
   const a = runDriver("A");
   const b = runDriver("B");
+  const closed = [a, b].map((proc) => new Promise((resolve) => {
+    proc.once("close", (code, signal) => resolve({ code, signal }));
+  }));
 
   const done = { A: null, B: null };
   let msgOk = null;
@@ -97,9 +100,18 @@ test("SAS e2e: dwie instancje Lua sparowane, zgodny fp8 + SAS, roundtrip", async
     handleB().catch(reject);
   });
 
+  let closeTimeout;
   try {
     await finished;
+    closeTimeout = setTimeout(() => { a.kill(); b.kill(); }, 5000);
+    const statuses = await Promise.all(closed);
+    clearTimeout(closeTimeout);
+    assert.deepEqual(statuses, [
+      { code: 0, signal: null },
+      { code: 0, signal: null },
+    ], "obie strony SAS musza zakonczyc naturalnie z kodem 0");
   } finally {
+    if (closeTimeout) clearTimeout(closeTimeout);
     a.kill();
     b.kill();
   }

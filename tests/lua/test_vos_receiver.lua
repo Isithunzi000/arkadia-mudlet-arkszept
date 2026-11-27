@@ -10,7 +10,7 @@ local function eq(a, b, msg)
 end
 
 local function fixture()
-  local f = { calls = {}, cancels = 0, errors = {}, full = {}, autoplay = true }
+  local f = { calls = {}, cancels = 0, errors = {}, full = {}, autoplay = true, changes = 0 }
   f.io = {}
   function f.io:playReceived(options, callback)
     f.calls[#f.calls + 1] = { options = options, callback = callback }
@@ -26,6 +26,7 @@ local function fixture()
     loadAutoplay = function() return f.autoplay end,
     onError = function(err) f.errors[#f.errors + 1] = err end,
     onQueueFull = function(c) f.full[#f.full + 1] = c end,
+    onChanged = function() f.changes = f.changes + 1 end,
   })
   f.contact = { name = "Alojzy", voiceMuted = false, history = {} }
   function f.entry(id, codec)
@@ -41,6 +42,7 @@ test("autoplay startuje natychmiast, a mute i master blokują tylko auto", funct
   local e = f.entry(1, 6)
   eq(f.receiver:enqueue(f.contact, e, false), "playing")
   eq(#f.calls, 1); eq(f.calls[1].options.codecId, 6)
+  assert(f.changes > 0, "brak sygnalu zmiany")
   eq(f.calls[1].options.bitstream, e.voice.bitstream)
 
   f.contact.voiceMuted = true
@@ -113,6 +115,62 @@ test("ten sam wpis można odtworzyć ręcznie wielokrotnie w bieżącej sesji", 
   f.calls[1].callback({ status = "completed" }, nil)
   eq(#f.calls, 2)
   eq(f.calls[1].options.bitstream, f.calls[2].options.bitstream)
+end)
+
+test("niepoprawne argumenty nie uruchamiaja odtwarzania", function()
+  local f = fixture()
+  eq(f.receiver:enqueue(nil, f.entry(1), false), "invalid")
+  eq(f.receiver:enqueue(f.contact, nil, false), "invalid")
+  eq(f.receiver:enqueue(f.contact, {}, false), "invalid")
+  eq(#f.calls, 0)
+end)
+
+test("odmowa startu przekazuje blad lub domyslny komunikat", function()
+  local f = fixture()
+  f.startError = { code = "LOCAL_FAILURE", message = "lokalny" }
+  function f.io:playReceived(options, callback)
+    f.calls[#f.calls + 1] = { options = options, callback = callback }
+    return false, f.startError
+  end
+  eq(f.receiver:enqueue(f.contact, f.entry(1), false), "playing")
+  eq(#f.errors, 1); eq(f.errors[1].code, "LOCAL_FAILURE")
+  f.startError = nil
+  eq(f.receiver:enqueue(f.contact, f.entry(2), false), "playing")
+  eq(#f.errors, 2); eq(f.errors[2].code, "PLAYBACK_FAILED")
+  eq(f.receiver.playing, nil)
+end)
+
+test("puste nazwy kontaktow sa porownywane bez bledu", function()
+  local f = fixture()
+  local contact = { voiceMuted = false }
+  eq(f.receiver:enqueue(contact, f.entry(1), false), "playing")
+  eq(f.receiver:purgeContact(nil), true)
+  eq(f.cancels, 1); eq(f.cancelReason, "wipe")
+end)
+
+test("opcjonalne adaptery moga byc nieobecne", function()
+  local calls = {}
+  local io = {}
+  function io:playReceived(options, callback)
+    calls[#calls + 1] = { options = options, callback = callback }
+    return true
+  end
+  local receiver = receiverMod.new({ io = io })
+  local contact = {}
+  local entry = { voice = { codecId = 0, bitstream = { 1 } } }
+  eq(receiver:stopAll(), true)
+  eq(receiver:purgeContact("nieobecny"), false)
+  for _ = 1, 4 do receiver:enqueue(contact, entry, false) end
+  eq(receiver:purgeContact("inny"), false)
+  eq(receiver:enqueue(contact, entry, false), "queue-full")
+  eq(receiver:stopAll(), true)
+  eq(receiver.playing, nil); eq(#receiver.queue, 0)
+end)
+
+test("brak tabeli zaleznosci nadal wymaga io", function()
+  local ok, err = pcall(receiverMod.new)
+  eq(ok, false)
+  assert(string.find(tostring(err), "vos_io", 1, true))
 end)
 
 return function()
