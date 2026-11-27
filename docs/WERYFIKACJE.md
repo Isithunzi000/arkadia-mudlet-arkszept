@@ -5538,3 +5538,46 @@ potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Ni
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
 utworzono tagu ani nowego wydania.
+
+
+## §132 — Pełne pokrycie formatu WAV (2026-11-27)
+
+Partia rozszerza `tests/lua/test_wav.lua` do ośmiu grup. Nowe przypadki obejmują wszystkie
+urwania lokalnych odczytów 16- i 32-bitowych, poprawne wartości liczb, domyślny sample rate,
+pusty PCM, niepoprawne częstotliwości, konwersję i ograniczenie próbek, niepoprawne wejście oraz
+nagłówek RIFF/WAVE, nieznany chunk, brak danych, brak sample rate i nieparzysty rozmiar danych.
+Osobno sprawdzono błędy otwarcia i zapisu domyślnego IO oraz pomyślny odczyt i zapis, włącznie
+z zamknięciem pliku i zapisanymi bajtami. Są to wyłącznie testy pokrycia na poprawnym produkcie.
+`src/arkszept/wav.lua` pozostaje niezmieniony i ma SHA-256
+`1abf8a36ec22c399a09e0a24f09dd774cf92f7c2ba7ecf695d2a750dc915693e`. Test ma 6383 B i SHA-256
+`94676c153a0f7cb7d83e767ea32672d43df19979ede0d55fd6ba9fbd081009ee`.
+
+Samodzielny test przechodzi 8/8 grup. Końcowy roboczy `focus` zakończył się RC=0 i dał 71/71
+linii, 11/11 funkcji oraz 58/58 gałęzi. Fokus ma `mergeEligible=false` i nie był materiałem
+publikacyjnego scalenia. Kontrolne mutacje dały 17/17 skutecznych wyników RC=1 z oczekiwanymi
+podpisami. Bazy przed i po serii miały RC=0, a produkt przywrócono bajtowo. Dowody znajdują się
+w `wav-boundaries/mutations/`.
+
+Końcowy pełny `measure` zakończył się RC=0: 63/63 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i dwa niepuste pliki liczników. Samodzielne `validate` dało bajtowo identyczne
+podsumowanie. Surowy wynik to 7397/8134 linii, 901/1001 funkcji i 6113/8305 gałęzi oraz 15/35
+plików z pełnymi trzema metrykami. Scalenie odwzorowało 13338 starych miejsc bez regresji, zmian
+mierzonych źródeł, usuniętych miejsc i nieodwzorowanych nowych miejsc. Dokładna zmiana to +20
+gałęzi w `wav.lua`, bez zmian liczby pokrytych linii i funkcji. Powtórzone scalenie z identycznymi
+ścieżkami nie zmieniło bajtów żadnego z ośmiu plików wynikowych.
+
+Raport scalony ma 7556/8134 linii (92.89%), 921/1001 funkcji (92.01%) i 6244/8305 gałęzi
+(75.18%), `complete=false`, 15/35 plików z pełnymi trzema metrykami oraz 2719 otwartych braków.
+Raport `docs/POKRYCIE-4A90A3E8-LUA.json` ma 340479 B i SHA-256
+`2efaf6cb013b9853efcf5522b3fde8441620ffb1c664255f3803f7e0bcef2a70`.
+
+Końcowe kontrole przechodzą: higiena 539 plików, generowanie i walidacja XML, Lua 63/63,
+fixture 250/250, Node 24 72/72 oraz Python 78 testów z jednym planowanym pominięciem. Dwa pełne
+buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`. Paczka ma 36978695 B,
+241 wpisów, 46 wpisów źródeł w manifeście i wszystkie 31 licencji. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
+utworzono tagu ani nowego wydania.
