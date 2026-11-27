@@ -5487,3 +5487,54 @@ potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Ni
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02
 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
 nie utworzono tagu ani nowego wydania.
+
+
+## §131 — Pełne pokrycie timerów i obiektów GMCP (2026-11-27)
+
+Partia dodaje `tests/lua/test_timers.lua` oraz rozszerza `tests/lua/test_mc.lua`. Testy timerów
+obejmują brak globalnego `tempTimer`, zwroty `nil` z `after` i `every`, brak oczekującego
+timera, pustą pętlę `cancelAll`, przeliczenie milisekund na sekundy, tryb cykliczny, zastępcze
+identyfikatory `true` oraz anulowanie obu zarejestrowanych timerów. Testy GMCP obejmują
+niepoprawne typy wejścia `applyNums` i `applyData`, puste dane, identyfikator nieliczbowy,
+usunięcie starego obiektu, bezpieczny pusty wpis dla niepoprawnych danych oraz scalenie nowego
+opisu z pustym istniejącym wpisem. Są to wyłącznie testy pokrycia na poprawnym produkcie.
+`src/arkszept/timers.lua` pozostaje niezmieniony i ma SHA-256
+`dc792419cb64ab70ccaf4f21481ec014a16b0c9fe758916f674389e16853f896`, a
+`src/arkszept/gmcp_objects.lua` ma SHA-256
+`1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919`.
+
+Samodzielne testy przechodzą. Końcowy roboczy `focus` zakończył się RC=0 i usunął wszystkie 18
+docelowych braków: 3 linie i 2 funkcje w timerach, 6 wyników gałęzi w timerach oraz 7 wyników
+gałęzi w GMCP. Pozostałe miejsca nieobjęte samym fokusem są wykonywane przez inne testy pełnego
+zestawu; fokus nie był materiałem publikacyjnego scalenia. Kontrolne mutacje dały 14/14
+skutecznych wyników RC=1 z oczekiwanymi podpisami. Bazy przed i po serii miały RC=0, a oba
+produkty przywrócono bajtowo. Dowody znajdują się w `runtime-boundaries/mutations/`.
+
+Końcowy pełny `measure` zakończył się RC=0: 63/63 plików Lua, 250/250 stanowisk fixture,
+SAS 1/1 i dwa niepuste pliki liczników. Samodzielne `validate` dało bajtowo identyczne
+podsumowanie. Surowy wynik to 7397/8134 linii, 901/1001 funkcji i 6093/8305 gałęzi oraz 14/35
+plików z pełnymi trzema metrykami. Pierwsze scalenie zostało odrzucone przed zapisem przez
+zabezpieczenie istniejącego raportu; poprzedni raport zachowano i potwierdzono jego zgodność z
+wejściem przed kontrolowanym ponowieniem. Zatwierdzone scalenie odwzorowało 13338 starych miejsc
+bez regresji, zmian mierzonych źródeł, usuniętych miejsc i nieodwzorowanych nowych miejsc.
+Dokładna zmiana to +3 linie, +2 funkcje i +6 gałęzi w `timers.lua` oraz +7 gałęzi w
+`gmcp_objects.lua`. Powtórzone scalenie z identycznymi ścieżkami nie zmieniło bajtów żadnego z
+ośmiu plików wynikowych.
+
+Oba moduły mają komplet trzech metryk: `timers.lua` 23/23 linii, 6/6 funkcji i 12/12 gałęzi;
+`gmcp_objects.lua` 43/43 linii, 6/6 funkcji i 44/44 gałęzi. Raport scalony ma 7556/8134 linii
+(92.89%), 921/1001 funkcji (92.01%) i 6224/8305 gałęzi (74.94%), `complete=false`, 14/35
+plików z pełnymi trzema metrykami oraz 2739 otwartych braków. Raport
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 342870 B i SHA-256
+`46c9f7afeab10c174c7de0f2f1fe67beea4fc00cceec0ae1b3c6698376f4ab7a`.
+
+Końcowe kontrole przechodzą: higiena 539 plików, generowanie i walidacja XML, Lua 63/63,
+fixture 250/250, Node 24 72/72 oraz Python 78 testów z jednym planowanym pominięciem. Dwa pełne
+buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`. Paczka ma 36978695 B,
+241 wpisów, 46 wpisów źródeł w manifeście i wszystkie 31 licencji. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Osobna inspekcja
+potwierdza 70 plików helpera, zgodność manifestów SHA-256 i bitów POSIX. Nie uruchamiano
+lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
+MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
+utworzono tagu ani nowego wydania.

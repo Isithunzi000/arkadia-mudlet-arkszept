@@ -179,6 +179,36 @@ local function t_gmcp_guard_pusty_stan()
   assert(type(m) == "table" and #m == 0, "guard: getTeamMembers bez stanu")
 end
 
+local function t_gmcp_granice_wejsc()
+  local g = loadGmcp()
+  g.applyNums("niepoprawne")
+  g.applyData("niepoprawne")
+  g.applyData({})
+  assert(#g.getObjectsOnLocation() == 0,
+    "puste dane nie tworza zadnego obiektu")
+
+  g.applyNums({ 1 })
+  g.applyData({ ["1"] = { desc = "Obiekt testowy" } })
+  g.applyNums({})
+  assert(#g.getObjectsOnLocation() == 0,
+    "pusta lista identyfikatorow czysci dawny stan")
+
+  g.applyData({ ["nie-liczba"] = { desc = "Odrzucony obiekt" } })
+  g.applyNums({ "nie-liczba" })
+  assert(#g.getObjectsOnLocation() == 0,
+    "nie-liczbowy identyfikator nie zachowuje swojego obiektu")
+
+  g.applyData({ ["7"] = "niepoprawne dane" })
+  local initial = g.getObjectsOnLocation()
+  assert(#initial == 1 and initial[1].id == "7" and initial[1].desc == nil,
+    "niepoprawne dane tworza pusty, bezpieczny wpis")
+  g.applyData({ ["7"] = { desc = "Scalony obiekt" } })
+  local merged = g.getObjectsOnLocation()
+  assert(#merged == 1 and merged[1].desc == "Scalony obiekt"
+    and merged[1].stale == nil,
+    "pusty istniejacy wpis scala nowe dane bez zbednych pol")
+end
+
 return function()
   t_mclegr_ma_pola_meta()
   t_noga_dostaje_counter_po_seal()
@@ -193,4 +223,5 @@ return function()
   t_gmcp_category()
   t_gmcp_team_members_unikalni()
   t_gmcp_guard_pusty_stan()
+  t_gmcp_granice_wejsc()
 end
