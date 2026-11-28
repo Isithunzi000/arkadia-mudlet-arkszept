@@ -140,6 +140,192 @@ test("natywny Mudlet bez mudlet.os uzywa getOS do probe helpera", function()
   eq(r.info.id, "linux-x86_64")
 end)
 
+test("drugi start podczas probe zwraca BUSY bez nowego procesu", function()
+  local f = fixture()
+  eq(f.runtime:start(), true)
+  local handle, err = f.runtime:start()
+  eq(handle, nil); eq(err.code, "BUSY"); eq(err.retryable, true)
+  eq(#f.calls, 1)
+end)
+
+test("start w stanie ready zwraca istniejace info bez nowego probe", function()
+  local f = fixture(); f.runtime:start(); f.calls[1].callback(probeResult())
+  local before = #f.calls
+  local info, err = f.runtime:start()
+  eq(info, f.runtime.info); eq(err, nil); eq(#f.calls, before)
+end)
+
+test("run przed gotowoscia bez callbacku uzywa AUDIO_UNAVAILABLE", function()
+  local r = runtimeModule.new()
+  local handle, err = r:run({ "probe" }, { operation = "probe" })
+  eq(handle, nil); eq(err.code, "AUDIO_UNAVAILABLE")
+  eq(err.retryable, false); eq(r.state, "new")
+end)
+
+test("stopAll obsluguje brak nadzoru i domyslny powod", function()
+  local withoutSupervisor = runtimeModule.new()
+  eq(withoutSupervisor:stopAll(), 0)
+  eq(withoutSupervisor.state, "stopped")
+  local f = fixture()
+  eq(f.runtime:stopAll(), 0)
+  eq(f.stopped[1], "stop"); eq(f.runtime.state, "stopped")
+end)
+
+test("jawny timeout probe jest przekazywany do nadzoru", function()
+  local f = fixture()
+  local r = runtimeModule.new({
+    osName = "linux", home = "/p", supervisor = f.supervisor, probeTimeout = 7,
+  })
+  eq(r:start(), true)
+  eq(f.calls[1].options.timeout, 7)
+end)
+
+test("probe bez wyniku i bledu uzywa stabilnego INTERNAL", function()
+  local loader = require("arkszept.audio.loader")
+  local originalProbe = loader.probe
+  local f = fixture()
+  loader.probe = function(_, callback) callback(nil, nil) end
+  local ok, handle, err = pcall(f.runtime.start, f.runtime)
+  loader.probe = originalProbe
+  eq(ok, true, tostring(handle)); eq(handle, nil)
+  eq(err.code, "INTERNAL"); eq(f.runtime.state, "unavailable")
+  eq(f.runtime.error.code, "INTERNAL")
+end)
+
+local function withHost(values, fn)
+  local names = { "mudlet", "getOS", "getMudletHomeDir", "lfs", "yajl" }
+  local old = {}
+  for _, name in ipairs(names) do
+    old[name] = rawget(_G, name)
+    _G[name] = values[name]
+  end
+  local ok, err = pcall(fn)
+  for _, name in ipairs(names) do _G[name] = old[name] end
+  if not ok then error(err) end
+end
+
+test("domyslny katalog obsluguje brak i niepoprawne odpowiedzi API", function()
+  local cases = {
+    { label = "brak API", expected = "." },
+    { label = "wyjatek API", expected = ".", getHome = function() error("brak") end },
+    { label = "wynik liczbowy", expected = ".", getHome = function() return 42 end },
+    { label = "pusty wynik", expected = ".", getHome = function() return "" end },
+    { label = "katalog hosta", expected = "/dom", getHome = function() return "/dom/" end },
+  }
+  for _, case in ipairs(cases) do
+    withHost({ getMudletHomeDir = case.getHome }, function()
+      local calls = {}
+      local supervisor = {}
+      function supervisor:start(path, args, options, callback)
+        calls[#calls + 1] = path
+        callback(probeResult())
+        return {}
+      end
+      local r = runtimeModule.new({ osName = "linux", supervisor = supervisor })
+      r:start()
+      eq(r.state, "ready", case.label); eq(#calls, 1, case.label)
+      local prefix = case.expected .. "/arkadia_mudlet_arkszept/helper/"
+      eq(calls[1]:sub(1, #prefix), prefix, case.label)
+    end)
+  end
+end)
+
+test("domyslny system obsluguje mudlet.os oraz granice getOS", function()
+  local cases = {
+    { label = "mudlet.os", ready = true, mudlet = { os = "linux" } },
+    { label = "mudlet nie jest tabela", ready = true, mudlet = true,
+      getOS = function() return "linux" end },
+    { label = "system nie jest tekstem", ready = true, mudlet = { os = 42 },
+      getOS = function() return "linux" end },
+    { label = "pusty mudlet.os", ready = true, mudlet = { os = "" },
+      getOS = function() return "linux" end },
+    { label = "wyjatek getOS", getOS = function() error("brak") end },
+    { label = "liczbowy getOS", getOS = function() return 42 end },
+    { label = "obiekt getOS", getOS = function()
+      return setmetatable({}, { __tostring = function() return "linux" end })
+    end },
+    { label = "brak API systemu" },
+  }
+  for _, case in ipairs(cases) do
+    withHost({ mudlet = case.mudlet, getOS = case.getOS }, function()
+      local calls = 0
+      local supervisor = {}
+      function supervisor:start(path, args, options, callback)
+        calls = calls + 1
+        callback(probeResult())
+        return {}
+      end
+      local r = runtimeModule.new({ home = "/p", supervisor = supervisor })
+      r:start()
+      if case.ready then
+        eq(r.state, "ready", case.label); eq(calls, 1, case.label)
+      else
+        eq(r.state, "unavailable", case.label)
+        eq(r.error.code, "UNSUPPORTED", case.label); eq(calls, 0, case.label)
+      end
+    end)
+  end
+end)
+
+test("wstrzykniete zaleznosci nadzoru maja pierwszenstwo przed API globalnym", function()
+  local resultPaths, nowCalls, timerCalls = {}, 0, 0
+  local r = runtimeModule.new({
+    osName = "linux", home = "/p", directory = "/pomoc", probeTimeout = 2,
+    spawn = function(_, executable, ...)
+      local argv = { ... }
+      for index, value in ipairs(argv) do
+        if value == "--result" then resultPaths[#resultPaths + 1] = argv[index + 1] end
+      end
+      return nil
+    end,
+    tempTimer = function() timerCalls = timerCalls + 1; return 1 end,
+    killTimer = function() end,
+    now = function() nowCalls = nowCalls + 1; return 100 end,
+    readFile = function() return nil end,
+    removeFile = function() end,
+    decode = function() return {} end,
+  })
+  local ok, handle, err = pcall(r.start, r)
+  eq(ok, true, tostring(handle)); eq(handle, nil); eq(err.code, "MISSING_HELPER")
+  eq(r.state, "unavailable"); eq(timerCalls, 0)
+  assert(r.error.message:find("Nie mozna uruchomic helpera: nil", 1, true), r.error.message)
+  assert(#resultPaths > 0); eq(nowCalls, #resultPaths)
+  for _, path in ipairs(resultPaths) do
+    eq(path:sub(1, 7), "/pomoc/")
+  end
+end)
+
+test("domyslny dekoder i katalog tworza nadzor oraz katalog roboczy", function()
+  local created, resultPaths = {}, {}
+  withHost({
+    yajl = { to_value = function(text) return text end },
+    lfs = { mkdir = function(path) created[#created + 1] = path end },
+  }, function()
+    local r = runtimeModule.new({
+      osName = "linux",
+      spawn = function(_, executable, ...)
+        local argv = { ... }
+        for index, value in ipairs(argv) do
+          if value == "--result" then resultPaths[#resultPaths + 1] = argv[index + 1] end
+        end
+        return nil
+      end,
+      tempTimer = function() return 1 end,
+      killTimer = function() end,
+      now = function() return 100 end,
+      readFile = function() return nil end,
+      removeFile = function() end,
+    })
+    local ok, handle, err = pcall(r.start, r)
+    eq(ok, true, tostring(handle)); eq(handle, nil); eq(err.code, "MISSING_HELPER")
+    eq(r.state, "unavailable"); eq(created[1], "./arkszept")
+    assert(#resultPaths > 0)
+    for _, path in ipairs(resultPaths) do
+      eq(path:sub(1, 11), "./arkszept/")
+    end
+  end)
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS audio-runtime/" .. t.name) end
   print("AUDIO RUNTIME OK: " .. #tests .. " grup")

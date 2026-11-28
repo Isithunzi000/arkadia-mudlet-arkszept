@@ -5804,3 +5804,66 @@ SHA-256 `af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie 
 lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani
 MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie
 utworzono tagu ani nowego wydania.
+
+
+## §136 — Pełne pokrycie produkcyjnego runtime audio (2026-11-28)
+
+Partia rozszerza `tests/lua/test_audio_runtime.lua` z 7 do 17 grup. Nowe scenariusze obejmują
+ponowny `start` podczas probe i w stanie ready, `run` przed gotowością bez callbacku, `stopAll` bez
+nadzoru i z domyślnym powodem, jawny timeout probe, pusty wynik callbacku, warianty
+`getMudletHomeDir`, `mudlet.os` i `getOS`, pierwszeństwo wstrzykniętych zależności oraz utworzenie
+katalogu i nadzoru z domyślnym dekoderem. Obiekt `getOS` z `__tostring` zwracającym `linux` musi
+zostać odrzucony jako niebędący tekstem. Są to testy pokrycia na poprawnym produkcie.
+`src/arkszept/audio/runtime.lua` pozostaje bajtowo niezmieniony i ma SHA-256
+`19164df1d473f9aaae22aa340f1a03907dc9760cdcd140c567a20a966d6f3f5f`.
+
+Samodzielny zestaw przechodzi 17/17 grup. Pierwszy fokus dał 81/82 linie, 12/12 funkcji i 92/98
+gałęzi. Dodanie prawdziwego nadzoru z poprawnym `yajl.to_value` oraz `lfs.mkdir` zamknęło pozostałe
+miejsca. Końcowy fokus ma 82/82 linie, 12/12 funkcji i 98/98 gałęzi; surowy raport fokusu ma
+SHA-256 `dfbe66d7f5ecaa9f1e7ddca3d45c0f8b594695130938368d7f9f754ccf74fb7b`. Test ma 332 linie,
+12977 B i SHA-256 `0760e9737f0035d0902a7f799ab79b7a7a3edcfa0b1f6c1dec469e1f92b5bb2f`.
+
+Końcowa seria kontrolna odrzuciła 26/26 mutacji runtime, każdą z bazą RC=0 przed i po oraz
+oczekiwanym podpisem. Wcześniejsze próby wymagały tylko korekt podpisów i zawężenia niejednoznacznej
+kotwicy `ready`; nie zmieniano w tym celu produktu. Dodatkowy przyrost w `audio/process.lua`
+dotyczył oceny `spawned == nil`. Pierwsza mutacja akceptująca pusty proces przeszła, ponieważ test
+sprawdzał wyłącznie zbiorczy `MISSING_HELPER`. Wzmocniono go o stabilny komunikat
+`Nie mozna uruchomic helpera: nil`. Po tej zmianie mutacja została odrzucona z rzeczywistym podpisem
+`attempt to index local 'spawned'`, z bazą RC=0 przed i po. Łącznie końcowe testy mają 27
+skutecznych mutacji. Runtime i process przywrócono bajtowo; process ma SHA-256
+`56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f`.
+
+Oba pełne pomiary zakończyły się RC=0: 63/63 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy
+kompletne liczniki. Drugi pomiar wykonano po wzmocnieniu asercji process i on stanowi dowód
+publikacyjny. Ma `staticSha256`
+`5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`, `measuredHitsSha256`
+`0d7f511265855418f8c9f456ffd349056f034fa89001472ec588e2928491e22f` i `rawReportSha256`
+`973a087fb6510b0f8e90e7995bbadf363a3e96e0c87766011564f89f323ec580`. Surowy raport ma 7407/8134
+linii, 903/1001 funkcji, 6208/8293 gałęzi i 24/35 pełnych plików. Metryki każdego pliku oraz sumy
+są identyczne z pierwszym pomiarem, mimo innego surowego hashu liczników. Osobna walidacja dała
+bajtowo identyczne `measure-summary.json` i `validate-summary.json`.
+
+Ostateczne scalenie względem raportu `8ffbd9d5c440adeb8e1d26f83356ecd7b430922c492dd88c2350e56333c5bef6`
+odwzorowało 13338 starych miejsc bez regresji, zmian źródeł, usuniętych miejsc i niezmapowanych
+nowych miejsc. Przyrost to +4 linie i +26 gałęzi w runtime oraz +1 gałąź w process. Powtórzone
+scalenie zachowało bajty wszystkich ośmiu wyników. Pierwsza próba tej kontroli nie wystartowała z
+powodu zniknięcia `luaparser`; raport przywrócono z pierwszego scalenia, zainstalowano ponownie
+przypięte `luaparser==4.2.0` i wykonano kontrolę w nowym katalogu.
+
+Raport końcowy ma 7565/8134 linii (93.00%), 923/1001 funkcji (92.21%) i 6335/8293 gałęzi (76.39%),
+`complete=false`, 24/35 plików z pełnymi trzema metrykami oraz 2605 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 327036 B i SHA-256
+`30a7ce0a1af5532601ebca1cb4e531eb1274be96f09b2d6a14dd3f06fbf614ed`; jego `hitsSha256` to
+`0819f2f164b926a84ea3ad859b366ed89224b8c771726c8050f7f0afb857e040`.
+
+Pierwsze bramki przed dokumentacją przeszły higienę i XML, po czym zatrzymały się na zniknięciu
+`lua5.1` z RC=127. Po przywróceniu Lua 5.1.5 cały zestaw uruchomiono od nowa i zakończono
+`ALL-GATES-OK`: higiena 539 plików i zero imion z bloklisty, generowanie oraz walidacja XML,
+Lua 63/63, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym planowanym pominięciem.
+Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`; inspekcja potwierdza 70
+plików helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych
+pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie
+dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani
+nowego wydania.
