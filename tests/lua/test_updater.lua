@@ -57,11 +57,13 @@ end
 local HOME = "/tmp/arkszept-upd-test-" .. tostring({}):match("(%x+)")
 local YAJL_FIXTURE
 local DL, ECHOES, INST, UNINST, TIMERS, HANDLERS
+local KILLED
 local OLDER_THAN = false
 
 local function freshState()
   DL, ECHOES, INST, UNINST, TIMERS = {}, {}, {}, {}, {}
   HANDLERS = {}
+  KILLED = 0
 end
 
 -- Semantyka Mudleta: handler dostaje NAZWE zdarzenia jako pierwszy arg
@@ -83,7 +85,10 @@ local function loadUpdater()
     table.insert(HANDLERS[ev], fn)
     return #HANDLERS[ev]
   end
-  _G.killAnonymousEventHandler = function() end
+  _G.killAnonymousEventHandler = function(id)
+    KILLED = KILLED + 1
+    assert(type(id) == "number", "zamykany handler musi miec identyfikator")
+  end
   _G.mudletOlderThan = function() return OLDER_THAN end
   _G.uninstallPackage = function(name) UNINST[#UNINST + 1] = name end
   _G.installPackage = function(path) INST[#INST + 1] = path end
@@ -100,15 +105,17 @@ local function loadUpdater()
       f:close()
       return true
     end
-    table.load = function(path)
+    table.load = function(path, t)
       local f = io.open(path, "r")
       if not f then return nil end
       local s = f:read("*a")
       f:close()
       local latest, last = s:match("^return (.-)|(%d+)$")
       if not last then return nil end
-      return { knownLatest = latest ~= "" and latest or nil,
-               lastCheck = tonumber(last) }
+      t = t or {}
+      t.knownLatest = latest ~= "" and latest or nil
+      t.lastCheck = tonumber(last)
+      return t
     end
   end
   package.loaded["arkszept.version"] = nil
@@ -164,12 +171,20 @@ local function t_verify_pkg()
   writeFile(HOME .. "/noeocd.mpackage", PK_LFH .. string.rep("A", 100))
   writeFile(HOME .. "/noown.mpackage", PK_LFH .. string.rep("A", 40)
     .. PK_EOCD .. string.rep("\0", 10))
+  writeFile(HOME .. "/own-noeocd.mpackage", PK_LFH
+    .. "arkadia_mudlet_arkszept.xml" .. string.rep("A", 40))
+  writeFile(HOME .. "/wrong-magic.mpackage", "BAD!"
+    .. "arkadia_mudlet_arkszept.xml" .. PK_EOCD .. string.rep("\0", 10))
   writeFile(HOME .. "/plain.mpackage", "to nie zip")
   assert(up.verifyPkg(HOME .. "/good.mpackage"), "verifyPkg: poprawny zip")
   assert(not up.verifyPkg(HOME .. "/noeocd.mpackage"),
     "verifyPkg: brak EOCD odrzucony")
   assert(not up.verifyPkg(HOME .. "/noown.mpackage"),
     "verifyPkg: brak wlasnego XML odrzucony")
+  assert(not up.verifyPkg(HOME .. "/own-noeocd.mpackage"),
+    "verifyPkg: wlasny XML bez EOCD odrzucony")
+  assert(not up.verifyPkg(HOME .. "/wrong-magic.mpackage"),
+    "verifyPkg: EOCD i wlasny XML bez magii LFH odrzucone")
   assert(not up.verifyPkg(HOME .. "/plain.mpackage"),
     "verifyPkg: nie-zip odrzucony")
   assert(not up.verifyPkg(HOME .. "/nie_ma.mpackage"),
@@ -267,15 +282,236 @@ local function t_mudlet_gate()
   OLDER_THAN = false
 end
 
+local function t_version_boundaries()
+  local up = loadUpdater()
+  assert(not up.versionNewer("", ""), "puste wersje nie wchodza w petle")
+  assert(not up.versionNewer("x", "0"), "nieliczbowy segment ma wartosc zero")
+  assert(not up.versionNewer("x.1", "0.2"),
+    "nieliczbowy segment nie przesuwa kolejnych czesci wersji")
+  assert(up.versionNewer("1.0.1", "1.0"), "brak segmentu po prawej jest zerem")
+  assert(not up.versionNewer("1.0", "1.0.1"), "brak segmentu po lewej jest zerem")
+end
+
+local function t_current_version_fallback()
+  local up = loadUpdater()
+  package.loaded["arkszept.version"] = nil
+  package.preload["arkszept.version"] = function() error("brak modulu wersji") end
+  YAJL_FIXTURE = { tag_name = "v0.0.0" }
+  up.check(true)
+  emitMeta()
+  local said = table.concat(ECHOES, "\n")
+  assertIn("Masz najnowszą wersję (0.0.0).", said,
+    "blad require uzywa wersji 0.0.0")
+  assert(#DL == 1, "fallback wersji nie pobiera paczki dla 0.0.0")
+end
+
+local function t_verify_short_and_nil_read()
+  local up = loadUpdater()
+  writeFile(HOME .. "/short.mpackage", "PK")
+  assert(not up.verifyPkg(HOME .. "/short.mpackage"),
+    "verifyPkg: dane krotsze niz osiem bajtow sa odrzucane")
+  local oldOpen = io.open
+  local closed = false
+  io.open = function(path, mode)
+    if path == "wirtualna-paczka" then
+      return {
+        read = function() return nil end,
+        close = function() closed = true end,
+      }
+    end
+    return oldOpen(path, mode)
+  end
+  local ok, result = pcall(up.verifyPkg, "wirtualna-paczka")
+  io.open = oldOpen
+  assert(ok, result)
+  assert(not result, "verifyPkg: brak danych z read jest traktowany jak pusty plik")
+  assert(closed, "verifyPkg: plik jest zamykany przy pustym read")
+end
+
+local function t_cache_load_failure()
+  local up = loadUpdater()
+  writeFile(HOME .. "/arkszept_update_cache.lua", "cache")
+  local oldLoad = table.load
+  table.load = function() error("uszkodzony cache") end
+  local ok, err = pcall(up.check, false)
+  table.load = oldLoad
+  assert(ok, err)
+  assert(#DL == 1, "blad table.load daje pusty cache i nowe pobranie meta")
+end
+
+local function t_throttle_rejects_nonstring_latest()
+  local up = loadUpdater()
+  writeFile(HOME .. "/arkszept_update_cache.lua", "cache")
+  local oldLoad = table.load
+  table.load = function(_, t)
+    t.lastCheck = os.time()
+    t.knownLatest = 9
+    return t
+  end
+  local ok, err = pcall(up.check, false)
+  table.load = oldLoad
+  assert(ok, err)
+  assert(#DL == 0, "swiezy cache blokuje pobieranie")
+  assert(#ECHOES == 0, "nietekstowy knownLatest nie wywoluje porownania ani komunikatu")
+end
+
+local function t_throttle_notifies_known_latest()
+  local up = loadUpdater()
+  YAJL_FIXTURE = { tag_name = "v1.2.0" }
+  up.check(false)
+  emitMeta()
+  ECHOES = {}
+  up.check(false)
+  assert(#DL == 1, "throttle nie powtarza pobrania metadanych")
+  local said = table.concat(ECHOES, "\n")
+  assertIn("Dostępna nowa wersja 1.2.0", said,
+    "throttle przypomina o znanej nowszej wersji")
+  assertIn("/arkszept aktualizuj", said, "przypomnienie zawiera komende")
+end
+
+local function t_invalid_metadata_and_stale_callback()
+  local up = loadUpdater()
+  YAJL_FIXTURE = { tag_name = "v1.1.0" }
+  up.check(true)
+  local metaFn = HANDLERS.sysDownloadDone[1]
+  assert(type(metaFn) == "function", "handler metadanych jest zarejestrowany")
+  emit("sysDownloadDone", DL[1].path)
+  assert(#ECHOES == 1, "brak pliku metadanych zglasza blad")
+  assert(KILLED == 2, "blad metadanych zamyka oba handlery")
+  metaFn("sysDownloadDone", nil)
+  assert(#ECHOES == 2, "opozniony callback po sprzataniu tez zglasza kontrolowany blad")
+  assert(KILLED == 2, "pusta mapa handlerow nie powoduje dodatkowych zamkniec")
+  local said = table.concat(ECHOES, "\n")
+  assertIn("Nie udało się sprawdzić aktualizacji", said, "komunikat bledu metadanych")
+
+  local function reject(fixture)
+    loadUpdater()
+    YAJL_FIXTURE = fixture
+    up = require("arkszept.updater")
+    up.check(true)
+    emitMeta()
+    assert(#DL == 1, "niepoprawne metadane nie pobieraja paczki")
+    assertIn("Nie udało się sprawdzić aktualizacji", table.concat(ECHOES, "\n"),
+      "niepoprawne metadane maja stabilny komunikat")
+  end
+  reject(7)
+  reject({ tag_name = 7 })
+end
+
+local function t_asset_selection_and_fallback()
+  local up = loadUpdater()
+  YAJL_FIXTURE = { tag_name = "v1.1.0", assets = "brak listy" }
+  up.check(true)
+  emitMeta()
+  assert(#DL == 2, "brak listy assetow uzywa adresu zastepczego")
+  assertIn("/releases/download/v1.1.0/arkadia_mudlet_arkszept.mpackage",
+    DL[2].url, "adres zastepczy paczki")
+
+  up = loadUpdater()
+  YAJL_FIXTURE = {
+    tag_name = "v1.2.0",
+    assets = {
+      7,
+      {},
+      { browser_download_url = "https://example.invalid/arkszept.zip" },
+      { browser_download_url = "https://example.invalid/arkszept.mpackage" },
+      { browser_download_url = "https://example.invalid/pozniejsza.mpackage" },
+    },
+  }
+  up.check(true)
+  emitMeta()
+  assert(#DL == 2, "lista assetow konczy sie pobraniem paczki")
+  assert(DL[2].url == "https://example.invalid/arkszept.mpackage",
+    "wybierany jest wlasciwy asset mpackage")
+end
+
+local function withUpvalue(fn, name, replacement, action)
+  local index = 1
+  while true do
+    local current, old = debug.getupvalue(fn, index)
+    if not current then error("brak zaleznosci " .. name) end
+    if current == name then
+      debug.setupvalue(fn, index, replacement)
+      local ok, err = pcall(action)
+      debug.setupvalue(fn, index, old)
+      if not ok then error(err) end
+      return
+    end
+    index = index + 1
+  end
+end
+
+local function t_empty_legacy_pkg_list()
+  local up = loadUpdater()
+  YAJL_FIXTURE = { tag_name = "v1.1.0", assets = {} }
+  up.check(true)
+  emitMeta()
+  local pkgFn = HANDLERS.sysDownloadDone[2]
+  assert(type(pkgFn) == "function", "handler paczki jest zarejestrowany")
+  writeFile(DL[2].path, fakeZip(true))
+  withUpvalue(pkgFn, "legacyPkgs", function() return {} end, function()
+    emit("sysDownloadDone", DL[2].path)
+  end)
+  assert(#UNINST == 1 and UNINST[1] == "arkadia_mudlet_arkszept",
+    "pusta lista historyczna usuwa tylko paczke glowna")
+  assert(#TIMERS == 1 and #INST == 0, "pusta lista zachowuje odroczenie instalacji")
+  TIMERS[1]()
+  assert(#INST == 1 and INST[1] == DL[2].path, "instalacja po pustej liscie historycznej")
+end
+
+local function t_download_error_cleans_state()
+  local up = loadUpdater()
+  up.check(false)
+  emit("sysDownloadError")
+  assert(#ECHOES == 1, "blad pobierania ma jeden komunikat")
+  assertIn("Nie udało się sprawdzić aktualizacji", ECHOES[1],
+    "blad pobierania uzywa stabilnego komunikatu")
+  assert(KILLED == 2, "blad pobierania zamyka oba handlery")
+  emit("sysDownloadDone", DL[1].path)
+  assert(#ECHOES == 1, "opoznione metadane po bledzie sa ignorowane")
+  assert(#DL == 1, "blad pobierania nie uruchamia nowego pobrania")
+end
+
+local function t_missing_mudlet_gate()
+  local up = loadUpdater()
+  local oldGate = _G.mudletOlderThan
+  _G.mudletOlderThan = nil
+  up.check(true)
+  _G.mudletOlderThan = oldGate
+  assert(#DL == 1, "brak mudletOlderThan nie blokuje aktualizacji")
+  assert(#ECHOES == 0, "brak mudletOlderThan nie zglasza starego Mudleta")
+end
+
+local function t_old_mudlet_auto_is_silent()
+  local up = loadUpdater()
+  OLDER_THAN = true
+  up.check(false)
+  OLDER_THAN = false
+  assert(#DL == 0, "stary Mudlet w trybie auto nie pobiera")
+  assert(#ECHOES == 0, "stary Mudlet w trybie auto nie wypisuje komunikatu")
+end
+
 return function()
   t_straznicy()
   t_version_newer()
+  t_version_boundaries()
+  t_current_version_fallback()
   t_verify_pkg()
+  t_verify_short_and_nil_read()
   t_throttle_auto()
+  t_cache_load_failure()
+  t_throttle_rejects_nonstring_latest()
+  t_throttle_notifies_known_latest()
   t_manual_ignores_throttle()
   t_auto_notifies_only()
   t_manual_flow_success()
   t_manual_flow_verify_fail()
+  t_invalid_metadata_and_stale_callback()
+  t_asset_selection_and_fallback()
+  t_empty_legacy_pkg_list()
+  t_download_error_cleans_state()
+  t_missing_mudlet_gate()
   t_mudlet_gate()
+  t_old_mudlet_auto_is_silent()
   os.execute("rm -rf " .. HOME)
 end

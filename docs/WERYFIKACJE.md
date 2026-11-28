@@ -5867,3 +5867,61 @@ plików helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
 pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie
 dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani
 nowego wydania.
+
+
+## §137 — Pełne pokrycie updatera (2026-11-28)
+
+Partia rozszerza `tests/lua/test_updater.lua` z 9 do 21 grup. Nowe scenariusze obejmują puste i
+nieliczbowe wersje oraz brakujące segmenty, błąd `require` wersji, krótki ZIP i pusty wynik `read`,
+uszkodzony cache, nietekstowy i nowszy `knownLatest` podczas throttle, brak pliku oraz niepoprawne typy
+metadanych, opóźniony callback po sprzątaniu handlerów, błąd pobierania, warianty assetów i adres
+zastępczy, brak API `mudletOlderThan` oraz stary Mudlet w trybie automatycznym. Pusta lista pakietów
+historycznych jest sprawdzana kontrolowaną podmianą zależności `legacyPkgs`, przywróconą przed
+asercjami. `src/arkszept/updater.lua` pozostaje bajtowo niezmieniony i ma SHA-256
+`f3b8adc82a9bcc6db7af9b0e685f3976c931ff2176136aacd094db26eb81e358`.
+
+Pierwszy samodzielny przebieg wykazał RED w `test_updater.lua:191`: zastępcze `table.load` zwracało nową
+tabelę zamiast wypełniać tabelę przekazaną przez `cacheRead`, więc drugi auto-check nie zachowywał
+throttle. Naprawiono wyłącznie shim testowy, który teraz wypełnia i zwraca przekazaną tabelę. Ten sam
+samodzielny zestaw przechodzi GREEN przed dodaniem scenariuszy, a końcowy zestaw przechodzi 21/21 grup.
+Pierwszy fokus nowych scenariuszy dał 147/152 linie, 17/18 funkcji i 87/88 gałęzi. Dodano zdarzenie
+`sysDownloadError` oraz przypadek bez `mudletOlderThan`. Końcowy fokus na ostatecznych bajtach testu ma
+152/152 linie, 18/18 funkcji i 88/88 gałęzi; surowy raport fokusu ma SHA-256
+`87605881d2f210980f6782a616683275ce6b3d4f3920009a726ae5994f828512`. Test ma 517 linii, 19186 B i
+SHA-256 `263f2ca0f6686146bf47e1e8d4b2863f9613c2e38698863ffa0ed3d5c4db1f69`.
+
+Końcowa seria kontrolna odrzuciła 29/29 mutacji, każdą z bazą RC=0 przed i po oraz oczekiwanym podpisem.
+Wcześniejsze próby wymagały korekt podpisów błędów Lua. Jedna mutacja usuwająca kontrolę
+`type(meta) ~= "table"` została początkowo zaakceptowana, ponieważ niepoprawne metadane były stringiem,
+a kolejny warunek maskował defekt. Fixture zmieniono na liczbę; po tym wzmocnieniu mutacja jest
+odrzucana z podpisem `attempt to index local 'meta'`. Dodano też rozróżniające przypadki ZIP z własnym
+XML bez EOCD oraz z EOCD i własnym XML bez właściwej magii LFH, liczenie zamykań handlerów, kontrolę
+przesunięcia segmentów wersji i wybór pierwszego właściwego assetu. Produkt oraz końcowy test zostały
+przywrócone bajtowo po całej serii.
+
+Pełny pomiar zakończył się RC=0: 63/63 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne
+liczniki. Ma `staticSha256` `5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`,
+`measuredHitsSha256` `b1c5276bf4208eabb9733e03940f59d0e26d44bfaa4df39ff34c60b33a56578d` i
+`rawReportSha256` `b652e11352561177ca11ceacc302cf3c3e3062f5bc0a04e6527782c7dbeeaafa`. Osobna
+walidacja dała bajtowo identyczne `measure-summary.json` i `validate-summary.json`.
+
+Scalenie względem raportu `30a7ce0a1af5532601ebca1cb4e531eb1274be96f09b2d6a14dd3f06fbf614ed`
+odwzorowało 13338 starych miejsc bez regresji, zmian źródeł, usuniętych miejsc i niezmapowanych nowych
+miejsc. Jedyny przyrost to +9 linii i +28 gałęzi w updaterze. Powtórzenie ze względną ścieżką raportu
+zachowało siedem wyników, a różniło tylko pole `sourceReport` w rejestrze braków. Powtórzenie z dokładnie
+tym samym bezwzględnym argumentem zachowało bajty wszystkich ośmiu wyników.
+
+Raport końcowy ma 7574/8134 linii (93.12%), 923/1001 funkcji (92.21%) i 6363/8293 gałęzi (76.73%),
+`complete=false`, 25/35 plików z pełnymi trzema metrykami oraz 2568 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 322734 B i SHA-256
+`25eb4508f4c01e4e6594c1122ed5465e57d143f0fdbed4aabd728321c2ff6b5b`; jego `hitsSha256` to
+`a73ae7df8d488c3192cc9e151f8a47d8e8e9e2b32da954e3d4cfd00192fc4b6d`.
+
+Bramki przed dokumentacją zakończyły się `ALL-GATES-OK`: higiena 539 plików i zero imion z bloklisty,
+generowanie oraz walidacja XML, Lua 63/63, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym
+planowanym pominięciem. Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`; inspekcja potwierdza 70 plików
+helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
+pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
