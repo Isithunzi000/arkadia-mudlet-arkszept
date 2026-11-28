@@ -6239,3 +6239,71 @@ podczas kontroli. Nie uruchamiano lokalnych pełnych macierzy natywnych lub prze
 MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
 nie utworzono tagu ani nowego wydania.
 
+## §143 — Pełne pokrycie granic interfejsu (2026-11-29)
+
+Nowy `tests/lua/test_ui_zz_branch_boundaries.lua` ma 17 grup obejmujących zdalne usuwanie, historię, SAS, adaptery
+scrolla, layout, przełączanie, menu, TTL, kompozer, multicast, picker, emoji, IoS, VoS, PTT, Escape, wysyłkę,
+zdarzenia historii, kontrakt widoku oraz formularze kontaktów. Kontrolowane podmiany upvalue i zależności są
+przywracane również po błędzie. Test wymusza świeże załadowanie `arkszept.ui`, a na końcu przywraca poprzedni wpis
+`package.loaded` i globalne `_G.arkszept`. Końcowy plik ma 844 linie, 34610 B i SHA-256
+`a25aef25ae83f98631248d0e8c4184ec74b089acbef6837291f2fe088cc329dd`; samodzielny wynik to 17/17 grup i RC=0.
+
+Właściwy lokalny RED ujawnił `./src/arkszept/ui.lua:1735: attempt to concatenate upvalue 'emojiQuery' (a nil value)`.
+Konkatenacja poprzedzała późniejsze bezpieczne `string.gsub(emojiQuery or "", ...)`. Poprawka zmienia wyłącznie
+renderowaną wartość na `(emojiQuery or "")`, bez zmiany zachowania dla tekstowego zapytania. GREEN to 17/17 grup.
+Produkt ma 114363 B i SHA-256 `aedc18e58f3f003e9a91c3633d33347eeb64f1e415587cbd60fc440958088d28`; wcześniej miał
+114355 B i SHA-256 `42265101e05a6f47a040612d81c258a2564742cd39192b065bf9984499c19d94`. W `docs/PRODUKCJA-MP.json`
+zaktualizowano wyłącznie pola `bytes` i `sha256` dla `src/arkszept/ui.lua`.
+
+Pierwszy probe 64 jednoznacznie zakotwiczonych mutacji odrzucił 63/64 i zaakceptował `vos-ptt-key-not-stored`.
+Późniejszy `blur` maskował utratę zapisanego klawisza PTT. Test wzmocniono bezpośrednimi asercjami aktywnego klawisza,
+odmową zakończenia innym klawiszem, zakończeniem właściwym klawiszem z powodem `keyup` oraz osobnym scenariuszem
+`blur`. Dowód tej zmiany to baza RC=0, mutant RC=1 i przywrócona baza RC=0. Drugi probe odrzucił 64/64 mutacji.
+Verified run na ostatecznych bajtach również odrzucił 64/64, potwierdził 64 zgodne podpisy oraz 128 zielonych baz
+przed i po; końcowa baza ma RC=0, a źródło i test przywrócono bajtowo. Podsumowanie verified run ma SHA-256
+`d88232db4134316641ae2483d3358d55dcd5e10b59782deffb7f0f3168af98ee`.
+
+Pierwszy pełny runner po ostatecznych zmianach zakończył się 63/64 z powodu błędu odczytu
+`tests/lua/test_native_image_phase.lua: Resource temporarily unavailable`; nowy test przeszedł. Nie zapisano raportu
+z tego przebiegu. Sprawdzono brak aktywnych procesów, istnienie i pełny odczyt pliku o 4342 B oraz SHA-256
+`3b44e00be0ab4f600bb459585da39ec9d7d135cd31d1873c82cd2477bdca8ccd`. Ponowienie na niezmienionym drzewie dało
+64/64 Lua, 250/250 fixture w 9 plikach i RC=0. Nie zmieniano kodu.
+
+Świeża kopia pomiarowa przeszła bajtową kontrolę 540/540 plików, bez braków, plików dodatkowych, niezgodności hashy
+i błędów odczytu. Ignorowane lokalne wyniki to dwa pliki w `dist` oraz `scripts/__pycache__/lua_coverage.cpython-312.pyc`.
+Pełny pomiar zakończył się RC=0: 64/64 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne liczniki. Ma
+`staticSha256` `f8766b80af70ba57fdce1e4bd014bcdd353e8a202ed530841c6b067c1c13a8be`,
+`measuredHitsSha256` `8599a13a30bdaf58dd69c52997aa32e87709d30b87d652ddb4b52df11e9b51a1` i `rawReportSha256`
+`744c6bcfd111ed7d245dda8055f34aa6c7b1526f7787139a9235dc187a2c1633`. Osobna walidacja dała bajtowo identyczne
+`measure-summary.json` i `validate-summary.json` o SHA-256
+`4ebf5e0597e1db419c11fe891931c836d2f55378ba88b5e05caa6e8bd3927e67`.
+
+Scalenie względem raportu podglądu obrazów o SHA-256
+`146df2cf9f2c813bed1249d31a9e0ab89e41431c4cdf14b0133b590b77968875` odwzorowało 13338 starych miejsc bez regresji
+i usuniętych starych miejsc. Jedyną zmianą źródła jest `src/arkszept/ui.lua`. Dodano jedno nowe strukturalne miejsce
+gałęzi `or` o identyfikatorze 8192 w linii 1735. Przyrost pokrycia to +162 wyniki gałęzi przy zmianie mianownika +2;
+linie i funkcje nie zmieniły mianowników. Powtórzenie scalenia potwierdziło bajtową idempotencję wszystkich ośmiu
+wyników. `src/arkszept/ui.lua` ma 1345/1345 linii, 188/188 funkcji i 1524/1524 gałęzi, z pustymi listami braków.
+
+Raport końcowy ma 7622/8134 linii (93.71%), 923/1001 funkcji (92.21%) i 6807/8295 gałęzi (82.06%),
+`complete=false`, 31/35 plików z pełnymi trzema metrykami oraz 2078 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 264779 B i SHA-256
+`0c912d027f9d65f6b89f738bdff584d9209b6928ab603e1aa034898719af386d`; jego `hitsSha256` to
+`68410e963fa3b672bce4e6474272ff8c3e9005e4675da008981b38b35c97e830`.
+
+Bramki przed dokumentacją zakończyły się `ALL GATES OK: 8`: higiena 540 plików i zero imion z bloklisty, generowanie
+oraz walidacja XML, Lua 64/64, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym planowanym pominięciem.
+Metadane potwierdzają spójną wersję 1.3.1. Dwa pełne buildy są identyczne i mają SHA-256
+`c7a163478c4fbce7b06fbf5600fe4454b34de02d23ad4d3f75f1503a1ff929c2`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`df849d8caaf8c8da524efd5b6d90ec9d7883c23c24e6edf4311cb042f47ae536`. Nie uruchamiano lokalnych pełnych macierzy
+natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu
+całego produktu. Nie utworzono nowej wersji, tagu ani wydania.
+
+Po dopisaniu dokumentacji powtórzono wszystkie osiem bramek z tymi samymi wynikami: higiena 540 plików, XML,
+Lua 64/64, fixture 250/250, Node 24 72/72, Python 84 testy z jednym planowanym pominięciem, metadane, dwa identyczne
+buildy z inspekcją oraz raport bez regresji. Pierwsze uruchomienie kroku pakietu zatrzymało się po zielonym buildzie
+i inspekcji na nieprzekazanej zmiennej katalogu wyników w roboczej podpowłoce; nie był to błąd produktu. Po poprawie
+wznowiono wyłącznie kontrole pakietu i raportu. Końcowy marker to `ALL GATES OK: 8`. Hashe pakietu i XML pozostały
+identyczne jak przed dokumentacją, a chronione źródło, test, manifest i raport nie zmieniły bajtów podczas kontroli.
+

@@ -1732,7 +1732,7 @@ local function renderEmojiPanel()
   local parts = { '<div class="arkszept-emoji-panel">' }
   parts[#parts + 1] = '<input class="arkszept-emoji-search"'
     .. ' data-event="emoji-search" placeholder="Szukaj emoji…" value="'
-    .. emojiQuery .. '"/>'
+    .. (emojiQuery or "") .. '"/>'
   local q = string.lower(string.gsub(emojiQuery or "", "^%s*(.-)%s*$", "%1"))
   local recent = loadEmojiRecent()
   if q == "" and #recent > 0 then
