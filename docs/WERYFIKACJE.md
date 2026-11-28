@@ -5982,3 +5982,61 @@ helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
 `af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
 macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
 pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
+
+
+## §139 — Pełne pokrycie procesu audio (2026-11-28)
+
+Partia rozszerza `tests/lua/test_audio_process.lua` z 15 do 26 grup. Nowe scenariusze obejmują wszystkie
+typy błędnych argumentów i opcji, ręczny `--result`, niepoprawne identyfikatory operacji, pustą listę argv,
+fallback `table.unpack` i instancji `lua`, własny interwal, kontrolę każdej zależności, brak pliku, błąd oraz
+poprawny wynik domyślnego odczytu, wyjątek dekodera, niezgodne koperty wyniku i błędu, chwilowy wynik
+`nil, nil`, błąd `isRunning`, błędny lub pusty timer, synchroniczny i spóźniony callback, niepoprawne obiekty
+procesu, domyślne powody anulowania oraz `finish` bez procesu. Kontrolowane odczyty upvalue są używane tylko
+do stanów wewnętrznych niedostępnych przez zwykłe publiczne wejście. Test wykonuje też callback odczytu
+przekazywany do `spawn` i osobno sprawdza brak `close`, brak `isRunning`, wynik prymitywny oraz `nil`.
+
+Samodzielna baza przeszła 15/15 grup, a końcowy test przechodzi 26/26. Pierwsza korekta dotyczyła wyłącznie
+zakresu lokalnego licznika zamknięć w teście; produkt nie był zmieniany. Środowisko wykonawcze utraciło w
+trakcie pracy `lua5.1` i `luaparser`; przywrócono Lua 5.1.5 oraz `luaparser==4.2.0`, sprawdzono brak aktywnych
+procesów i artefaktów przerwanych prób, a następnie powtórzono tylko przerwane kroki. Końcowy test ma 672
+linie, 28040 B i SHA-256 `d9119a0a48900fbcb2e03a5d72973df131d70ac16bd42be44a433e3d05ac3f45`.
+`src/arkszept/audio/process.lua` pozostaje bajtowo niezmieniony i ma SHA-256
+`56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f`.
+
+Pierwszy fokus rozszerzonego zestawu dał 157/158 linii, 13/14 funkcji i 186/198 gałęzi. Dodano brakujące
+wyniki domyślnego odczytu, niebooleowski typ `ok`, odrzucenia zależności, błąd `isRunning`, wykonanie callbacku
+odczytu oraz prymitywny i pusty wynik `spawn`. Końcowy fokus na ostatecznych bajtach ma 158/158 linii,
+14/14 funkcji i 198/198 gałęzi. Surowy raport fokusu ma SHA-256
+`da15d3db96631d72347d686139d7e1da8ee25fc0484a19f1efc8af668e5d6ca1`.
+
+Końcowa seria kontrolna odrzuciła 58/58 mutacji, każdą z bazą RC=0 przed i po oraz oczekiwanym podpisem.
+Wcześniejsze serie wymagały jedynie korekt oczekiwanych śladów błędów i numerów przypadków; nie zaakceptowano
+żadnej mutacji. Produkt i końcowy test zostały przywrócone bajtowo po całej serii, a końcowa baza ma RC=0.
+Podsumowanie mutacji ma SHA-256 `76facf4cf6e9ec8e21be64586e37a31ea0a6dd44c2b5c6a8f4f873f14a13aa3a`.
+
+Pełny pomiar zakończył się RC=0: 63/63 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne liczniki.
+Ma `staticSha256` `5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`,
+`measuredHitsSha256` `e17eb89baa73908f7d704fa9348b894205c6cc04a7444835e41db90c9b8d652a` i
+`rawReportSha256` `58145c072365040e88261af284e9f79b65187246d0f630653dc3ba5c23ee7bf4`. Osobna walidacja
+dała bajtowo identyczne `measure-summary.json` i `validate-summary.json`.
+
+Scalenie względem raportu storage o SHA-256 `cebc56aa4bd243787552ce56f1b56c5206e6c7096740c7abee88cf52cd7db4ec`
+odwzorowało 13338 starych miejsc bez regresji, zmian źródeł, usuniętych miejsc i niezmapowanych nowych miejsc.
+Jedyny przyrost to +11 linii i +44 gałęzie w `audio/process.lua`; liczby funkcji i wszystkie denominatory
+pozostały bez zmian. Powtórzenie scalenia z dokładnie tymi samymi argumentami potwierdziło bajtową
+idempotencję wszystkich ośmiu wyników.
+
+Raport końcowy ma 7588/8134 linii (93.29%), 923/1001 funkcji (92.21%) i 6447/8293 gałęzi (77.74%),
+`complete=false`, 27/35 plików z pełnymi trzema metrykami oraz 2470 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 311226 B i SHA-256
+`1f3829496f11b93a8e45a687f648b42ea90ae8455836034257d69a2f100d6eec`; jego `hitsSha256` to
+`a81d41ec9c3f02e22f27a009dc6a77f45129d723223208d3da24d0f52dbc94e5`.
+
+Bramki przed dokumentacją zakończyły się `ALL-GATES-OK`: higiena 539 plików i zero imion z bloklisty,
+generowanie oraz walidacja XML, Lua 63/63, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym
+planowanym pominięciem. Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
+pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.

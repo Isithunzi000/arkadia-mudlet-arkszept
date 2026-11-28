@@ -9,6 +9,32 @@ local function eq(a, b, msg)
   assert(a == b, (msg or "rownosc") .. ": " .. tostring(a) .. " ~= " .. tostring(b))
 end
 
+local function getUpvalue(fn, name)
+  local index = 1
+  while true do
+    local current, value = debug.getupvalue(fn, index)
+    if not current then error("brak zaleznosci " .. name) end
+    if current == name then return value end
+    index = index + 1
+  end
+end
+
+local function withUpvalue(fn, name, replacement, action)
+  local index = 1
+  while true do
+    local current, old = debug.getupvalue(fn, index)
+    if not current then error("brak zaleznosci " .. name) end
+    if current == name then
+      debug.setupvalue(fn, index, replacement)
+      local ok, err = pcall(action)
+      debug.setupvalue(fn, index, old)
+      if not ok then error(err) end
+      return
+    end
+    index = index + 1
+  end
+end
+
 local payloads = {
   ["probe-ok"] = { ok = true, protocol = 1, operation = "probe", data = { helper = "f4" } },
   ["record-ok"] = { ok = true, protocol = 1, operation = "record", data = { session = "rec-1" } },
@@ -22,6 +48,18 @@ local payloads = {
   } },
   ["wrong-protocol"] = { ok = true, protocol = 2, operation = "probe", data = {} },
   ["wrong-operation"] = { ok = true, protocol = 1, operation = "image", data = {} },
+  ["wrong-ok-type"] = { ok = "tak", protocol = 1, operation = "probe", data = {} },
+  ["ok-no-data"] = { ok = true, protocol = 1, operation = "probe", data = "nie-tabela" },
+  ["error-not-table"] = { ok = false, protocol = 1, operation = "probe", error = 7 },
+  ["error-code-type"] = { ok = false, protocol = 1, operation = "probe", error = {
+    code = 7, message = "zly kod",
+  } },
+  ["error-code-empty"] = { ok = false, protocol = 1, operation = "probe", error = {
+    code = "", message = "pusty kod",
+  } },
+  ["error-message-type"] = { ok = false, protocol = 1, operation = "probe", error = {
+    code = "BAD", message = 7,
+  } },
 }
 
 local function fixture()
@@ -55,6 +93,7 @@ local function fixture()
     end,
     decode = function(text)
       if text == "bad-json" then return nil, "niepoprawny JSON" end
+      if text == "decode-error" then error("kontrolowany blad dekodera") end
       return payloads[text]
     end,
   }
@@ -85,6 +124,7 @@ test("spawn dostaje sciezke i kazdy argument osobno bez powloki", function()
   assert(handle); eq(#f.calls, 1); eq(supervisor:activeCount(), 1)
   local call = f.calls[1]
   eq(type(call.readFunction), "function")
+  call.readFunction()
   eq(call.path, "/helper ze spacjami/arkszept-audio")
   eq(table.concat(call.args, "|", 1, 4), "record|start|--session|rec-1")
   eq(call.args[5], "--result")
@@ -119,7 +159,7 @@ test("niekompletny wynik czeka na atomowy rename, potem jest czytany raz", funct
 end)
 
 test("zly JSON i niezgodna koperta daja BAD_DATA bez auto-retry", function()
-  for _, content in ipairs({ "bad-json", "wrong-protocol", "wrong-operation" }) do
+  for _, content in ipairs({ "bad-json", "wrong-protocol", "wrong-operation", "wrong-ok-type" }) do
     local f = fixture()
     local _, handle = f.start()
     f.processes[1].running = false
@@ -223,6 +263,7 @@ test("niepoprawna sesja, NUL i zly timeout sa odrzucane przed spawn", function()
     { args = { "probe", "zly\0argument" }, options = { operation = "probe", timeout = 1 } },
     { args = { "probe" }, options = { operation = "probe", timeout = 0 } },
     { args = { "probe" }, options = { operation = "probe", timeout = 1 } },
+    { args = { "--result" }, options = { operation = "probe", timeout = 1 } },
   }
   for index, item in ipairs(cases) do
     local f = fixture()
@@ -300,6 +341,329 @@ test("blad callbacku Lua nie przerywa cleanup pozostalych procesow", function()
   eq(supervisor:activeCount(), 0); eq(secondCallback, 1)
   eq(f.processes[1].closes, 1); eq(f.processes[2].closes, 1)
   eq(next(f.timers), nil)
+end)
+
+test("walidacja obejmuje kazdy typ blednych argumentow i opcji", function()
+  local f = fixture()
+  local supervisor = process.new(f.options)
+  local callbacks = 0
+  local function callback() callbacks = callbacks + 1 end
+  local valid = { operation = "probe", timeout = 1 }
+  local cases = {
+    { path = {}, args = {}, options = valid },
+    { path = "", args = {}, options = valid },
+    { path = "/helper", args = nil, options = valid },
+    { path = "/helper", args = {}, options = 7 },
+  }
+  for index, case in ipairs(cases) do
+    local handle, err = supervisor:start(case.path, case.args, case.options, callback)
+    eq(handle, nil, "bledne wejscie " .. index)
+    eq(err.code, "BAD_ARGS", "bledne wejscie " .. index)
+  end
+  eq(callbacks, 4, "kazdy poprawny callback dostaje BAD_ARGS")
+  local handle, err = supervisor:start("/helper", {}, valid, 7)
+  eq(handle, nil); eq(err.code, "BAD_ARGS"); eq(callbacks, 4,
+    "niepoprawny callback nie jest wywolywany")
+
+  local optionCases = {
+    { operation = 7, timeout = 1 },
+    { operation = "zla operacja", timeout = 1 },
+    { operation = "", timeout = 1 },
+    { operation = "probe", timeout = "1" },
+    { operation = "probe", timeout = 0 / 0 },
+    { operation = "probe", timeout = math.huge },
+    { operation = "probe", timeout = 1, session = 7 },
+    { operation = "probe", timeout = 1, session = string.rep("a", 129) },
+    { operation = "probe", timeout = 1, onCancel = 7 },
+  }
+  for index, options in ipairs(optionCases) do
+    local localFixture = fixture()
+    local localSupervisor, localHandle, localErr = localFixture.start({}, options)
+    eq(localHandle, nil, "opcja " .. index)
+    eq(localErr.code, "BAD_ARGS", "opcja " .. index)
+    eq(#localFixture.calls, 0, "opcja " .. index .. ": brak spawn")
+    eq(#localFixture.callbacks, 1, "opcja " .. index)
+    eq(localSupervisor:activeCount(), 0)
+  end
+end)
+
+test("liczbowe argumenty i pusta lista argv sa konwertowane bez powloki", function()
+  local f = fixture()
+  local supervisor = process.new(f.options)
+  local first = assert(supervisor:start(7, { 7 }, { operation = "probe", timeout = 1 },
+    function() end))
+  eq(f.calls[1].path, "7"); eq(f.calls[1].args[1], "7")
+  local second = assert(supervisor:start("/helper", {}, { operation = "probe", timeout = 1 },
+    function() end))
+  eq(#f.calls, 2); eq(f.calls[2].args[1], "--result")
+  eq(f.calls[2].args[2], second.resultPath)
+  supervisor:stopAll("koniec")
+end)
+
+test("domyslny katalog, wlasny interwal i kontrola zaleznosci sa rozdzielone", function()
+  local f = fixture()
+  local options = {}
+  for key, value in pairs(f.options) do options[key] = value end
+  options.directory = nil
+  options.pollInterval = 0.25
+  local delays = {}
+  local baseTimer = options.tempTimer
+  options.tempTimer = function(delay, fn)
+    delays[#delays + 1] = delay
+    return baseTimer(delay, fn)
+  end
+  local supervisor = process.new(options)
+  local handle = assert(supervisor:start("/helper", {}, { operation = "probe", timeout = 1 },
+    function() end))
+  assert(handle.resultPath:match("^%./arkszept%-"))
+  eq(delays[1], 0.25)
+  handle:cancel("koniec")
+
+  local invalid = {
+    { directory = {} },
+    { directory = "" },
+    { pollInterval = "zly" },
+    { pollInterval = 0 },
+  }
+  for index, changes in ipairs(invalid) do
+    local candidate = {}
+    for key, value in pairs(f.options) do candidate[key] = value end
+    for key, value in pairs(changes) do candidate[key] = value end
+    local ok, err = pcall(process.new, candidate)
+    eq(ok, false, "zaleznosc " .. index)
+    assert(tostring(err):find("niepoprawny katalog lub interwal nadzoru", 1, true),
+      "komunikat zaleznosci " .. index)
+  end
+
+  local apiNames = { "spawn", "tempTimer", "killTimer", "now", "readFile", "removeFile", "decode" }
+  for index, name in ipairs(apiNames) do
+    local candidate = {}
+    for key, value in pairs(f.options) do candidate[key] = value end
+    candidate[name] = 7
+    local ok, err = pcall(process.new, candidate)
+    eq(ok, false, "API " .. name)
+    assert(tostring(err):find("nadzor wymaga API Mudleta i dekodera JSON", 1, true),
+      "komunikat API " .. index)
+  end
+end)
+
+test("fallback table.unpack i instancji lua zachowuja argv oraz resultPath", function()
+  local f = fixture()
+  local oldUnpack = unpack
+  local oldTableUnpack = table.unpack
+  local oldLoaded = package.loaded["arkszept.audio.process"]
+  unpack = nil
+  table.unpack = function(...) return oldUnpack(...) end
+  package.loaded["arkszept.audio.process"] = nil
+  local ok, reloaded = pcall(require, "arkszept.audio.process")
+  unpack = oldUnpack
+  table.unpack = oldTableUnpack
+  package.loaded["arkszept.audio.process"] = oldLoaded
+  assert(ok, tostring(reloaded))
+
+  local oldTostring = tostring
+  tostring = function(value)
+    if type(value) == "table" then return "tabela-bez-adresu" end
+    return oldTostring(value)
+  end
+  local supervisor = reloaded.new(f.options)
+  tostring = oldTostring
+  local handle = assert(supervisor:start("/helper", { "a", "b" },
+    { operation = "probe", timeout = 1 }, function() end))
+  eq(f.calls[1].args[1], "a"); eq(f.calls[1].args[2], "b")
+  assert(handle.resultPath:match("%-lua%-1%.result%.json$"), "fallback instancji lua")
+  handle:cancel("koniec")
+end)
+
+test("domyslny readFile rozroznia brak pliku, blad read i poprawny wynik", function()
+  for _, mode in ipairs({ "missing", "read-error", "success" }) do
+    local f = fixture()
+    local options = {}
+    for key, value in pairs(f.options) do options[key] = value end
+    options.readFile = nil
+    options.removeFile = nil
+    local supervisor = process.new(options)
+    local callbacks = {}
+    local handle = assert(supervisor:start("/helper", {}, { operation = "probe", timeout = 1 },
+      function(result, err) callbacks[#callbacks + 1] = { result = result, err = err } end))
+    local oldOpen = io.open
+    local closed = 0
+    io.open = function()
+      if mode == "missing" then return nil end
+      return {
+        read = function()
+          if mode == "read-error" then error("kontrolowany blad read") end
+          return "probe-ok"
+        end,
+        close = function() closed = closed + 1 end,
+      }
+    end
+    f.processes[1].running = false
+    local ok, err = pcall(f.fire)
+    io.open = oldOpen
+    assert(ok, tostring(err))
+    eq(closed, mode == "missing" and 0 or 1, mode)
+    eq(#callbacks, 1, mode); eq(supervisor:activeCount(), 0, mode); eq(handle.done, true, mode)
+    if mode == "success" then
+      eq(callbacks[1].err, nil, mode); eq(callbacks[1].result.data.helper, "f4", mode)
+    else
+      eq(callbacks[1].result, nil, mode); eq(callbacks[1].err.code, "PROCESS_EXIT", mode)
+    end
+  end
+end)
+
+test("dekoder i kazda niepoprawna koperta bledu daja BAD_DATA", function()
+  local contents = {
+    "decode-error", "ok-no-data", "error-not-table", "error-code-type",
+    "error-code-empty", "error-message-type",
+  }
+  for _, content in ipairs(contents) do
+    local f = fixture()
+    local _, handle = f.start()
+    f.files[handle.resultPath] = content
+    f.processes[1].running = false
+    f.fire()
+    eq(#f.callbacks, 1, content)
+    eq(f.callbacks[1].err.code, "BAD_DATA", content)
+  end
+end)
+
+test("poll rozroznia blad read i chwilowy brak wyniku bez bledu", function()
+  local failing = fixture()
+  failing.options.readFile = function() error("kontrolowany blad readFile") end
+  local failingSupervisor, failingHandle = failing.start()
+  failing.processes[1].running = false
+  failing.fire()
+  eq(#failing.callbacks, 1)
+  eq(failing.callbacks[1].err.code, "PROCESS_EXIT")
+  eq(failingSupervisor:activeCount(), 0)
+
+  local f = fixture()
+  local supervisor, handle = f.start()
+  local timerFn = f.timers[handle.timerId]
+  local pollFn = getUpvalue(timerFn, "poll")
+  withUpvalue(pollFn, "decodeResult", function() return nil, nil end, function()
+    f.files[handle.resultPath] = "chwilowy"
+    f.fire()
+  end)
+  eq(#f.callbacks, 0, "nil bez bledu pozostaje niekompletnym wynikiem")
+  eq(supervisor:activeCount(), 1)
+  handle:cancel("koniec")
+
+  local broken = fixture()
+  local brokenSupervisor = broken.start()
+  broken.processes[1].isRunning = function() error("kontrolowany blad isRunning") end
+  broken.fire()
+  eq(#broken.callbacks, 1, "blad isRunning konczy operacje")
+  eq(broken.callbacks[1].err.code, "PROCESS_EXIT", "blad isRunning daje PROCESS_EXIT")
+  eq(brokenSupervisor:activeCount(), 0); eq(broken.processes[1].closes, 1)
+end)
+
+test("timery obsluguja blad, nil, callback synchroniczny i spoznione wywolanie", function()
+  for _, mode in ipairs({ "error", "nil" }) do
+    local f = fixture()
+    f.options.tempTimer = function()
+      if mode == "error" then error("kontrolowany blad timera") end
+      return nil
+    end
+    local supervisor, handle, err = f.start()
+    eq(handle, nil, mode); eq(err.code, "INTERNAL", mode)
+    eq(#f.callbacks, 1, mode); eq(f.callbacks[1].err.code, "INTERNAL", mode)
+    eq(supervisor:activeCount(), 0); eq(f.processes[1].closes, 1)
+  end
+
+  local synchronous = fixture()
+  local baseSpawn = synchronous.options.spawn
+  synchronous.options.spawn = function(...)
+    local spawned = baseSpawn(...)
+    spawned.running = false
+    return spawned
+  end
+  local fired = 0
+  synchronous.options.tempTimer = function(_, fn)
+    fired = fired + 1
+    fn()
+    return 77
+  end
+  local syncSupervisor, syncHandle, syncErr = synchronous.start()
+  eq(syncHandle, nil); eq(syncErr.code, "INTERNAL")
+  eq(#synchronous.callbacks, 1)
+  eq(synchronous.callbacks[1].err.code, "PROCESS_EXIT")
+  eq(fired, 1); eq(syncSupervisor:activeCount(), 0)
+
+  local f = fixture()
+  local supervisor, handle = f.start()
+  local timerId = handle.timerId
+  local timerFn = f.timers[timerId]
+  local pollFn = getUpvalue(timerFn, "poll")
+  local scheduleFn = getUpvalue(pollFn, "schedule")
+  handle.timerId = nil
+  f.processes[1].running = false
+  f.fire()
+  eq(#f.callbacks, 1); eq(f.callbacks[1].err.code, "PROCESS_EXIT")
+  timerFn()
+  scheduleFn(handle)
+  eq(#f.callbacks, 1, "spozniony poll i schedule nie reaktywuja operacji")
+  eq(supervisor:activeCount(), 0); eq(f.nextTimer, 1)
+end)
+
+test("niepoprawne obiekty procesu sa zamykane i zwracaja SPAWN", function()
+  local closes = 0
+  for _, mode in ipairs({ "empty", "close-only", "running-only", "primitive", "nil" }) do
+    local f = fixture()
+    f.options.spawn = function()
+      if mode == "empty" then return {} end
+      if mode == "primitive" then return 7 end
+      if mode == "nil" then return nil end
+      if mode == "running-only" then return { isRunning = function() return true end } end
+      return { close = function() closes = closes + 1 end }
+    end
+    local supervisor, handle, err = f.start()
+    eq(handle, nil, mode); eq(err.code, "SPAWN", mode)
+    eq(#f.callbacks, 1, mode); eq(f.callbacks[1].err.code, "SPAWN", mode)
+    eq(supervisor:activeCount(), 0); eq(next(f.timers), nil)
+  end
+  eq(closes, 1)
+end)
+
+test("cancel bez powodu i finish bez procesu zachowuja cleanup", function()
+  local f = fixture()
+  local reasons = {}
+  local supervisor, handle = f.start({}, {
+    operation = "probe", timeout = 1,
+    onCancel = function(reason) reasons[#reasons + 1] = reason end,
+  })
+  local finish = getUpvalue(handle.cancel, "finish")
+  local callbacks = 0
+  local fake = {
+    done = false, id = 999, resultPath = "/kontrolny.result",
+    callback = function() callbacks = callbacks + 1 end,
+  }
+  eq(finish(fake, nil, nil), true)
+  eq(callbacks, 1, "finish bez process wykonuje callback")
+  eq(handle:cancel(), true); eq(handle:cancel(), false)
+  eq(reasons[1], "cancelled"); eq(supervisor:activeCount(), 0)
+end)
+
+test("stopAll obsluguje operacje zamkniete z callbacku i domyslny powod", function()
+  local f = fixture()
+  local supervisor = process.new(f.options)
+  local results, reasons = {}, {}
+  local second
+  assert(supervisor:start("/helper", {}, {
+    operation = "probe", session = "one", timeout = 5,
+    onCancel = function(reason) reasons[#reasons + 1] = reason end,
+  }, function(_, err)
+    results[#results + 1] = "one:" .. err.code
+    if second then second:cancel("z callbacku") end
+  end))
+  second = assert(supervisor:start("/helper", {}, {
+    operation = "probe", session = "two", timeout = 5,
+  }, function(_, err) results[#results + 1] = "two:" .. err.code end))
+  eq(supervisor:stopAll(), 2)
+  eq(#results, 2); eq(results[1], "one:CANCELLED"); eq(results[2], "two:CANCELLED")
+  eq(reasons[1], "stopAll"); eq(supervisor:activeCount(), 0)
+  eq(f.processes[1].closes, 1); eq(f.processes[2].closes, 1)
 end)
 
 return function()
