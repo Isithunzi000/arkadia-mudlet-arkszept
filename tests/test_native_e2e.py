@@ -322,6 +322,37 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertEqual(runner.click.call_count, 1)
         self.assertEqual(runner.command.call_count, 1)
 
+    def test_native_close_accepts_only_own_sigterm_after_acknowledged_close(self):
+        import signal
+        from unittest.mock import Mock, patch
+        from tests.native.run_native import NativeRun
+
+        runner = object.__new__(NativeRun)
+        runner.roles = ["Alice"]
+        runner.command = Mock(return_value="initial-018 OK close")
+        process = Mock()
+        process.pid = 4242
+        process.wait.side_effect = [subprocess.TimeoutExpired("mudlet", 90), None]
+        process.returncode = -signal.SIGTERM
+        runner.processes = {"Alice": process}
+
+        with patch("tests.native.run_native.os.killpg") as killpg:
+            runner.close()
+
+        killpg.assert_called_once_with(4242, signal.SIGTERM)
+        self.assertEqual(runner.processes, {})
+        runner.command.assert_called_once_with("Alice", "close", 30)
+
+        unexpected = Mock()
+        unexpected.wait.return_value = None
+        unexpected.returncode = -signal.SIGTERM
+        runner.processes = {"Alice": unexpected}
+        runner.command.reset_mock()
+        with patch("tests.native.run_native.os.killpg") as unexpected_kill:
+            with self.assertRaisesRegex(RuntimeError, "Mudlet Alice close RC=-15"):
+                runner.close()
+        unexpected_kill.assert_not_called()
+
     @unittest.skipUnless(os.environ.get("ARKSZEPT_MUDLET_BINARY"),
                          "wymaga sciezki do prawdziwego Mudleta 5.1.x")
     def test_native_mudlet_5_1_1(self):

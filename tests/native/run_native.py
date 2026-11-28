@@ -234,12 +234,15 @@ class NativeRun:
         for role in self.roles:
             process = self.processes[role]
             self.command(role, "close", 30)
+            terminated_after_timeout = False
             try:
                 process.wait(timeout=90)
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGTERM)
                 process.wait(timeout=20)
-            if process.returncode != 0:
+                terminated_after_timeout = True
+            own_sigterm = terminated_after_timeout and process.returncode == -signal.SIGTERM
+            if process.returncode != 0 and not own_sigterm:
                 raise RuntimeError(f"Mudlet {role} close RC={process.returncode}")
             del self.processes[role]
 

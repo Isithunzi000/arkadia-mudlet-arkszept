@@ -6307,3 +6307,33 @@ i inspekcji na nieprzekazanej zmiennej katalogu wyników w roboczej podpowłoce;
 wznowiono wyłącznie kontrole pakietu i raportu. Końcowy marker to `ALL GATES OK: 8`. Hashe pakietu i XML pozostały
 identyczne jak przed dokumentacją, a chronione źródło, test, manifest i raport nie zmieniły bajtów podczas kontroli.
 
+## §144 — Awaryjne zamykanie natywnego runnera (2026-11-29)
+
+Natywny workflow `46188748267` dla commita `7cc768e187b20f0c8fe25653f9e4bbba839c4459` zakończył się błędem
+`Mudlet Alice close RC=-15` w dwóch przebiegach na identycznych bajtach. Oba logi mają zielone scenariusze obu
+profili, w tym `initial-018 OK close`; Tests i Validate XML są zielone. Po potwierdzonym `close` proces nie zakończył
+się w limicie 90 sekund, więc runner wysłał własny SIGTERM, a następnie odrzucił wynik `-15` jako błąd. To jest
+powtarzalny defekt końcowej obsługi runnera, nie błąd produktu ani jednorazowy flake.
+
+Nowy test `test_native_close_accepts_only_own_sigterm_after_acknowledged_close` rozróżnia dwa przypadki: własny
+SIGTERM po potwierdzonym `close` i limicie ma być zaakceptowany, natomiast spontaniczne `-15` bez limitu nadal musi
+zgłaszać błąd i nie może wywoływać `killpg`. Lokalny RED na starym kodzie to RC=1 i dokładny
+`RuntimeError: Mudlet Alice close RC=-15` z `tests/native/run_native.py:243`. Implementacja zapisuje wyłącznie fakt
+`terminated_after_timeout` i akceptuje `-SIGTERM` tylko po własnym awaryjnym zakończeniu; pozostałe kody są nadal
+odrzucane. Ten sam test ma po poprawie RC=0. Nie uruchamiano lokalnej pełnej macierzy natywnej.
+
+`tests/native/run_native.py` ma 909 linii, 41652 B i SHA-256
+`00863c0135150050dfab18b7d1856601053a04ad70bb52667f280b03fd19a377`.
+`tests/test_native_e2e.py` ma 370 linii, 18016 B i SHA-256
+`09a593e88355de7559b35672874491e1540ca654cebf6bb3b2bf3f740a812324`. Produkt, raport pokrycia, manifest,
+wersja 1.3.1 i pakiet pozostają niezmienione. Nie utworzono tagu ani wydania.
+
+Bramki przed dokumentacją zakończyły się `ALL GATES OK: 8`: higiena 540 plików, XML, Lua 64/64, fixture 250/250,
+Node 24 72/72, Python 85 testów z jednym planowanym pominięciem, metadane, dwa identyczne buildy z inspekcją oraz
+raport bez regresji. Pakiet zachował SHA-256 `c7a163478c4fbce7b06fbf5600fe4454b34de02d23ad4d3f75f1503a1ff929c2`,
+a XML `df849d8caaf8c8da524efd5b6d90ec9d7883c23c24e6edf4311cb042f47ae536`.
+
+Po dopisaniu tej sekcji powtórzono wszystkie osiem bramek z identycznym wynikiem, w tym Python 85 testów,
+dwa identyczne buildy i raport bez regresji. Końcowy marker to `ALL GATES OK: 8`. Chronione pliki partii interfejsu
+nie zmieniły hashy, a zakres poprawki pozostaje ograniczony do runnera, jego testu kontraktowego i dokumentacji.
+
