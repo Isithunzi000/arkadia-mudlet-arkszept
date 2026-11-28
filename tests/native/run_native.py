@@ -7,6 +7,7 @@ produkcyjną paczkę XML i wykonuje media, restart oraz degradację helpera.
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
 import os
 from pathlib import Path
@@ -155,6 +156,20 @@ class NativeRun:
             (base / "url").write_bytes(qstring("127.0.0.1"))
             (base / "port").write_bytes(qstring(str(port)))
             (base / "autolog").touch()
+
+        # Aktualizator Mudleta nie moze podmienic przypietej binarki przed restartem.
+        settings_path = self.home / ".config" / "mudlet" / "Mudlet.ini"
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        settings = configparser.RawConfigParser()
+        settings.optionxform = str
+        if settings_path.exists():
+            with settings_path.open("r", encoding="utf-8") as source:
+                settings.read_file(source)
+        if not settings.has_section("DBLSQD"):
+            settings.add_section("DBLSQD")
+        settings.set("DBLSQD", "autoDownload", "false")
+        with settings_path.open("w", encoding="utf-8") as target:
+            settings.write(target)
 
     def start_mudlet(self) -> None:
         env = os.environ.copy()

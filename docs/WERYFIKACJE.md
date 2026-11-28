@@ -6337,3 +6337,34 @@ Po dopisaniu tej sekcji powtórzono wszystkie osiem bramek z identycznym wynikie
 dwa identyczne buildy i raport bez regresji. Końcowy marker to `ALL GATES OK: 8`. Chronione pliki partii interfejsu
 nie zmieniły hashy, a zakres poprawki pozostaje ograniczony do runnera, jego testu kontraktowego i dokumentacji.
 
+
+
+## §145 — Niemodyfikowalna binarka natywnego restartu (2026-11-29)
+
+Natywny workflow `46190314316` dla commita `df4b7d25437ba901bb97946e3ff813704e5242a0` przeszedł pierwszą fazę
+zamykania, ale zakończył się błędem `brak pliku .../control/Alice.ready po 240s`. Tests i Validate XML były zielone.
+Pełny artefakt `15281981224` wyjaśnia przyczynę: `mudlet-initial-Alice.log` zawiera `untarOnLinux finished`,
+`successfully replaced old binary with new binary` oraz `Successfully updated Mudlet to "5.1.2"`. Następny start użył
+więc podmienionej binarki zamiast przypiętego Mudleta 5.1.1. `mudlet-restart-Alice.log` zawiera wyłącznie błąd
+AppImage/FUSE i nie zawiera startu runnera Lua. Nie był to timeout `pollReady` ani defekt produktu ArkSzeptu.
+
+Źródła Mudleta 5.1.1 potwierdzają, że automatyczne pobieranie jest kontrolowane przez `DBLSQD/autoDownload` w
+`Mudlet.ini`; wartość `false` jest odczytywana przez `UpdateDialog::autoDownloadEnabled`. Nowy test
+`test_native_prepare_profiles_disables_mudlet_auto_download` wymaga zapisania tej wartości przed pierwszym startem,
+zachowania istniejącego `General/interfaceLanguage`, zachowania wielkości klucza oraz idempotencji dwukrotnego
+przygotowania profilu. Prawidłowy lokalny RED na starym kodzie to RC=1 i `KeyError: 'DBLSQD'`. Implementacja używa
+`RawConfigParser`, zachowuje wielkość istniejących kluczy i dopisuje wyłącznie wymaganą sekcję oraz wartość. Ten sam
+test po poprawie ma RC=0. Nie uruchamiano lokalnej pełnej macierzy natywnej.
+
+`tests/native/run_native.py` ma 924 linie, 42375 B i SHA-256
+`963ce0b55a7603bac23d46c9019c16b8b35adb85ee9d6765fa329678863c3798`.
+`tests/test_native_e2e.py` ma 397 linii, 19276 B i SHA-256
+`f0cc7bb04c7d0c90f1da44d2f1b651fb8d666cac9d65edde81a9951b2b47c856`. Produkt, raport pokrycia, manifest,
+wersja 1.3.1 i pakiet pozostają niezmienione. Nie utworzono tagu ani wydania.
+
+Bramki zakończyły się `ALL GATES OK: 8`: higiena 540 plików, XML, Lua 64/64, fixture 250/250, Node 24 72/72,
+Python 86 testów z jednym planowanym pominięciem, metadane, dwa identyczne buildy z inspekcją 70 plików helpera oraz
+raport bez regresji. Pakiet zachował SHA-256 `c7a163478c4fbce7b06fbf5600fe4454b34de02d23ad4d3f75f1503a1ff929c2`,
+a XML `df849d8caaf8c8da524efd5b6d90ec9d7883c23c24e6edf4311cb042f47ae536`. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Ta poprawka nie zamyka MP-01, MP-02 ani MP-08 i nie zmienia stanu pokrycia
+lub parytetu produktu.

@@ -44,6 +44,33 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("helper-artifacts/linux-x86_64", workflow)
         self.assertIn("arkszept-audio\" probe", workflow)
 
+    def test_native_prepare_profiles_disables_mudlet_auto_download(self):
+        import configparser
+        import tempfile
+        from tests.native.run_native import NativeRun
+
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            settings = home / ".config" / "mudlet" / "Mudlet.ini"
+            settings.parent.mkdir(parents=True)
+            settings.write_text("[General]\ninterfaceLanguage=en_GB\n", "ascii")
+            runner = object.__new__(NativeRun)
+            runner.home = home
+            runner.control = Path(temporary) / "control"
+            runner.profiles = ("F9A-Alice",)
+            runner.package_name = "arkadia_mudlet_arkszept.xml"
+
+            runner.prepare_profiles(36349)
+            runner.prepare_profiles(36349)
+
+            parser = configparser.ConfigParser()
+            with settings.open("r", encoding="utf-8") as source:
+                parser.read_file(source)
+            self.assertFalse(parser["DBLSQD"].getboolean("autoDownload"))
+            self.assertEqual(parser["General"]["interfaceLanguage"], "en_GB")
+            self.assertEqual(parser.sections().count("DBLSQD"), 1)
+            self.assertIn("interfaceLanguage", settings.read_text("utf-8"))
+
     def test_native_workflow_separates_production_and_test_helpers(self):
         workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
         self.assertIn("-DARKSZEPT_TEST_HOOKS=OFF", workflow)
