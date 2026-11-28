@@ -1668,7 +1668,7 @@
       "sha256": "bddc1034f1fb75b9f01da627ee6156fdd575287355d1c6855458323e8fb1cfc0"
     },
     {
-      "bytes": 15534,
+      "bytes": 15753,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1680,7 +1680,7 @@
       "path": "src/arkszept/vos_io.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "85b2209efd1ff61ddd31431f75dbd8283b8aede2555820411bbb5f321d14da93"
+      "sha256": "6e195ec1a5338a319e4684e860a4001cba9795700d232ecb6fc26704884da375"
     },
     {
       "bytes": 3278,

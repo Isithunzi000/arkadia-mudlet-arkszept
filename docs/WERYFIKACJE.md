@@ -6368,3 +6368,66 @@ raport bez regresji. Pakiet zachował SHA-256 `c7a163478c4fbce7b06fbf5600fe4454b
 a XML `df849d8caaf8c8da524efd5b6d90ec9d7883c23c24e6edf4311cb042f47ae536`. Nie uruchamiano lokalnych pełnych
 macierzy natywnych lub przeglądarkowych. Ta poprawka nie zamyka MP-01, MP-02 ani MP-08 i nie zmienia stanu pokrycia
 lub parytetu produktu.
+
+Commit `e83c38c16c3f40bfc27f38f4078eeba681ea61c7` zawiera dokładnie trzy zamierzone zmodyfikowane pliki i nie usuwa
+żadnej ścieżki. Pełny odczyt kontrolny potwierdził zgodność 540/540 plików, komunikatu, rodzica, drzewa, trybów i bajtów.
+Wszystkie trzy zdalne kontrole zakończyły się sukcesem w pierwszej próbie: Native Mudlet E2E `46193118055`,
+Tests `46193118010` i Validate XML `46193118089`.
+
+## §146 — Pełne pokrycie operacji głosowych IO (2026-11-29)
+
+Partia domyka `src/arkszept/vos_io.lua`. Test zapisu wykrył rzeczywisty defekt: zwykłe `nil, "ENOSPC"` z `file:write`
+było traktowane jako sukces, błąd `file:close` był ignorowany, a dodatkowa wartość zwrotu udanego zapisu mogła trafić
+do drugiego wyniku jako rzekomy błąd. Lokalny RED na starym kodzie to RC=1 i `rownosc: true ~= nil`. Regresje obejmują
+zwrot błędu i wyjątek zapisu oraz zwrot błędu i wyjątek zamknięcia. Implementacja sprawdza osobno wynik i wyjątek obu
+operacji, zawsze próbuje zamknąć plik, przekazuje właściwy błąd i zwraca wyłącznie `true` po pełnym sukcesie. Ten sam
+zestaw po poprawie ma RC=0. Produkt zmienił się z 387 linii i 15534 B na 391 linii i 15753 B; końcowy SHA-256 to
+`6e195ec1a5338a319e4684e860a4001cba9795700d232ecb6fc26704884da375`. W `docs/PRODUKCJA-MP.json` zaktualizowano
+wyłącznie wpis tego źródła.
+
+Nowy `tests/lua/test_vos_io_zz_boundaries.lua` ma 623 linie, 27386 B i SHA-256
+`2c7d427ac150c312732060c3b6e47da52c271cb193c940f43756b8d5b1575219`. Osiemnaście grup obejmuje konstruktor,
+domyślne zależności, zapis, start i stop nagrania, spóźnione wyniki, kodeki, Opus, podgląd, odbiór, anulowanie,
+sprzątanie oraz późne strażniki. Samodzielny wynik końcowy to `VOS IO BOUNDARIES OK: 18 grup`. Ostateczny fokus na
+niezmienionych bajtach daje 252/252 linii, 25/25 funkcji i 276/276 gałęzi; surowy raport ma SHA-256
+`41a245bbc9fd1189d061c2d5b19c0e102222a9d6cac43da3c8e0d3825e248ccc`.
+
+Kontrola dwudziestu zakotwiczonych mutacji zakończyła się `ALL-OK 20/20`: każdy mutant ma RC=1 i oczekiwany podpis,
+a wszystkie bazy przed i po mają RC=0. Produkt i test przywrócono bajtowo do powyższych hashy. Mutacje obejmują puste
+bajty, błędy zapisu i zamknięcia, callbacki startu, spóźniony wynik, kodeki, bitstream, strażniki zakończenia,
+anulowanie, zatrzymanie dźwięku, sprzątanie i domyślną ścieżkę odtwarzania. Pełny lokalny zestaw przeszedł jako
+65/65 plików Lua oraz 250/250 stanowisk w 9 plikach fixture, z RC=0.
+
+Pierwszy pełny pomiar odrzucono po `BlockingIOError: [Errno 11] Resource temporarily unavailable` przy odczycie
+`src/arkszept/gmcp_objects.lua`; zatrzymał się przed testami i nie utworzył raportu. Drugi odrzucono po przekroczeniu
+limitu nadzoru: procesu już nie było, log urwał się w `test_ui.lua`, a RC, podsumowanie i raport końcowy nie istniały.
+Żadnego z tych katalogów nie scalono ani nie uznano za pomiar. Trzeci pomiar w tle zakończył się RC=0: 65/65 Lua,
+250/250 fixture, SAS 1/1 i trzy kompletne liczniki. Ma `staticSha256`
+`2399119a6e27a3b9d39d5452f5c87f3f6be6c692284aa2ba0e40599bad6f6df0`, `measuredHitsSha256`
+`ac6749bcbe4a38f6998b385cb28bf630bc72291b3dbcbe5640d6238b84d8152c` i `rawReportSha256`
+`2a700efcf204d0e5b7b4c0ce38fd6220758b60e03a671c3e949d30a4bfb78cf3`. Osobna walidacja dała bajtowo identyczne
+`measure-summary.json` i `validate-summary.json` o SHA-256
+`87038ef772c0dc0b5ba888bca38ee2c01410977279d942bec66f7d0921bcf329`.
+
+Scalenie względem poprzedniego raportu o SHA-256
+`0c912d027f9d65f6b89f738bdff584d9209b6928ab603e1aa034898719af386d` odwzorowało 13136 starych miejsc, usunęło
+203 miejsca starego źródła i dodało 209 nowych; jedyną zmianą źródła jest `src/arkszept/vos_io.lua`. Regresji nie ma.
+Przyrost objętych wyników to +46 linii i +125 gałęzi bez zmiany funkcji, przy zmianie mianowników odpowiednio +4 i +4.
+Powtórne scalenie potwierdziło bajtową idempotencję 8/8. Raport końcowy ma 7668/8138 linii (94.22%), 923/1001 funkcji
+(92.21%) i 6932/8299 gałęzi (83.53%), `complete=false`, 32/35 plików z pełnymi trzema metrykami oraz 1915 otwartych
+braków. `docs/POKRYCIE-4A90A3E8-LUA.json` ma 245568 B i SHA-256
+`641227d037b64f94e7ac8f6c59f363fffa4110bb15b28586d0c2e4755c3ea118`; jego `hitsSha256` to
+`18d55f64d5fedcc605779afffbaf6bc11ab8b54093078a5ec3282016d84c1fc6`.
+
+Bramki przed dokumentacją zakończyły się `ALL GATES OK: 8`: higiena 541 plików i zero imion z bloklisty, generowanie
+oraz walidacja XML, Lua 65/65, fixture 250/250, Node 24 72/72 i Python 86 testów z jednym planowanym pominięciem.
+Metadane potwierdzają spójną wersję 1.3.1. Dwa pełne buildy są identyczne i mają SHA-256
+`61a2ba289c4af88b8ff062445173cdae2e24d98b4b07646014775d93ae256b2d`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`2d980fa5dc2247221df275fe1c334585288299d016496f34bd6c9a8f71e6216a`. Kontrola raportu potwierdza pełne trzy metryki
+`vos_io.lua` i zero regresji.
+
+Po dopisaniu tej sekcji powtórzono wszystkie osiem bramek z identycznym wynikiem. Pakiet i XML zachowały powyższe
+hashe, a chronione źródło, test, manifest i raport nie zmieniły bajtów. Nie uruchamiano lokalnych pełnych macierzy
+natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego
+produktu. Nie utworzono nowej wersji, tagu ani wydania.

@@ -32,9 +32,13 @@ function M.new(dependencies)
       for i = 1, #bytes do parts[i] = string.char(bytes[i]) end
       data = table.concat(parts)
     end
-    local ok, err = pcall(f.write, f, data)
-    pcall(f.close, f)
-    return ok and true or nil, err
+    local ok, written, writeErr = pcall(f.write, f, data)
+    local closeOk, closed, closeErr = pcall(f.close, f)
+    if not ok then return nil, written end
+    if not written then return nil, writeErr end
+    if not closeOk then return nil, closed end
+    if closed == nil then return nil, closeErr end
+    return true
   end
   local removeFile = deps.removeFile or function(path)
     if path then os.remove(path) end
