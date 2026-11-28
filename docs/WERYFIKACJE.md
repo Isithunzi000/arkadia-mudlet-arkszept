@@ -6040,3 +6040,70 @@ zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
 `af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
 macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
 pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
+
+## §140 — Pełne pokrycie operacji IoS IO (2026-11-29)
+
+Partia rozszerza `tests/lua/test_ios_io.lua` z 7 do 22 grup. Nowe scenariusze obejmują domyślny zapis i odczyt,
+bajty NUL, puste dane, błędy otwarcia, zapisu, odczytu i zamknięcia, publiczne użycie zależności domyślnych,
+puste oraz mieszane listy argumentów i ścieżek, stałą kolejność cleanup, ochronę przed powtórzonym i obcym
+callbackiem, wynik bez callbacku, brak procesu z błędem runtime lub SPAWN, synchroniczne zakończenie, BUSY,
+niepoprawne opcje i wejścia, oba kodery, brak capabilities, błędy zapisu wejścia i wykonania runtime, usuwanie
+plików po błędzie, odczyt bajtów wyniku, niepoprawny typ odczytu, schowek oraz anulowanie z błędem procesu.
+Kontrolowane odczyty upvalue są używane do domyślnych funkcji i stanów wewnętrznych niedostępnych przez zwykłe
+publiczne wejście. Kontrakt runtime ma jawne asercje operacji `image.decode`, `image.encode`, `clipboard.read`
+oraz limitów 45, 90 i 20 sekund.
+
+Samodzielna baza przeszła 7/7 grup, a końcowy test przechodzi 22/22. Korekty harnessu dotyczyły m.in. przypadków
+`nil` w `ipairs`, argumentów fixture, warunków capabilities oraz rozdzielenia dwóch strażników `finish`, których
+wcześniejsze kontrole maskowały wzajemnie. Produkt nie był zmieniany. Końcowy test ma 460 linii, 18975 B i SHA-256
+`967644141d9ca246ac835db9c55cdf55d929a68958635226660189e505c401d3`.
+`src/arkszept/ios_io.lua` pozostaje bajtowo niezmieniony i ma SHA-256
+`98e78160849f57eec21e56c7d0d6985e3b6034b9618fd82ac1e0fdbd2763139b`.
+
+Pierwszy fokus rozszerzonego zestawu dał 148/149 linii, 18/18 funkcji i 156/160 gałęzi. Uzupełniono niepoprawne
+opcje `encode` oraz odrzucenie pustego i nietekstowego PNG. Końcowy fokus na ostatecznych bajtach ma 149/149
+linii, 18/18 funkcji i 160/160 gałęzi. Surowy raport fokusu ma SHA-256
+`281d5785c5eba7545a995950685b49442fc94e41c8844baeefa4966cac04f270`.
+
+Diagnostyka mutacji wykazała dwie maskowane kontrole `finish`; po ich rozdzieleniu końcowa seria odrzuciła 70/70
+mutacji, każdą z bazą RC=0 przed i po oraz oczekiwanym podpisem. Obejmują one domyślne IO, konwersję bajtów,
+zależności, własność i kolejność ścieżek, anulowanie, BUSY, rozwiązywanie argumentów, strażników zakończenia,
+wyniki bez procesu, capabilities, błędy zapisu i odczytu, formaty oraz domyślne parametry i limity. Produkt i
+końcowy test zostały przywrócone bajtowo po całej serii, a końcowa baza ma RC=0. Podsumowanie mutacji ma SHA-256
+`f5058caeddd4447f0cad9964ca885df2efc31903e4915bfc635e7ac80bbd490b`.
+
+Przed kompletnym pomiarem środowisko utraciło `lua5.1` i `luaparser`; przywrócono Lua 5.1.5 oraz
+`luaparser==4.2.0`. Dwa kolejne przebiegi przerwały chwilowe błędy odczytu `src/arkszept/utf8.lua` i
+`tests/fixtures/wire3_pure.txt`. Żaden przerwany przebieg nie miał kompletnego podsumowania i nie został scalony.
+Samodzielny test wire potwierdził następnie 250/250 fixture. Właściwy pomiar wykonano z kopii roboczej, której
+539/539 wejściowych plików jest bajtowo identycznych z kandydatem publikacji; po teście kopia zawiera jedynie
+dodatkowe, generowane wektory w `tests/vectors`. Wyniki zapisano w trwałym katalogu publikacyjnym.
+
+Pełny pomiar zakończył się RC=0: 63/63 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne liczniki.
+Ma `staticSha256` `5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`,
+`measuredHitsSha256` `a04f2feed740af2abecf12a1ca634d27c145d30f8fcce2ba705784487d879813` i
+`rawReportSha256` `9afe6f3c79f1b8accc07d8864b312c9aa78f73cfd71682bf14acd1effed26ca8`. Osobna walidacja
+dała bajtowo identyczne `measure-summary.json` i `validate-summary.json` o SHA-256
+`6de587586c9f055db5a3d90af4387ad52afb8eabd0d2ee94c2324a188a060f8c`.
+
+Scalenie względem raportu audio o SHA-256 `1f3829496f11b93a8e45a687f648b42ea90ae8455836034257d69a2f100d6eec`
+odwzorowało 13338 starych miejsc bez regresji, zmian źródeł, usuniętych miejsc i niezmapowanych nowych miejsc.
+Jedyny przyrost to +10 linii i +50 gałęzi w `ios_io.lua`; liczby funkcji i wszystkie denominatory pozostały bez
+zmian. Powtórzenie scalenia z dokładnie tymi samymi argumentami potwierdziło bajtową idempotencję wszystkich
+ośmiu wyników.
+
+Raport końcowy ma 7598/8134 linii (93.41%), 923/1001 funkcji (92.21%) i 6497/8293 gałęzi (78.34%),
+`complete=false`, 28/35 plików z pełnymi trzema metrykami oraz 2410 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 304187 B i SHA-256
+`b89fe1a56f9bf242a8dfaa4cb22cca1533c6ae88a7af7ffa429864a6f88704c4`; jego `hitsSha256` to
+`3d415fa2431a6f61f727bc28605810b1644194f5ddada79bdc9a9f91cf59e972`.
+
+Bramki przed dokumentacją zakończyły się `ALL-GATES-OK`: higiena 539 plików i zero imion z bloklisty,
+generowanie oraz walidacja XML, Lua 63/63, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym
+planowanym pominięciem. Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
+pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
+
