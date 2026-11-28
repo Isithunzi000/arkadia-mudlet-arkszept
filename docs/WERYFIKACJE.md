@@ -5925,3 +5925,60 @@ helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
 `af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
 macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
 pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
+
+
+## §138 — Pełne pokrycie storage (2026-11-28)
+
+Partia rozszerza `tests/lua/test_storage.lua` z 5 do 14 grup. Nowe scenariusze obejmują brak katalogu
+domowego, brak `lfs` i `lfs.mkdir`, uszkodzony oraz nieobecny plik tabeli, puste i nietypowe obrazy,
+błędy otwarcia, zapisu i odczytu plików, poprawne preview PNG, odrzucanie wejść innych niż tablica,
+usuwanie tylko unikalnych ścieżek z katalogu obrazów, domyślne pola kontaktów, odrzucanie uszkodzonych
+rekordów oraz błąd `table.save`. Kontrolowany odczyt upvalue `newImagePath` sprawdza wewnętrzny fallback
+rozszerzenia BIN. `src/arkszept/storage.lua` pozostaje bajtowo niezmieniony i ma SHA-256
+`825870b1bb5eb6e4a7562ffd88c696539de2a1bccd5ff2455920a9610d5781ea`.
+
+Przed pomiarami środowisko nie miało `lua5.1`, a pierwsza próba fokusu nie miała `luaparser`. Przywrócono
+Lua 5.1.5 i `luaparser==4.2.0`; nie pozostawiono aktywnego ani częściowego pomiaru z tych prób.
+Samodzielna baza testu przeszła GREEN, a końcowy zestaw przechodzi 14/14 grup. Pierwszy fokus nowych
+scenariuszy dał 129/140 linii, 27/27 funkcji i 111/125 gałęzi. Dodano brak plików TTL, maszyn i kontaktów,
+poprawny preview, właściwe oraz odrzucane usuwanie plików i wewnętrzny fallback rozszerzenia. Końcowy
+fokus na ostatecznych bajtach ma 140/140 linii, 27/27 funkcji i 125/125 gałęzi; surowy raport fokusu ma
+SHA-256 `a8d77546edf5649d89b05e5fdf62667d1db80971c3d63e7f90bfca2ede8321e4`. Test ma 374 linie,
+14169 B i SHA-256 `eef1aa588d727d7ec60234c9ddab31438cd13e6ed2174595a58dd4a8a6fc698c`.
+
+Końcowa seria kontrolna odrzuciła 46/46 mutacji, każdą z bazą RC=0 przed i po oraz oczekiwanym podpisem.
+Nie zaakceptowano żadnej mutacji. Wcześniejsze serie wymagały jedynie korekt oczekiwanych śladów oraz
+przeniesienia odczytu upvalue `newImagePath` z `saveImagePreview` do `saveImageBytes`, aby mutacja samego
+preview nie usuwała zależności potrzebnej wcześniejszemu testowi. Asercje dodatkowo liczą wywołania
+`mkdir` i `os.remove`, sprawdzają nietkniętą ścieżkę zewnętrzną oraz serializację wpisu historii bez głosu.
+Produkt i końcowy test zostały przywrócone bajtowo po całej serii; końcowa baza ma RC=0.
+
+Pełny pomiar zakończył się RC=0: 63/63 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne
+liczniki. Ma `staticSha256` `5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`,
+`measuredHitsSha256` `22d8ed5a10cafa863bd40b654ca01fd21c39aa165ee73413f5ff0b5646e2426e` i
+`rawReportSha256` `981efac47e284a8055ceadd736921a9fa76f759bdd529c286a6b887ce2f39702`. Osobna
+walidacja dała bajtowo identyczne `measure-summary.json` i `validate-summary.json`.
+
+Pierwsze scalenie zatrzymała przed zapisem ochrona istniejącego raportu docelowego. Poprzedni raport
+przeniesiono do osobnego, zweryfikowanego wejścia z automatycznym przywróceniem przy błędzie i scalenie
+powtórzono. Odwzorowano 13338 stare miejsca bez regresji, zmian źródeł, usuniętych miejsc i niezmapowanych
+nowych miejsc. Jedyny przyrost to +3 linie i +40 gałęzi w storage. Poprzedni raport miał SHA-256
+`25eb4508f4c01e4e6594c1122ed5465e57d143f0fdbed4aabd728321c2ff6b5b`. Powtórzenie z dokładnie tymi
+samymi argumentami potwierdziło bajtową idempotencję wszystkich ośmiu wyników.
+
+Raport końcowy ma 7577/8134 linii (93.15%), 923/1001 funkcji (92.21%) i 6403/8293 gałęzi (77.21%),
+`complete=false`, 26/35 plików z pełnymi trzema metrykami oraz 2525 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 317643 B i SHA-256
+`cebc56aa4bd243787552ce56f1b56c5206e6c7096740c7abee88cf52cd7db4ec`; jego `hitsSha256` to
+`d07a62daba80150948d12d6ab361fb8e2d00b0c0653883d7fe3c7c32c2d2c83c`.
+
+Pierwsze bramki przed dokumentacją miały wszystkie testy zielone, ale kontrola hashy zwróciła 91, ponieważ
+lista wyjściowa pominęła `docs/WERYFIKACJE.md`; żaden z czterech chronionych plików nie zmienił bajtów.
+Po poprawieniu listy cały przebieg powtórzono w nowym katalogu i zakończono `ALL-GATES-OK`: higiena 539
+plików i zero imion z bloklisty, generowanie oraz walidacja XML, Lua 63/63, fixture 250/250, Node 24 72/72
+i Python 84 testy z jednym planowanym pominięciem. Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`; inspekcja potwierdza 70 plików
+helpera, zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
+pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
