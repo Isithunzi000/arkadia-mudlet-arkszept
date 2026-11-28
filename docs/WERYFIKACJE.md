@@ -6107,3 +6107,69 @@ zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
 macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100%
 pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1; nie utworzono tagu ani nowego wydania.
 
+## §141 — Pełne pokrycie kontrolera VoS (2026-11-29)
+
+Partia rozszerza `tests/lua/test_vos_controller.lua` z 8 do 25 grup. Nowe scenariusze obejmują domyślne
+zależności i generator ścieżek preview, wyjątki budowy preview oraz anulowanie przed wejściem i podczas zapisu,
+plan diety z limitami czasu, bitrate i PCM, odmowę startu Opusa, pusty wynik i spóźniony callback, wszystkie
+stany BUSY, opcje nagrywania, synchroniczne i asynchroniczne błędy callbacków, brak sesji adaptera, brak
+nagrania, odmowę oraz błąd zatrzymania, uszkodzony PCM, powtórne i spóźnione zakończenia, błędy `processFile`,
+nazwy źródła, podpisy puste, logiczne, liczbowe i niepoprawny UTF-8, fallback kodowania, pominiętych odbiorców,
+telepatię, wszystkie warianty odczytu `dietBytes`, brak preview, puste warianty, błędy kodowania, powtórne
+zakończenie `encodeVariants`, unieważnienie wewnątrz callbacków, odsłuch bez preview oraz pełne czyszczenie stanu
+przez `cancel`. Kontrolowane podmiany zależności są zawsze przywracane, również po błędzie scenariusza.
+
+Samodzielna baza przeszła 8/8 grup, a końcowy test przechodzi 25/25. Korekty harnessu dotyczyły poprawnych WAV
+w domyślnym fixture oraz rozróżnienia dwóch niezależnych pustych tabel zamiast błędnej asercji ich tożsamości.
+Produkt nie był zmieniany. Końcowy test ma 696 linii, 30583 B i SHA-256
+`1ba40bf083cc8a5ad9d7a9b56654102673b0f956eb7320e4913a329b7f7f647c`.
+`src/arkszept/vos_controller.lua` pozostaje bajtowo niezmieniony i ma SHA-256
+`bddc1034f1fb75b9f01da627ee6156fdd575287355d1c6855458323e8fb1cfc0`.
+
+Przed partią raport globalny miał dla kontrolera 177/182 linii, 16/16 funkcji i 138/204 gałęzi, a samodzielny
+fokus 165/182 linii, 13/16 funkcji i 119/204 gałęzi. Końcowy fokus na ostatecznych bajtach ma 182/182 linii,
+16/16 funkcji i 204/204 gałęzi. Surowy raport fokusu ma SHA-256
+`149edecf3c33a1cd82fa559778d7002ca80894680a694d553a3943748d22b004`.
+
+Pierwsza diagnostyka odrzuciła 85/95 mutacji. Dziesięć zaakceptowanych przypadków doprowadziło do wzmocnienia
+kontroli capu diety i długości PCM, obcięcia do limitu, braku odczytów spóźnionych wyników, czyszczenia trybu
+nagrywania, anulowania wewnątrz `processFile`, dokładnych wejść fallbacku UTF-8 oraz strażników zakończenia i
+generacji. Kontrole wykorzystują liczniki wywołań i metatabele, dzięki czemu jeden strażnik nie maskuje drugiego.
+Równoważną mutację warunku `readFile` zastąpiono znaczącą mutacją odrzucającą odczyt. Końcowa seria odrzuciła
+95/95 mutacji, każdą z bazą RC=0 przed i po oraz oczekiwanym, stabilnym podpisem błędu. Produkt i końcowy test
+zostały przywrócone bajtowo po całej serii, a końcowa baza ma RC=0. Podsumowanie mutacji ma SHA-256
+`f18469f9cc8685f04240418348cdbbaef8e087db9bc9b292f774cc46168e1345`.
+
+Pierwsza kopia pomiarowa błędnie wykluczyła 63 pliki `tests/vectors` i zatrzymała się przy 476 plikach; nie
+powstał z niej raport publikacyjny. Ponowiono kopię z kompletem 539 plików i potwierdzono ich bajtową zgodność
+z kandydatem przed pomiarem. Po zakończeniu wszystkie 539 wspólnych plików źródłowych nadal jest identycznych;
+trzy dodatkowe pliki kandydata w `dist` i `__pycache__` są lokalnymi wynikami ignorowanymi przez publikację.
+Pełny pomiar zakończył się RC=0: 63/63 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne liczniki.
+Ma `staticSha256` `5ab1a475e5beef050e032dc62fbe7f6f678c00cab952107f0f3d55ecf8db859b`,
+`measuredHitsSha256` `d4e5dc075ad20972d07891f2fc92e84b343ef50188b26d1be12b01342548ce27` i
+`rawReportSha256` `6e0c3ee2482be53f51a60ec4abce75c4fe6d308525056d99064628e9d2b86b35`. Osobna walidacja
+dała bajtowo identyczne `measure-summary.json` i `validate-summary.json` o SHA-256
+`a0ae20008d66d8bcb31b2957c10cad1312695d9e5ab887be2069af58509e7085`.
+
+Scalenie względem raportu IoS IO o SHA-256
+`b89fe1a56f9bf242a8dfaa4cb22cca1533c6ae88a7af7ffa429864a6f88704c4` odwzorowało 13338 starych miejsc bez
+regresji, zmian źródeł, usuniętych miejsc, niezmapowanych nowych miejsc i zmian denominatorów. Jedyny przyrost
+to +5 linii i +66 gałęzi w `vos_controller.lua`; liczba funkcji pozostała bez zmian. Powtórzenie scalenia z
+dokładnie tymi samymi argumentami potwierdziło bajtową idempotencję wszystkich ośmiu wyników.
+
+Raport końcowy ma 7603/8134 linii (93.47%), 923/1001 funkcji (92.21%) i 6563/8293 gałęzi (79.14%),
+`complete=false`, 29/35 plików z pełnymi trzema metrykami oraz 2339 otwartych braków. Plik
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 295835 B i SHA-256
+`68f90d2547a2afc5aa50cc242f5cb54335a79b6afdc081e0f26adad2014c053f`; jego `hitsSha256` to
+`48dff8826047c8e0b7aa57d2a592bc9b479ec1aa725b3ed491aa32b0c803e595`.
+
+Bramki przed dokumentacją zakończyły się `ALL-GATES-OK`: higiena 539 plików i zero imion z bloklisty,
+generowanie oraz walidacja XML, Lua 63/63, fixture 250/250, Node 24 72/72 i Python 84 testy z jednym
+planowanym pominięciem. Dwa pełne buildy są identyczne i mają SHA-256
+`600112ca74f34d8fe44a4debf107c7c1899fd5423bb03b1ce06028239df27d4e`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`af8d023f15697d26be1a57c87d5d4bca3ce7c62c514c677386d0f42d9a47e37b`. Cztery chronione pliki nie zmieniły
+hashy podczas kontroli. Nie uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie
+zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego produktu. Wersja pozostaje 1.3.1;
+nie utworzono tagu ani nowego wydania.
+

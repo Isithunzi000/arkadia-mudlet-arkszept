@@ -3,11 +3,20 @@ package.path = "./src/?.lua;./src/?/init.lua;" .. package.path
 local okModule, controllerModule = pcall(require, "arkszept.vos_controller")
 assert(okModule, "brak produkcyjnego kontrolera src/arkszept/vos_controller.lua")
 local wav = require("arkszept.wav")
+local vos = require("arkszept.vos")
+local utf8 = require("arkszept.utf8")
 
 local tests = {}
 local function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
 local function eq(a, b, msg)
   assert(a == b, (msg or "rownosc") .. ": " .. tostring(a) .. " ~= " .. tostring(b))
+end
+local function withPatched(target, key, replacement, action)
+  local old = target[key]
+  target[key] = replacement
+  local ok, err = pcall(action)
+  target[key] = old
+  if not ok then error(err) end
 end
 local function speech(ms, silence)
   local p = {}
@@ -19,6 +28,8 @@ end
 
 local function fixture()
   local f = { files = {}, writes = {}, calls = {}, previews = {} }
+  f.files["/profil/vos/record.wav"] = wav.encode(speech(1000), 8000)
+  f.files["/profil/vos/decoded.wav"] = wav.encode(speech(1000), 8000)
   f.io = { state = "idle" }
   function f.io:startRecording(options)
     self.state = "recording"; self.recordingOptions = options
@@ -147,17 +158,27 @@ test("anulowanie uniewaznia pozny decode i pozne kodowanie wysylki", function()
   assert(f.controller:processFile("/wejscie/a.wav", "solo", function() doneCalls = doneCalls + 1 end))
   eq(f.controller.preparing, true)
   assert(f.controller:cancel())
-  lateDecode({ output = "/profil/vos/decoded.wav", sampleRate = 8000 }, nil)
-  eq(doneCalls, 0); eq(f.controller.preview, nil); eq(#f.writes, 0)
+  local lateReads = 0
+  withPatched(wav, "read", function()
+    lateReads = lateReads + 1; return { pcm = speech(1000), sampleRate = 8000 }
+  end, function()
+    lateDecode({ output = "/profil/vos/decoded.wav", sampleRate = 8000 }, nil)
+  end)
+  eq(doneCalls, 0); eq(lateReads, 0); eq(f.controller.preview, nil); eq(#f.writes, 0)
 
   f.controller.preview = { pcmPath = "/profil/vos/pcm.wav", caption = "" }
-  local lateEncode
+  local lateEncode; local variantReads = 0
+  local variant = setmetatable({ names = { "A" } }, { __index = function(_, key)
+    if key == "codecId" then variantReads = variantReads + 1 end
+    return 0
+  end })
   f.io.encode = function(_, options, callback) lateEncode = callback; return true end
-  assert(f.controller:encodeVariants({ { codecId = 0, names = { "A" } } },
+  assert(f.controller:encodeVariants({ variant },
     function() doneCalls = doneCalls + 1 end))
   assert(f.controller:cancel())
+  variantReads = 0
   lateEncode({ output = "/profil/vos/late.bit" }, nil)
-  eq(doneCalls, 0); eq(f.controller.preview, nil)
+  eq(doneCalls, 0); eq(variantReads, 0); eq(f.controller.preview, nil)
 end)
 
 test("odsluch preview przekazuje dokladny wariant i PCM do adaptera", function()
@@ -172,6 +193,501 @@ test("odsluch preview przekazuje dokladny wariant i PCM do adaptera", function()
   eq(got.data.status, "completed")
   f.controller:playVariant(6, function() end)
   eq(f.played.bitstreamPath, "/profil/vos/x.diet")
+end)
+
+test("domyslne zaleznosci i generator sciezek dzialaja bez opcjonalnych argumentow", function()
+  local ok, err = pcall(controllerModule.new)
+  eq(ok, false); assert(tostring(err):find("io wymagane", 1, true))
+  local writes, got = {}, {}
+  local io = {}
+  function io:decodeFile(path, callback)
+    callback({ output = "/nieuzywane.wav" }, nil); return true
+  end
+  function io:encode() return nil, { code = "ENCODE_OFF" } end
+  local controller = controllerModule.new({ io = io })
+  local decoded = { pcm = speech(1000), sampleRate = 8000 }
+  withPatched(wav, "read", function() return decoded end, function()
+    withPatched(wav, "write", function(path) writes[#writes + 1] = path end, function()
+      eq(controller:processFile("a.wav", "solo", function(preview, buildErr)
+        got.preview, got.err = preview, buildErr
+      end), true)
+      eq(got.err, nil); eq(got.preview.pcmPath, "./preview-1.wav")
+      eq(writes[1], "./preview-1.wav")
+      assert(controller:cancel())
+      eq(controller:processFile("b.wav", "solo", function() end), true)
+      eq(writes[2], "./preview-2.wav")
+    end)
+  end)
+end)
+
+test("budowa preview opakowuje wyjatki i odrzuca operacje uniewazniona w trakcie", function()
+  local f = fixture()
+  f.files["/profil/vos/decoded.wav"] = wav.encode(speech(1000), 8000)
+  local got = {}
+  withPatched(vos, "trimSilence", function() error("trim przerwany") end, function()
+    f.controller:processFile("a.wav", "solo", function(preview, err)
+      got.preview, got.err = preview, err
+    end)
+  end)
+  eq(got.preview, nil); eq(got.err.code, "PCM_FAILED")
+  assert(tostring(got.err.message):find("trim przerwany", 1, true))
+  eq(f.controller.preparing, false)
+
+  f = fixture(); got = {}
+  withPatched(wav, "read", function()
+    f.controller:cancel()
+    return { pcm = speech(1000), sampleRate = 8000 }
+  end, function()
+    f.controller:processFile("a.wav", "solo", function() got.calls = (got.calls or 0) + 1 end)
+  end)
+  eq(got.calls, nil); eq(f.controller.preview, nil); eq(#f.writes, 0)
+
+  f = fixture(); got = {}
+  withPatched(wav, "write", function()
+    f.controller:cancel()
+  end, function()
+    f.controller:processFile("a.wav", "solo", function() got.calls = (got.calls or 0) + 1 end)
+  end)
+  eq(got.calls, nil); eq(f.controller.preview, nil)
+
+  f = fixture(); got = {}
+  withPatched(wav, "write", function() error("zapis przerwany") end, function()
+    f.controller:processFile("a.wav", "solo", function(preview, err)
+      got.preview, got.err = preview, err
+    end)
+  end)
+  eq(got.preview, nil); eq(got.err.code, "PCM_FAILED")
+  assert(tostring(got.err.message):find("zapis przerwany", 1, true))
+end)
+
+test("plan diety wymusza kandydata Opus i przekazuje bitrate oraz cap", function()
+  local f = fixture()
+  f.files["/profil/vos/decoded.wav"] = wav.encode(speech(9000), 8000)
+  local got = {}
+  eq(f.controller:processFile("a.wav", "multi", function(preview, err)
+    got.preview, got.err = preview, err
+  end, { capMs = 4000, bitrateBps = 3200 }), true)
+  eq(got.err, nil); eq(got.preview.durationMs, 4000)
+  eq(#got.preview.pcm, 32000); eq(got.preview.cut, true)
+  eq(got.preview.cutToMs, 4000); eq(got.preview.dietPath, "/profil/vos/candidate.diet")
+  eq(#f.calls, 1); eq(f.calls[1].codecId, 6); eq(f.calls[1].bitrateBps, 3200)
+
+  f = fixture(); got = {}
+  withPatched(vos, "cutVoiceCap", function()
+    return { pcm = speech(9000), cut = false }
+  end, function()
+    f.controller:processFile("a.wav", "multi", function(preview, err)
+      got.preview, got.err = preview, err
+    end, { capMs = 4000, bitrateBps = 3200 })
+  end)
+  eq(got.err, nil); eq(got.preview.durationMs, 4000)
+end)
+
+test("kandydat Opus obsluguje odmowe startu pusty wynik i pozny callback", function()
+  local f = fixture(); local got = { calls = 0 }
+  f.io.encode = function() return nil, { code = "NO_ENCODER" } end
+  f.controller:processFile("a.wav", "solo", function(preview, err)
+    got.calls = got.calls + 1; got.preview, got.err = preview, err
+  end)
+  eq(got.calls, 1); eq(got.err, nil); assert(got.preview); eq(got.preview.dietPath, nil)
+
+  f = fixture(); got = { calls = 0 }
+  f.io.encode = function(_, options, callback) callback({}, nil); return true end
+  f.controller:processFile("a.wav", "solo", function(preview, err)
+    got.calls = got.calls + 1; got.preview, got.err = preview, err
+  end)
+  eq(got.calls, 1); eq(got.err, nil); eq(got.preview.dietPath, nil)
+
+  f = fixture(); got = { calls = 0 }
+  f.io.encode = function()
+    f.controller:cancel(); return nil, { code = "NO_ENCODER" }
+  end
+  f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end)
+  eq(got.calls, 0); eq(f.controller.preview, nil)
+
+  f = fixture(); got = { calls = 0 }; local late
+  f.io.encode = function(_, options, callback) late = callback; return true end
+  f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end)
+  assert(f.controller:cancel())
+  local outputReads = 0
+  local lateData = setmetatable({}, { __index = function(_, key)
+    if key == "output" then outputReads = outputReads + 1 end
+    return "/profil/vos/late.diet"
+  end })
+  late(lateData, nil)
+  eq(got.calls, 0); eq(outputReads, 0); eq(f.controller.preview, nil)
+end)
+
+test("startRecording odrzuca kazdy stan zajety i stosuje domyslne opcje", function()
+  for _, state in ipairs({ "recording", "preparing", "preview" }) do
+    local f = fixture()
+    f.controller[state] = state == "preview" and {} or true
+    local ok, err = f.controller:startRecording({ mode = "solo" })
+    eq(ok, nil); eq(err.code, "BUSY"); eq(f.io.state, "idle")
+  end
+  local f = fixture()
+  eq(f.controller:startRecording(nil), "rec-1")
+  eq(f.controller.recordingMode, "solo"); eq(f.controller.dietPlan, nil)
+  eq(f.io.recordingOptions.maxMs, nil)
+
+  f = fixture()
+  eq(f.controller:startRecording({ mode = "multi", ptt = true,
+    dietPlan = { capMs = 4321, bitrateBps = 2400 } }), "rec-1")
+  eq(f.controller.recordingMode, "multi"); eq(f.io.recordingOptions.maxMs, 4321)
+  eq(f.io.recordingOptions.ptt, true)
+end)
+
+test("startRecording obsluguje synchroniczny i asynchroniczny blad callbacku", function()
+  local callbackError = { code = "MIC", message = "odmowa" }
+  local f = fixture(); local calls = 0
+  f.io.startRecording = function(_, options, callback)
+    callback(nil, callbackError); return "rec-error"
+  end
+  local ok, err = f.controller:startRecording({}, function(preview, startErr)
+    calls = calls + 1; eq(preview, nil); eq(startErr, callbackError)
+  end)
+  eq(ok, nil); eq(err, callbackError); eq(calls, 1)
+  eq(f.controller.recording, false); eq(f.controller.recordingMode, nil)
+
+  f = fixture(); calls = 0
+  f.io.startRecording = function(_, options, callback)
+    callback(nil, callbackError); return "rec-error"
+  end
+  ok, err = f.controller:startRecording({}, nil)
+  eq(ok, nil); eq(err, callbackError); eq(calls, 0)
+
+  f = fixture(); calls = 0; local late
+  f.io.startRecording = function(_, options, callback) late = callback; return "rec-late" end
+  eq(f.controller:startRecording({}, function(preview, startErr)
+    calls = calls + 1; eq(startErr, callbackError)
+  end), "rec-late")
+  f.controller.preparing = true; f.controller.preview = {}
+  late(nil, callbackError)
+  eq(calls, 1); eq(f.controller.recording, false); eq(f.controller.recordingMode, nil)
+  eq(f.controller.preparing, false); eq(f.controller.preview, nil)
+
+  f = fixture(); calls = 0
+  f.io.startRecording = function(_, options, callback) late = callback; return "rec-late" end
+  f.controller:startRecording({}, function() calls = calls + 1 end)
+  late(nil, nil); eq(calls, 0); eq(f.controller.recording, true)
+  assert(f.controller:cancel()); late(nil, callbackError)
+  eq(calls, 0)
+end)
+
+test("startRecording zachowuje blad adaptera przy braku sesji", function()
+  local f = fixture(); local denied = { code = "DENIED" }
+  f.io.startRecording = function() return nil, denied end
+  local ok, err = f.controller:startRecording({})
+  eq(ok, nil); eq(err, denied); eq(f.controller.recording, false)
+  eq(f.controller.recordingMode, nil)
+end)
+
+test("finishRecording obsluguje brak nagrania odmowe stop i bledy danych", function()
+  local f = fixture(); local ok, err = f.controller:finishRecording("stop")
+  eq(ok, nil); eq(err.code, "NOT_RECORDING")
+
+  local denied = { code = "STOP_DENIED" }
+  f = fixture(); assert(f.controller:startRecording({}))
+  f.io.stopRecording = function() return nil, denied end
+  ok, err = f.controller:finishRecording("stop")
+  eq(ok, nil); eq(err, denied); eq(f.controller.preparing, false)
+
+  f = fixture(); assert(f.controller:startRecording({}))
+  f.io.stopRecording = function(_, reason, callback)
+    callback(nil, denied); return true
+  end
+  f.controller.preview = { caption = "do wyczyszczenia" }
+  local got = {}
+  eq(f.controller:finishRecording("stop", function(preview, stopErr)
+    got.preview, got.err = preview, stopErr
+  end), true)
+  eq(got.preview, nil); eq(got.err, denied); eq(f.controller.preparing, false)
+  eq(f.controller.preview, nil)
+
+  f = fixture(); assert(f.controller:startRecording({}))
+  got = {}
+  withPatched(wav, "read", function() error("PCM uszkodzony") end, function()
+    f.controller:finishRecording("stop", function(preview, readErr)
+      got.preview, got.err = preview, readErr
+    end)
+  end)
+  eq(got.preview, nil); eq(got.err.code, "PCM_FAILED")
+  assert(tostring(got.err.message):find("PCM uszkodzony", 1, true))
+end)
+
+test("finishRecording odrzuca powtorne i pozne zakonczenie oraz dziala bez done", function()
+  local f = fixture(); assert(f.controller:startRecording({}))
+  local late; local calls = 0
+  f.io.stopRecording = function(_, reason, callback) late = callback; return true end
+  eq(f.controller:finishRecording("stop", function() calls = calls + 1 end), true)
+  eq(f.controller.preparing, true)
+  assert(f.controller:cancel())
+  local reads = 0
+  withPatched(wav, "read", function()
+    reads = reads + 1; return { pcm = speech(1000), sampleRate = 8000 }
+  end, function()
+    late({ output = "/profil/vos/record.wav" }, nil)
+  end)
+  eq(calls, 0); eq(reads, 0); eq(f.controller.preparing, false)
+
+  f = fixture(); assert(f.controller:startRecording({})); calls = 0
+  f.io.stopRecording = function(_, reason, callback) late = callback; return true end
+  f.controller:finishRecording("stop", function() calls = calls + 1 end)
+  late({ output = "/profil/vos/record.wav" }, nil)
+  late({ output = "/profil/vos/record.wav" }, nil)
+  eq(calls, 1); eq(f.controller.preparing, false)
+
+  f = fixture(); assert(f.controller:startRecording({})); calls = 0
+  f.io.encode = function(_, options, callback)
+    local data = setmetatable({}, { __index = function()
+      f.controller:cancel(); return "/profil/vos/uniewaznione.diet"
+    end })
+    callback(data, nil); return true
+  end
+  f.controller:finishRecording("stop", function() calls = calls + 1 end)
+  eq(calls, 0); eq(f.controller.preview, nil)
+
+  f = fixture(); assert(f.controller:startRecording({}))
+  eq(f.controller:finishRecording("stop", nil), true)
+  eq(f.controller.preparing, false); assert(f.controller.preview)
+
+  f = fixture(); assert(f.controller:startRecording({}))
+  f.io.stopRecording = function(_, reason, callback)
+    callback(nil, { code = "STOP_ERROR" }); return true
+  end
+  eq(f.controller:finishRecording("stop", nil), true)
+  eq(f.controller.preparing, false); eq(f.controller.preview, nil)
+end)
+
+test("processFile odrzuca kazdy stan zajety i bledy decode", function()
+  for _, state in ipairs({ "recording", "preparing", "preview" }) do
+    local f = fixture(); f.controller[state] = state == "preview" and {} or true
+    local ok, err = f.controller:processFile("a.wav", "solo")
+    eq(ok, nil); eq(err.code, "BUSY")
+  end
+  local denied = { code = "DECODE_DENIED" }
+  local f = fixture(); local got = {}
+  f.io.decodeFile = function(_, path, callback) callback(nil, denied); return true end
+  eq(f.controller:processFile("a.wav", "solo", function(preview, err)
+    got.preview, got.err = preview, err
+  end), true)
+  eq(got.preview, nil); eq(got.err, denied); eq(f.controller.preparing, false)
+  eq(f.controller.preview, nil)
+
+  f = fixture(); f.io.decodeFile = function() return nil, denied end
+  local ok, err = f.controller:processFile("a.wav", "solo")
+  eq(ok, nil); eq(err, denied); eq(f.controller.preparing, false)
+
+  f = fixture(); got = {}
+  withPatched(wav, "read", function() error("odczyt pliku przerwany") end, function()
+    f.controller:processFile("a.wav", "solo", function(preview, readErr)
+      got.preview, got.err = preview, readErr
+    end)
+  end)
+  eq(got.preview, nil); eq(got.err.code, "PCM_FAILED")
+  assert(tostring(got.err.message):find("odczyt pliku przerwany", 1, true))
+
+  f = fixture(); f.io.decodeFile = function(_, path, callback) callback(nil, denied); return true end
+  eq(f.controller:processFile("a.wav", "solo", nil), true)
+  eq(f.controller.preparing, false)
+end)
+
+test("processFile zachowuje nazwe zrodla tryb i pojedyncze zakonczenie", function()
+  local f = fixture(); local calls = 0; local late
+  f.io.decodeFile = function(_, path, callback) late = callback; return true end
+  eq(f.controller:processFile([[C:\wejscie\probka.wav]], "inny", function(preview, err)
+    calls = calls + 1; eq(err, nil); eq(preview.sourceName, "z pliku: probka.wav")
+  end), true)
+  late({ output = "/profil/vos/decoded.wav" }, nil)
+  late({ output = "/profil/vos/decoded.wav" }, nil)
+  eq(calls, 1); eq(f.controller.preparing, false)
+
+  f = fixture(); calls = 0
+  eq(f.controller:processFile(123, "multi", function(preview)
+    calls = calls + 1; eq(preview.sourceName, "z pliku: 123")
+  end), true)
+  eq(calls, 1)
+
+  f = fixture(); calls = 0
+  f.io.encode = function(_, options, callback)
+    local data = setmetatable({}, { __index = function()
+      f.controller:cancel(); return "/profil/vos/process-cancelled.diet"
+    end })
+    callback(data, nil); return true
+  end
+  f.controller:processFile("a.wav", "solo", function() calls = calls + 1 end)
+  eq(calls, 0); eq(f.controller.preview, nil)
+
+  f = fixture()
+  eq(f.controller:processFile("a.wav", "solo", nil), true)
+  assert(f.controller.preview); eq(f.controller.preparing, false)
+end)
+
+test("setCaption obsluguje wartosci puste liczbowe i niepoprawny UTF-8", function()
+  local f = fixture(); f.controller.preview = { caption = "stary" }
+  withPatched(utf8, "encode", function() return nil end, function()
+    local ok, err = f.controller:setCaption("zly")
+    eq(ok, nil); eq(err.code, "CAPTION_UTF8"); eq(f.controller.preview.caption, "stary")
+  end)
+  local seen = {}
+  withPatched(utf8, "encode", function(value)
+    seen[#seen + 1] = value; return { 0 }
+  end, function()
+    assert(f.controller:setCaption(nil)); eq(f.controller.preview.caption, "")
+    assert(f.controller:setCaption(false)); eq(f.controller.preview.caption, "")
+    assert(f.controller:setCaption(123)); eq(f.controller.preview.caption, "123")
+  end)
+  eq(table.concat(seen, "|"), "||123")
+end)
+
+test("plan obsluguje pustych odbiorcow fallback UTF-8 i pojedyncza telepatie", function()
+  local f = fixture(); local ok, err = f.controller:plan({})
+  eq(ok, nil); eq(err.code, "NO_PREVIEW")
+  f.controller.preview = { caption = nil, durationMs = 1000 }
+  local captured = {}
+  withPatched(vos, "planMulticastVariants", function(options)
+    captured.options = options; return { skipped = { "nowy" } }
+  end, function()
+    withPatched(utf8, "encode", function() return nil end, function()
+      local plan = assert(f.controller:plan(nil, nil))
+      eq(plan.lines, 1); eq(plan.captionLen, 0); eq(#plan.targets, 0)
+      eq(captured.options.dietBytes, nil); eq(#captured.options.recipients, 0)
+      eq(#plan.targets, 0)
+    end)
+    local one = { { name = "A", caps = 0x01 } }
+    local plan = f.controller:plan(one, "szept")
+    eq(plan.lines, vos.voiceTierLines(1)); eq(plan.targets, one)
+    plan = f.controller:plan(one, "telepatia")
+    eq(plan.lines, math.min(vos.voiceTierLines(1), 2))
+    plan = f.controller:plan(one, "telepatia", { "pierwszy", "drugi" })
+    eq(table.concat(plan.skipped, ","), "pierwszy,drugi,nowy")
+    plan = f.controller:plan(one, "telepatia", {})
+    eq(table.concat(plan.skipped, ","), "nowy")
+  end)
+end)
+
+test("plan odczytuje dietBytes z obu zaleznosci i odrzuca bledne wyniki", function()
+  local captured = {}
+  withPatched(vos, "planMulticastVariants", function(options)
+    captured[#captured + 1] = options; return { skipped = {} }
+  end, function()
+    local f = fixture(); f.controller.preview = {
+      caption = "", durationMs = 1000, dietPath = "/profil/vos/x.diet",
+    }
+    f.files["/profil/vos/x.diet"] = "12345"
+    assert(f.controller:plan({})); eq(captured[#captured].dietBytes, 5)
+
+    local controller = controllerModule.new({ io = {}, readFile = function(path)
+      eq(path, "/x.diet"); return "1234567"
+    end })
+    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
+    assert(controller:plan({})); eq(captured[#captured].dietBytes, 7)
+
+    controller = controllerModule.new({ io = {} })
+    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
+    assert(controller:plan({})); eq(captured[#captured].dietBytes, nil)
+
+    controller = controllerModule.new({ io = {}, readFile = function() error("brak pliku") end })
+    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
+    assert(controller:plan({})); eq(captured[#captured].dietBytes, nil)
+
+    controller = controllerModule.new({ io = {}, readFile = function() return { 1, 2 } end })
+    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
+    assert(controller:plan({})); eq(captured[#captured].dietBytes, nil)
+  end)
+end)
+
+test("encodeVariants obsluguje brak preview pusta liste i blad kodowania", function()
+  local f = fixture(); local ok, err = f.controller:encodeVariants({ { codecId = 0 } }, function() end)
+  eq(ok, nil); eq(err.code, "NO_PREVIEW")
+  f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }
+  ok, err = f.controller:encodeVariants(nil, function() end)
+  eq(ok, nil); eq(err.code, "TOO_MANY_VARIANTS")
+  ok, err = f.controller:encodeVariants({}, function() end)
+  eq(ok, nil); eq(err.code, "TOO_MANY_VARIANTS")
+
+  local denied = { code = "ENCODE_ERROR" }; local got = {}
+  f.io.encode = function(_, options, callback) callback(nil, denied); return true end
+  eq(f.controller:encodeVariants({ { codecId = 0 } }, function(bits, encodeErr)
+    got.bits, got.err = bits, encodeErr
+  end), true)
+  eq(got.bits, nil); eq(got.err, denied)
+
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }; got = {}
+  f.io.encode = function() return nil, denied end
+  f.controller:encodeVariants({ { codecId = 0 } }, function(bits, encodeErr)
+    got.bits, got.err = bits, encodeErr
+  end)
+  eq(got.bits, nil); eq(got.err, denied)
+
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }; got = {}
+  f.io.encode = function(_, options, callback)
+    callback({ output = "/profil/vos/sync.bit" }, nil); return nil, denied
+  end
+  f.controller:encodeVariants({ { codecId = 0 } }, function(bits, encodeErr)
+    got.bits, got.err = bits, encodeErr
+  end)
+  eq(got.err, nil); eq(got.bits[0].output, "/profil/vos/sync.bit")
+end)
+
+test("encodeVariants odrzuca powtorne zakonczenie i uniewaznienie wewnatrz callbacku", function()
+  local f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }
+  local calls = 0; local encodeCalls = 0
+  f.io.encode = function(_, options, callback)
+    encodeCalls = encodeCalls + 1
+    if encodeCalls == 1 then
+      callback({ output = "/profil/vos/first.bit" }, nil)
+      callback(nil, { code = "POZNY_BLAD" })
+      callback({ output = "/profil/vos/second.bit" }, nil)
+    else
+      callback({ output = "/profil/vos/unexpected.bit" }, nil)
+    end
+    return true
+  end
+  local repeated = { { codecId = 0 } }
+  setmetatable(repeated, { __index = function(_, index)
+    if index == 3 then return { codecId = 1 } end
+    return nil
+  end })
+  f.controller:encodeVariants(repeated, function(bits, err)
+    calls = calls + 1; eq(err, nil); eq(bits[0].output, "/profil/vos/first.bit")
+  end)
+  eq(calls, 1); eq(encodeCalls, 1)
+
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }; calls = 0; encodeCalls = 0
+  local accesses = 0
+  local variant = setmetatable({}, { __index = function(_, key)
+    if key ~= "codecId" then return nil end
+    accesses = accesses + 1
+    if accesses == 3 then f.controller:cancel() end
+    return 0
+  end })
+  f.io.encode = function(_, options, callback)
+    encodeCalls = encodeCalls + 1
+    callback({ output = "/profil/vos/cancelled.bit" }, nil); return true
+  end
+  f.controller:encodeVariants({ variant, { codecId = 1 } }, function() calls = calls + 1 end)
+  eq(calls, 0); eq(accesses, 3); eq(encodeCalls, 1)
+
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav",
+    dietPath = "/profil/vos/x.diet" }; calls = 0
+  local variants = { { codecId = 6 } }
+  setmetatable(variants, { __index = function(_, index)
+    if index == 2 then f.controller:cancel() end
+    return nil
+  end })
+  f.controller:encodeVariants(variants, function() calls = calls + 1 end)
+  eq(calls, 0)
+end)
+
+test("pozostale operacje bez preview i cancel porzadkuja caly stan", function()
+  local f = fixture(); local ok, err = f.controller:playVariant(0, function() end)
+  eq(ok, nil); eq(err.code, "NO_PREVIEW")
+  f.controller.recording = true; f.controller.preparing = true
+  f.controller.recordingMode = "multi"; f.controller.preview = {}
+  assert(f.controller:cancel())
+  eq(f.controller.recording, false); eq(f.controller.preparing, false)
+  eq(f.controller.recordingMode, nil); eq(f.controller.preview, nil)
 end)
 
 return function()
