@@ -108,12 +108,6 @@ local function buildMachine(contactName)
   }
 end
 
-local function sendFrame(frame)
-  if frame and transport and transport.sendFrameLines then
-    transport.sendFrameLines(frame)
-  end
-end
-
 -- --- Sciezka odbioru szyfrogramu (M7a2; rp ingestIncomingLine ~1650 +
 -- decodeAndDispatch 1561 + dispatchInner 1303). Luka wykryta w analizie
 -- gotowosci M7b: reassembler w wire.lua istnial, ale nigdy nie byl

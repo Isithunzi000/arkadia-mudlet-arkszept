@@ -6431,3 +6431,82 @@ Po dopisaniu tej sekcji powtórzono wszystkie osiem bramek z identycznym wynikie
 hashe, a chronione źródło, test, manifest i raport nie zmieniły bajtów. Nie uruchamiano lokalnych pełnych macierzy
 natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub parytetu całego
 produktu. Nie utworzono nowej wersji, tagu ani wydania.
+
+
+## §147 — Pełne pokrycie integracji modułów (2026-11-29)
+
+Partia domyka `src/arkszept/wiring.lua`. Jedyną zmianą produktu jest usunięcie osieroconej lokalnej funkcji
+`sendFrame(frame)`. Kontrola referencji znalazła wyłącznie jej deklarację, bez wywołania lub innego użycia w `src/`.
+Nowy test strukturalny najpierw dał lokalny RED: RC=1 i `osierocony sendFrame nadal istnieje`, przy wszystkich
+wcześniejszych 53 grupach zielonych. Po usunięciu funkcji ten sam zestaw dał RC=0 i `WIRING BOUNDARIES OK: 54 grup`.
+Komunikacja transportowa nie została zmieniona. Produkt zmienił się z 996 linii i 38363 B na 990 linii i 38225 B;
+końcowy SHA-256 to `bd331e367fbe735db2627e77fa4a047fd0ab00873daa347f6a5ae5915ed062d6`.
+W `docs/PRODUKCJA-MP.json` zaktualizowano wyłącznie wpis tego źródła; manifest ma SHA-256
+`a84a6eae437cb14e42c884c802f9358f6350b0ec18261d64a44153fc8387d9c7`.
+
+Nowy `tests/lua/test_wiring_zz_boundaries.lua` ma 1460 linii, 54113 B i SHA-256
+`01132952ebce1f10f4535de459d5008591d8ffb00ede2504b110fb82e4db4caa`. Pięćdziesiąt cztery grupy obejmują wymagane i
+opcjonalne zależności, caps, entropię, fabrykę maszyny, audio, VoS, IoS, ramki, echo, sesje, reassembly, dispatch,
+obrazy, TTL, bootstrap, GMCP, zdarzenia wyjścia i krótkie zwarcia. Kontrolowany dostęp przez `debug.getupvalue` oraz
+`debug.setupvalue` nie zmienia publicznego API produktu. Samodzielny fokus końcowy daje 527/527 linii, 70/70 funkcji
+i 667/667 gałęzi, z pustymi rejestrami braków; surowy raport fokusu ma SHA-256
+`d993ac192bca671fc6312f77cdc04a6f668bad36629544119406d4351092eadc`.
+
+Kontrola dwudziestu sześciu zakotwiczonych mutacji zakończyła się `ALL-OK 26/26`: każdy mutant ma RC=1 i oczekiwany
+podpis, a bazy przed i po mają RC=0. Nieskuteczne początkowo mutacje entropii i strażnika Base32 doprowadziły do
+wzmocnienia asercji: poprawne zdarzenie musi trafić do puli entropii, a wyjątek lub brak bajtów nie może wywołać
+`parseFrame2`. Produkt i test przywrócono bajtowo do powyższych hashy. Pełny wspólny zestaw potwierdził później
+66/66 plików Lua, 250/250 stanowisk w 9 plikach fixture oraz SAS 1/1.
+
+Odrzucono wszystkie niepoprawne pomiary. Zbiorczy fokus wszystkich plików uruchamiał `test_b5.lua` bez wspólnego
+kontekstu modułów i zakończył się brakiem `arkszept.vos`; nie zastępował pełnego runnera. Pierwszy pełny pomiar
+publikacyjny przerwano przed raportem z powodu błędnego oczekiwania czterech zamiast trzech plików trafień. Drugi
+zakończył się RC=1 i 65/66 Lua: `test_w3e.lua` nie otworzył istniejącego `src/arkszept/logic.lua`, podczas gdy nowy
+test `wiring` przeszedł 54/54 grupy. Log nie zachował oryginalnego błędu `io.open`, więc dokładnej przyczyny nie
+przypisano. Po zakończeniu procesów pojedynczy kompletny `test_w3e.lua` przeszedł, źródła zachowały hashe, a katalog
+bez końcowego raportu oznaczono jako odrzucony. Żadnego z tych przebiegów nie zwalidowano ani nie scalono.
+
+Trzeci pełny pomiar na niezmienionych bajtach zakończył się RC=0: 66/66 Lua, 250/250 fixture, SAS 1/1 i trzy
+kompletne pliki liczników. Ma `staticSha256`
+`2c766e58e54b62787d3e9ab41083687a31b7b7c8a040fc35d2d06400c3949391`, `measuredHitsSha256`
+`4ae0bf0cbbc0180c86a22e73e46e6c2558da3de222b19c8526d0b57e8e45772c` i `rawReportSha256`
+`6cbda3a0c451fb5496f563a293232de7839445206da2c1d4473aac6514378fcb`. Osobna walidacja dała bajtowo identyczne
+`measure-summary.json` i `validate-summary.json` o SHA-256
+`586029f3e66ab1d4f6111275cca7a282f512a363c945d3e4810d9d3337e05a0e`.
+
+Pierwsze scalenie zapisano do błędnego układu katalogów przez przekazanie pliku zamiast katalogu jako `--output`;
+raport w repo pozostał niezmieniony. Po zachowaniu artefaktów i korekcie ścieżki powtórzono scalenie na tych samych
+zwalidowanych danych. Sześć wspólnych artefaktów było bajtowo zgodnych z pierwszym obliczeniem. Właściwe scalenie
+względem poprzedniego raportu o SHA-256 `641227d037b64f94e7ac8f6c59f363fffa4110bb15b28586d0c2e4755c3ea118`
+odwzorowało 12790 starych miejsc, usunęło 555 i dodało 548; jedyną zmianą źródła jest `src/arkszept/wiring.lua`.
+Regresji nie ma. Przyrost objętych wyników to +96 linii, +15 funkcji i +324 gałęzi, przy zmianie mianowników
+odpowiednio -3, -1 i -6 po usunięciu martwej funkcji. Powtórne scalenie potwierdziło bajtową idempotencję 8/8.
+Raport końcowy ma 7764/8135 linii (95.44%), 938/1000 funkcji (93.80%) i 7256/8293 gałęzi (87.50%),
+`complete=false`, 33/35 plików z pełnymi trzema metrykami oraz 1470 otwartych braków.
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 192942 B i SHA-256
+`4003fc1ee673ad6a2bc52ded7354a7ed22de65a3f2d6c65a33fdf5435e8d874a`; jego `hitsSha256` to
+`d3ed56b53ec15905914eebaccf3099e6dc0c8ba01bae44089d797ac092438eb5`.
+
+Bramki przed dokumentacją zakończyły się `ALL GATES OK: 8`: higiena 542 plików i zero imion z bloklisty, generowanie
+oraz walidacja XML, Lua 66/66, fixture 250/250, Node 24 72/72 i Python 86 testów z jednym planowanym pominięciem.
+Metadane potwierdzają spójną wersję 1.3.1. Dwa pełne buildy są identyczne i mają SHA-256
+`b04e9d8c73664234e37bbc78c4cd33a06f4db54d38baa152bd9f3cff7962fb77`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`d56ddec19baeedda68e5a290e26ab81ecead4e8f3e819e1bcce7cfcf61d857f8`. Kontrola raportu potwierdza pełne trzy metryki
+`wiring.lua`, zero regresji i idempotencję 8/8; pięć chronionych plików nie zmieniło bajtów.
+
+Pierwsze trzy próby powtórzenia bramek po dokumentacji nie dały kompletu. Pierwszą przerwał brak `lua5.1`, drugą brak
+`luaparser`; przywrócono interpreter Lua 5.1.5 i zależności z `scripts/requirements-coverage.txt`. Trzecia przeszła
+higienę, XML, Lua 66/66, Node 24 72/72 i Python 86 testów z jednym planowanym pominięciem, ale zatrzymała się na
+metadanych z komunikatem o braku wpisów `third-party/README.md` oraz `third-party/rebuild.py`. Oba lokalne źródła
+`third_party/README.md` i `third_party/rebuild.py` istniały. Punktowa kontrola na niezmienionych bajtach zebrała oba
+wpisy, a samodzielne `check_metadata.py` zakończyło się RC=0. Preflight całego drzewa potwierdził 541/541 zdalnych
+plików, dokładnie cztery przewidziane modyfikacje i jeden nowy test, bez braków oraz różnic trybów. Dokładnej przyczyny
+jednorazowego błędu zbierania nie ustalono; nie przypisano jej bez dowodu i nie zmieniono buildera.
+
+Następny pełny przebieg po dokumentacji zakończył się `ALL GATES OK: 8` i RC=0: higiena 542 plików, XML, Lua 66/66,
+fixture 250/250, Node 24 72/72, Python 86 testów z jednym planowanym pominięciem, metadane, dwa identyczne buildy
+oraz raport bez regresji i z idempotencją 8/8. Pakiet i XML zachowały powyższe hashe, a pięć chronionych plików nie
+zmieniło bajtów. Po dopisaniu tego akapitu zestaw uruchomiono ponownie na ostatecznych bajtach dokumentacji. Nie
+uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie
+dowodzi 100% pokrycia lub parytetu całego produktu. Nie utworzono nowej wersji, tagu ani wydania.
