@@ -394,6 +394,78 @@ os.exit(0)
                                  "NaN ma wykonac zero iteracji petli bez dowodu")
             self.assertEqual([1], hits[str(redundant["id"])])
 
+    def test_true_while_and_guarded_ipairs_do_not_require_impossible_outcomes(self):
+        cov = load_module()
+
+        def loop_outcomes(source):
+            _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+            loops = [site["outcomes"] for site in record["sites"]
+                     if site.get("branchType") == "for"]
+            self.assertEqual(1, len(loops))
+            return loops[0]
+
+        def while_outcomes(source):
+            _, record, _ = cov.instrument_source("src/sample.lua", source, 1)
+            loops = [site["outcomes"] for site in record["sites"]
+                     if site.get("branchType") == "condition" and site["line"] == 1]
+            self.assertEqual(1, len(loops))
+            return loops[0]
+
+        guarded = """local function f(targets)
+  if #targets == 0 then return nil end
+  for _, item in ipairs(targets) do print(item) end
+end
+"""
+        self.assertEqual(["taken"], loop_outcomes(guarded),
+                         "zwrot dla pustej listy domina skan i wyklucza zero iteracji")
+        self.assertEqual(["taken"], loop_outcomes(guarded.replace(
+            "  for _, item", "  local stamp = os.time()\n  for _, item")),
+            "obce wywolanie bez dostepu do lokalnej listy nie uniewaznia dowodu")
+        self.assertEqual(["taken"], loop_outcomes(
+            "local function f(items)\n  if #items > 1 then\n"
+            "    for _, item in ipairs(items) do print(item) end\n  end\nend\n"),
+            "dodatni strażnik otaczający dowodzi co najmniej jednego elementu")
+
+        rejected = [
+            guarded.replace("if #targets == 0 then return nil end",
+                            "if #targets == 0 then print('puste') end"),
+            guarded.replace("#targets", "#other"),
+            guarded.replace("  for _, item", "  targets = {}\n  for _, item"),
+            guarded.replace("  for _, item", "  touch(targets)\n  for _, item"),
+            guarded.replace("  if #targets", "  local function clear() targets = {} end\n"
+                            "  if #targets").replace(
+                                "  for _, item", "  clear()\n  for _, item"),
+            "local function f(items)\n  if #items == 0 then\n"
+            "    for _, item in ipairs(items) do print(item) end\n  end\nend\n",
+            "local function f(items)\n  for _, item in ipairs(items) do print(item) end\nend\n",
+        ]
+        for source in rejected:
+            with self.subTest(source=source):
+                self.assertEqual(["taken", "zero"], loop_outcomes(source),
+                                 "niebezpieczny wariant musi zachowac oba wyniki")
+
+        self.assertEqual(["true"], while_outcomes("while true do return end\n"),
+                         "warunek while true nie moze wymagac wyniku false")
+        _, true_record, _ = cov.instrument_source(
+            "src/sample.lua", "while true do return end\n", 1)
+        true_index = cov.static_index(
+            {"schemaVersion": 1, "language": "Lua", "files": [true_record]})
+        true_site = next(site for site in true_record["sites"]
+                         if site.get("branchType") == "condition")
+        self.assertEqual(["true"], true_index[true_site["id"]][1]["outcomes"],
+                         "walidator musi przyjac jednowynikowy warunek zawsze prawdziwy")
+        self.assertEqual(["true", "false"], while_outcomes("while flag do return end\n"))
+
+        source = (ROOT / "src" / "arkszept" / "logic.lua").read_text()
+        _, record, _ = cov.instrument_source("src/arkszept/logic.lua", source, 1)
+        loops = {site["line"]: site for site in record["sites"]
+                 if site.get("branchType") == "for"}
+        for line in (1431, 1575, 1640):
+            self.assertEqual(["taken"], loops[line]["outcomes"])
+        infinite = next(site for site in record["sites"]
+                        if site["line"] == 1270 and site.get("branchType") == "condition")
+        self.assertEqual(["true"], infinite["outcomes"])
+
     def test_literal_ipairs_tables_do_not_require_impossible_zero_outcome(self):
         cov = load_module()
 

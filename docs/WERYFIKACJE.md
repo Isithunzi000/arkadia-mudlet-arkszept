@@ -6510,3 +6510,77 @@ oraz raport bez regresji i z idempotencją 8/8. Pakiet i XML zachowały powyższ
 zmieniło bajtów. Po dopisaniu tego akapitu zestaw uruchomiono ponownie na ostatecznych bajtach dokumentacji. Nie
 uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie
 dowodzi 100% pokrycia lub parytetu całego produktu. Nie utworzono nowej wersji, tagu ani wydania.
+
+
+## §148 — Pełne pokrycie logiki wiadomości (2026-11-29)
+
+Partia domyka `src/arkszept/logic.lua`. Jedyną zmianą produktu jest usunięcie osieroconej lokalnej funkcji
+`framePlain(r)`. Jej strażnik strukturalny najpierw dał lokalny RED: RC=1 i `osierocony framePlain nadal istnieje`;
+po usunięciu funkcji ten sam zestaw przeszedł z RC=0. Produkt ma 86451 B i SHA-256
+`25d25a9aaba948439507866038902332ea951f0ab6df21b07893756bddf4da4d`. Nie zmieniono komunikacji ani publicznego API
+w celu uzyskania pokrycia.
+
+`tests/lua/test_logic_zz_boundaries.lua` ma 2028 linii, 45 grup i SHA-256
+`ad142ec1a5e9bf834e4a72ff000b60ea060d990a4e9a213659932026d1a95759`. Ostatnia grupa domyka m.in. wynik `nil`
+lokalnej reakcji, trzy fallbacki nośnika `szept`, odrzucenie pustej listy zakodowanych wariantów VoS oraz leniwą
+historię kontaktu przy obsłudze błędu wysyłki. Puste warianty są osiągalne przez kontrolowaną zależność kodującą,
+dlatego pokryto je wykonawczym testem zamiast usuwać z pomiaru. Błędne początkowe oczekiwanie wywołania `gateForms`
+przez `sendImage` usunięto po sprawdzeniu produktu; właściwą asercją jest bearer zapisany we wpisie. Końcowy wspólny
+zestaw daje 67/67 plików Lua, 250/250 stanowisk w 9 plikach fixture i SAS 1/1.
+
+Instrumentator otrzymał konserwatywne dowody dla warunku `while true` oraz pętli `ipairs` chronionych strażnikiem
+pustości albo dodatniej długości. Dowód wymaga braku zapisu listy, przekazania jej do obcego wywołania i wcześniej
+zdefiniowanego domknięcia mogącego ją zmienić; późniejsze domknięcia nie unieważniają dowodu. Przypadki negatywne
+obejmują strażnik bez zwrotu, inną listę, późniejsze nadpisanie, obce wywołanie i wcześniejsze domknięcie. RED dla
+walidatora polegał na odrzuceniu jedynego wyniku `true`; po rozszerzeniu walidacji test przeszedł. Z pomiaru usunięto
+wyłącznie cztery udowodnione nieosiągalne wyniki: 1270 `false`, 1431 `zero`, 1575 `zero` i 1640 `zero`.
+`scripts/lua_coverage.py` ma 79546 B i SHA-256
+`1dde43877a4532dc6058bef3cd10024d47349c681bbf9bea415e455c7eeb703c`; samodzielny zestaw instrumentatora ma 21/21
+testów. W `docs/PRODUKCJA-MP.json` zaktualizowano tylko wpis tego narzędzia; manifest ma SHA-256
+`938a57dfb3f552152519e6adcc2e955225e5e12e7b1afad6d808f4cf8ad647a7`.
+
+Kontrolne mutacje wykryły 6/6 zmian analizatora, 1/1 zmianę walidatora i 6/6 zmian ostatnich ścieżek produktu. Każdy
+mutant zakończył się RC różnym od zera z oczekiwanym podpisem, bazy przed i po miały RC=0, a produkt, test i narzędzie
+przywrócono bajtowo. Nie ma mutanta przetrwałego ani zmiany liczników w celu uzyskania wyniku.
+
+Pierwszy pełny pomiar publikacyjny odrzucono mimo 67/67 Lua, 250/250 fixture i SAS 1/1: walidacja raportu zakończyła
+się RC=1 na miejscu 5593 z jedynym wynikiem `true`. Surowy licznik i instrumentowany warunek były poprawne, ale raport
+nie powstał i nie został scalony. Po lokalnym RED→GREEN walidatora wykonano nowy, kompletny pomiar. Pierwsza osobna
+próba `validate` użyła błędnie argumentów `--log validate.log --rc validate.rc`; poprawne wywołanie wskazuje zakończony
+`measure.log`, `measure.rc` i `--run measure`. Nie powtarzano pomiaru z powodu samej błędnej próby walidacji.
+
+Zatwierdzony pełny pomiar `full-publication-v2` zakończył się RC=0: 67/67 Lua, 250/250 fixture, SAS 1/1, trzy pliki
+trafień i zero błędów. Ma `staticSha256`
+`25d2829fbe37c1d0ab4d1649f08e15731f764cd8292d7752d62a8fec8f0c5347`, `measuredHitsSha256`
+`951063a4a6548a1f2719f2c0805e8a6ee6f997e53564c1cf2c5a906edb4e14d5` i `rawReportSha256`
+`a8512d36ac887782f940c371a8aec13db760ea02cf7964fb7fd754ac9a2ff6ea`. Osobna walidacja zakończyła się RC=0,
+a `measure-summary.json` i `validate-summary.json` są bajtowo identyczne. Surowy wynik `logic.lua` to 1209/1209 linii,
+97/97 funkcji i 1368/1368 gałęzi, bez braków. Surowy wynik globalny to 7815/8132 linii, 939/999 funkcji i
+7660/8285 gałęzi.
+
+Scalenie z poprzednim raportem publikacyjnym zakończyło się RC=0 i bez regresji. Odwzorowano 12263 stare miejsca,
+dodano 1070 nowych i usunięto 1075 starych; wszystkie 1075 usuniętych liczników trafień zachowano w
+`removed-old-hits.json`. Powtórne scalenie potwierdziło bajtową idempotencję 8/8. Jedyną zmianą źródła runtime jest
+`logic.lua`; zmiana modelu miejsc zmniejszyła też mianownik gałęzi `host.lua` i `ui.lua` po jeden wynik. Raport końcowy
+ma 7857/8132 linii (96.62%), 946/999 funkcji (94.69%) i 7709/8285 gałęzi (93.05%), `complete=false`, 34/35 plików
+z pełnymi trzema metrykami oraz 904 otwarte braki. `docs/POKRYCIE-4A90A3E8-LUA.json` ma 126340 B i SHA-256
+`c08e1b1d41b433dd151f5c1cf106f2794b83e77f10059607024934a8f6a4d62b`; jego `hitsSha256` to
+`6a13df3fff46eb25cdce4f335a650dfa029b6bc9de46b3a978a113b1c35c7790`.
+
+Bramki przed dokumentacją zakończyły się `ALL GATES OK: 8`: higiena 543 plików i zero imion z bloklisty, generowanie
+oraz walidacja XML, Lua 67/67, fixture 250/250, Node 24 72/72 i Python 87 testów z jednym planowanym pominięciem.
+Metadane potwierdzają spójną wersję 1.3.1. Dwa pełne buildy są identyczne i mają SHA-256
+`3613b5c4a4c9d06d106f880a922569cc0d6574c3115dae76114790464fef4ce8`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`4ad6eeed0e6fa1e372e0d4cfbea1aff51e0bdaa32a80ff0b77e5db7495f8ad5b`. Kontrola raportu potwierdza pełne trzy metryki
+`logic.lua`, zero regresji i idempotencję 8/8; siedem chronionych plików nie zmieniło bajtów podczas bramek.
+
+Pierwszy przebieg po dokumentacji przeszedł etapy 1–6, ale drugi build przerwał `BlockingIOError: Resource temporarily
+unavailable` przy `lstat` biblioteki `libabsl_int128.so.20220623`. Pierwszy build i jego inspekcja były poprawne.
+Kontrola stanu nie znalazła aktywnego procesu bramek; zachowany i bieżący pakiet miały identyczny SHA-256, biblioteka
+była dostępna przy ponownym odczycie, a siedem chronionych plików nie zmieniło bajtów. Dokładnej przyczyny jednorazowego
+błędu systemu plików nie ustalono i nie zmieniano buildera. Wznowiono wyłącznie etapy 7–8: nowy drugi build był bajtowo
+identyczny z zachowanym pierwszym, inspekcja i kontrola raportu przeszły, a chronione pliki pozostały niezmienione.
+Po dopisaniu tego akapitu wszystkie osiem bramek uruchomiono ponownie na ostatecznych bajtach dokumentacji. Nie
+uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie
+dowodzi 100% pokrycia lub parytetu całego produktu. Nie utworzono nowej wersji, tagu ani wydania.

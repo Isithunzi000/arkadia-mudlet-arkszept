@@ -1239,7 +1239,101 @@ def instrument_source(rel, source, start_id=1):
         table = stable_data_table_before(argument, node)
         if table is not None and constructor_has_first_item(table):
             return True
-        return enclosing_ipairs_element_field(argument, node)
+        return (enclosing_ipairs_element_field(argument, node)
+                or guarded_nonempty_ipairs(argument, node))
+
+    def mentions_name(node, names):
+        if isinstance(node, list):
+            return any(mentions_name(item, names) for item in node)
+        if not isinstance(node, Node):
+            return False
+        if type(node).__name__ == "Name" and node.id in names:
+            return True
+        return any(mentions_name(value, names)
+                   for key, value in node.__dict__.items()
+                   if key not in ("_first_token", "_last_token", "comments")
+                   and isinstance(value, (list, Node)))
+
+    def nested_function_mentions(location, names):
+        owner = owner_function(location)
+        root = owner.body if owner is not None else tree.body
+
+        def scan(node):
+            if isinstance(node, list):
+                return any(scan(item) for item in node)
+            if not isinstance(node, Node):
+                return False
+            if type(node).__name__ in ("Function", "LocalFunction", "AnonymousFunction"):
+                return (token_start(node) < token_start(location)
+                        and mentions_name(node, names))
+            return any(scan(value)
+                       for key, value in node.__dict__.items()
+                       if key not in ("_first_token", "_last_token", "comments")
+                       and isinstance(value, (list, Node)))
+
+        return scan(root)
+
+    def call_receives_names(node, names):
+        if isinstance(node, list):
+            return any(call_receives_names(item, names) for item in node)
+        if not isinstance(node, Node):
+            return False
+        if type(node).__name__ == "Call":
+            expressions = [node.func] + list(node.args)
+            if any(names & key_names(expression_key(expression))
+                   for expression in expressions):
+                return True
+        return any(call_receives_names(value, names)
+                   for key, value in node.__dict__.items()
+                   if key not in ("_first_token", "_last_token", "comments")
+                   and isinstance(value, (list, Node)))
+
+    def preserves_nonempty(statements, key):
+        names = key_names(key)
+        return not any(writes_name(statement, name) or call_receives_names(statement, names)
+                       for statement in statements for name in names)
+
+    def guarded_nonempty_ipairs(expression, location):
+        key = expression_key(expression)
+        if key is None or nested_function_mentions(location, key_names(key)):
+            return False
+        block = parents.get(id(location))
+        if type(block).__name__ != "Block":
+            return False
+        current_index = statement_index(block, location)
+        if current_index is None:
+            return False
+
+        parent = parents.get(id(block))
+        if type(parent).__name__ == "If" and parent.body is block:
+            test = parent.test
+            minimum = None
+            if type(test).__name__ == "GreaterThanOp":
+                minimum = 0
+            elif type(test).__name__ == "GreaterOrEqThanOp":
+                minimum = 1
+            if (minimum is not None and type(test.left).__name__ == "ULengthOP"
+                    and expression_key(test.left.operand) == key
+                    and constant_number(test.right) is not None
+                    and constant_number(test.right) >= minimum
+                    and preserves_nonempty(block.body[:current_index], key)):
+                return True
+
+        for index in range(current_index - 1, -1, -1):
+            statement = block.body[index]
+            if type(statement).__name__ != "If" or statement.orelse is not None:
+                continue
+            test = statement.test
+            if (type(test).__name__ != "EqToOp"
+                    or type(test.left).__name__ != "ULengthOP"
+                    or expression_key(test.left.operand) != key
+                    or constant_number(test.right) != 0
+                    or not statement.body.body
+                    or type(statement.body.body[-1]).__name__ != "Return"):
+                continue
+            if preserves_nonempty(block.body[index + 1:current_index], key):
+                return True
+        return False
 
     def provably_falsy(node):
         name = type(node).__name__
@@ -1283,9 +1377,12 @@ def instrument_source(rel, source, start_id=1):
 
         if name in ("If", "ElseIf", "While", "Repeat"):
             false_only = name == "If" and provably_false_condition(node.test)
-            outcomes = ["false"] if false_only else ["true", "false"]
+            true_only = name == "While" and type(node.test).__name__ == "TrueExpr"
+            outcomes = (["false"] if false_only else ["true"] if true_only
+                        else ["true", "false"])
             site = add_site("branch", node._first_token.line, outcomes, "condition")
-            helper = "__cov_cond_false" if false_only else "__cov_cond"
+            helper = ("__cov_cond_false" if false_only else
+                      "__cov_logic_evaluated" if true_only else "__cov_cond")
             insert(token_start(node.test), 100, f'{helper}({site["id"]},(')
             insert(node.test._last_token.stop + 1, 1000, '))')
 
@@ -1390,7 +1487,7 @@ def static_index(static, manifest=None):
                 raise CoverageError(f"nieznany rodzaj pomiaru: {site.get('kind')}")
             outcomes = site.get("outcomes")
             expected_count = (1 if site["kind"] in ("line", "function")
-                              or outcomes in (["taken"], ["false"], ["evaluated"]) else 2)
+                              or outcomes in (["taken"], ["true"], ["false"], ["evaluated"]) else 2)
             if not isinstance(outcomes, list) or len(outcomes) != expected_count:
                 raise CoverageError(f"nieprawidłowe wyniki miejsca: {site_id}")
             index[site_id] = (record, site)

@@ -324,11 +324,6 @@ function M.canAcceptOffer(c)
   return true
 end
 
-local function framePlain(r)
-  if type(r) ~= "table" then return nil end
-  return r.frame
-end
-
 -- Ramka kontrolna 123ABD (oferta/akceptacja/reset-notify) — rp 1479-1538.
 function M.handleControlFrame2(c, pub, frame)
   if not c or not c.machine or not frame then return end

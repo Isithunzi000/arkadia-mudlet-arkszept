@@ -1518,7 +1518,7 @@
       "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
     },
     {
-      "bytes": 86546,
+      "bytes": 86451,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1530,7 +1530,7 @@
       "path": "src/arkszept/logic.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "acac4b333a8a6ff3a780ea765b0c2c6782e7e2ac79581574cf764c83fb27a849"
+      "sha256": "25d25a9aaba948439507866038902332ea951f0ab6df21b07893756bddf4da4d"
     },
     {
       "bytes": 8762,
@@ -1998,14 +1998,14 @@
       "sha256": "79444865bb8dedd10565153ddf6050fb90e6f321adfc63fcb4e633e382685b11"
     },
     {
-      "bytes": 75089,
+      "bytes": 79546,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",
       "language": "Python",
       "path": "scripts/lua_coverage.py",
       "platform": "build-host",
       "role": "build-tool",
-      "sha256": "22b9b65fab9820cbbeb43dd675a2c92cd8d04828ce5fc90ddfdd90a3150edf14"
+      "sha256": "1dde43877a4532dc6058bef3cd10024d47349c681bbf9bea415e455c7eeb703c"
     },
     {
       "bytes": 5935,
