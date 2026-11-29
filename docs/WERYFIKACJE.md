@@ -6675,3 +6675,50 @@ zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
 wszystkie osiem bramek uruchomiono ponownie na ostatecznych bajtach dokumentacji. Nie uruchamiano lokalnych pełnych
 macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub
 parytetu całego produktu. Nie utworzono nowej wersji, tagu ani wydania.
+
+
+## §150 — Zamknięcie MP-01: wiarygodny pomiar i adapter (2026-11-30)
+
+Audyt zamknięcia wykonano na Mudlecie `86f9465bb3e03951224032f31982ad274140e868` oraz centralnym harnessie
+`f6a6bf6c634896341580343035465fe31ce638fe`. Zachowana kopia centralnego drzewa została porównana bajtowo z API:
+wszystkie pliki związane z adapterem, modelem, zegarem i mirrorem Mudleta odpowiadają temu HEAD. Centralny mirror
+produktu pozostaje przypięty do `deead372bbbc13411526dae45793d26f468dc21f`; późniejsze partie pokrycia Lua nie są
+wstecznie przedstawiane jako kod użyty przez ten adapter.
+
+Wymagane strażniki pomiaru działają na obecnym kodzie. Łącznie 11/11 testów `test_native_coverage_mp01.py` oraz
+`test_coverage_batch.py` przeszło lokalnie. Obejmują odrzucenie niepełnego pomiaru, pustych trafień, nieznanego pliku
+produktu, zmienionych źródeł i pustej listy eksportów, a także scalanie wyników systemowych przez maksimum bez
+podwójnego liczenia, mapowanie strukturalne, idempotencję oraz oznaczenie pomiaru `focus` jako nieprzeznaczonego do
+publikacyjnego scalenia. Wcześniejsze lokalne dowody RED→GREEN tych kontroli pozostają opisane w §75 i kolejnych
+sekcjach; obecny przebieg jest kontrolą regresji, nie nowym dowodem RED.
+
+Powtarzalność natywnego raportu bazowego sprawdzono ponownie na zachowanym eksporcie LLVM dla źródeł `e138faf6`.
+`native_coverage.py` odtworzył dokładnie zapisany `native-report.json`: 626/748 linii, 111/128 funkcji i 543/946
+gałęzi dla 6 plików, wyłącznie z pomiarem Linux, `complete=false` oraz `coverageSha256`
+`7740ed4767b883cae1e2fa8e00ad37115b449a570b7ab11e9d601db779bccb74`. To jest poprawiony, powtarzalny punkt
+bazowy opisany w planie operacyjnym, a nie końcowy raport trzech systemów. Historyczny raport Lua MP-01 pozostaje
+niekompletny: 5859/7890 linii, 719/978 funkcji i 4088/8154 gałęzi. Aktualny raport publikacyjny Lua z §149 ma pełne
+8128/8128 linii, 999/999 funkcji i 8252/8252 gałęzi dla 35 plików; nie zastępuje on pomiaru natywnego.
+
+Ostatni warunek etapu potwierdzono dwoma niezależnymi, lokalnymi przebiegami centralnego adaptera na Node 24. Każdy
+zakończył się wynikiem 3/3 pliki i 5/5 testów dla `arkszept-mudlet-model-smoke`, `arkszept-mudlet-clock` oraz
+`arkszept-mudlet-mirror-sync`. Scenariusz modelu przechodzi parowanie, anulowanie, odrzucenie, akceptację, tekst,
+reakcje, usuwanie zdalne i lokalne, powtórzenie ramki, restart, zmianę postaci, upływ czasu, wygasanie TTL, utratę
+ramki, błąd transportu, późny błąd, restart podczas wysyłki i odwrócenie dostaw. Adapter uruchamia produkcyjne moduły
+Lua w izolowanych katalogach profili, korzysta z deterministycznego zegara, wspólnego transportu oraz kontrolowanych
+zdarzeń hosta i porównuje obserwacje z niezależnym modelem referencyjnym.
+
+Usunięcie etapu ujawniło sztywne oczekiwanie strażnika `tests/node/plan_mp.test.mjs`: pierwszy pełny przebieg Node 24
+zakończył się 71/72 z powodu oczekiwanej listy etapów 1–9. Zmieniony strażnik wymaga pozostałych, ciągłych etapów 2–9.
+Na zdalnym, dotychczasowym planie 1–9 nowy test dał lokalny RED z dokładnym rozjazdem listy; po usunięciu MP-01 przechodzi.
+Test i zmiana planu pozostają jedną partią. Nie obniżono żadnej kontroli mierzalności, dowodów ani warunków końcowych.
+Po korekcie wszystkie osiem szybkich bramek przeszło: higiena, XML, Lua 68/68, fixture 250/250, Node 24 72/72, Python
+90 testów z jednym planowanym pominięciem, metadane, dwa identyczne buildy oraz raport bez regresji z idempotencją 8/8.
+Dziesięć chronionych plików pozostało niezmienionych. Po dopisaniu wyniku bramki powtórzono na ostatecznych bajtach.
+
+Spełniony jest wynik MP-01: powtarzalne raporty bazowe, wiarygodne strażniki oraz działająca trzecia noga testów bez
+liczenia plików testowych, generowanych lub niedostarczonych jako produktu. Etap MP-01 usunięto z aktywnego planu;
+kolejnym aktywnym etapem jest MP-02. To zamknięcie nie oznacza pełnego pokrycia natywnego, scalenia Linux/Windows/macOS,
+parytetu całego produktu ani wykonania fizycznych F9B — te wymagania pozostają otwarte w MP-08 i MP-09. Nie zmieniono
+kodu produktu ani centralnego harnessu, nie uruchamiano pełnych macierzy natywnych lub przeglądarkowych i nie utworzono
+nowej wersji, tagu ani wydania.

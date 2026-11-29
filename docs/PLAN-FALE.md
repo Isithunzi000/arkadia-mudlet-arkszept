@@ -167,21 +167,6 @@ Poniższa lista jest punktem startowym testów, nie zastępuje macierzy wymagań
 
 ## 5. Etapy wykonania
 
-### MP-01 — wiarygodne pokrycie i adapter testowy
-
-- Najpierw wykazać lokalnie, że nowa kontrola odrzuca niepełny lub sfałszowany
-  raport pokrycia; dopiero potem dostarczyć implementację pomiaru.
-- Mierzyć osobno linie, funkcje i gałęzie dla każdego pliku. LuaCov/CLuaCov może
-  wspierać linie, ale funkcje i gałęzie wymagają sprawdzonej instrumentacji lub
-  równoważnego narzędzia.
-- Dla C/C++ zastosować source-based coverage i `llvm-cov` lub równoważne narzędzie;
-  przygotować scalanie raportów systemowych bez podwójnego liczenia wspólnych plików.
-- Dodać kontrolny manifest wyłączeń, sumy plików i zakaz raportu z nieznanym plikiem.
-- Dodać stabilny adapter uruchamiający produkcyjny Mudlet w modelu referencyjnym,
-  z deterministycznym zegarem, magazynem, transportem, procesami i zdarzeniami hosta.
-- Wynik: powtarzalny raport bazowy oraz działająca trzecia noga testów, bez zawyżania
-  wyniku przez pliki testowe, generowane lub niedostarczane.
-
 ### MP-02 — transport i wyniki operacji
 
 - Usunąć semantykę dostarczenia z echa i semantykę niepowodzenia z samego timeoutu.
