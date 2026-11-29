@@ -1169,9 +1169,94 @@ def instrument_source(rel, source, start_id=1):
             return None
         return pure_data_table(assigned_value)
 
+    def stable_constructor_before(expression, location):
+        """Zwraca niezmieniony konstruktor przypisany przed pętlą.
+
+        Do dowodu niepustosci wystarczy pierwszy element; pozostale pola nie
+        musza byc statycznymi danymi. Wywolania i zapisy po przypisaniu nadal
+        uniewazniaja dowod, dokladnie jak w stable_data_table_before.
+        """
+        if type(expression).__name__ == "Table":
+            return expression
+        key = expression_key(expression)
+        block = parents.get(id(location))
+        if key is None or type(block).__name__ != "Block":
+            return None
+        current_index = statement_index(block, location)
+        if current_index is None:
+            return None
+        for index in range(current_index - 1, -1, -1):
+            statement = block.body[index]
+            if type(statement).__name__ not in ("Assign", "LocalAssign"):
+                continue
+            if len(statement.targets) != 1 or len(statement.values) != 1:
+                continue
+            if expression_key(statement.targets[0]) != key:
+                continue
+            if type(statement.values[0]).__name__ != "Table":
+                return None
+            names = key_names(key)
+            between = block.body[index + 1:current_index]
+            if any(contains_call(item) or writes_name(item, name)
+                   for item in between for name in names):
+                return None
+            return statement.values[0]
+        return None
+
+    def exhaustive_nonempty_assignment_before(expression, location):
+        """Dowodzi niepustej listy przypisanej we wszystkich galeziach."""
+        key = expression_key(expression)
+        block = parents.get(id(location))
+        if key is None or type(block).__name__ != "Block":
+            return False
+        current_index = statement_index(block, location)
+        if current_index is None:
+            return False
+        for statement in reversed(block.body[:current_index]):
+            if type(statement).__name__ != "If":
+                if type(statement).__name__ not in ("Assign", "LocalAssign"):
+                    continue
+                # Zwykle przypisanie obsluguje stable_constructor_before.
+                return False
+            branches = []
+            current = statement
+            while type(current).__name__ in ("If", "ElseIf"):
+                branches.append(current.body)
+                alternative = current.orelse
+                if alternative is None:
+                    return False
+                if type(alternative).__name__ == "Block":
+                    branches.append(alternative)
+                    break
+                current = alternative
+            for branch in branches:
+                if block_exits(branch):
+                    continue
+                if len(branch.body) != 1:
+                    return False
+                assignment = branch.body[0]
+                if (type(assignment).__name__ not in ("Assign", "LocalAssign")
+                        or len(assignment.targets) != 1
+                        or len(assignment.values) != 1
+                        or expression_key(assignment.targets[0]) != key
+                        or type(assignment.values[0]).__name__ != "Table"
+                        or not constructor_has_first_item(assignment.values[0])):
+                    return False
+            return True
+        return False
+
     def constructor_has_first_item(table):
         positional = [field for field in table.fields if field.key is None]
-        return bool(positional) and type(positional[0].value).__name__ != "Nil"
+        if not positional:
+            return False
+        # W konstruktorze bezposrednim pierwszy element musi byc wartoscia,
+        # ktora po pomyslnym wykonaniu nie moze byc nil. W szczegolnosci false
+        # jest poprawnym, niepustym elementem ipairs, natomiast wynik wywolania
+        # moze byc nil i nie daje takiego dowodu.
+        return type(positional[0].value).__name__ in {
+            "String", "Number", "True", "False", "TrueExpr", "FalseExpr",
+            "Table", "AnonymousFunction", "Concat",
+        }
 
     def ipairs_argument(node):
         if assignments["ipairs"] or parameters["ipairs"]:
@@ -1236,11 +1321,18 @@ def instrument_source(rel, source, start_id=1):
         argument = ipairs_argument(node)
         if argument is None:
             return False
-        table = stable_data_table_before(argument, node)
+        if (type(argument).__name__ == "Table"
+                and constructor_has_first_item(argument)):
+            return True
+        table = stable_constructor_before(argument, node)
         if table is not None and constructor_has_first_item(table):
             return True
+        if exhaustive_nonempty_assignment_before(argument, node):
+            return True
         return (enclosing_ipairs_element_field(argument, node)
-                or guarded_nonempty_ipairs(argument, node))
+                or guarded_nonempty_ipairs(argument, node)
+                or nonempty_parameter_from_calls(argument, node)
+                or provably_filled_before(argument, node))
 
     def mentions_name(node, names):
         if isinstance(node, list):
@@ -1335,11 +1427,691 @@ def instrument_source(rel, source, start_id=1):
                 return True
         return False
 
+    def enclosing_length_guard(expression, location):
+        """Sprawdza dodatnia dlugosc listy w bloku otaczajacym wywolanie."""
+        key = expression_key(expression)
+        block = parents.get(id(location))
+        if key is None or type(block).__name__ != "Block":
+            return False
+        current_index = statement_index(block, location)
+        if current_index is None:
+            return False
+        parent = parents.get(id(block))
+        if type(parent).__name__ not in ("If", "ElseIf") or parent.body is not block:
+            return False
+        tests = []
+        pending = [parent.test]
+        while pending:
+            test = pending.pop()
+            if type(test).__name__ == "AndLoOp":
+                pending.extend((test.left, test.right))
+            else:
+                tests.append(test)
+        for test in tests:
+            minimum = None
+            if type(test).__name__ == "GreaterThanOp":
+                minimum = 0
+            elif type(test).__name__ == "GreaterOrEqThanOp":
+                minimum = 1
+            if (minimum is not None and type(test.left).__name__ == "ULengthOP"
+                    and expression_key(test.left.operand) == key
+                    and constant_number(test.right) is not None
+                    and constant_number(test.right) >= minimum
+                    and preserves_nonempty(block.body[:current_index], key)):
+                return True
+        return False
+
+    def nonempty_call_argument(expression, location):
+        if type(expression).__name__ == "Table" and constructor_has_first_item(expression):
+            return True
+        table = stable_constructor_before(expression, location)
+        if table is not None and constructor_has_first_item(table):
+            return True
+        return (enclosing_length_guard(expression, location)
+                or guarded_nonempty_ipairs(expression, location))
+
+    def nonempty_parameter_from_calls(expression, location):
+        """Przenosi dowod #arg > 0 ze wszystkich wywolan funkcji lokalnej."""
+        if type(expression).__name__ != "Name":
+            return False
+        owner = owner_function(location)
+        if type(owner).__name__ != "LocalFunction" or type(owner.name).__name__ != "Name":
+            return False
+        parameter = expression.id
+        try:
+            position = next(index for index, argument in enumerate(owner.args)
+                            if type(argument).__name__ == "Name"
+                            and argument.id == parameter)
+        except StopIteration:
+            return False
+        name = owner.name.id
+        if assignments[name] != 1:
+            return False
+        calls = []
+
+        def scan(current):
+            if isinstance(current, list):
+                for item in current:
+                    scan(item)
+                return
+            if not isinstance(current, Node):
+                return
+            if (type(current).__name__ == "Call"
+                    and type(current.func).__name__ == "Name"
+                    and current.func.id == name):
+                calls.append(current)
+            for key, value in current.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    scan(value)
+
+        scan(tree)
+        return bool(calls) and all(len(call.args) > position
+                                   and nonempty_call_argument(call.args[position], call)
+                                   for call in calls)
+
+    def nonnil_appended_value(node, location):
+        name = type(node).__name__
+        if name in {
+                "String", "Number", "True", "False", "TrueExpr", "FalseExpr",
+                "Table", "AnonymousFunction", "Concat", "AddOp", "SubOp",
+                "MultOp", "DivOp", "ModOp", "ULengthOP", "EqToOp",
+                "NotEqToOp", "LessThanOp", "LessOrEqThanOp", "GreaterThanOp",
+                "GreaterOrEqThanOp", "ULNotOp"}:
+            return True
+        if name == "UMinusOp":
+            return nonnil_appended_value(node.operand, location)
+        bounds = number_range(node, ranges_before(location), location)
+        return bounds != (None, None)
+
+    def appends_one(statement, key):
+        if type(statement).__name__ not in ("Assign", "LocalAssign"):
+            return False
+        if len(statement.targets) != 1 or len(statement.values) != 1:
+            return False
+        target = statement.targets[0]
+        if (type(target).__name__ != "Index"
+                or expression_key(target.value) != key
+                or type(target.idx).__name__ != "AddOp"
+                or type(target.idx.left).__name__ != "ULengthOP"
+                or expression_key(target.idx.left.operand) != key
+                or constant_number(target.idx.right) != 1):
+            return False
+        return nonnil_appended_value(statement.values[0], statement)
+
+    def block_guarantees_append(block, key):
+        return any(statement_guarantees_append(statement, key)
+                   for statement in block.body)
+
+    def statement_guarantees_append(statement, key):
+        if appends_one(statement, key):
+            return True
+        name = type(statement).__name__
+        if name == "Forin":
+            return (provably_nonempty_ipairs(statement)
+                    and block_guarantees_append(statement.body, key))
+        if name == "Fornum":
+            return ((provably_nonempty_fornum(statement)
+                     or provably_nonempty_window(statement))
+                    and block_guarantees_append(statement.body, key))
+        return False
+
+    def provably_filled_before(expression, location):
+        """Dowodzi niepustosci po gwarantowanym zapisie t[#t + 1] = v."""
+        key = expression_key(expression)
+        owner = owner_function(location)
+        root = owner.body if owner is not None else tree.body
+        if key is None:
+            return False
+        child = location
+        while id(child) in parents and parents[id(child)] is not root:
+            child = parents[id(child)]
+        if parents.get(id(child)) is not root:
+            return False
+        current_index = statement_index(root, child)
+        if current_index is None:
+            return False
+        for index in range(current_index - 1, -1, -1):
+            statement = root.body[index]
+            if statement_guarantees_append(statement, key) and preserves_nonempty(
+                    root.body[index + 1:current_index], key):
+                return True
+        return False
+
     def provably_falsy(node):
         name = type(node).__name__
         if name in ("Nil", "FalseExpr"):
             return True
         return name == "AndLoOp" and (provably_falsy(node.left) or provably_falsy(node.right))
+
+    named_functions = defaultdict(list)
+    named_calls = defaultdict(list)
+
+    def collect_functions_and_calls(node):
+        if isinstance(node, list):
+            for item in node:
+                collect_functions_and_calls(item)
+            return
+        if not isinstance(node, Node):
+            return
+        name = type(node).__name__
+        if (name in ("Function", "LocalFunction")
+                and type(node.name).__name__ == "Name"):
+            named_functions[node.name.id].append(node)
+        if name == "Call" and type(node.func).__name__ == "Name":
+            named_calls[node.func.id].append(node)
+        for key, value in node.__dict__.items():
+            if key not in ("_first_token", "_last_token", "comments") \
+                    and isinstance(value, (list, Node)):
+                collect_functions_and_calls(value)
+
+    collect_functions_and_calls(tree)
+
+    def function_escapes(name, declaration):
+        """Wykrywa alias, eksport lub przekazanie funkcji jako wartosci."""
+        allowed = {id(declaration.name)}
+        allowed.update(id(call.func) for call in named_calls.get(name, []))
+        escaped = [False]
+
+        def scan(node):
+            if isinstance(node, list):
+                for item in node:
+                    scan(item)
+                return
+            if not isinstance(node, Node):
+                return
+            if type(node).__name__ == "Name" and node.id == name and id(node) not in allowed:
+                escaped[0] = True
+                return
+            for key, value in node.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    scan(value)
+
+        scan(tree)
+        return escaped[0]
+
+    escaping_functions = {
+        name for name, declarations in named_functions.items()
+        if len(declarations) == 1 and function_escapes(name, declarations[0])
+    }
+
+    def simple_truthy(node, known_returns):
+        name = type(node).__name__
+        if name in ("String", "Number", "True", "TrueExpr", "Table",
+                    "AnonymousFunction", "Concat"):
+            return True
+        if name == "OrLoOp":
+            return (simple_truthy(node.left, known_returns)
+                    or simple_truthy(node.right, known_returns))
+        if name == "AndLoOp":
+            return (simple_truthy(node.left, known_returns)
+                    and simple_truthy(node.right, known_returns))
+        return (name == "Call" and type(node.func).__name__ == "Name"
+                and node.func.id in known_returns)
+
+    truthy_return_functions = set()
+    for _ in range(len(named_functions) + 1):
+        changed = False
+        for name, declarations in named_functions.items():
+            if name in truthy_return_functions or len(declarations) != 1:
+                continue
+            body = declarations[0].body.body
+            if (len(body) == 1 and type(body[0]).__name__ == "Return"
+                    and len(body[0].values) == 1
+                    and simple_truthy(body[0].values[0], truthy_return_functions)):
+                truthy_return_functions.add(name)
+                changed = True
+        if not changed:
+            break
+
+    def known_truthy_call(node):
+        if type(node).__name__ != "Call":
+            return False
+        if type(node.func).__name__ == "Name":
+            return node.func.id in truthy_return_functions or node.func.id == "tostring"
+        key = expression_key(node.func)
+        known = {
+            ("index", ("name", "os"), ("name", "time")),
+            ("index", ("name", "string"), ("name", "format")),
+            ("index", ("name", "string"), ("name", "gsub")),
+            ("index", ("name", "string"), ("name", "sub")),
+            ("index", ("name", "math"), ("name", "max")),
+            ("index", ("name", "math"), ("name", "min")),
+            ("index", ("name", "math"), ("name", "floor")),
+            ("index", ("name", "math"), ("name", "ceil")),
+        }
+        return key in known
+
+    def truthy_expr(node, facts):
+        if simple_truthy(node, truthy_return_functions) or known_truthy_call(node):
+            return True
+        key = expression_key(node)
+        if key is not None and key in facts:
+            return True
+        name = type(node).__name__
+        if name == "NotEqToOp":
+            if type(node.left).__name__ == "Nil":
+                return truthy_expr(node.right, facts)
+            if type(node.right).__name__ == "Nil":
+                return truthy_expr(node.left, facts)
+        return False
+
+    def function_scope_facts(owner):
+        local_names = {argument.id for argument in owner.args
+                       if type(argument).__name__ == "Name"}
+        external_keys = set()
+
+        def scan(node):
+            if isinstance(node, list):
+                for item in node:
+                    scan(item)
+                return
+            if not isinstance(node, Node):
+                return
+            name = type(node).__name__
+            if name in ("Function", "LocalFunction", "AnonymousFunction"):
+                if name == "LocalFunction" and type(node.name).__name__ == "Name":
+                    local_names.add(node.name.id)
+                return
+            targets = []
+            if name in ("Assign", "LocalAssign"):
+                targets = node.targets
+            elif name == "Fornum":
+                targets = [node.target]
+            elif name == "Forin":
+                targets = node.targets
+            for target in targets:
+                if type(target).__name__ == "Name":
+                    local_names.add(target.id)
+            if name == "Index":
+                key = expression_key(node)
+                if key is not None:
+                    external_keys.add(key)
+            for key, value in node.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    scan(value)
+
+        scan(owner.body)
+        return local_names, {
+            key for key in external_keys
+            if key_names(key) and not (key_names(key) & local_names)
+        }
+
+    scope_facts = {}
+    for declarations in named_functions.values():
+        for declaration in declarations:
+            scope_facts[id(declaration)] = function_scope_facts(declaration)
+
+    entry_truthy = defaultdict(set)
+    flow_cache = {}
+
+    def flow_truthy_before(location):
+        cached = flow_cache.get(id(location))
+        if cached is not None:
+            return cached
+        owner = owner_function(location)
+        facts = set(entry_truthy.get(id(owner), ()))
+        aliases = {}
+
+        def add_fact(key):
+            pending = [key]
+            while pending:
+                current = pending.pop()
+                if current is None or current in facts:
+                    continue
+                facts.add(current)
+                if current in aliases:
+                    pending.append(aliases[current])
+
+        def clear_name(name):
+            pending = [name]
+            visited = set()
+            while pending:
+                current = pending.pop()
+                if current in visited:
+                    continue
+                visited.add(current)
+                for fact in list(facts):
+                    if depends_on(fact, current):
+                        facts.discard(fact)
+                for target in list(aliases):
+                    source = aliases[target]
+                    if depends_on(target, current) or depends_on(source, current):
+                        del aliases[target]
+                        facts.discard(target)
+                        if target[0] == "name":
+                            pending.append(target[1])
+
+        def invalidate_nested_writes(statement):
+            names = set()
+            for key in list(facts) + list(aliases) + list(aliases.values()):
+                names.update(key_names(key))
+            for name in names:
+                if writes_name(statement, name):
+                    clear_name(name)
+
+        def assign(statement):
+            targets = statement.targets
+            values = statement.values
+            for target in targets:
+                if type(target).__name__ == "Name":
+                    clear_name(target.id)
+                else:
+                    facts.discard(expression_key(target))
+            if len(targets) == len(values):
+                for target, value in zip(targets, values):
+                    key = expression_key(target)
+                    if key is None:
+                        continue
+                    if truthy_expr(value, facts):
+                        add_fact(key)
+                    source_key = expression_key(value)
+                    if (type(target).__name__ == "Name" and source_key is not None
+                            and type(value).__name__ in ("Name", "Index")):
+                        aliases[key] = source_key
+
+        def condition(test, positive):
+            name = type(test).__name__
+            if name == "AndLoOp" and positive:
+                condition(test.left, True)
+                condition(test.right, True)
+                return
+            if name == "OrLoOp" and not positive:
+                condition(test.left, False)
+                condition(test.right, False)
+                return
+            if name == "ULNotOp":
+                key = expression_key(test.operand)
+                if positive:
+                    facts.discard(key)
+                else:
+                    add_fact(key)
+                return
+            key = expression_key(test)
+            if key is None:
+                return
+            if positive:
+                add_fact(key)
+            else:
+                facts.discard(key)
+
+        chain = []
+        current = location
+        while id(current) in parents:
+            parent = parents[id(current)]
+            chain.append((parent, current))
+            current = parent
+        started = owner is None
+        for parent, child in reversed(chain):
+            if not started:
+                if parent is not owner.body:
+                    continue
+                # Inicjalizacja modulu wykonuje sie przed wywolaniem funkcji.
+                # Nie wolno nadpisywac faktow wejsciowych instrukcjami spoza
+                # biezacej funkcji; zaczynamy od jej wlasnego bloku.
+                started = True
+            name = type(parent).__name__
+            if name == "Block":
+                for statement in parent.body:
+                    if statement is child:
+                        break
+                    statement_name = type(statement).__name__
+                    if statement_name in ("Assign", "LocalAssign"):
+                        assign(statement)
+                    elif statement_name == "If" and statement.orelse is None \
+                            and block_exits(statement.body):
+                        condition(statement.test, False)
+                    else:
+                        # Petla lub rozgalezienie moglo wykonac zapis przed
+                        # biezacym miejscem. Zachowujemy tylko fakty i aliasy
+                        # niezalezne od wszystkich nazw zapisanych w instrukcji.
+                        invalidate_nested_writes(statement)
+            elif name in ("If", "ElseIf", "While") and child is parent.body:
+                condition(parent.test, True)
+        flow_cache[id(location)] = facts
+        return facts
+
+    def normalized_truthy_before(node, location):
+        key = expression_key(node)
+        if key is None:
+            return False
+        current = location
+        while id(current) in parents:
+            parent = parents[id(current)]
+            if type(parent).__name__ == "If" and parent.body is current:
+                condition_key = expression_key(parent.test)
+                block = parents.get(id(parent))
+                if condition_key is not None and type(block).__name__ == "Block":
+                    current_index = statement_index(block, parent)
+                    for index in range(current_index - 1, -1, -1):
+                        candidate = block.body[index]
+                        if type(candidate).__name__ != "If":
+                            continue
+                        test = candidate.test
+                        alternative = candidate.orelse
+                        if (type(test).__name__ != "AndLoOp"
+                                or expression_key(test.left) != condition_key
+                                or type(test.right).__name__ != "ULNotOp"
+                                or expression_key(test.right.operand) != key
+                                or len(candidate.body.body) != 1
+                                or type(alternative).__name__ != "ElseIf"
+                                or type(alternative.test).__name__ != "ULNotOp"
+                                or expression_key(alternative.test.operand) != condition_key
+                                or alternative.orelse is not None
+                                or len(alternative.body.body) != 1):
+                            continue
+                        first = candidate.body.body[0]
+                        second = alternative.body.body[0]
+                        if (type(first).__name__ not in ("Assign", "LocalAssign")
+                                or len(first.targets) != 1 or len(first.values) != 1
+                                or expression_key(first.targets[0]) != key
+                                or not truthy_expr(first.values[0], flow_truthy_before(first))
+                                or type(second).__name__ not in ("Assign", "LocalAssign")
+                                or len(second.targets) != 1 or len(second.values) != 1
+                                or expression_key(second.targets[0]) != key
+                                or type(second.values[0]).__name__ != "Nil"):
+                            continue
+                        names = key_names(key)
+                        between = block.body[index + 1:current_index]
+                        if not any(writes_name(statement, name)
+                                   or call_receives_names(statement, names)
+                                   for statement in between for name in names):
+                            return True
+            current = parent
+        return False
+
+    def provably_truthy_at(node, location):
+        return (truthy_expr(node, flow_truthy_before(location))
+                or normalized_truthy_before(node, location)
+                or tracked_pairs_truthy(node, location))
+
+    def tracked_pairs_truthy(node, location):
+        """Dowodzi rejestr[k] dla kluczy zbioru utworzonego z rejestrem."""
+        if (type(node).__name__ != "Index"
+                or type(node.value).__name__ != "Name"
+                or type(node.idx).__name__ != "Name"):
+            return False
+        registry_key = expression_key(node.value)
+        key_name = node.idx.id
+        current = location
+        outer = None
+        while id(current) in parents:
+            current = parents[id(current)]
+            if type(current).__name__ in ("Function", "LocalFunction", "AnonymousFunction"):
+                return False
+            if (type(current).__name__ == "Forin"
+                    and len(current.targets) == 1
+                    and type(current.targets[0]).__name__ == "Name"
+                    and current.targets[0].id == key_name):
+                outer = current
+                break
+        if outer is None or assignments["pairs"] or parameters["pairs"]:
+            return False
+        if len(outer.iter) != 1 or type(outer.iter[0]).__name__ != "Call":
+            return False
+        call = outer.iter[0]
+        if (type(call.func).__name__ != "Name" or call.func.id != "pairs"
+                or len(call.args) != 1):
+            return False
+        source = call.args[0]
+        if (type(source).__name__ == "OrLoOp"
+                and type(source.right).__name__ == "Table"
+                and not source.right.fields):
+            source = source.left
+        source_key = expression_key(source)
+        source_root = source.value if type(source).__name__ == "Index" else None
+        if source_key is None or type(source_root).__name__ != "Name":
+            return False
+        source_root_key = expression_key(source_root)
+        source_root_name = source_root.id
+        registry_name = node.value.id
+
+        def single_assignment(statement):
+            if (type(statement).__name__ in ("Assign", "LocalAssign")
+                    and len(statement.targets) == 1 and len(statement.values) == 1):
+                return statement.targets[0], statement.values[0]
+            return None, None
+
+        def empty_reset(statement, name):
+            target, value = single_assignment(statement)
+            return (type(target).__name__ == "Name" and target.id == name
+                    and type(value).__name__ == "Table" and not value.fields)
+
+        def paired_reset(statement, name, other):
+            block = parents.get(id(statement))
+            if type(block).__name__ != "Block":
+                return False
+            index = statement_index(block, statement)
+            neighbours = []
+            if index > 0:
+                neighbours.append(block.body[index - 1])
+            if index + 1 < len(block.body):
+                neighbours.append(block.body[index + 1])
+            return any(empty_reset(candidate, other) for candidate in neighbours)
+
+        statements = []
+
+        def scan(current):
+            if isinstance(current, list):
+                for item in current:
+                    scan(item)
+                return
+            if not isinstance(current, Node):
+                return
+            if type(current).__name__ in ("Assign", "LocalAssign"):
+                statements.append(current)
+            for key, value in current.__dict__.items():
+                if key not in ("_first_token", "_last_token", "comments") \
+                        and isinstance(value, (list, Node)):
+                    scan(value)
+
+        scan(tree)
+        for statement in statements:
+            for target, value in zip(statement.targets, statement.values):
+                target_key = expression_key(target)
+                names = key_names(target_key)
+                if registry_name not in names and source_root_name not in names:
+                    continue
+                if type(target).__name__ == "Name":
+                    if target.id == registry_name:
+                        if not empty_reset(statement, registry_name) or not paired_reset(
+                                statement, registry_name, source_root_name):
+                            return False
+                    # Reset calego zbioru kluczy jest bezpieczny: pusty pairs
+                    # nie wykonuje ciala, a pozniejsze dodania ponownie wymagaja
+                    # prawdziwego wpisu w rejestrze.
+                    continue
+                if target_key == source_key:
+                    if type(value).__name__ == "Table" and not value.fields:
+                        continue
+                    if (type(value).__name__ == "OrLoOp"
+                            and expression_key(value.left) == source_key
+                            and type(value.right).__name__ == "Table"
+                            and not value.right.fields):
+                        continue
+                    return False
+                if (type(target).__name__ == "Index"
+                        and expression_key(target.value) == registry_key):
+                    if not simple_truthy(value, truthy_return_functions):
+                        return False
+                    continue
+                if (type(target).__name__ == "Index"
+                        and expression_key(target.value) == source_key):
+                    if not simple_truthy(value, truthy_return_functions):
+                        return False
+                    block = parents.get(id(statement))
+                    index = statement_index(block, statement) if type(block).__name__ == "Block" else None
+                    if index is None:
+                        return False
+                    found = False
+                    for previous_index in range(index - 1, -1, -1):
+                        previous = block.body[previous_index]
+                        previous_target, previous_value = single_assignment(previous)
+                        if (type(previous_target).__name__ == "Index"
+                                and expression_key(previous_target.value) == registry_key
+                                and expression_key(previous_target.idx) == expression_key(target.idx)
+                                and simple_truthy(previous_value, truthy_return_functions)):
+                            between = block.body[previous_index + 1:index]
+                            if any(writes_name(item, registry_name)
+                                   or call_receives_names(item, {registry_name})
+                                   for item in between):
+                                return False
+                            found = True
+                            break
+                    if not found:
+                        return False
+                    continue
+                return False
+        return True
+
+    def provably_falsy_at(node, location):
+        if provably_falsy(node):
+            return True
+        facts = flow_truthy_before(location)
+        name = type(node).__name__
+        if name == "ULNotOp":
+            return provably_truthy_at(node.operand, location)
+        if name == "EqToOp":
+            if type(node.left).__name__ == "Nil":
+                return truthy_expr(node.right, facts)
+            if type(node.right).__name__ == "Nil":
+                return truthy_expr(node.left, facts)
+        return False
+
+    for _ in range(len(named_functions) + 1):
+        changed = False
+        flow_cache.clear()
+        for name, declarations in named_functions.items():
+            if len(declarations) != 1:
+                continue
+            declaration = declarations[0]
+            if name in escaping_functions:
+                continue
+            calls = named_calls.get(name, [])
+            if not calls:
+                continue
+            target_facts = entry_truthy[id(declaration)]
+            for position, argument in enumerate(declaration.args):
+                if type(argument).__name__ != "Name":
+                    continue
+                key = expression_key(argument)
+                if key not in target_facts and all(
+                        len(call.args) > position
+                        and provably_truthy_at(call.args[position], call)
+                        for call in calls):
+                    target_facts.add(key)
+                    changed = True
+            _, external_keys = scope_facts[id(declaration)]
+            for key in external_keys:
+                if key not in target_facts and all(
+                        key in flow_truthy_before(call) for call in calls):
+                    target_facts.add(key)
+                    changed = True
+        if not changed:
+            break
+    flow_cache.clear()
 
     def visit(node, logic_depth=0):
         if node is None:
@@ -1376,13 +2148,15 @@ def instrument_source(rel, source, start_id=1):
             insert(block_start(node.body), 20, f'__cov_function({site["id"]});')
 
         if name in ("If", "ElseIf", "While", "Repeat"):
-            false_only = name == "If" and provably_false_condition(node.test)
-            true_only = name == "While" and type(node.test).__name__ == "TrueExpr"
+            false_only = name == "If" and (provably_false_condition(node.test)
+                                           or provably_falsy_at(node.test, node))
+            true_only = ((name == "While" and type(node.test).__name__ == "TrueExpr")
+                         or provably_truthy_at(node.test, node))
             outcomes = (["false"] if false_only else ["true"] if true_only
                         else ["true", "false"])
             site = add_site("branch", node._first_token.line, outcomes, "condition")
             helper = ("__cov_cond_false" if false_only else
-                      "__cov_logic_evaluated" if true_only else "__cov_cond")
+                      "__cov_cond_true" if true_only else "__cov_cond")
             insert(token_start(node.test), 100, f'{helper}({site["id"]},(')
             insert(node.test._last_token.stop + 1, 1000, '))')
 
@@ -1403,18 +2177,29 @@ def instrument_source(rel, source, start_id=1):
         is_logic = name in ("AndLoOp", "OrLoOp")
         if is_logic:
             logic = "and" if name == "AndLoOp" else "or"
-            always_evaluated = logic == "or" and provably_falsy(node.left)
-            outcomes = ["evaluated"] if always_evaluated else ["short-circuit", "evaluated"]
+            left_truthy = provably_truthy_at(node.left, node)
+            left_falsy = provably_falsy_at(node.left, node)
+            always_evaluated = ((logic == "or" and left_falsy)
+                                or (logic == "and" and left_truthy))
+            always_short = logic == "or" and left_truthy
+            outcomes = (["evaluated"] if always_evaluated else
+                        ["short-circuit"] if always_short else
+                        ["short-circuit", "evaluated"])
             site = add_site("branch", node._first_token.line, outcomes, "logic", logic)
             prefix_order = 200 + logic_depth
             suffix_order = 900 - logic_depth
-            if not always_evaluated:
+            if always_short:
                 insert(token_start(node.left), prefix_order,
-                       f'__cov_logic_left({site["id"]},{"true" if logic == "and" else "false"},(')
+                       f'__cov_logic_short_circuit({site["id"]},(')
                 insert(node.left._last_token.stop + 1, suffix_order, '))')
-            helper = "__cov_logic_evaluated" if always_evaluated else "__cov_logic_right"
-            insert(token_start(node.right), prefix_order, f'{helper}({site["id"]},(')
-            insert(node.right._last_token.stop + 1, suffix_order, '))')
+            else:
+                if not always_evaluated:
+                    insert(token_start(node.left), prefix_order,
+                           f'__cov_logic_left({site["id"]},{"true" if logic == "and" else "false"},(')
+                    insert(node.left._last_token.stop + 1, suffix_order, '))')
+                helper = "__cov_logic_evaluated" if always_evaluated else "__cov_logic_right"
+                insert(token_start(node.right), prefix_order, f'{helper}({site["id"]},(')
+                insert(node.right._last_token.stop + 1, suffix_order, '))')
 
         child_depth = logic_depth + 1 if is_logic else logic_depth
         for key, value in node.__dict__.items():
@@ -1487,7 +2272,8 @@ def static_index(static, manifest=None):
                 raise CoverageError(f"nieznany rodzaj pomiaru: {site.get('kind')}")
             outcomes = site.get("outcomes")
             expected_count = (1 if site["kind"] in ("line", "function")
-                              or outcomes in (["taken"], ["true"], ["false"], ["evaluated"]) else 2)
+                              or outcomes in (["taken"], ["true"], ["false"],
+                                              ["evaluated"], ["short-circuit"]) else 2)
             if not isinstance(outcomes, list) or len(outcomes) != expected_count:
                 raise CoverageError(f"nieprawidłowe wyniki miejsca: {site_id}")
             index[site_id] = (record, site)

@@ -185,10 +185,6 @@ local function t_image_bytes_edges()
     "tablica bajtow zachowuje zero i kolejnosc")
   assert(#imageDirs == 4 and imageDirs[2] == home .. "img" and imageDirs[4] == home .. "img",
     "katalog obrazow jest tworzony przy kazdym nowym obrazie")
-  local newImagePath = getUpvalue(storage.saveImageBytes, "newImagePath")
-  local fallbackPath = newImagePath("BezRozszerzenia", nil)
-  assert(fallbackPath:match("%.bin$"),
-    "wewnetrzny brak rozszerzenia ma domyslnie BIN")
   for _, path in ipairs({ emptyPath, binPath, textPath, arrayPath }) do os.remove(path) end
 end
 

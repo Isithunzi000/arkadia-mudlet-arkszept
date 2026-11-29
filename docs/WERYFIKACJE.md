@@ -6584,3 +6584,94 @@ identyczny z zachowanym pierwszym, inspekcja i kontrola raportu przeszły, a chr
 Po dopisaniu tego akapitu wszystkie osiem bramek uruchomiono ponownie na ostatecznych bajtach dokumentacji. Nie
 uruchamiano lokalnych pełnych macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie
 dowodzi 100% pokrycia lub parytetu całego produktu. Nie utworzono nowej wersji, tagu ani wydania.
+
+
+## §149 — Pełne pokrycie natywnego interfejsu (2026-11-29)
+
+Partia domyka `src/arkszept/host.lua` oraz pomiar wszystkich 35 wymaganych plików Lua. Jedyną zmianą produktu jest
+usunięcie osieroconego identyfikatora `pttKeyId` i jego nieosiągalnej gałęzi w `teardown`. Strażnik strukturalny
+najpierw dał lokalny RED z podpisem `osierocony identyfikator pttKeyId nadal istnieje`, a po usunięciu martwego kodu
+przeszedł z RC=0. Produkt ma 2394 linie, 89621 B i SHA-256
+`d3e2da8775b2971962cc2023a8d6560c86aa1d816a361ba61372c1629d723b88`. Nie zmieniono komunikacji ani publicznego API
+w celu uzyskania pokrycia.
+
+`tests/lua/test_host_zz_boundaries.lua` ma 2083 linie, 40 grup i SHA-256
+`221324827f7c19edfad87e1999cc40e55496ecc2048723fbca6e34aed4c4ef56`. Testy obejmują rzeczywisty binding UI,
+widgety, zdarzenia, klawiaturę, historię, kompozer, VoS, rozmowę, TTL, formularze, siatkę i sumy kontrolne.
+Wszystkie 22 początkowo brakujące wyniki objęto testami wykonawczymi albo odtwarzalnymi dowodami strukturalnymi.
+Funkcji przypisanej do `M._iconPath` nie ograniczono na podstawie samych wywołań wewnętrznych: oba operatory `or`
+w liniach 126–127 zachowują wyniki `short-circuit` i `evaluated`. Ostatni roboczy `focus-14` zakończył się RC=0,
+40/40 grup i wynikiem 1404/1404 linii, 185/185 funkcji oraz 1493/1493 gałęzi. Jego `rawReportSha256` to
+`666ce42a01d423b49c20bde75aeb3ffc8a949e2376db221a5a6ec826d846cc33`; jako pomiar `focus` ma
+`mergeEligible=false` i nie był materiałem publikacyjnego scalenia.
+
+Instrumentator otrzymał m.in. dowody niepustych konstruktorów bezpośrednich, nazwanych i rozgałęzionych, strażników
+długości, gwarantowanego zapełniania `sums`, przepływu prawdziwości, normalizacji nagrywania oraz rejestrów
+`created`/`zoneNames`. Funkcje eksportowane, aliasowane lub przekazywane jako wartość nie dostają interproceduralnych
+faktów o wszystkich wywołaniach. Wykonywalne helpery jednowynikowych dowodów zgłaszają błąd przy ich naruszeniu.
+Walidator akceptuje poprawny jednowynikowy `short-circuit` po osobnym lokalnym RED→GREEN.
+
+Pierwszy pełny pomiar publikacyjny `full-publication` odrzucono: zakończył się RC=1 i wynikiem 62/68 Lua, bez
+zatwierdzonego raportu i bez scalenia. Nieinstrumentowany produkt przechodził 68/68. Trzy błędy wskazywały warunek
+`allGone` w `logic.lua`; analizator zachowywał fakt sprzed pętli mimo zagnieżdżonego zapisu. Nowy test najpierw dał
+lokalny RED: oczekiwano `[["true", "false"]]`, otrzymano `[["true"]]` z podpisem
+`zapis w pomiedzy petla uniewaznia wczesniejszy fakt prawdziwosci`. Osobny RED aliasu dał ten sam rozjazd i podpis
+`zapis w pomiedzy petla uniewaznia takze alias prawdziwosci`. Poprawka unieważnia fakty i aliasy zależne od nazw
+zapisywanych przez każdą pomijaną instrukcję, w tym pętle i rozgałęzienia. Oba testy oraz pełny zestaw analizatora
+24/24 przeszły po poprawce. `scripts/lua_coverage.py` ma 114541 B i SHA-256
+`0712ca91147823d647680972b123b919da4054044fcc1ce90513f27ec8816d32`.
+`scripts/lua_coverage_runtime.lua` ma 6309 B i SHA-256
+`2c6a55ed5d5365f8bbc8230f2d6d542d324acf62d86272222320ea38a98b1569`. W manifeście zaktualizowano wpis analizatora;
+`docs/PRODUKCJA-MP.json` ma SHA-256 `ac85e5baa3d8f101aad3b193422fdb41129e1f1f0a1b83ab65623fdd7455cf30`.
+
+Dwa pozostałe rodzaje błędów były wywołaniami lokalnych helperów przez `debug.getupvalue` w stanach sprzecznych
+z produkcyjnymi invariantami. W `test_storage.lua` usunięto `newImagePath(..., nil)`; publiczny scenariusz
+nieznanego formatu i ścieżki `.bin` pozostał. Fokus przed korektą dał RED `dowod skrocenia operatora or zostal
+naruszony: 6530`, a po niej RC=0 oraz 140/140 linii, 27/27 funkcji i 124/124 gałęzi samego fokusu. W teście UI
+usunięto bezpośrednie `mcLabel()` bez kontaktu, pozostawiając publiczny `renderDoBtn()`. Następne fokusy ujawniły
+`startVosRecording(nil)` i `finishVosRecording(nil)`; produkt zawsze przekazuje odpowiednio tabelę i jawny powód.
+Test otrzymał `{}` oraz `"stop"`. Kolejne RED miały podpisy naruszeń 8216, 8704 i 8731, a końcowy fokus UI RC=0.
+`tests/lua/test_storage.lua` ma SHA-256 `7b1aefecf6ec5ab9498a1d47a14830ad4fd13c07bebb7329309f5767507cdc3c`,
+a `tests/lua/test_ui_zz_branch_boundaries.lua` ma SHA-256
+`7b3c327ead1bdc01bf350f53413dce8450a0775c3829ca062005257cf83419c4`. `test_ios_receiver.lua` nie zmieniono:
+po poprawce analizatora osobny instrumentowany fokus przeszedł 14/14 grup, w tym błąd callbacku, z wynikiem
+58/58 linii, 6/6 funkcji i 56/56 gałęzi. Dawnego błędu nie przypisano bez dowodu ani nie „naprawiono” zmianą testu.
+
+Kontrolne mutacje partii objęły 21/21 wcześniejszych zmian produktu, analizatora, walidatora i runtime; podsumowanie
+ma SHA-256 `ee875d0d74d2e59768c5cf9d63476feac190ff5be148837626afa8094cafe197`. Dodano osobno dwie mutacje
+zapisów zagnieżdżonych i aliasów. Obie końcowe mutacje miały RC=1, właściwy podpis, bazy 0/0 i bajtowe przywrócenie;
+podsumowanie 2/2 ma SHA-256 `81ee46420870284e0368ff9fa4d8bb5c2f98667d92e97434102e8e13f0e2a506`. Dwie próby
+mutacji aliasu były redundantne i zostały zaakceptowane przez test, więc odrzucono je jako dowody i zastąpiono
+mutacją warunku zależności od źródła. Nie ma zaliczonego mutanta przetrwałego ani ręcznej zmiany liczników.
+
+Po pierwszym odrzuconym pomiarze uruchomiono `full-publication-v2`, ale przerwano go przed raportem z powodu
+błędnego wywołania bez `--expected-hit-files 3`; domyślny próg 2 nie odpowiadał kontraktowi publikacyjnemu. Nie ma
+jego zatwierdzonego podsumowania ani raportu i nie scalono żadnych jego danych. Poprawny `full-publication-v3`
+zakończył się RC=0: 68/68 Lua, 250/250 fixture w 9 plikach, SAS 1/1 i trzy kompletne pliki liczników. Ma
+`staticSha256` `0d7d66a0af6ffc3431669bfdef3882e1d9a59586a5dd7694e3708243d02763bb`, `measuredHitsSha256`
+`69230c9d6129f4048eab4ed88dd5e47891b6ca571a366ba1eba5a7d28214b21b` i `rawReportSha256`
+`313ce19dbcf35f7a91ff54290136fe6c13c6da7f7cfb99d6f0b73f9bf7ca3c09`. Surowy raport ma 8128/8128 linii,
+999/999 funkcji i 8252/8252 gałęzi oraz 35/35 plików z pełnymi trzema metrykami. Osobna walidacja zakończyła się
+RC=0, a `measure-summary.json` i `validate-summary.json` są bajtowo identyczne i mają SHA-256
+`f0a394b2d9d5fff170efcc19cf2166d0296cc90a43278735ddfea29f886edb82`.
+
+Scalenie z poprzednim raportem publikacyjnym zakończyło się RC=0 i bez regresji. Odwzorowano 12111 starych miejsc,
+dodano 1216 nowych i usunięto 1222 stare; wszystkie usunięte liczniki zachowano w `removed-old-hits.json`. Jedyną
+zmianą źródła runtime jest `host.lua`. Powtórne scalenie potwierdziło bajtową idempotencję 8/8. Raport końcowy ma
+8128/8128 linii (100.00%), 999/999 funkcji (100.00%) i 8252/8252 gałęzi (100.00%), `complete=true`, 35/35 plików
+z pełnymi trzema metrykami i zero otwartych braków. Zmiany mianowników wynikają z mapowania miejsc oraz udowodnionych
+nieosiągalnych wyników; zachowano ich surowe trafienia, nie usunięto osiągalnych braków.
+`docs/POKRYCIE-4A90A3E8-LUA.json` ma 20291 B i SHA-256
+`e5508342a4eed625938bcb008654389c9d8850de74aede2c4874883062376ec8`; jego `hitsSha256` to
+`2a11e8fed6e8361e3b5ec3c63bfdc9dd60498ff68d1d42297a2a083c1012a491`.
+
+Bramki przed dokumentacją zakończyły się `ALL GATES OK: 8`: higiena 544 plików i zero imion z bloklisty, generowanie
+oraz walidacja XML, Lua 68/68, fixture 250/250, Node 24 72/72 i Python 90 testów z jednym planowanym pominięciem.
+Metadane potwierdzają spójną wersję 1.3.1. Dwa pełne buildy są identyczne i mają SHA-256
+`c5e9a8fbea603b0f1f2ed68c625c579f2ab52fd0b58be9c5104f3b9e89e8990d`; inspekcja potwierdza 70 plików helpera,
+zgodność manifestów SHA-256 i bitów POSIX. XML ma SHA-256
+`4b9527a719545730fc7888240ed9873e91fa7a8420e6bde886523e06d52404af`. Kontrola raportu potwierdza pełne trzy metryki
+`host.lua`, zero regresji i idempotencję 8/8; dziesięć chronionych plików nie zmieniło bajtów. Po dopisaniu tej sekcji
+wszystkie osiem bramek uruchomiono ponownie na ostatecznych bajtach dokumentacji. Nie uruchamiano lokalnych pełnych
+macierzy natywnych lub przeglądarkowych. Partia nie zamyka MP-01, MP-02 ani MP-08 i nie dowodzi 100% pokrycia lub
+parytetu całego produktu. Nie utworzono nowej wersji, tagu ani wydania.

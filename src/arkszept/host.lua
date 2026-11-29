@@ -173,7 +173,6 @@ local formMirror = {}   -- mirror pol formularza (brak getCommandLine na <4.15)
 local imgPreviewPath = nil
 -- F4/D2-D5: natywny bind glosowy. voiceBindKeyId — zarejestrowany tempKey
 -- bindu; voiceBindCaptureIds — wachlarz capture; pttWatch* — watchdog PTT.
-local pttKeyId = nil
 local voiceBindKeyId = nil
 local voiceBindCaptureIds = nil
 local pttWatchId = nil
@@ -2348,10 +2347,6 @@ end
 -- A5: teardown przy uninstall paczki (wiring: sysUninstallPackage).
 function M.teardown()
   closeImagePreview()
-  if pttKeyId ~= nil and type(killKey) == "function" then
-    pcall(killKey, pttKeyId)
-  end
-  pttKeyId = nil
   if voiceBindKeyId ~= nil and type(killKey) == "function" then
     pcall(killKey, voiceBindKeyId)
   end

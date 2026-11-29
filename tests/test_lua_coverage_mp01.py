@@ -40,7 +40,7 @@ class LuaCoverageReportTests(unittest.TestCase):
 
         incomplete = dict(hits)
         branch = next(site for site in record["sites"] if site["kind"] == "branch")
-        incomplete[str(branch["id"])] = [1, 0]
+        incomplete[str(branch["id"])] = [1] * (len(branch["outcomes"]) - 1) + [0]
         bad_report = cov.build_report(manifest, static, incomplete)
         with self.assertRaises(cov.CoverageError):
             cov.validate_report(manifest, static, bad_report, require_complete=True)
@@ -529,6 +529,202 @@ end
                  if site.get("branchType") == "for"}
         self.assertEqual(["taken"], loops[121]["outcomes"])
         self.assertEqual(["taken"], loops[122]["outcomes"])
+
+    def test_host_structural_invariants_remove_only_unreachable_outcomes(self):
+        cov = load_module()
+        source = (ROOT / "src" / "arkszept" / "host.lua").read_text()
+        instrumented, record, _ = cov.instrument_source("src/arkszept/host.lua", source, 1)
+        self.assertIn("__cov_cond_true(", instrumented)
+        self.assertIn("__cov_cond_false(", instrumented)
+        branches = [site for site in record["sites"] if site["kind"] == "branch"]
+        # Czwarty element to indeks operatora w obrebie linii i typu.
+        # Identyfikatory focus-09 wskazuja odpowiednio czwarty and w linii 623,
+        # trzeci and w linii 1044 i trzeci and w linii 1046.
+        expected = {
+            (110, "for", None, 0): ["taken"],
+            (198, "condition", None, 0): ["true"],
+            (211, "condition", None, 0): ["true"],
+            (239, "condition", None, 0): ["true"],
+            (246, "logic", "or", 0): ["short-circuit"],
+            (251, "condition", None, 0): ["true"],
+            (623, "logic", "and", 3): ["evaluated"],
+            (982, "condition", None, 0): ["false"],
+            (1041, "logic", "or", 0): ["evaluated"],
+            (1044, "logic", "and", 2): ["evaluated"],
+            (1046, "logic", "and", 2): ["evaluated"],
+            (1049, "logic", "and", 0): ["evaluated"],
+            (1103, "condition", None, 0): ["false"],
+            (1150, "logic", "or", 0): ["short-circuit"],
+            (1364, "condition", None, 0): ["false"],
+            (1632, "for", None, 0): ["taken"],
+            (1706, "for", None, 0): ["taken"],
+            (2018, "condition", None, 0): ["false"],
+            (2260, "for", None, 0): ["taken"],
+            (2261, "for", None, 0): ["taken"],
+            (2262, "for", None, 0): ["taken"],
+            (2274, "for", None, 0): ["taken"],
+        }
+        actual = {}
+        for key in expected:
+            line, branch_type, logic, index = key
+            matches = [site for site in branches
+                       if site["line"] == line and site.get("branchType") == branch_type
+                       and site.get("logic") == logic]
+            self.assertLess(index, len(matches), f"brak miejsca {key}")
+            actual[key] = matches[index]["outcomes"]
+        self.assertEqual(expected, actual)
+
+        def outcomes_at(text, line, branch_type, logic=None):
+            _, changed, _ = cov.instrument_source("src/sample.lua", text, 1)
+            return [site["outcomes"] for site in changed["sites"]
+                    if site["line"] == line and site.get("branchType") == branch_type
+                    and site.get("logic") == logic]
+
+        self.assertEqual([["taken", "zero"]], outcomes_at(
+            "for _, item in ipairs({unknown()}) do print(item) end\n", 1, "for"),
+            "wywolanie na pierwszej pozycji nie dowodzi niepustej listy")
+        optional = ("local function paint(css)\n  if css then print(css) end\nend\n"
+                    "paint(nil)\n")
+        self.assertEqual([["true", "false"]], outcomes_at(optional, 2, "condition"),
+                         "faktyczny nil w wywolaniu zachowuje oba wyniki")
+
+        unguarded = source.replace(
+            "function M.repaint()", "paintComposer(0, 0, 0)\nfunction M.repaint()", 1)
+        self.assertEqual([["true", "false"]], outcomes_at(
+            unguarded, 982, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
+        optional_icon = source.replace(
+            "-- =================== Layout ===================",
+            'paintIcon("x", "x", "dim", nil, nil)\n'
+            "-- =================== Layout ===================", 1)
+        self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
+            optional_icon, 246, "logic", "or"), "jawny nil rozmiaru zachowuje fallback")
+        empty_grid = source.replace(
+            'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
+        self.assertEqual([["taken", "zero"]], outcomes_at(
+            empty_grid, 1706, "for"), "pusty argument siatki zachowuje zero iteracji")
+        unguarded_grid = source.replace(
+            'if #items > 0 then grid(items, sec.name) end',
+            'grid(items, sec.name)', 1)
+        self.assertEqual([["taken", "zero"]], outcomes_at(
+            unguarded_grid, 1706, "for"), "usuniety straznik wywolania zachowuje zero")
+
+        removed_append = source.replace(
+            'sums[#sums + 1] = s', '-- zapis usuniety', 1)
+        empty_fill = source.replace(
+            'for _, ctrl in ipairs({ false, true }) do',
+            'for _, ctrl in ipairs({}) do', 1)
+        nil_append = source.replace(
+            'sums[#sums + 1] = s', 'sums[#sums + 1] = nil', 1)
+        for label, changed in (("usuniety zapis", removed_append),
+                               ("pusta petla zewnetrzna", empty_fill),
+                               ("zapis nil", nil_append)):
+            with self.subTest(label=label):
+                self.assertEqual([["taken", "zero"]], outcomes_at(
+                    changed, 2274, "for"), label)
+
+        broken_recording = source.replace(
+            'if vs.vosRecording and not vosRecordingSince then\n'
+            '    vosRecordingSince = os.time()',
+            'if vs.vosRecording and not vosRecordingSince then\n'
+            '    vosRecordingSince = nil', 1)
+        self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
+            broken_recording, 1150, "logic", "or"),
+            "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
+        self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
+            source, 126, "logic", "or"),
+            "eksportowana funkcja moze otrzymac nil wariantu przez M._iconPath")
+        self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
+            source, 127, "logic", "or"),
+            "eksportowana funkcja moze otrzymac nil rozmiaru przez M._iconPath")
+
+        registry_mutants = (
+            ("brak wpisu rejestru", source.replace(
+                'created[name] = true\n  zoneNames[zone] = zoneNames[zone] or {}',
+                '-- brak wpisu rejestru\n  zoneNames[zone] = zoneNames[zone] or {}', 1)),
+            ("nil w rejestrze", source.replace(
+                'created[name] = true\n  zoneNames[zone] = zoneNames[zone] or {}',
+                'created[name] = nil\n  zoneNames[zone] = zoneNames[zone] or {}', 1)),
+            ("odseparowany reset", source.replace(
+                '  created = {}\n  zoneNames = {}',
+                '  created = {}\n  os.time()\n  zoneNames = {}', 1)),
+            ("nil w zbiorze", source.replace(
+                '  zoneNames[zone][name] = true',
+                '  zoneNames[zone][name] = nil', 1)),
+        )
+        for label, changed in registry_mutants:
+            with self.subTest(label=label):
+                self.assertEqual([["true", "false"]], outcomes_at(
+                    changed, 198, "condition"), label)
+
+        self.assertEqual([["true", "false"]], outcomes_at(
+            'local allGone = true\n'
+            'for _, leg in ipairs(legs) do allGone = false end\n'
+            'if allGone then print("gone") end\n', 3, "condition"),
+            "zapis w pomiedzy petla uniewaznia wczesniejszy fakt prawdziwosci")
+        self.assertEqual([["true", "false"]], outcomes_at(
+            'local allGone = true\n'
+            'local stillGone = allGone\n'
+            'for _, leg in ipairs(legs) do allGone = false end\n'
+            'if stillGone then print("gone") end\n', 4, "condition"),
+            "zapis w pomiedzy petla uniewaznia takze alias prawdziwosci")
+        self.assertEqual([["taken"]], outcomes_at(
+            'local rows = {"a" .. suffix}\n'
+            'for _, row in ipairs(rows) do print(row) end\n', 2, "for"),
+            "stabilny nazwany konstruktor dowodzi niepustej listy")
+        self.assertEqual([["taken"]], outcomes_at(
+            'local rows\nif flag then rows = {{"a"}} else rows = {false} end\n'
+            'for _, row in ipairs(rows) do print(row) end\n', 3, "for"),
+            "niepuste konstruktory we wszystkich galeziach dowodza wykonania petli")
+        self.assertEqual([["taken", "zero"]], outcomes_at(
+            'local rows = {"a" .. suffix}\ntouch(rows)\n'
+            'for _, row in ipairs(rows) do print(row) end\n', 3, "for"),
+            "wywolanie po przypisaniu nazwanej listy uniewaznia dowod")
+        self.assertEqual([["taken", "zero"]], outcomes_at(
+            'local rows\nif flag then rows = {{}} else rows = {} end\n'
+            'for _, row in ipairs(rows) do print(row) end\n', 3, "for"),
+            "pusta lista na jednej sciezce zachowuje zero")
+
+    def test_short_circuit_only_outcome_passes_report_validation(self):
+        cov = load_module()
+        instrumented, record, _ = cov.instrument_source(
+            "src/sample.lua", 'return "zawsze" or 2\n', 1)
+        branch = next(site for site in record["sites"]
+                      if site.get("logic") == "or")
+        self.assertEqual(["short-circuit"], branch["outcomes"])
+        self.assertIn("__cov_logic_short_circuit(", instrumented)
+        static = {"schemaVersion": 1, "language": "Lua", "files": [record]}
+        manifest = {"files": [{
+            "path": "src/sample.lua", "sha256": record["sha256"],
+            "coverageRequired": True,
+        }]}
+        hits = {str(site["id"]): [1] * len(site["outcomes"])
+                for site in record["sites"]}
+        report = cov.build_report(manifest, static, hits)
+        cov.validate_report(manifest, static, report, require_complete=True)
+
+    def test_single_outcome_runtime_guards_reject_invalid_values(self):
+        script = r'''
+local ok_true = pcall(function() __cov_cond_true(101, false) end)
+local ok_short = pcall(function() __cov_logic_short_circuit(102, false) end)
+assert(not ok_true, "warunek prawdziwy przyjal falszywa wartosc")
+assert(not ok_short, "skrocony operator or przyjal falszywa wartosc")
+assert(__cov_cond_true(103, true) == true)
+assert(__cov_logic_short_circuit(104, "wartosc") == "wartosc")
+os.exit(0)
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "hits"
+            output.mkdir()
+            env = dict(os.environ)
+            env.update({
+                "LUA_INIT": "@" + str(ROOT / "scripts" / "lua_coverage_runtime.lua"),
+                "ARKSZEPT_COVERAGE_OUT": str(output),
+            })
+            completed = subprocess.run(
+                ["lua5.1", "-e", script], cwd=ROOT, env=env,
+                text=True, capture_output=True)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertEqual(len(list(output.glob("*.json"))), 1)
 
     def test_or_after_statically_falsy_and_always_evaluates_right_side(self):
         cov = load_module()
