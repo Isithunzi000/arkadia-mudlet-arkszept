@@ -6991,3 +6991,45 @@ wersji, tagu ani wydania. Kolejne kroki zamknięcia MP-02 wg §12 handoffu: sync
 centralnego z testami adaptera (2×3/3+5/5) i commit H1, następnie C2 (PLAN-FALE bez MP-02, `plan_mp`
 stages [3..9], piny mirror→C1 i testy→H1). Mutacje kontrolne dla partii pinu vendora wykonuje się
 przy jej zamknięciu.
+
+
+## §154 — MP-02: synchronizacja centralnego repozytorium testowego, commit H1 i zamknięcie etapu (2026-11-30)
+
+Centralne repozytorium testowe (`Isithunzi000/arkadia-dargoth-testy`) zsynchronizowane z zamknięciem
+MP-02 w produkcie. Mirror Mudleta w `engines/arkadia-mudlet-arkszept/` przepięty na commit C1 produktu
+`dfea9b46faba4da519f1559fa2f043b572ec5486` (197 pozycji w manifeście kopi; `VENDOR_MANIFEST.json`
+dokumentuje pin). Strażnik synchronizacji (`tests/arkszept-mudlet-mirror-sync.test.mjs`) ma wbudowany
+manifest i pin `MUDLET_PINNED = dfea9b46`; mutacja zawartości pliku mirroru jest wykrywana (RED),
+mutacja samego `VENDOR_MANIFEST.json` nie jest — manifest JSON jest dokumentacją, jednoznaczny wzorzec
+analogiczny do strażników WWW. Dwie poprawki adaptera pod semantykę MP-02: predykat niewysłanej nogi
+`entry.status === 'nie-wyslano'` (zamiast dawnego `'failed'`) oraz klasyfikacja błędu wysyłki po prefiksie
+`Nie wysłano —` (zamiast `Niedoręczono —`); obie zmiany udowodnione mutacjami kontrolnymi (A1 status,
+A2 prefiks — obie RED na finalnych bajtach, GREEN po przywróceniu). W nodze pomocniczej legu poprawka
+uprawnień: po `cpSync` binarium `arkszept-audio` dostaje `chmodSync(..., 0o755)`, bo filesystemy bez bitów
+wykonania (mount roboczy) niosą 644 i spawn helpera pada EACCES (na zwykłych filesystemach chmod jest no-op).
+
+Dowody lokalne na finalnych bajtach: współpraca ios-www 3/3, adapter 5/5 (3 przebiegi), wycelowana
+suita Mudleta 27/27 testów w 7/7 plikach, pełna suite `vitest run` 105 plików / 694 testy zielone
+(3 planowane pominięcia). Commity zbiorcze H1 przez Git Data API: `6fb6e6f12d5807c60ca32b2f3c449d3902beaedc`
+na bazie `f6a6bf6c63` oraz commit naprawczy `a5c73f326c8dd823ab6cfc4202e93b83bfe04244` usuwający 20
+przeterminowanych plików `.so` z drzewa (wpisy delecji `sha: null` — drzewo z `base_tree` nie usuwa
+plików, których wpisów brak; pominięcie delecji wykrył dopiero readback po wypchnięciu, naprawa wyłącznie
+fix-forward, bez force-push). Readback końcowy: zestaw ścieżek zgodny, 0 rozbieżności bajtowych, tryb
+`100755` dla binarium zachowany. Zdalne `main` testów okazało się wyprzedzić lokalną kopię roboczą
+(commity 2026-11-22..25: nowy adapter, leg, model-smoke, cross-core) — poprawki adaptera przeniesiono
+na nowsze zdalne wersje, nie odwrotnie.
+
+Pierwszy przebieg CI dla `a5c73f326c` (run 46415789475, attempt 1) wykazał czerwień
+`tests/arkszept-differential.test.mjs > delete: przypadek 58` (rozjazd www/dg w liście
+`failed` nóg). Diagnoza twardymi faktami: (1) pliki ścieżki differential (test, harness,
+silniki www/dg) są bajtowo identyczne między zielonym `f6a6bf6c63` a `a5c73f326c` — różnica
+to wyłącznie pliki zakresu Mudleta, a vitest izoluje pliki w osobnych forkach; (2) lokalnie
+przypadek 58 jest stabilny (Node 20 i 24, 14/14 zielonych przebiegów); (3) pod syntetycznym
+obciążeniem CPU (load ~7.7 / 2 rdzenie) rozbieżność reprodukuje się lokalnie probabilistycznie
+(multicast przypadek 1 — rozjazd TTL, 1 na 3 przebiegów). Klasa przyczyn: real-time'owe
+odstępy `settle()` (timery 10 ms) i sekwencyjne przejścia www→dg sprawiają, że przy
+chwilowym obciążeniu runnera oba produkty widzą różną liczbę tyknięć zegara — wnioski
+zapisane, uszczelnienie harnessu differencjalnego to osobne zadanie poza zamknięciem MP-02.
+CI dla `a5c73f326c` (run 46415789475): attempt 2 zielony (success; attempt 1 czerwony z powodu opisanej powyżej wrażliwości, ponowienie bez zmiany kodu). Zamknięcie etapu w produkcie: commit C2 (ten
+dokument razem z planem bez sekcji MP-02 i strażnikiem etapów [3..9]); pin testowy w planie wskazuje
+`a5c73f326c` (drzewo `11e8229c93c52e2ddfae5e925827a97f11e30a68`). Nie utworzono wersji, tagu ani wydania.

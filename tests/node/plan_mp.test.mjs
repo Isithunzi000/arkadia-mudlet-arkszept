@@ -12,7 +12,7 @@ test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
   for (const sha of [
     "22035f5da6dbf7b20893a30ffcddf76d66f41d42",
     "0e9633767e86ec373dd817a87a19046a5f80e6e8",
-    "0f4a8057aef7cbf4335a7aa1387eb5a06f5849b2",
+    "a5c73f326c8dd823ab6cfc4202e93b83bfe04244",
     "d6e3c734f8681c4f855d922c6f39ba9505ab31ea",
   ]) assert.ok(plan.includes(sha), `brak pelnego SHA ${sha}`);
   assert.match(plan, /WWW[^\n]*1\.7\.2/i);
@@ -22,8 +22,9 @@ test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
 
 test("aktywny plan zawiera wyłącznie pozostałe, ciągłe etapy i mierzalny warunek konca", () => {
   const stages = [...plan.matchAll(/^### MP-(\d{2}) /gm)].map((match) => Number(match[1]));
-  assert.deepEqual(stages, [2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(stages, [3, 4, 5, 6, 7, 8, 9]);
   assert.doesNotMatch(plan, /^### MP-00 /m);
+  assert.doesNotMatch(plan, /^### MP-02 /m);
   assert.match(plan, /100% linii, funkcji i gałęzi/i);
   assert.match(plan, /per plik/i);
   assert.match(plan, /Linuxa, Windowsa i macOS/i);
