@@ -209,16 +209,20 @@ local function buildUnpairInner()
 end
 
 -- TEXT_TIMED: 0x05 + ttl 4B uint32 BE + tresc UTF-8.
--- Jak w rp: brak walidacji ttl (Number(ttlSec) >>> 0 -- ToUint32).
+-- Walidacja 1:1 normy (wire.js buildTextTimedInner): pelny zakres 1..3600,
+-- odmowa przed seal, konwersja bitowa bez cichego zawijania
+-- (MP-TRANSPORT-037).
 local function buildTextTimedInner(ttlSec, text)
+  if not isSafeInteger(ttlSec) or ttlSec < 1 or ttlSec > TIMED_TEXT_MAX_TTL_SEC then
+    error("TEXT_TIMED: TTL poza zakresem 1..3600", 2)
+  end
   local body = strBytes(text)
-  local ttl = (tonumber(ttlSec) or 0) % 4294967296
   local inner = {}
   inner[1] = INNER2_TEXT_TIMED
-  inner[2] = floor(ttl / 16777216) % 256
-  inner[3] = floor(ttl / 65536) % 256
-  inner[4] = floor(ttl / 256) % 256
-  inner[5] = ttl % 256
+  inner[2] = floor(ttlSec / 16777216) % 256
+  inner[3] = floor(ttlSec / 65536) % 256
+  inner[4] = floor(ttlSec / 256) % 256
+  inner[5] = ttlSec % 256
   for i = 1, #body do inner[5 + i] = body[i] end
   return inner
 end

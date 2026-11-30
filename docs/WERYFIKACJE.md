@@ -7088,3 +7088,37 @@ zielonych, 28 przebiegów wycelowanych modułów (w tym oba moduły pokrycia po 
 `test_b5` zielony w pełnym przebiegu instrumentowanym tej sesji. Klasyfikacja: niereprodukowalny
 płatek środowiskowy, nieprzypisany do zmian partii (żadne niepowodzenie nie wskazywało linii
 zakresu; zmiany partii reprodukują się 0/35). Nie utworzono wersji, tagu ani wydania.
+
+## §156 — MP-03/2: walidacja TTL TEXT_TIMED bez cichego zawijania (2026-12-01)
+
+Partia MP-03/2 na bazie C3 (`4906107dc6`). Wymóg MP-TRANSPORT-037: serializacja TTL zachowuje
+pełny zakres protokołu i odrzuca wartości niepoprawne przed seal; konwersja bitowa nie może
+po cichu zawijać wartości.
+
+Rozjazd: `src/arkszept/wire.lua` `buildTextTimedInner` zawijało TTL modulo 2^32
+(`(tonumber(ttlSec) or 0) % 4294967296`, komentarz „Jak w rp: brak walidacji"), podczas gdy
+norma (`wire.js` `buildTextTimedInner`) odrzuca nie-liczbę całkowitą, wartości < 1 i > 3600
+(`TIMED_TEXT_MAX_TTL_SEC`) wyjątkiem `TEXT_TIMED: TTL poza zakresem 1..3600` przed seal.
+Strona parsująca (`parseFrame2`) była już na parytecie (odrzuca TTL < 1 i > 3600 jako
+`unknown`), więc port akceptował przy wysyłce to, co sam odrzucał przy odbiorze — klasa
+cichej korekty wejścia. Poprawka: walidacja 1:1 normy jako pierwsza instrukcja funkcji,
+bajty TTL bez zawijania. Semantyka propagacji błędu celowo 1:1 z normą — wyjątek wychodzi
+przed `seal`, a `sendText`/`mcTextInner` przekazują wyłącznie wartości presetowe
+(`loadTlSec` dopuszcza tylko {30, 120, 600, 3600}), więc ścieżka produkcyjna jest sucha.
+
+Dowody RED→GREEN na finalnych bajtach: RED = Lua 68/69, dokładnie `test_wire.lua`
+(asercje normowe zastąpiły trzy asercje kodujące zawijanie), noga złota node zielona już
+na starym kodzie (pin dostawcy z normą — asymetria potwierdza kierunek rozjazdu);
+GREEN = Lua 69/69, Node 74/74 (po aktualizacji manifestu), Python 90 OK (1 pominięcie),
+hygiene 0, XML 0, metadata 0, pakiet zdeterminizowany (podwójny build, sha256 `a3e66b49…`).
+Mutacje kontrolne wykryte i cofnięte: M1 bez górnej granicy (`3601` przyjmowane — RED
+przez fixture i asercje), M2 powrót zawijania modulo 2^32 (`2^32+30` milknie do 30 — RED
+przez fixture `err:`). Fixture `wire2_pure.txt` F9a/F9b: scenariusze wspólne obu nóg
+(brzegi 1 i 3600 z pinem bajtów, siedem odmów) — noga złota dowodzi zgodności portu
+z pinem dostawcy na tych samych plikach (decyzja 19 bez zmian).
+
+Pokrycie instrumentowane: Lua 69/69, EXIT=0, linie 8338/8338 (100%), funkcje 1011/1011,
+gałęzie 8471/8471 (100%), 35/35 plików; `wire.lua` 1017/1017 linii, 765/765 gałęzi,
+138/138 funkcji, sha256 raportu = finalne bajty. Zakres zmian względem C3: dokładnie
+5 plików (wire, manifest, fixture, test jednostkowy, ten dokument). Nie utworzono wersji,
+tagu ani wydania.

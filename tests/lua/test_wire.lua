@@ -1089,11 +1089,31 @@ end
 -- Granice walidacji i puste wejscia czystych funkcji drutu.
 local function t_wire_validation_and_empty_inputs()
   expectError("oczekiwany string", function() W.buildTextTimedInner(1, nil) end)
-  local timed = W.buildTextTimedInner(nil, "")
-  assert(#timed == 5 and timed[1] == W.INNER2_TEXT_TIMED,
-    "pusty tekst czasowy i domyslny TTL")
-  assert(W.buildTextTimedInner("nie-liczba", "")[5] == 0,
-    "nieliczbowy TTL jest konwertowany do zera")
+  -- Walidacja TTL 1:1 normy (wire.js buildTextTimedInner, MP-TRANSPORT-037):
+  -- odmowa przed seal, bez cichego zawijania; pelny zakres 1..3600.
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(nil, "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner("nie-liczba", "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(0, "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(-1, "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(3601, "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(1.5, "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(4294967296, "") end)
+  expectError("TEXT_TIMED: TTL poza zakresem 1..3600",
+    function() W.buildTextTimedInner(4294967326, "") end)
+  local timedLo = W.buildTextTimedInner(1, "")
+  assert(#timedLo == 5 and timedLo[1] == W.INNER2_TEXT_TIMED
+    and timedLo[2] == 0 and timedLo[3] == 0 and timedLo[4] == 0 and timedLo[5] == 1,
+    "TTL=1 na drucie (brzeg dolny)")
+  local timedHi = W.buildTextTimedInner(3600, "")
+  assert(timedHi[2] == 0 and timedHi[3] == 0 and timedHi[4] == 14 and timedHi[5] == 16,
+    "TTL=3600 na drucie (0x0E10, brzeg gorny)")
   assert(W.stripNonAlpha("") == "", "pusty tekst po filtrze base32")
 
   expectError("msgId: licznik", function() W.msgIdFromCounter("0") end)

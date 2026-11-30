@@ -429,6 +429,53 @@ arg.ttlSec: 120
 arg.text: str:hej tam
 want: hex:050000007868656a2074616d
 
+# F9a: granice zakresu 1..3600 (MP-TRANSPORT-037)
+fn: buildTextTimedInner
+arg.ttlSec: 1
+arg.text: str:
+want: hex:0500000001
+
+fn: buildTextTimedInner
+arg.ttlSec: 3600
+arg.text: str:
+want: hex:0500000e10
+
+# F9b: wartosci niepoprawne odrzucane przed seal, bez zawijania
+fn: buildTextTimedInner
+arg.ttlSec: 0
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
+fn: buildTextTimedInner
+arg.ttlSec: 3601
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
+fn: buildTextTimedInner
+arg.ttlSec: -1
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
+fn: buildTextTimedInner
+arg.ttlSec: 1.5
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
+fn: buildTextTimedInner
+arg.ttlSec: 4294967296
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
+fn: buildTextTimedInner
+arg.ttlSec: 4294967326
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
+fn: buildTextTimedInner
+arg.ttlSec: str:nie-liczba
+arg.text: str:x
+err: TEXT_TIMED: TTL poza zakresem 1..3600
+
 # --- F10/U4a: INNER2_DELETE = 0x06 ---
 fn: const.INNER2_DELETE
 want: 6
