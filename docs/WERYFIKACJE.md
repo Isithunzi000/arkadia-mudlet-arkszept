@@ -7033,3 +7033,58 @@ zapisane, uszczelnienie harnessu differencjalnego to osobne zadanie poza zamkni�
 CI dla `a5c73f326c` (run 46415789475): attempt 2 zielony (success; attempt 1 czerwony z powodu opisanej powyżej wrażliwości, ponowienie bez zmiany kodu). Zamknięcie etapu w produkcie: commit C2 (ten
 dokument razem z planem bez sekcji MP-02 i strażnikiem etapów [3..9]); pin testowy w planie wskazuje
 `a5c73f326c` (drzewo `11e8229c93c52e2ddfae5e925827a97f11e30a68`). Nie utworzono wersji, tagu ani wydania.
+
+## §155 — MP-03/1: licznik wysyłkowy uint32 i kanoniczny komunikat przepełnienia (2026-12-01)
+
+Partia MP-03/1 wykonana na zweryfikowanej bazie C2 (`34b29ce7ea51905a783ff626d083d9f0a1b9021b`).
+Wymóg MP-WIRE-003: przy `nextSend = 0x100000000` sejl odrzucany PRZED AES / persist / transportem,
+z kanonicznym komunikatem 1:1 www (`arkszept_logic.js:185-189`).
+
+Stan bazowy zweryfikowany twardo przed pracą: pełne drzewo zdalne (546 blobów) porównane
+blobowo z kopią roboczą — kopia robecza zsynchronizowana, rozbieżności 0 (zmiana 7 plików
+zakresu partii, brak braków, brak dodatków poza lokalnymi `__pycache__` poza repo).
+
+Zmiany: `src/arkszept/wire.lua` — `MAX_SEND_COUNTER = 0xffffffff` (norma `wire.js:1584`,
+semafor bez zawijania), warunek odmowy `m.nextSend > MAX_SEND_COUNTER` (norma `wire.js:1689`,
+odmowa przed AES i ratchetem), eksport stałej; `src/arkszept/logic.lua` — kanoniczne zdanie
+`Nie wysłano. Osiągnięto limit numerów wiadomości dla tego parowania. Sparuj ponownie, aby kontynuować.`
+(bez prefiksu, nosi je `SEAL_REASON_HUMAN`) i kompozytor `sealErrorMessage` (przepełnienie →
+same zdanie, każdy inny powód → prefiks `Błąd szyfrowania: `), przepięte dokładnie 5 ścieżek
+odmowy sejlu (sendText, wipe, delete, multicast, reakcja); fixture `wire2_machines.txt` scenariusz
+S38 rozbity na 4: 38a (odmowa przed AES — `crypt.aesGcmEncrypt: 0`, `persist.count: 0`),
+38b (granica 0xffffffff — pin 27-bajtowej ramki `0300000000ffffffff` + LSB-last, drugi sejl
+odrzucony), 38c (save/restore zachowuje `nextSend` 2^32), 38d (rekey zeruje licznik);
+`test_m12c1.lua` — asercja kanoniczna + grupa `t_seal_error_message` (4 asercje);
+`test_teksty_parity.lua` — katalog; `test_lua_coverage_mp01.py` — piny linii przeniesione
+semantycznie (861→873, 1371→1382, negatywy +10), potwierdzone instrumentatorem;
+`docs/PRODUKCJA-MP.json` — bajty i sha256 `logic.lua`/`wire.lua` chirurgicznie (regex, bez
+round-tripu JSON).
+
+Pin dostawcy (`mudlet/vendor/rp/wire.js`, sha256 `490e9960…`) zawiera już semantykę uint32 —
+leg różnicowy złoty przechodzi natywnie bez dyrektywy pominięcia; różnica względem normy to
+wyłącznie wodospad entropii `makeKeygen2` (poza zakresem partii). Norma www/dg bajtowo
+identyczna (sha256 `a1e621ec…`).
+
+Dowody RED→GREEN na finalnych bajtach: RED na bazie C2 z testami partii = dokładnie 3
+niepowodzenia (fixture 38a, `test_m12c1` kanoniczne zdanie, `test_teksty_parity` katalog);
+GREEN = Lua 69/69, Node 74/74, Python 90 testów OK (1 planowane pominięcie), hygiene 0,
+XML 0, metadata 0, pakiet zdeterminizowany (podwójny build, sha256 `03cc639c…`).
+Mutacje kontrolne wykryte i cofnięte: `>` → `>=` (38b RED), stała `0xffffffff` → `0xfffffffe`
+(38b RED), usunięcie specjalnego przypadku w `sealErrorMessage` (m12c1 RED).
+
+Pokrycie instrumentowane z finalnymi bajtami: Lua 69/69, node SAS e2e 1/1, EXIT=0;
+linie 8337/8337 (100%), funkcje 1011/1011 (100%), gałęzie 8467/8467 (100%), 35/35 plików
+pełne pokrycie; `wire.lua` 1016/1016 linii / 761/761 gałęzi / 138/138 funkcji,
+`logic.lua` 1346/1346 / 1511/1511 / 105/105, sha256 raportu zgodne z finalnymi bajtami.
+
+Uzasadnienie kształtu dowodu: otwarcie ramki z licznikiem 0xffffffff na świeżej sesji odrzucane
+ przez `MAX_SKIP = 4096` (norma `wire.js:1736`, badtag) — noga twin-open świadomie zastąpiona
+pinem dokładnej ramki (kryptografia fałszywa = deterministyczny tag).
+
+Niestabilność odnotowana i rozstrzygnięta faktami: pojedynczy przebieg pełnej bramki Python
+(`failures=1, errors=1`, tożsamość utracona przez skrócony podgląd logu) oraz wcześniejszy
+pojedynczy pad `test_b5.lua:145` pod instrumentacją — 7 kolejnych pełnych przebiegów Python
+zielonych, 28 przebiegów wycelowanych modułów (w tym oba moduły pokrycia po 3×) zielonych,
+`test_b5` zielony w pełnym przebiegu instrumentowanym tej sesji. Klasyfikacja: niereprodukowalny
+płatek środowiskowy, nieprzypisany do zmian partii (żadne niepowodzenie nie wskazywało linii
+zakresu; zmiany partii reprodukują się 0/35). Nie utworzono wersji, tagu ani wydania.

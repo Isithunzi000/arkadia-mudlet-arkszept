@@ -40,7 +40,7 @@ M.TELEPATHY_MAX_LINES = TELEPATHY_MAX_LINES
 -- nigdy wprost na ekran — mapa + fallback powod / "nieznany błąd".
 local SEAL_REASON_HUMAN = {
   ["sesja zamknieta"] = "sesja została zamknięta",
-  ["przepelnienie licznika wysylkowego"] = "przekroczono limit wiadomości sesji — napraw szyfrowanie",
+  ["przepelnienie licznika wysylkowego"] = "Nie wysłano. Osiągnięto limit numerów wiadomości dla tego parowania. Sparuj ponownie, aby kontynuować.",
   ["awaria zapisu stanu — wysylka przerwana"] = "nie udało się zapisać stanu sesji — spróbuj ponownie",
   ["brak oferty do akceptacji"] = "rozmówca nie wysłał oferty parowania",
   ["istnieje oczekujaca oferta parowania"] = "najpierw anuluj poprzednią ofertę parowania",
@@ -53,6 +53,18 @@ local function humanizeSealReason(reason)
   return SEAL_REASON_HUMAN[reason] or reason
 end
 M.humanizeSealReason = humanizeSealReason
+
+-- Kompozycja komunikatu odmowy sejlu 1:1 www (arkszept_logic.js:185-189):
+-- przepelnienie licznika = kanoniczne zdanie bez zadnego prefiksu
+-- (nosi je juz SEAL_REASON_HUMAN); kazdy inny powod dostaje prefiks
+-- "Błąd szyfrowania: ". Miejsca uzycia = dokladnie te 5 sciezek sejlu
+-- co w normie (sendText, wipe, delete, noga multicastu, reakcja).
+local function sealErrorMessage(reason)
+  local human = humanizeSealReason(reason)
+  if reason == "przepelnienie licznika wysylkowego" then return human end
+  return "Błąd szyfrowania: " .. human
+end
+M.sealErrorMessage = sealErrorMessage
 
 -- rp MSG_KEYGEN_FAIL (index.ts:2956) — awaria keygen (brak entropii).
 local MSG_KEYGEN_FAIL = "Nie udało się wygenerować kluczy — napisz coś w grze i spróbuj ponownie"
@@ -1140,7 +1152,7 @@ function M.doDeleteRemote(c, e, done)
   local inner = wire.buildDeleteInner({ e.counter })
   local sealed = c.machine.session.seal(inner)
   if not sealed.ok then
-    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    M.setStatus(sealErrorMessage(sealed.reason), "error")
     finish(false)
     return
   end
@@ -1189,7 +1201,7 @@ function M.doWipeHistory(c)
   M.setStatus("Wysyłanie żądania wyczyszczenia do rozmówcy…", "info")
   local sealed = c.machine.session.seal(wire.buildWipeHistoryInner())
   if not sealed.ok then
-    M.setStatus("Błąd szyfrowania: " .. humanizeSealReason(sealed.reason), "error")
+    M.setStatus(sealErrorMessage(sealed.reason), "error")
     return false
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
@@ -1270,8 +1282,7 @@ function M.sendText(c, text)
   end
   local sealed = c.machine.session.seal(inner)
   if not sealed.ok then
-    return { ok = false,
-      reason = "Błąd szyfrowania: " .. humanizeSealReason(sealed.reason) }
+    return { ok = false, reason = sealErrorMessage(sealed.reason) }
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
   -- Wpis i korelacja istnieja przed transportem, aby natychmiastowy blad
@@ -1905,7 +1916,7 @@ function M.sendReaction(c, e, emoji)
   M.toggleReactionLocal(e, emoji, "ja")
   local sealed = c.machine.session.seal(wire.buildReactionInner(emoji, e.counter, e.dir))
   if not sealed.ok then
-    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    M.setStatus(sealErrorMessage(sealed.reason), "error")
     return
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
@@ -1973,7 +1984,7 @@ function M.mcDeleteLeg(host, entry, leg, onDone, announce)
   end
   local sealed = rc.machine.session.seal(wire.buildDeleteInner({ leg.counter }))
   if not sealed.ok then
-    M.setStatus("Błąd szyfrowania: " .. tostring(sealed.reason), "error")
+    M.setStatus(sealErrorMessage(sealed.reason), "error")
     done(false)
     return false
   end

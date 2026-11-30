@@ -211,7 +211,7 @@ local MOD_LOGIC = {
   "nie udało się zapisać stanu sesji — spróbuj ponownie",
   "nie wysłano",
   "nieznany błąd",
-  "przekroczono limit wiadomości sesji — napraw szyfrowanie",
+  "Nie wysłano. Osiągnięto limit numerów wiadomości dla tego parowania. Sparuj ponownie, aby kontynuować.",
   "rozmówca nie wysłał oferty parowania",
   "sesja została zamknięta",
   "szyfrowanie wyłączone (kontakt)",

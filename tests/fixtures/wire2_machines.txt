@@ -67,16 +67,67 @@ expect persist.count: 3
 expect persist.last.nextSend: 2
 > call b.open $main.frame
 expect b.last.kind: ok
-# --- S38 seal: odmowa przy przepelnieniu licznika (limit 2^53) ---
+# --- S38 seal: odmowa przy przepelnieniu licznika (limit uint32) ---
 
+# 38a: nextSend = 2^32 — odmowa PRZED AES i persist; ratchet nietkniety
 machine session2
 opt.kSend: @ksendA
 opt.kRecv: @krecvA
-opt.nextSend: 9007199254740991
+opt.nextSend: 4294967296
+opt.crypt: str:fake
 > call seal text:x
 expect last.ok: false
 expect last.reason: str:*licznik*
 expect persist.count: 0
+expect crypt.aesGcmEncrypt: 0
+expect crypt.sha256: 0
+
+# 38b: nextSend = 0xffffffff — ostatni legalny seal; drugi odrzucony
+# (ramka pinnnieta bajtowo: fake crypt = deterministiczny tag; counter
+# 0xffffffff na drucie w polu 8-bajtowym; MAX_SKIP nie pozwala otworzyc
+# takiej ramki na swiezej sesji — norma identyczna, wire.js:1736)
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+opt.nextSend: 4294967295
+opt.crypt: str:fake
+> call seal text:x
+expect last.ok: true
+expect last.frame: hex:0300000000ffffffff00782a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a
+expect persist.count: 1
+expect persist.last.nextSend: 4294967296
+expect crypt.aesGcmEncrypt: 1
+> call seal text:y
+expect last.ok: false
+expect last.reason: str:*licznik*
+expect persist.count: 1
+expect crypt.aesGcmEncrypt: 1
+expect crypt.sha256: 1
+
+# 38c: restart (save/restore) z nextSend = 2^32 — odmowa bez zawijania
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+opt.nextSend: 4294967295
+> call seal text:x
+expect last.ok: true
+> save granica
+> restore granica
+expect state.nextSend: 4294967296
+> call seal text:y
+expect last.ok: false
+expect last.reason: str:*licznik*
+expect persist.count: 0
+
+# 38d: rekey zeruje liczniki — wysylka znow legalna
+machine session2
+opt.kSend: @ksendA
+opt.kRecv: @krecvA
+opt.nextSend: 4294967296
+> call rekey @k2sendA @k2recvA
+> call seal text:x
+expect last.ok: true
+expect persist.last.nextSend: 1
 # --- S39 open: tylko licznik > ostatni; dziura legalna; replay/dup odrzucony ---
 
 machine session2

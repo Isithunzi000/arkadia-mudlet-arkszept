@@ -183,8 +183,8 @@ local function t_humanize_map()
   assert(h(nil) == "nieznany błąd", "nil -> nieznany blad (dg)")
   assert(h("sesja zamknieta") == "sesja została zamknięta", "sesja (dg)")
   assert(h("przepelnienie licznika wysylkowego")
-      == "przekroczono limit wiadomości sesji — napraw szyfrowanie",
-    "licznik (dg)")
+      == "Nie wysłano. Osiągnięto limit numerów wiadomości dla tego parowania. Sparuj ponownie, aby kontynuować.",
+    "licznik (www logic.js:140)")
   assert(h("awaria zapisu stanu — wysylka przerwana")
       == "nie udało się zapisać stanu sesji — spróbuj ponownie", "zapis (dg)")
   assert(h("brak oferty do akceptacji")
@@ -195,6 +195,23 @@ local function t_humanize_map()
       == "jednocześnie wysłaliście oferty parowania — poczekaj chwilę i spróbuj ponownie",
     "pierwszenstwo LO (dg)")
   assert(h("cos innego") == "cos innego", "nieznany powod przechodzi (dg)")
+end
+
+-- ============ sealErrorMessage (www arkszept_logic.js:185-189) ============
+
+local function t_seal_error_message()
+  assert(type(logic.sealErrorMessage) == "function",
+    "sealErrorMessage istnieje")
+  local f = logic.sealErrorMessage
+  assert(f("przepelnienie licznika wysylkowego")
+      == "Nie wysłano. Osiągnięto limit numerów wiadomości dla tego parowania. Sparuj ponownie, aby kontynuować.",
+    "przepelnienie: kanoniczne zdanie bez prefiksu (www)")
+  assert(f("sesja zamknieta") == "Błąd szyfrowania: sesja została zamknięta",
+    "inny powod: prefiks Błąd szyfrowania + humanize (www)")
+  assert(f("cos innego") == "Błąd szyfrowania: cos innego",
+    "nieznany powod: prefiks + surowy powod (www)")
+  assert(f(nil) == "Błąd szyfrowania: nieznany błąd",
+    "nil: prefiks + nieznany błąd (www)")
 end
 
 -- ============ gateForms: skutki wpis+status, tekst dg (1290-1300) ====
@@ -640,6 +657,7 @@ end
 return function()
   t_ctrl_msgs_do()
   t_humanize_map()
+  t_seal_error_message()
   t_gateforms_effects()
   t_pairclick_gate()
   t_pairclick_keygen_fail()

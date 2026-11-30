@@ -1086,7 +1086,7 @@ local GRACE_MS = 120 * 1000
 -- zapisu cofa oba pola). Odbior: dup wylacznie po liczniku, luka do
 -- MAX_SKIP nadrobiona ratchetForward, commit po zweryfikowanym tagu;
 -- zly tag = grace z wlasna koncowka lancucha (RAM-only, bez zapisu).
-local MAX_SAFE_INTEGER = 9007199254740991 -- 2^53 - 1
+local MAX_SEND_COUNTER = 0xffffffff -- wire.js:1584 (uint32, bez zawijania)
 
 local function newSession2(opts)
   local m = {}
@@ -1112,7 +1112,7 @@ local function newSession2(opts)
 
   function m.seal(inner)
     if not m.active() then return { ok = false, reason = "sesja zamknieta" } end
-    if m.nextSend >= MAX_SAFE_INTEGER then
+    if m.nextSend > MAX_SEND_COUNTER then
       return { ok = false, reason = "przepelnienie licznika wysylkowego" }
     end
     local counter = m.nextSend
@@ -1718,6 +1718,7 @@ local EXPORT = {
   makeKeygen2 = makeKeygen2,
   GRACE_MS = GRACE_MS,
   newSession2 = newSession2,
+  MAX_SEND_COUNTER = MAX_SEND_COUNTER,
   newContactMachine2 = newContactMachine2,
 }
 
