@@ -71,7 +71,7 @@ function M.saveTtlSec(contactName, sec)
     data[key] = sec
   end
   ensureDir()
-  pcall(table.save, ttlPath(), data)
+  return pcall(table.save, ttlPath(), data) ~= false
 end
 
 -- --- IoS (M7a): bajty odebranego obrazu jako plik w profilu ---

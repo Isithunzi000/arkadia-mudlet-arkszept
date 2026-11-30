@@ -260,6 +260,22 @@ local function t_menu_settings_and_ttl(c)
     "niepoprawny preset wylacza TTL")
   contains(ui.renderTtlView(c), 'data-ttl="0" aria-pressed="true"',
     "brak TTL zaznacza preset Wylaczone")
+
+  -- MP-TRANSPORT-042: odmowa zapisu nie moze udawac sukcesu (1:1 normy —
+  -- komunikat normy, brak renderowania nowego wyboru).
+  local realStorage = package.loaded["arkszept.storage"]
+  package.loaded["arkszept.storage"] = {
+    saveTtlSec = function() return false end,
+    loadTtlSec = realStorage.loadTtlSec,
+  }
+  ui.onTtlPresetClick(c, 120)
+  package.loaded["arkszept.storage"] = realStorage
+  assert(ui.status.text == "Nie zapisano ustawienia znikających wiadomości — wybór pozostał bez zmian",
+    "odmowa zapisu TTL daje komunikat normy")
+  assert(storage.loadTtlSec(c.name) == nil,
+    "odmowa zapisu TTL nie zmienia zapisanej wartosci")
+  contains(ui.renderTtlView(c), 'data-ttl="0" aria-pressed="true"',
+    "odmowa zapisu zostawia zaznaczenie bez zmian")
 end
 
 local function t_bearer_and_counter(c)

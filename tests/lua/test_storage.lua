@@ -53,6 +53,17 @@ local function t_ttl_restart()
   assert(storage.loadTtlSec("Kazik") == 120, "wylaczenie nie kasuje innych")
 end
 
+local function t_ttl_save_result()
+  assert(storage.saveTtlSec("Zenon", 30) == true, "zapis TTL zwraca true")
+  local oldSave = table.save
+  table.save = function() error("kontrolowany brak zapisu") end
+  local result = storage.saveTtlSec("Zenon", 600)
+  table.save = oldSave
+  assert(result == false, "blad zapisu TTL zwraca false")
+  assert(storage.loadTtlSec("Zenon") == 30,
+    "odmowa zapisu zostawia poprzednia wartosc na dysku")
+end
+
 local function t_machine_restart()
   storage.saveMachineSnapshot("Zenon", { state = "sparowany",
     fp8 = { 1, 2, 3 }, session = { send = 7 } })
@@ -354,6 +365,7 @@ end
 return function()
   t_native_load_contract()
   t_ttl_restart()
+  t_ttl_save_result()
   t_machine_restart()
   t_entropy_restart()
   t_contacts_restart()

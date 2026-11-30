@@ -1440,7 +1440,12 @@ local function onTtlPresetClick(c, preset)
   if not c then return end
   local storage = require("arkszept.storage")
   preset = tonumber(preset) or 0
-  storage.saveTtlSec(c.name, preset == 0 and nil or preset)
+  local saved = storage.saveTtlSec(c.name, preset == 0 and nil or preset)
+  if not saved then
+    -- 1:1 normy (panel www): odmowa zapisu nie zmienia wyboru ani widoku
+    setStatus("Nie zapisano ustawienia znikających wiadomości — wybór pozostał bez zmian")
+    return
+  end
   if preset == 0 then
     setStatus("Znikające wiadomości wyłączone")
   else

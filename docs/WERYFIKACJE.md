@@ -7122,3 +7122,34 @@ gałęzie 8471/8471 (100%), 35/35 plików; `wire.lua` 1017/1017 linii, 765/765 g
 138/138 funkcji, sha256 raportu = finalne bajty. Zakres zmian względem C3: dokładnie
 5 plików (wire, manifest, fixture, test jednostkowy, ten dokument). Nie utworzono wersji,
 tagu ani wydania.
+
+## §157 — MP-03/3: wynik zapisu TTL — odmowa persist nie udaje sukcesu (2026-12-01)
+
+Partia MP-03/3 na bazie C4 (`d2c9419a08`). Wymóg MP-TRANSPORT-042: awaria persist przerywa
+operację; błąd zapisu nie może być przedstawiony jako trwały sukces. Zakres partii:
+ścieżka zapisu ustawienia TTL (pełne ujęcie wymagania 042 w częściach kryptograficznych
+nastąpi w dalszych partiach MP-03).
+
+Rozjazd: `storage.saveTtlSec` kasowało wynik `pcall(table.save, …)` (funkcja nie zwracała
+niczego), a `ui.onTtlPresetClick` zawsze raportował sukces i renderował nowy wybór — przy
+odmowie zapisu użytkownik widział potwierdzenie zmiany, której na dysku nie było. Norma:
+`saveTtlSec` zwraca `saved && characterOperationCurrent(operation)`, a panel www przy
+wyniku fałszywym pokazuje status „Nie zapisano ustawienia znikających wiadomości — wybór
+pozostał bez zmian" i nie renderuje ponownie (zaznaczenie presetu zostaje przy starej
+wartości). Poprawka 1:1: `storage.saveTtlSec` zwraca boolean według istniejącego wzorca
+portu (`pcall(table.save, …) ~= false`, jak `saveMachineSnapshot`); `onTtlPresetClick`
+przy wyniku fałszem ustawia komunikat normy i wraca przed chipem/historią. Ścisłość
+normy: `not saved` (nil też traktowany jako odmowa — norma `if (!saved)`).
+
+Dowody RED→GREEN na finalnych bajtach: RED = Lua 67/69, dokładnie dwa nowe testy
+(`test_storage.lua` wynik zapisu + niezmienność dysku, `test_ui_settings_boundaries.lua`
+komunikat normy i brak zmiany zaznaczenia); GREEN = Lua 69/69, Node 74/74, Python 90 OK
+(1 pominięcie), hygiene 0, XML 0, metadata 0, pakiet zdeterminizowany (podwójny build,
+sha256 `ede9636f…`). Mutacje kontrolne wykryte i cofnięte: M1 martwa gałąź błędu w UI
+(sukces zamiast odmowy — RED przez komunikat normy), M2 `return true` zamiast wyniku
+pcall (zapis milczy — RED przez pięć testów w tym nowy wynik zapisu).
+
+Pokrycie instrumentowane: Lua 69/69, EXIT=0, linie 8341/8341 (100%), funkcje 1011/1011,
+gałęzie 8473/8473 (100%), 35/35 plików; nowe gałęzie (wynik zapisu, strażnik UI)
+pokryte bezpośrednio nowymi testami. Zakres zmian względem C4: dokładnie 6 plików
+(storage, ui, manifest, dwa testy, ten dokument). Nie utworzono wersji, tagu ani wydania.

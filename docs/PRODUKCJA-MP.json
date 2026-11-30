@@ -1533,7 +1533,7 @@
    "sha256": "d0a243406f27ddc357ea09113af479508625972fc23ae0c720a1b5deaa11b387"
   },
   {
-   "bytes": 8762,
+   "bytes": 8778,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1545,7 +1545,7 @@
    "path": "src/arkszept/storage.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "825870b1bb5eb6e4a7562ffd88c696539de2a1bccd5ff2455920a9610d5781ea"
+   "sha256": "d2cc14d774e10b3e0e3418171ea5a6fbbafc7031cb32b04765d4b346d764ce4e"
   },
   {
    "bytes": 1426,
@@ -1578,7 +1578,7 @@
    "sha256": "08eab515971e9263a2b46f14d5cf79ee34797968e3660b36c84a67f1ec3f60b7"
   },
   {
-   "bytes": 114297,
+   "bytes": 114519,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1590,7 +1590,7 @@
    "path": "src/arkszept/ui.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "33fcb3ba8bec1d4a32bab89e39e13d3dbd6134fb641c3e29baf34a7d7012b1c6"
+   "sha256": "ac7316c2a536ede8a25d5fec533dfacb052c5a5b954dbace3992fdd5cbdfdec5"
   },
   {
    "bytes": 8656,
