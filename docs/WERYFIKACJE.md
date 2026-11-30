@@ -6980,8 +6980,14 @@ SHA-256 po przywróceniu: `wire.lua` = `fbde86e831fecb83422b9682e1717fca1bbdcbd8
 `scripts/sync_pin.py` = `416122bcdac4b62f6d2f8bcbc7450083b100df09b1fa21905aebc05dd2f3ee62`,
 `tests/lua/test_vos_send.lua` = `c716390c3da1d5e3f8b8e6b5fa6f5344957ce10f90a62b057df02b15227feb6f`.
 
-Nie utworzono commitu, wersji, tagu ani wydania. Pokrycie MP-02 osiągnęło 100% na wszystkich trzech metrykach;
-kolejne kroki zamknięcia MP-02 wg §12 handoffu: commit zbiorczy C1 partii przez Git Data API z readbackiem
-i zielonym CI (bez wydania), synchronizacja mirroru centralnego z testami adaptera (2×3/3+5/5) i commit H1,
-następnie C2 (PLAN-FALE bez MP-02, `plan_mp` stages [3..9], piny mirror→C1 i testy→H1). Mutacje kontrolne
-dla partii pinu vendora wykonuje się przy jej zamknięciu.
+Commit zbiorczy C1 partii wykonany przez Git Data API: `dfea9b46faba4da519f1559fa2f043b572ec5486` na bazie
+`bfe0d8556d5850531fa26155d4b24b32fdb5dbf8` (42 pliki: 40 zmienionych + 2 nowe; asercja pełnego drzewa bez
+delecji; readback bajtowy 42/42 zgodny). Ośmioro szybkich bramek na finalnych bajtach zielonych lokalnie
+(higiena, XML, Lua 69/69, Node 24 74/74 w tym nowy adapter vendora i złota noga C57 na nowym pinie,
+Python 90 testów z 1 planowanym pominięciem, metadane, pakiet, raport bez regresji close-4 vs close-3).
+Zdalny strażnik `tests/node/commit-msg.test.mjs` (F8.1) odrzucił komunikat C1 — znak `§` spoza ASCII
+w polu dowodów; naprawa wyłącznie fix-forward (bez force-push) komunikatem w czystym ASCII. Nie utworzono
+wersji, tagu ani wydania. Kolejne kroki zamknięcia MP-02 wg §12 handoffu: synchronizacja mirroru
+centralnego z testami adaptera (2×3/3+5/5) i commit H1, następnie C2 (PLAN-FALE bez MP-02, `plan_mp`
+stages [3..9], piny mirror→C1 i testy→H1). Mutacje kontrolne dla partii pinu vendora wykonuje się
+przy jej zamknięciu.
