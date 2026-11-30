@@ -123,7 +123,8 @@ local function t_i3_straznicy_logika()
   assertIn("peerCaps", body, "sendImage (caps bit1)")
   assertIn("imageFits", body, "sendImage (budzet linii I1)")
   assertIn("buildImageInner", body, "sendImage (ramka IMAGE)")
-  assertIn("cooldown", body, "sendImage (cooldown I2)")
+  assertIn("iosCooldownLeft", body, "sendImage (bramka cooldownu I2)")
+  assertIn("iosCooldownStart", body, "sendImage (start cooldownu po transporcie)")
   local hd = fnBody(SRC.logic, "M.handleImage")
   assertIn("onImageReceived", hd, "handleImage (hook podgladu)")
   assertIn("IMAGE_MAX_LINES", hd, "handleImage (I1: cap 6 linii)")
@@ -218,7 +219,7 @@ local function loadLogic()
     return {
       sendFrameLines = function(rc, frame, msgId)
         sent[#sent + 1] = { name = rc.name, msgId = msgId }
-        return { ok = true }
+        return { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
       end,
       send = function() return { ok = true } end,
     }
@@ -289,7 +290,7 @@ local function t_i4_gates_cooldown_i_budzet()
     "gate: ponad budzet 6 linii odrzuca")
 end
 
-local function t_i4_wysylka_echo_cooldown()
+local function t_i4_wysylka_transport_cooldown()
   local lg = loadLogic()
   local ios = require("arkszept.ios")
   local wire = require("arkszept.wire")
@@ -299,16 +300,17 @@ local function t_i4_wysylka_echo_cooldown()
   assert(r.ok, "wysylka PNG as-is OK")
   assert(#sent == 1 and sent[1].name == "Peer", "ramka poszla na drut")
   local e = c.history[1]
-  assert(e and e.dir == "out" and e.status == "pending", "wpis pending")
+  assert(e and e.dir == "out" and e.status == "wyslano", "wpis po transporcie")
   assert(e.text == "obraz (320×200) — z drabiny", "etykieta 1:1 z rp")
   assert(e.image and e.image.format == 1 and e.image.caption == "z drabiny",
     "meta obrazu w wpisie")
-  -- F-7: cooldown dopiero za pierwszym pomyslnym fragmentem (echo serwera)
-  assert(prefs[ios.IOS_COOLDOWN_LS_KEY] == nil, "przed echem: brak cooldownu")
+  -- MP-02: wynik i cooldown powstaja po transporcie, nie po echu.
+  local cooldown = prefs[ios.IOS_COOLDOWN_LS_KEY]
+  assert(cooldown ~= nil, "po transporcie: cooldown start")
   local msgId = wire.msgIdFromCounter(42)
   local v = lg.handleEcho("Peer", wire.MARKER2 .. msgId, nil)
-  assert(v == "hide" and e.status == "delivered", "echo: delivered")
-  assert(prefs[ios.IOS_COOLDOWN_LS_KEY] ~= nil, "po echu: cooldown start")
+  assert(v == "hide" and e.status == "wyslano", "echo: techniczna korelacja")
+  assert(prefs[ios.IOS_COOLDOWN_LS_KEY] == cooldown, "echo nie restartuje cooldownu")
   assert(lg.iosCooldownLeft() > 0, "cooldownLeft > 0 po starcie")
   -- drugi obraz od razu = odmowa
   local r2 = lg.sendImage(c, SMALL_IMG)
@@ -427,7 +429,7 @@ return function()
   t_i3_regresje_wiring()
   t_i4_gates_szyfrowanie_caps()
   t_i4_gates_cooldown_i_budzet()
-  t_i4_wysylka_echo_cooldown()
+  t_i4_wysylka_transport_cooldown()
   t_i5_odbior_entry_i_hook()
   t_i5_odbior_cap_linii()
   t_i6_sniff_png_jpeg()

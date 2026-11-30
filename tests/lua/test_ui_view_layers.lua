@@ -184,24 +184,29 @@ local function t_multicast_status()
   local entry = {
     mcExpanded = false,
     recipients = {
-      { name = "SyntheticA", status = "delivered" },
+      { name = "SyntheticA", status = "wyslano" },
       { name = "SyntheticB", status = "pending" },
-      { name = "SyntheticC", status = "failed", reason = "synthetic reason" },
+      { name = "SyntheticC", status = "nie-wyslano", reason = "synthetic reason" },
+      { name = "SyntheticD", status = "wyslano-czesciowo", reason = "partial reason" },
     },
   }
   local html = ui.buildMcStatus(nil, entry, 1)
-  contains(html, "dostarczono: SyntheticA", "status zbiera dostarczone nogi")
+  contains(html, "✓ wysłano: SyntheticA", "status zbiera wyslane nogi")
   contains(html, "⏳ SyntheticB", "status zbiera oczekujace nogi")
-  contains(html, "✗ SyntheticC", "status zbiera nieudane nogi")
+  contains(html, "✗ SyntheticC", "status zbiera niewyslane nogi")
+  assert(string.find(html, "✗ SyntheticD", 1, true) == nil,
+    "zwiniety agregat nie wypisuje nog czesciowych jako osobnej listy")
   assert(string.find(html, "synthetic reason", 1, true) == nil,
     "zwiniety status nie rozwija powodow")
   entry.mcExpanded = true
   entry.recipients[1].deleted = true
   entry.recipients[1].plain = true
   html = ui.buildMcStatus(nil, entry, 2)
-  contains(html, "usunięto u odbiorcy", "rozwiniecie pokazuje zdalne usuniecie")
+  contains(html, "— wysłano żądanie usunięcia", "rozwiniecie pokazuje wynik DELETE")
   contains(html, "(jawnie)", "rozwiniecie oznacza jawna noge")
   contains(html, "synthetic reason", "rozwiniecie pokazuje powod niepowodzenia")
+  contains(html, "✗ SyntheticD — partial reason",
+    "rozwiniecie pokazuje czesciowy wynik i jego powod")
 end
 
 local function t_voice_bind_gate()

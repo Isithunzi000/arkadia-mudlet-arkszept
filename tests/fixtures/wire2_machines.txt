@@ -487,7 +487,7 @@ expect state verified: false
 expect last.frame: hex:030000000000000000dce33577f3458fb293a7a1f803e67572b99499f227c65ec15def98
 > call b.session.open $main.frame
 expect b.last.kind: ok
-# --- C57 UNPAIR: ramka PRZED kasowaniem; skrzyzowane UNPAIR-e zbiezne ---
+# --- C57 UNPAIR: przygotowanie zachowuje klucze; skrzyzowane ramki kasuja je po odbiorze ---
 
 machine contact2
 opt.kp1: @privA
@@ -501,8 +501,8 @@ expect last.kind: paired
 > let ua $main.frame
 > call b.clickUnpair
 > let ub $b.frame
-expect state state: niesparowany
-expect b.state state: niesparowany
+expect state state: sparowany
+expect b.state state: sparowany
 > call session.open @ub
 expect last.kind: ok
 expect last.inner: @unpairInner

@@ -1,11 +1,9 @@
--- Testy M12c-1 — sync tekstow i zachowan 4.0.9-4.0.15: logika + drut.
--- Pokrycie (dg index.ts): gateForms (1290-1300) ze skutkami (wpis+status),
--- humanizeSealReason (2941-2953), MSG_KEYGEN_FAIL (2956), MC_ERROR_REASONS
--- (1841-1847), CTRL_ERROR_MSGS " do " (1849-1856), kliki parowania z
--- bramka form + statusami "Wysylanie ..." / "Nie wysłano: " (4411-4610),
--- onDelivered z wpisami offer/accept (797-843), onTimeout z wpisami
--- offer/accept (864-890), rx accept/reset/reject z wpisami info (1490-1631),
--- reportDesync z wpisem i statusem (1640-1656), wipe/unpair rx z drutu.
+-- Testy M12c-1 — logika i drut, zaktualizowane do normy WWW 1.7.2.
+-- Pokrycie: gateForms, humanizeSealReason, MSG_KEYGEN_FAIL, MC_ERROR_REASONS,
+-- CTRL_ERROR_MSGS, kliki parowania z wynikiem po transporcie, neutralne
+-- echo i timeout kontrolny, rx accept/reset/reject, reportDesync oraz
+-- wipe/unpair rx z drutu. Starsze identyfikatory scenariuszy zachowano,
+-- aby nie zmieniac kolejnosci i zasiegu macierzy bez potrzeby.
 -- Harness: pelny stos modulow jak test_reject. Runner: tests/lua/run.lua.
 
 local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
@@ -152,18 +150,28 @@ local function incomingOffer(name, genitive, dative, peerByte)
   return c, peer
 end
 
--- ============ CTRL_ERROR_MSGS: " do " (dg 1849-1856) ============
+-- ============ komunikaty bledow transportu kontrolek ============
 
 local function t_ctrl_msgs_do()
-  assert(logic.CTRL_ERROR_MSGS["del"] == "Niedoręczono usunięcie do ",
-    "del z ' do ' (dg), jest: " .. tostring(logic.CTRL_ERROR_MSGS["del"]))
-  assert(logic.CTRL_ERROR_MSGS["wipe"] == "Niedoręczono wyczyszczenie do ",
-    "wipe z ' do ' (dg 1851)")
-  assert(logic.CTRL_ERROR_MSGS["unpair"] == "Niedoręczono usunięcie parowania do ",
-    "unpair z ' do ' (dg)")
+  assert(logic.CTRL_ERROR_MSGS["del"] == "Nie wysłano usunięcia do ",
+    "del, jest: " .. tostring(logic.CTRL_ERROR_MSGS["del"]))
+  assert(logic.CTRL_ERROR_MSGS["wipe"] == "Nie wysłano wyczyszczenia do ",
+    "wipe, jest: " .. tostring(logic.CTRL_ERROR_MSGS["wipe"]))
+  assert(logic.CTRL_ERROR_MSGS["unpair"] == "Nie wysłano usunięcia parowania do ",
+    "unpair, jest: " .. tostring(logic.CTRL_ERROR_MSGS["unpair"]))
   assert(logic.CTRL_ERROR_MSGS["pair-reject"]
-      == "Niedoręczono odrzucenie parowania do ",
-    "pair-reject z ' do ' (dg)")
+      == "Nie wysłano odrzucenie parowania do ",
+    "pair-reject, jest: " .. tostring(logic.CTRL_ERROR_MSGS["pair-reject"]))
+  assert(logic.CTRL_ERROR_MSGS["reset"] == "Nie wysłano żądania naprawy do ",
+    "reset, jest: " .. tostring(logic.CTRL_ERROR_MSGS["reset"]))
+  assert(logic.SEND_ERROR_MSGS.generic
+      == "Nie wysłano — sprawdź formy kontaktu (menu ⋮ → Edytuj kontakt) i czy rozmówca jest w grze",
+    "generic transport")
+  assert(logic.SEND_ERROR_MSGS.offline == "Nie wysłano — rozmówca niedostępny (offline?)",
+    "offline transport")
+  assert(logic.SEND_ERROR_MSGS.inactive
+      == "Nie wysłano — telepatia nie działa (przełącz nośnik na szept)",
+    "inactive transport")
 end
 
 -- ============ humanizeSealReason (dg 2941-2953) ============
@@ -235,20 +243,19 @@ local function t_pairclick_statuses()
   seedEntropy()
   local c = wiring.addContact("Przemek", "przemka", "przemkowi")
   assert(logic.doPairClick(c), "oferta wyslana")
-  assert(not sawHistory(c, "Wysłano ofertę parowania"),
-    "dg 4.0.9/2: ZERO optymistycznego wpisu — sukces dopiero na echo")
-  assert(ui.status.text == "Wysyłanie oferty parowania…",
-    "status neutralny po sendzie (dg 4452), jest: " .. tostring(ui.status.text))
-  -- echo serwera = wpis + status z imieniem (dg 797-816)
-  stub.feedLine("Szepczesz do przemkowi: " .. lastSendArmor())
   assert(sawHistory(c, "Wysłano ofertę parowania dla Przemek"),
-    "wpis na echo (dg), z 'dla X'")
+    "sukces oferty powstaje po transporcie")
+  assert(ui.status.text == "Wysłano ofertę parowania dla Przemek",
+    "status wyniku transportu, jest: " .. tostring(ui.status.text))
   local h = lastHistory(c)
   assert(h and h.dir == "info" and h.kind == "info",
-    "wpis oferty: dir info, kind info (dg 803-808)")
-  assert(ui.status.text
-      == "Wysłano ofertę parowania dla Przemek — dostarczono do serwera",
-    "status dostarczenia z imieniem (dg), jest: " .. tostring(ui.status.text))
+    "wpis oferty: dir info, kind info")
+  local entries = historyCount(c, "Wysłano ofertę parowania dla Przemek")
+  stub.feedLine("Szepczesz do przemkowi: " .. lastSendArmor())
+  assert(historyCount(c, "Wysłano ofertę parowania dla Przemek") == entries,
+    "echo nie duplikuje wpisu oferty")
+  assert(ui.status.text == "Wysłano ofertę parowania dla Przemek",
+    "echo nie zmienia wyniku oferty")
 end
 
 local function t_pairclick_send_fail()
@@ -270,19 +277,19 @@ end
 local function t_acceptclick_flow()
   local c = incomingOffer("Ryszard", "ryszarda", "ryszardowi", 61)
   assert(logic.doAcceptClick(c), "akceptacja wyslana")
-  assert(ui.status.text == "Wysyłanie akceptacji parowania…",
-    "status neutralny (dg 4501), jest: " .. tostring(ui.status.text))
-  assert(not sawHistory(c, "Sparowano z Ryszard"),
-    "sukces dopiero na echo (dg 1e)")
-  stub.feedLine("Szepczesz do ryszardowi: " .. lastSendArmor())
+  assert(ui.status.text == "Sparowano z Ryszard — porównaj kod bezpieczeństwa",
+    "status wyniku transportu, jest: " .. tostring(ui.status.text))
   assert(sawHistory(c, "Sparowano z Ryszard — porównaj kod bezpieczeństwa"),
-    "wpis na echo (dg 819-828)")
+    "wpis akceptacji powstaje po transporcie")
   local h = lastHistory(c)
   assert(h and h.dir == "info" and h.kind == "success",
-    "wpis akceptacji: dir info, kind success (dg)")
-  assert(ui.status.text
-      == "Sparowano z Ryszard — porównaj kod bezpieczeństwa",
-    "status z imieniem (dg 829), jest: " .. tostring(ui.status.text))
+    "wpis akceptacji: dir info, kind success")
+  local entries = historyCount(c, "Sparowano z Ryszard")
+  stub.feedLine("Szepczesz do ryszardowi: " .. lastSendArmor())
+  assert(historyCount(c, "Sparowano z Ryszard") == entries,
+    "echo nie duplikuje wpisu akceptacji")
+  assert(ui.status.text == "Sparowano z Ryszard — porównaj kod bezpieczeństwa",
+    "echo nie zmienia wyniku akceptacji")
 end
 
 local function t_acceptclick_gate()
@@ -294,13 +301,13 @@ local function t_acceptclick_gate()
     "wpis bramki (dg)")
 end
 
--- ============ doRejectClick: status neutralny (dg 4525-4544) ============
+-- ============ doRejectClick: wynik po transporcie ============
 
 local function t_rejectclick_status()
   local c = incomingOffer("Tadeusz", "tadeusza", "tadeuszowi", 63)
   assert(logic.doRejectClick(c), "odrzucenie wyslane")
-  assert(ui.status.text == "Wysyłanie odrzucenia oferty…",
-    "status neutralny (dg 4537), jest: " .. tostring(ui.status.text))
+  assert(ui.status.text == "Odrzucono ofertę parowania od Tadeusz",
+    "status wyniku transportu, jest: " .. tostring(ui.status.text))
 end
 
 -- ============ doUnpairClick (dg 4547-4579) ============
@@ -354,47 +361,43 @@ local function t_reset_gate()
   assert(c.desync == true, "bramka przed skasowaniem desync")
 end
 
--- ============ timeout echa: wpisy offer/accept (dg 864-890) ============
+-- ============ timeout echa: wylacznie koniec korelacji technicznej ============
 
 local function t_timeout_offer()
   seedEntropy()
   local c = wiring.addContact("Cyprian", "cypriana", "cyprianowi")
   assert(logic.doPairClick(c), "oferta wyslana")
   local u0 = c.unseenCount or 0
+  local entries = #c.history
+  local status = ui.status.text
   stub.runTimers() -- timeout echa "AAA"
-  assert(sawHistory(c, "Oferta parowania nie dotarła do Cyprian — spróbuj ponownie"),
-    "wpis timeoutu oferty (dg 868-874)")
-  assert(ui.status.text
-      == "Wysłano ofertę parowania dla Cyprian (brak potwierdzenia z serwera)",
-    "status timeoutu z imieniem (dg 876), jest: " .. tostring(ui.status.text))
-  assert((c.unseenCount or 0) == u0 + 1,
-    "wpis timeoutu liczy unseen (dg appendHistory)")
+  assert(#c.history == entries, "timeout nie dodaje wpisu oferty")
+  assert(ui.status.text == status, "timeout nie zmienia wyniku oferty")
+  assert((c.unseenCount or 0) == u0, "timeout nie zmienia licznika nieprzeczytanych")
 end
 
 local function t_timeout_accept()
   local c = incomingOffer("Dorian", "doriana", "dorianowi", 68)
   assert(logic.doAcceptClick(c), "akceptacja wyslana")
   local u0 = c.unseenCount or 0
+  local entries = #c.history
+  local status = ui.status.text
   stub.runTimers()
-  assert(sawHistory(c,
-      "Akceptacja parowania nie dotarła do Dorian — spróbuj ponownie (Sparuj)"),
-    "wpis timeoutu akceptacji (dg 882-888)")
-  assert(ui.status.text == "Sparowano z Dorian"
-      .. " — porównaj kod bezpieczeństwa (brak potwierdzenia z serwera)",
-    "status timeoutu akceptacji (dg 890), jest: " .. tostring(ui.status.text))
-  assert((c.unseenCount or 0) == u0 + 1, "unseen za wpis timeoutu (dg)")
+  assert(#c.history == entries, "timeout nie dodaje wpisu akceptacji")
+  assert(ui.status.text == status, "timeout nie zmienia wyniku akceptacji")
+  assert((c.unseenCount or 0) == u0, "timeout akceptacji nie zmienia unseen")
 end
 
 local function t_timeout_del_do()
-  -- ctrl "del": tekst " do " w timeoutcie echa (dg 859)
   local c, peer = pairedWorld("Ernest", "ernesta", "ernestowi", 69)
   local sent = logic.sendText(c, "wiadomosc do skasowania")
   assert(sent.ok and sent.entry, "fixture: wpis wyslany")
   logic.doDeleteRemote(c, sent.entry)
+  local entries = #c.history
+  local status = ui.status.text
   stub.runTimers()
-  assert(ui.status.text
-      == "Niedoręczono usunięcie do Ernest (brak potwierdzenia z serwera)",
-    "timeout del z ' do ' (dg 859), jest: " .. tostring(ui.status.text))
+  assert(#c.history == entries, "timeout nie przywraca ani nie usuwa wpisu")
+  assert(ui.status.text == status, "timeout nie zmienia wyniku DELETE")
 end
 
 -- ============ rx accept: teksty dg (1593-1607) ============
@@ -623,11 +626,15 @@ local function t_delete_remote_echo_removes_entry()
   assert(sent.ok and sent.entry, "fixture: wpis wlasnej wiadomosci")
   stub.feedLine("Szepczesz do testnadawcy: " .. lastSendArmor())
   logic.doDeleteRemote(c, sent.entry)
-  stub.feedLine("Szepczesz do testnadawcy: " .. lastSendArmor())
   assert(not sawHistory(c, "wlasna wiadomosc do zdalnego usuniecia"),
-    "echo DELETE usuwa lokalny wpis dopiero po potwierdzeniu")
-  assert(ui.status.text == "Usunięto u rozmówcy — dostarczono do serwera",
-    "status potwierdzonego DELETE, jest: " .. tostring(ui.status.text))
+    "transport DELETE usuwa lokalny wpis")
+  assert(ui.status.text == "Wysłano żądanie usunięcia do TestNadawca",
+    "status DELETE po transporcie, jest: " .. tostring(ui.status.text))
+  local entries = #c.history
+  stub.feedLine("Szepczesz do testnadawcy: " .. lastSendArmor())
+  assert(#c.history == entries, "echo DELETE jest neutralne dla historii")
+  assert(ui.status.text == "Wysłano żądanie usunięcia do TestNadawca",
+    "echo DELETE jest neutralne dla wyniku")
 end
 
 return function()

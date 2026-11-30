@@ -114,6 +114,7 @@ local SEND_CTRL_KINDS = { "del", "del-leg", "wipe", "unpair", "pair-offer", "pai
 M.SEND_CTRL_KINDS = SEND_CTRL_KINDS
 
 local pendingSends, pendingKey, ctlKey, controlEcho, noticedEchoes
+local ambiguousPendingSends, registerControlEcho
 local sendErrors, lastSentRef, lastSentAt, noteSent, newSentRef
 -- Callback controlEcho powstaje przed definicja usuwania wpisu.
 local removeEntry
@@ -137,25 +138,33 @@ function M.doPairClick(c)
     M.setStatus("Nie wysłano: " .. humanizeSealReason(r.reason), "error")
     return nil
   end
-  controlEcho.register(ctlKey("AAA"), { kind = "pair-offer", contactName = c.name })
-  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-offer" }
-  if r and r.frame then
-    -- M7b-fix 1:1 rp (index.ts:4160): klik sam wysyla ramke (forceBearer
-    -- "szept" — parowanie z osoba na lokacji); UI nie dobiera sie do
-    -- ramki kontrolnej. Bez tego oferta ginela w warstwie UI.
-    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept", sentRef)
-    if not sent.ok then
-      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
-      return nil
-    end
+  if not r or not r.frame then
+    M.setStatus("Wysyłanie oferty parowania…", "info")
+    return nil
   end
-  -- dg 4449-4452 (fala 4.0.9/2): ZERO optymistycznego wpisu — sukces
-  -- (historia + printGame) dopiero w onDelivered echa; tu status
-  -- neutralny. Blad gry w trakcie wysylki obsluguje handleSendError
-  -- (rollback maszyny + wpis) — port synchroniczny, flaga
-  -- pairCtrlSendFailed z dg niepotrzebna.
-  M.setStatus("Wysyłanie oferty parowania…", "info")
-  return r and r.frame or nil
+  local controlOperationId = registerControlEcho(c, r.frame, "AAA",
+    { kind = "pair-offer", contactName = c.name }, "szept")
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-offer",
+    controlOperationId = controlOperationId }
+  -- Parowanie z osoba na lokacji zawsze uzywa szeptu.
+  local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept", sentRef)
+  if sentRef.failed then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
+    return nil
+  end
+  if not sent.ok then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+    return nil
+  end
+  -- Sukces jest wynikiem transportu. Echo pozostaje techniczna korelacja.
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+    text = "Wysłano ofertę parowania dla " .. c.name })
+  if M.printGame then
+    M.printGame("Wysłano zaproszenie do tajemniczej rozmowy dla " .. c.name)
+  end
+  M.setStatus("Wysłano ofertę parowania dla " .. c.name, "success")
+  return r.frame
 end
 
 -- Swiadome anulowanie wlasnej oferty jest wylacznie lokalne: bez gateForms,
@@ -188,21 +197,29 @@ function M.doAcceptClick(c)
     M.setStatus("Nie wysłano: " .. humanizeSealReason(r.reason), "error")
     return nil
   end
-  controlEcho.register(ctlKey("AAA"), { kind = "pair-accept", contactName = c.name })
-  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-accept" }
-  if r and r.frame then
-    -- M7b-fix 1:1 rp (index.ts:4211): akceptacja tez szeptem
-    local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept", sentRef)
-    if not sent.ok then
-      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
-      return nil
-    end
+  if not r or not r.frame then
+    M.setStatus("Wysyłanie akceptacji parowania…", "info")
+    return nil
   end
-  c.desync = false -- akceptacja = nowa sesja, desync przestaje obowiazywac
-  -- sukces (historia "Sparowano z X") dopiero w onDelivered echa (dg
-  -- 4501); tu status neutralny.
-  M.setStatus("Wysyłanie akceptacji parowania…", "info")
-  return r and r.frame or nil
+  local controlOperationId = registerControlEcho(c, r.frame, "AAA",
+    { kind = "pair-accept", contactName = c.name }, "szept")
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-accept",
+    controlOperationId = controlOperationId }
+  local sent = transport.sendFrameLines(c, r.frame, "AAA", "szept", sentRef)
+  if sentRef.failed then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
+    return nil
+  end
+  if not sent.ok then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+    return nil
+  end
+  c.desync = false
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "success",
+    text = "Sparowano z " .. c.name .. " — porównaj kod bezpieczeństwa" })
+  M.setStatus("Sparowano z " .. c.name .. " — porównaj kod bezpieczeństwa", "success")
+  return r.frame
 end
 
 -- B6: klik "Odrzuc" w banerze oferty — kasuje oferte lokalnie i wysyla
@@ -217,19 +234,33 @@ function M.doRejectClick(c)
   local m = c.machine
   if not m.incoming then return nil end -- oferta zniknela — cicho (rp)
   if M.stirEntropy then M.stirEntropy("reject") end
-  m.clearIncomingOffer() -- baner znika od razu — nie czeka na echo (rp)
-  controlEcho.register(ctlKey("AAA"), { kind = "pair-reject", contactName = c.name })
-  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-reject" }
-  -- M11 1:1 rp (index.ts:4525): odrzucenie szeptem, msgId "AAA"
+  local cleared = m.clearIncomingOffer() -- baner znika przed transportem
+  if cleared == false or (type(cleared) == "table" and cleared.ok == false) then
+    local reason = type(cleared) == "table" and cleared.reason or "brak oferty do odrzucenia"
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(reason), "error")
+    return nil
+  end
   local frame = wire.buildPairRejectFrame()
+  local controlOperationId = registerControlEcho(c, frame, "AAA",
+    { kind = "pair-reject", contactName = c.name }, "szept")
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "pair-reject",
+    controlOperationId = controlOperationId }
   local sent = transport.sendFrameLines(c, frame, "AAA", "szept", sentRef)
+  if sentRef.failed then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
+    return nil
+  end
   if not sent.ok then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
     M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
     return nil
   end
-  -- widocznosc w oknie gry + wpis w historii dopiero w onDelivered echa
-  -- (dg 4537); tu status neutralny.
-  M.setStatus("Wysyłanie odrzucenia oferty…", "info")
+  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+    text = "Odrzucono ofertę parowania od " .. c.name })
+  if M.printGame then
+    M.printGame("Odrzucasz zaproszenie do tajemniczej rozmowy od " .. c.name)
+  end
+  M.setStatus("Odrzucono ofertę parowania od " .. c.name, "info")
   return frame
 end
 
@@ -256,28 +287,37 @@ function M.noteLegacyVersion(c)
   persistContacts()
 end
 
--- Kontrakt destrukturyzacji ramki: clickUnpair()/clickResetNotify()
--- zwracaja tabele {frame}; adapter bierze tylko ramke.
+-- UNPAIR rozdziela przygotowanie ramki od commitu lokalnego stanu.
+-- Klucze znikaja dopiero po pelnym transporcie i skutecznym zapisie.
 function M.doUnpairClick(c)
   if not c or not c.machine then return nil end
-  if not M.gateForms(c, "szept", "usunięcie parowania") then return nil end
+  if not M.gateForms(c, c.bearer or "szept", "usunięcie parowania") then return nil end
   if M.stirEntropy then M.stirEntropy("unpair") end
-  -- destrukturyzacja 1:1 rp: ramka UNPAIR szyfrowana PRZED teardown
-  -- kluczy (inwariant 5.5 wymuszony przez silnik)
-  local frame = c.machine:clickUnpair().frame
-  if frame then
-    local msgId = M.msgIdOfFrame(frame)
-    controlEcho.register(ctlKey(msgId), { kind = "unpair", contactName = c.name })
-    local sentRef = newSentRef{ contactName = c.name, ctrl = "unpair" }
-    -- M7b-fix 1:1 rp (index.ts:4248): UNPAIR szyfrowany PRZED teardown
-    -- kluczy wylatuje na drut; ramka zwracana tylko dla kontraktu.
-    local sent = transport.sendFrameLines(c, frame, msgId, nil, sentRef)
-    if not sent.ok then
-      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
-      return nil
-    end
+  local prepared = c.machine:clickUnpair()
+  if not prepared or prepared.ok == false then
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(prepared and prepared.reason), "error")
+    return nil
   end
-  -- dg 4566-4574: wpis + status + kasowanie desync po wysylce
+  local frame = prepared.frame
+  if not frame then return nil end
+  local msgId = M.msgIdOfFrame(frame)
+  local controlOperationId = registerControlEcho(c, frame, msgId,
+    { kind = "unpair", contactName = c.name })
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "unpair", msgId = msgId,
+    controlOperationId = controlOperationId }
+  local sent = transport.sendFrameLines(c, frame, msgId, nil, sentRef)
+  if sentRef.failed then return nil end
+  if not sent.ok then
+    controlEcho.discard(ctlKey(msgId), sentRef.controlOperationId)
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+    return nil
+  end
+  local removed = c.machine.removePairingLocally()
+  if not removed or removed.ok == false then
+    M.setStatus("Wysłano żądanie usunięcia parowania, ale nie zapisano stanu lokalnego: "
+      .. humanizeSealReason(removed and removed.reason), "error")
+    return nil
+  end
   M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
     text = "Parowanie usunięte — klucze sesji skasowane" })
   M.setStatus("Parowanie usunięte", "info")
@@ -287,26 +327,30 @@ end
 
 function M.doResetNotifyClick(c)
   if not c or not c.machine then return nil end
-  if not M.gateForms(c, "szept", "naprawa szyfrowania") then return nil end
+  if not M.gateForms(c, c.bearer or "szept", "naprawa szyfrowania") then return nil end
   if M.stirEntropy then M.stirEntropy("reset") end
-  -- rp doResetNotifyClick: rejestr echa kontrolnego, bez lastSentRef
-  -- (reset nie ma wpisu w CTRL_ERROR_MSGS; blad gry nie jest do niego
-  -- przypisywany — rp index.ts:4267-4277)
-  controlEcho.register(ctlKey("AAA"), { kind = "reset", contactName = c.name })
-  -- M7b-fix 1:1 rp (index.ts:4282): reset-notify tez sam wylatuje
-  local frame = c.machine:clickResetNotify().frame
-  if frame then
-    local sent = transport.sendFrameLines(c, frame, "AAA")
-    if not sent.ok then
-      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
-      return nil
-    end
+  local prepared = c.machine:clickResetNotify()
+  if not prepared or prepared.ok == false then
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(prepared and prepared.reason), "error")
+    return nil
   end
-  -- dg 4598-4605: wpis + status + kasowanie desync po wysylce
+  local frame = prepared.frame
+  if not frame then return nil end
+  local controlOperationId = registerControlEcho(c, frame, "AAA",
+    { kind = "reset", contactName = c.name })
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "reset",
+    controlOperationId = controlOperationId }
+  local sent = transport.sendFrameLines(c, frame, "AAA", nil, sentRef)
+  if sentRef.failed then return nil end
+  if not sent.ok then
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
+    M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+    return nil
+  end
+  c.desync = false
   M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
     text = "Wysłano żądanie naprawy — sparuj ponownie" })
   M.setStatus("Wysłano żądanie naprawy", "info")
-  c.desync = false
   return frame
 end
 
@@ -645,122 +689,83 @@ M.ctlKey = ctlKey
 -- Wpis oczekujacej wysylki tekstu: "nazwa:msgId" -> rekord echa.
 pendingSends = {}
 
+-- Kolizja klucza uniewaznia korelacje echa zamiast nadpisywac rekord
+-- innej operacji. Wygaszenie po oknie korelacji pozwala pozniej ponownie
+-- uzyc klucza (rp ambiguousPendingSends, index.ts:791).
+ambiguousPendingSends = wire.newTtlSet{
+  ttlMs = SEND_ECHO_TIMEOUT_MS,
+  setTimeoutFn = later,
+  clearTimeoutFn = sooner,
+}
+M.ambiguousPendingSends = ambiguousPendingSends
+
+-- Rejestracja nigdy nie zastepuje aktywnego rekordu. Przy kolizji oba
+-- wpisy traca korelacje echa, ale swiadomy transport obu operacji
+-- przebiega dalej (rp registerPendingSend, index.ts:805).
+local function registerPendingSend(key, record)
+  local previous = pendingSends[key]
+  if previous or ambiguousPendingSends.has(key) then
+    if previous then
+      sooner(previous.timer)
+      pendingSends[key] = nil
+    end
+    sooner(record.timer)
+    ambiguousPendingSends.add(key)
+    return false
+  end
+  pendingSends[key] = record
+  return true
+end
+
+-- Generacja postaci: restart runtime'u (wyjscie/deinstalacja) uniewaznia
+-- echa zarejestrowane w poprzedniej generacji (rp characterGeneration).
+local characterGeneration = 0
+function M.characterGeneration() return characterGeneration end
+function M.bumpCharacterGeneration()
+  characterGeneration = characterGeneration + 1
+end
+
 -- Status liniowy panelu: hook nadpisywany przez ui (M5b/M5c podpina
 -- renderery); domyslnie cichy — logika nie zna powierzchni.
 function M.setStatus(text, kind) end
 M.statusKind = nil
 
--- echa ramek kontrolnych (PAIR_*, WIPE, UNPAIR, RESET_NOTIFY): echo
--- serwera = "dostarczone do serwera". Plugin nigdy nie odpowiada na
--- odebrane ramki (rp controlEcho, index.ts:764-850).
+-- Techniczna korelacja wlasnych ech ramek kontrolnych. Echo nie jest
+-- potwierdzeniem odbioru przez rozmowce i nie zmienia wyniku operacji.
 controlEcho = wire.newEchoTracker{
   timeoutMs = SEND_ECHO_TIMEOUT_MS,
   setTimeoutFn = later,
   clearTimeoutFn = sooner,
-  onDelivered = function(meta)
-    if meta and meta.kind == "mc-del-leg" then
-      -- C2: echo DELETE nogi = odbiorca dostal zadanie kasowania;
-      -- noga oznaczona "usunięto", wpis znika gdy wszystkie dostarczone
-      -- nogi oznaczono (mcDelLegDelivered)
-      M.mcDelLegDelivered(meta)
-      if meta.resolve then meta.resolve(true) end
-    elseif meta and meta.kind == "del" then
-      -- Wpis zniknal po transporcie. Echo jedynie zamyka korelacje;
-      -- nie wolno tu ponownie usunac wpisu przywroconego po bledzie.
-      M.setStatus("Usunięto u rozmówcy — dostarczono do serwera", "success")
-      if meta.resolve then meta.resolve(true) end
-    elseif meta and meta.kind == "wipe" then
-      M.setStatus("Wysłano żądanie wyczyszczenia — dostarczono do serwera", "success")
-    elseif meta and meta.kind == "pair-offer" then
-      -- fala 4.0.9/2 (dg 797-816): echo = dopiero teraz wiemy, ze oferta
-      -- wyszla. Historia + printGame przeniesione z doPairClick.
-      local host = meta.contactName and findContactByName(meta.contactName) or nil
-      if host then
-        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "info",
-          text = "Wysłano ofertę parowania dla " .. meta.contactName })
-        -- B5: parowanie widoczne tez w oknie gry — zamkniety panel inaczej
-        -- ukrywa caly flow (rp index.ts:811)
-        if M.printGame then
-          M.printGame("Wysłano zaproszenie do tajemniczej rozmowy dla "
-            .. meta.contactName)
-        end
-      end
-      M.setStatus("Wysłano ofertę parowania dla "
-        .. tostring(meta.contactName or "?") .. " — dostarczono do serwera", "success")
-    elseif meta and meta.kind == "pair-accept" then
-      -- 1e (dg 817-829): wpis z imieniem + status — sukces dopiero na
-      -- echo, nie optymistycznie w doAcceptClick
-      local host = meta.contactName and findContactByName(meta.contactName) or nil
-      if host then
-        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "success",
-          text = "Sparowano z " .. meta.contactName
-            .. " — porównaj kod bezpieczeństwa" })
-      end
-      M.setStatus("Sparowano z " .. tostring(meta.contactName or "?")
-        .. " — porównaj kod bezpieczeństwa", "success")
-    elseif meta and meta.kind == "pair-reject" then
-      -- B6: widocznosc po stronie odrzucajacej dopiero na echo
-      -- (symetria z pair-offer) — rp index.ts:829-843
-      local host = meta.contactName and findContactByName(meta.contactName) or nil
-      if host then
-        -- dg 833-838: wpis info/info
-        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "info",
-          text = "Odrzucono ofertę parowania od " .. meta.contactName })
-        if M.printGame then
-          M.printGame("Odrzucasz zaproszenie do tajemniczej rozmowy od "
-            .. meta.contactName)
-        end
-      end
-      M.setStatus("Odrzucono ofertę parowania od "
-        .. tostring(meta.contactName or "?") .. " — dostarczono do serwera", "info")
-    else
-      M.setStatus("Żądanie dostarczone do serwera", "success")
-    end
-  end,
-  onTimeout = function(meta)
-    if meta and meta.kind == "mc-del-leg" then
-      -- C2: brak echa DELETE nogi — noga nietknieta, status + retry
-      M.setStatus("Niedoręczono usunięcie do " .. tostring(meta.contactName or "?"), "error")
-      if meta.resolve then meta.resolve(false) end
-    elseif meta and meta.kind == "del" then
-      -- fala D: brak echa DELETE 1:1 — wpis zostaje, status + retry
-      M.setStatus("Niedoręczono usunięcie do " .. tostring(meta.contactName or "?")
-        .. " (brak potwierdzenia z serwera)", "error")
-      if meta.resolve then meta.resolve(false) end
-    elseif meta and meta.kind == "wipe" then
-      M.setStatus("Wysłano żądanie wyczyszczenia (brak potwierdzenia z serwera)", "info")
-    elseif meta and meta.kind == "pair-offer" then
-      -- fala 4.0.9/2 (dg 864-877): brak echa — oferta moze dojsc, wiec
-      -- maszyna zostaje w "oczekuje"; wpis w historii + status z imieniem
-      local host = meta.contactName and findContactByName(meta.contactName) or nil
-      if host then
-        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "error",
-          text = "Oferta parowania nie dotarła do " .. meta.contactName
-            .. " — spróbuj ponownie" })
-      end
-      M.setStatus("Wysłano ofertę parowania dla "
-        .. tostring(meta.contactName or "?") .. " (brak potwierdzenia z serwera)", "info")
-    elseif meta and meta.kind == "pair-accept" then
-      -- dg 878-890: maszyna juz zrobila lokalny rekey — bez rollbacku
-      -- (desync); wpis kaze ponowic "Sparuj"
-      local host = meta.contactName and findContactByName(meta.contactName) or nil
-      if host then
-        M.appendHistory(host, { ts = os.time(), dir = "info", kind = "error",
-          text = "Akceptacja parowania nie dotarła do " .. meta.contactName
-            .. " — spróbuj ponownie (Sparuj)" })
-      end
-      M.setStatus("Sparowano z " .. tostring(meta.contactName or "?")
-        .. " — porównaj kod bezpieczeństwa (brak potwierdzenia z serwera)", "info")
-    elseif meta and meta.kind == "pair-reject" then
-      -- B6: rp index.ts:891
-      M.setStatus("Odrzucono ofertę parowania od "
-        .. tostring(meta.contactName or "?") .. " (brak potwierdzenia z serwera)", "info")
-    else
-      M.setStatus("Żądanie wysłane (brak potwierdzenia z serwera)", "info")
-    end
-  end,
+
 }
 M.controlEcho = controlEcho
+
+-- Rejestracja echa ramki kontrolnej z pelnym identity operacji: payload
+-- (linia zbrojona WIELKIMI), odbiorca (celownik szept / dopełniacz
+-- telepatia), nosnik, epoka sesji i generacja postaci (rp
+-- registerControlEcho, index.ts:841). Zwraca operationId do selektywnego
+-- discard po bledzie gry / nieudanym transporcie.
+registerControlEcho = function(c, frame, msgId, meta, forceBearer)
+  local lines = wire.armorPayload(frame, msgId)
+  if #lines ~= 1 then error("ramka kontrolna musi miec jedna linie") end
+  local bearer = forceBearer or c.bearer or "szept"
+  meta.payload = string.upper(lines[1])
+  meta.recipient = bearer == "telepatia" and c.genitive or c.dative
+  meta.bearer = bearer
+  meta.epoch = M.epochOf(c)
+  meta.characterGeneration = characterGeneration
+  return controlEcho.register(ctlKey(msgId), meta)
+end
+
+-- Echo domyka wylacznie operacje nadal aktualne: ta sama generacja postaci,
+-- kontakt nadal na liscie i ta sama epoka sesji co przy rejestracji
+-- (rp guard w handleEcho, index.ts:2062).
+local function controlEchoCurrent(meta)
+  if characterGeneration ~= meta.characterGeneration then return false end
+  local host = meta.contactName and findContactByName(meta.contactName) or nil
+  if not host then return false end
+  return M.epochOf(host) == meta.epoch
+end
 
 -- echa fragmentow jednej wiadomosci: notka "Szepczesz do X..." tylko za
 -- pierwszym echem, pozostale echa tego msgId znikaja cicho (RAM-only, TTL).
@@ -788,6 +793,24 @@ function newSentRef(ref)
   return ref
 end
 
+-- Calkowity restart runtime'u postaci (rp resetCharacterRuntime,
+-- index.ts:9287): wszystkie rejestry korelacji i echa gasna bez strzal
+-- timeoutow, a generacja postaci rosnie — echo zarejestrowane przed
+-- restartem nigdy nie domyka operacji po restarcie.
+function M.resetRuntime()
+  for key, p in pairs(pendingSends) do
+    sooner(p.timer)
+    pendingSends[key] = nil
+  end
+  ambiguousPendingSends.clear()
+  controlEcho.clear()
+  noticedEchoes.clear()
+  sendErrors.clear()
+  lastSentRef = nil
+  lastSentAt = 0
+  characterGeneration = characterGeneration + 1
+end
+
 function noteSent(contactName, entry, mcLeg)
   local ref = newSentRef{ contactName = contactName, entry = entry, mcLeg = mcLeg }
   persistContacts()
@@ -797,23 +820,49 @@ end
 -- fala D: statusy bledu gry per akcja kontrolna (ctrl w lastSentRef) —
 -- atrybucja nigdy nie spada na ostatnia wysylke tekstu.
 -- M11: pair-offer/pair-accept maja dedykowane galezie w handleSendError
--- (rollback maszyny + wpis w historii, rp index.ts:1875-1916) — w tabeli
--- zostaje tylko pair-reject (rp CTRL_ERROR_MSGS, index.ts:1849-1856).
--- Teksty 1:1 z dg (wersja z " do ", index.ts:1849-1856).
+-- (rollback maszyny + wpis w historii). Pozostale kontrolki korzystaja
+-- z przypisania CTRL_ERROR_MSGS, takze RESET_NOTIFY.
 local CTRL_ERROR_MSGS = {
-  ["del"] = "Niedoręczono usunięcie do ",
-  ["wipe"] = "Niedoręczono wyczyszczenie do ",
-  ["unpair"] = "Niedoręczono usunięcie parowania do ",
-  ["pair-reject"] = "Niedoręczono odrzucenie parowania do ",
+  ["del"] = "Nie wysłano usunięcia do ",
+  ["wipe"] = "Nie wysłano wyczyszczenia do ",
+  ["unpair"] = "Nie wysłano usunięcia parowania do ",
+  ["pair-reject"] = "Nie wysłano odrzucenie parowania do ",
+  ["reset"] = "Nie wysłano żądania naprawy do ",
 }
 M.CTRL_ERROR_MSGS = CTRL_ERROR_MSGS
 
 local SEND_ERROR_MSGS = {
-  generic = "Niedoręczono — sprawdź formy kontaktu (menu ⋮ → Edytuj kontakt) i czy rozmówca jest w grze",
-  offline = "Niedoręczono — rozmówca niedostępny (offline?)",
-  inactive = "Niedoręczono — telepatia nie działa (przełącz nośnik na szept)",
+  generic = "Nie wysłano — sprawdź formy kontaktu (menu ⋮ → Edytuj kontakt) i czy rozmówca jest w grze",
+  offline = "Nie wysłano — rozmówca niedostępny (offline?)",
+  inactive = "Nie wysłano — telepatia nie działa (przełącz nośnik na szept)",
 }
 M.SEND_ERROR_MSGS = SEND_ERROR_MSGS
+
+local function mcFailureStatus(entry)
+  local legs = entry and entry.recipients or {}
+  local failed, hasPartial = {}, false
+  for _, leg in ipairs(legs) do
+    if leg.status == "wyslano-czesciowo" then hasPartial = true end
+    if leg.status ~= "wyslano" and leg.status ~= "pending" then
+      failed[#failed + 1] = leg.name .. " ("
+        .. M.humanizeSealReason(leg.reason or "nie wysłano") .. ")"
+    end
+  end
+  if #failed == 0 then return "" end
+  return (hasPartial and "Niepełny wynik: " or "Nie wysłano do ")
+    .. table.concat(failed, ", ")
+end
+
+-- Spacer agregacji nog: while/index zamiast ipairs, bo listy nog sa z
+-- definicji niepuste (guard wczesniej w funkcji tworzacej), a petla for
+-- mialaby nieosiagalny wynik „zero" (§149). visit nie moze skracac listy.
+local function mcWalkLegs(legs, visit)
+  local i = 0
+  while legs[i + 1] ~= nil do
+    i = i + 1
+    visit(legs[i])
+  end
+end
 
 -- Blad gry po wlasnej wysylce (okno SEND_ERROR_WINDOW_MS). Wpis od razu
 -- "niedostarczono" (bez czekania na timeout echa); poza oknem — zero
@@ -830,9 +879,27 @@ function M.handleSendError(errKind, bearer)
   local resolve = sentRef.resolve
   lastSentRef = nil -- jednorazowe: kolejny blad = kolejna komenda
   if ctrl == "del-leg" then
-    -- C2: blad gry przy DELETE per noga — NIE ruszamy statusu nogi
-    -- wysylki (noga zostaje delivered), tylko dedykowany status
-    M.setStatus("Niedoręczono usunięcie do " .. tostring(contactName), "error")
+    -- Status wysylki nogi zostaje niezmieniony. Pozny blad cofa jedynie
+    -- optymistyczne oznaczenie DELETE i usuniecie wykonane przez te operacje.
+    if mcLeg then mcLeg.deleted = false end
+    local host = sentRef.hostName and findContactByName(sentRef.hostName) or nil
+    if host and entry and entry.deleteRemovalPending then
+      local present = false
+      for _, item in ipairs(host.history or {}) do
+        if item == entry then present = true break end
+      end
+      if not present then
+        host.history = host.history or {}
+        local index = sentRef.entryIndex
+        if type(index) ~= "number" or index < 1 then index = #host.history + 1 end
+        table.insert(host.history, math.min(index, #host.history + 1), entry)
+        entry.deleteRemovalPending = false
+        persistContacts()
+      end
+    end
+    controlEcho.discard(ctlKey(sentRef.msgId or "AAA"), sentRef.controlOperationId)
+    if host and M.onMulticastChanged then M.onMulticastChanged() end
+    M.setStatus("Nie wysłano usunięcia do " .. tostring(contactName), "error")
     if resolve then resolve(false) end
     return true
   end
@@ -850,7 +917,7 @@ function M.handleSendError(errKind, bearer)
         text = "Oferta parowania nie dotarła do " .. tostring(contactName)
           .. " — spróbuj ponownie" })
     end
-    controlEcho.discard(ctlKey("AAA"))
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
     M.setStatus("Oferta parowania nie dotarła do " .. tostring(contactName)
       .. " — spróbuj ponownie", "error")
     return true
@@ -867,7 +934,7 @@ function M.handleSendError(errKind, bearer)
         text = "Akceptacja parowania nie dotarła do " .. tostring(contactName)
           .. " — spróbuj ponownie (Sparuj)" })
     end
-    controlEcho.discard(ctlKey("AAA"))
+    controlEcho.discard(ctlKey("AAA"), sentRef.controlOperationId)
     M.setStatus("Akceptacja parowania nie dotarła do " .. tostring(contactName)
       .. " — spróbuj ponownie (Sparuj)", "error")
     return true
@@ -890,30 +957,39 @@ function M.handleSendError(errKind, bearer)
           persistContacts()
         end
       end
-      controlEcho.discard(ctlKey(sentRef.msgId or "AAA"))
+      controlEcho.discard(ctlKey(sentRef.msgId or "AAA"), sentRef.controlOperationId)
     end
     M.setStatus(CTRL_ERROR_MSGS[ctrl] .. tostring(contactName), "error")
     if resolve then resolve(false) end
     return true
   end
   if mcLeg then
-    -- U3: multicast (M6) — blad dotyczy biezacej nogi; powod w wierszu
-    -- statusu dymka, bez wpisu w historii (dg 1936-1945)
-    mcLeg.status = "failed"
-    mcLeg.reason = MC_ERROR_REASONS[errKind] or MC_ERROR_REASONS.generic
-    if entry then M.mcAggregate(entry) end
+    -- Blad w trakcie transportu dotyczy linii sentLines + 1. Pozny blad
+    -- dotyczy ostatniej linii, ktora transport zdazyl juz policzyc.
+    local acceptedLines = math.max(0, (sentRef.sentLines or 0)
+      - (sentRef.transportComplete and 1 or 0))
+    mcLeg.status = acceptedLines > 0 and "wyslano-czesciowo" or "nie-wyslano"
+    mcLeg.reason = acceptedLines > 0
+      and ("wysłano częściowo: " .. acceptedLines .. " z "
+        .. tostring(sentRef.totalLines or 0) .. " linii")
+      or (MC_ERROR_REASONS[errKind] or MC_ERROR_REASONS.generic)
+    if entry then
+      M.mcAggregate(entry)
+      local mcStatus = mcFailureStatus(entry)
+      if mcStatus ~= "" then M.setStatus(mcStatus, "error") end
+    end
   elseif entry then
-    entry.status = "failed"
+    local acceptedLines = math.max(0, (sentRef.sentLines or 0)
+      - (sentRef.transportComplete and 1 or 0))
+    entry.status = acceptedLines > 0 and "wyslano-czesciowo" or "nie-wyslano"
   end
-  -- zgas timeout echa, jesli wpis byl sledzony
+  -- Blad zamyka wylacznie korelacje tej samej operacji/nogi. Nie prowadzi
+  -- kolejki: sendMulticastLeg konczy noge po powrocie lokalnego transportu.
   for id, p in pairs(pendingSends) do
-    if p.entry == entry then
+    if (mcLeg and p.mcLeg == mcLeg) or (not mcLeg and p.entry == entry) then
       sooner(p.timer)
       pendingSends[id] = nil
       if p.viewName then contactName = p.viewName end
-      if p.onDone then
-        p.onDone(p.mcLeg and { name = p.mcLeg.name, reason = p.mcLeg.reason } or nil)
-      end -- kolejka szeregowa U3 (M6)
     end
   end
   local msg = SEND_ERROR_MSGS[errKind] or SEND_ERROR_MSGS.generic
@@ -950,33 +1026,30 @@ function M.handleEcho(echoTarget, payload, medium)
   if string.sub(tUpper, 1, 6) ~= wire.MARKER2 then return "keep" end
   if #tUpper >= 9 then
     local msgId = string.sub(tUpper, 7, 9)
-    -- echo ramki kontrolnej (PAIR_*, WIPE, UNPAIR, RESET_NOTIFY):
-    -- serwer przyjal — status delivered, linia znika
-    if controlEcho.matchEcho(ctlKey(msgId)) then
-      noticedEchoes.add(msgId)
-      return "hide"
-    end
+    -- Techniczne echo kontrolne: pelny payload, odbiorca, nosnik oraz
+    -- nadal aktualna epoka i generacja postaci. Niejednoznacznosc
+    -- (wiele zywych operacji pod tym samym identity) niczego nie konsumuje.
+    if controlEcho.matchEcho(ctlKey(msgId), {
+        payload = tUpper,
+        recipient = echoTarget,
+        bearer = medium or "szept",
+      }, controlEchoCurrent) then return "hide" end
     -- A1: kontrolka PRZED pendingSends i klucz per kontakt — zderzenie
     -- dwoch rozmow na tym samym msgId obsluguje resolvePendingKey
     local pKey = resolvePendingKey(msgId, echoTarget)
-    local pending = pKey and pendingSends[pKey] or nil
+    local pending = pKey and not ambiguousPendingSends.has(pKey)
+      and pendingSends[pKey] or nil
     if pending and pKey then
       sooner(pending.timer)
       pendingSends[pKey] = nil
-      if pending.mcLeg then
-        -- U3: noga multicastu rozstrzyga sie per odbiorca (M6)
-        pending.mcLeg.status = "delivered"
-      else
-        pending.entry.status = "delivered"
-      end
+      -- Wynik zostal ustalony po transporcie. Echo wylacznie zamyka
+      -- korelacje i steruje jedna notka; nie jest statusem odbiorcy.
+      noticedEchoes.add(pKey)
       echoNotice(medium, echoTarget) -- B5
-      if pending.onDone then pending.onDone() end -- kolejka szeregowa M6
-      persistContacts()
       return "hide"
     end
-    -- pierwszy fragment — notka; kolejne znikaja cicho do konca TTL
-    if noticedEchoes.has(msgId) then return "hide" end
-    noticedEchoes.add(msgId)
+    -- Duplikat wlasnego echa znika po pelnym kluczu kontakt:msgId.
+    if pKey and noticedEchoes.has(pKey) then return "hide" end
   end
   return "keep-foreign"
 end
@@ -1076,12 +1149,14 @@ function M.doDeleteRemote(c, e, done)
   for i, item in ipairs(c.history or {}) do
     if item == e then entryIndex = i break end
   end
-  controlEcho.register(ctlKey(msgId), { kind = "del", contactName = c.name, entry = e, resolve = finish })
+  local controlOperationId = registerControlEcho(c, sealed.frame, msgId,
+    { kind = "del", contactName = c.name, entry = e })
   local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "del",
-    resolve = finish, msgId = msgId, entryIndex = entryIndex }
+    resolve = finish, msgId = msgId, entryIndex = entryIndex,
+    controlOperationId = controlOperationId }
   local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
-    controlEcho.discard(ctlKey(msgId))
+    controlEcho.discard(ctlKey(msgId), sentRef.controlOperationId)
     M.setStatus("Błąd wysyłki: " .. tostring(sent.reason), "error")
     finish(false)
     return
@@ -1104,19 +1179,13 @@ function M.purgeHistory(c, preserveUnseen)
   return true
 end
 
--- "Wyczyść rozmowę" (menu ⋮): lokalna historia czyszczona od razu,
--- zadanie wyczyszczenia u rozmówcy leci szyfrowana ramka (inwariant 5.5
--- — silnik sejluje PRZED teardown, tu sesja dziala). Echo serwera =
--- status "dostarczone" (rp doWipeHistory, index.ts:5366-5410).
+-- WIPE zatwierdza lokalna historie i media dopiero po przekazaniu
+-- wszystkich linii. Blad przygotowania lub transportu zachowuje je bez zmian.
 function M.doWipeHistory(c)
   if not c or not c.machine or not sessionActive(c.machine.session) then
     return false
   end
-  -- dg 5701: bramka form PRZED czyszczeniem lokalnej historii
   if not M.gateForms(c, "szept", "wyczyszczenie rozmowy") then return false end
-  if M.onVosPurgeContact then pcall(M.onVosPurgeContact, c.name) end
-  M.purgeHistory(c)
-  persistContacts()
   M.setStatus("Wysyłanie żądania wyczyszczenia do rozmówcy…", "info")
   local sealed = c.machine.session.seal(wire.buildWipeHistoryInner())
   if not sealed.ok then
@@ -1124,13 +1193,28 @@ function M.doWipeHistory(c)
     return false
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  controlEcho.register(ctlKey(msgId), { kind = "wipe", contactName = c.name })
-  local sentRef = newSentRef{ contactName = c.name, ctrl = "wipe" }
+  local controlOperationId = registerControlEcho(c, sealed.frame, msgId,
+    { kind = "wipe", contactName = c.name })
+  local sentRef = newSentRef{ contactName = c.name, ctrl = "wipe", msgId = msgId,
+    controlOperationId = controlOperationId }
   local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
+  if sentRef.failed then return false end
   if not sent.ok then
-    M.setStatus("Błąd wysyłki żądania: " .. humanizeSealReason(sent.reason), "error")
+    controlEcho.discard(ctlKey(msgId), sentRef.controlOperationId)
+    if sent.status == "wyslano-czesciowo" then
+      M.setStatus("Wysłano częściowo żądanie wyczyszczenia: "
+        .. tostring(sent.sentLines) .. " z " .. tostring(sent.totalLines)
+        .. " linii. Historia i media pozostały bez zmian; pozostałych linii nie ponowiono.", "error")
+    else
+      M.setStatus("Nie wysłano wyczyszczenia: " .. humanizeSealReason(sent.reason)
+        .. ". Historia i media pozostały bez zmian.", "error")
+    end
     return false
   end
+  M.purgeHistory(c)
+  if M.onVosPurgeContact then pcall(M.onVosPurgeContact, c.name) end
+  persistContacts()
+  M.setStatus("Wysłano żądanie wyczyszczenia do rozmówcy", "success")
   return true
 end
 
@@ -1145,12 +1229,11 @@ function M.sendText(c, text)
   local ok, gateErr = M.gateForms(c, bearer, "wysyłka wiadomości")
   if not ok then return { ok = false, reason = gateErr } end
   if not c.encryptOut then
-    -- jawna wiadomosc przez gre: bez markera, bez sledzenia dostarczenia
+    -- Jawna wiadomosc przez gre: bez markera i bez sledzenia echa.
     local utf8 = require("arkszept.utf8")
     local body = utf8.encode(m)
     if not body then return { ok = false, reason = "Błąd kodowania UTF-8" } end
     local wireMod = require("arkszept.wire")
-    -- komenda nosnika z form (fallback nazwa), ladunek = jawny tekst
     local cmd
     if bearer == "telepatia" then
       cmd = wireMod.telepathyCommand(
@@ -1159,7 +1242,8 @@ function M.sendText(c, text)
       cmd = wireMod.whisperCommand(
         (c.dative and c.dative ~= "") and c.dative or c.name, m)
     end
-    local plainEntry = { ts = os.time(), dir = "out", text = m, plain = true, bearer = bearer }
+    local plainEntry = { ts = os.time(), dir = "out", text = m,
+      status = "wyslano", plain = true, bearer = bearer }
     local sentRef = noteSent(c.name, plainEntry)
     local sent = transport.sendConscious(cmd, sentRef)
     if not sent then return { ok = false, reason = "Błąd wysyłki" } end
@@ -1168,8 +1252,6 @@ function M.sendText(c, text)
     c.unseenCount = 0
     return { ok = true, plain = true }
   end
-  -- dg 5935-5939: jeden komunikat o stanie nieparowania w całym UI;
-  -- session.active to CLOSURE (wire.lua:928) — odczyt przez helper
   if not c.machine or not sessionActive(c.machine.session) then
     return { ok = false,
       reason = "Ta rozmowa nie jest jeszcze szyfrowana — kliknij Sparuj" }
@@ -1177,8 +1259,6 @@ function M.sendText(c, text)
   local utf8 = require("arkszept.utf8")
   local body = utf8.encode(m)
   if not body then return { ok = false, reason = "Błąd kodowania UTF-8" } end
-  -- F9: preset czasowy per kontakt (rp loadTtlSec w sendText); ramka
-  -- czasowa 0x05 zamiast zwyklego tekstu, gdy wlaczono znikanie.
   local ttlSec = M.loadTtlSec and M.loadTtlSec(c.name) or nil
   local inner
   if ttlSec then
@@ -1194,41 +1274,62 @@ function M.sendText(c, text)
       reason = "Błąd szyfrowania: " .. humanizeSealReason(sealed.reason) }
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  -- Wpis, korelacja bledu i oczekiwanie echa istnieja przed transportem.
-  -- Natychmiastowy blad gry trafia zatem do tej wlasnie operacji.
-  local entry = { ts = os.time(), dir = "out", text = m, status = "pending", bearer = bearer }
+  -- Wpis i korelacja istnieja przed transportem, aby natychmiastowy blad
+  -- gry trafil do tej operacji. Wynik publikujemy dopiero po transporcie.
+  local entry = { ts = os.time(), dir = "out", text = m,
+    status = "pending", bearer = bearer }
   local parsedFrame = wire.parseFrame2(sealed.frame)
   if parsedFrame and parsedFrame.counter then entry.counter = parsedFrame.counter end
-  -- Epoka wiaze reakcje i zdalne kasowanie z wlasciwa sesja takze bez TTL.
   entry.epoch = M.epochOf(c)
   if ttlSec then
-    -- F9: wlasna kopia czasowa liczy OD WYSLANIA (nie od klikniecia).
     entry.ttlSec = ttlSec
-    entry.expiresAt = M.nowMs() + ttlSec * 1000
+    entry.revealed = true
   end
   wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
   local sentRef = noteSent(c.name, entry)
   local contactName = c.name
   local pKey = pendingKey(contactName, msgId)
-  local timer = later(function()
+  local timer
+  timer = later(function()
     local p = pendingSends[pKey]
-    if not p then return end
-    pendingSends[pKey] = nil
-    if p.entry then p.entry.status = "failed" end
-    persistContacts()
-    if M.onPendingTimeout then M.onPendingTimeout(p) end
+    if p and p.timer == timer then pendingSends[pKey] = nil end
   end, SEND_ECHO_TIMEOUT_MS)
-  pendingSends[pKey] = { contactName = contactName, entry = entry, timer = timer }
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
-  if not sent.ok then
+  -- Kolizja klucza uniewaznia korelacje obu operacji zamiast nadpisywac
+  -- cudzy rekord (rp registerPendingSend); transport biegnie dalej.
+  registerPendingSend(pKey, { contactName = contactName, entry = entry, timer = timer })
+  local function discardPending()
     sooner(timer)
-    pendingSends[pKey] = nil
-    entry.status = "failed"
-    persistContacts()
-    return { ok = false, entry = entry,
-      reason = "Nie wysłano: " .. humanizeSealReason(sent.reason) }
+    local p = pendingSends[pKey]
+    if p and p.timer == timer then pendingSends[pKey] = nil end
   end
+  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
+  entry.status = sent.status
+  if sentRef.failed then
+    discardPending()
+    if sent.status == "wyslano-czesciowo" then
+      M.setStatus("Wysłano częściowo: " .. sent.sentLines .. " z " .. sent.totalLines
+        .. " linii. Pozostałych nie ponowiono; szkic zachowano.", "error")
+    end
+    persistContacts()
+    return { ok = false, entry = entry, reason = "Błąd wysyłki w grze" }
+  end
+  if not sent.ok then
+    discardPending()
+    if sent.status == "wyslano-czesciowo" then
+      M.setStatus("Wysłano częściowo: " .. sent.sentLines .. " z " .. sent.totalLines
+        .. " linii. Pozostałych nie ponowiono; szkic zachowano.", "error")
+    else
+      M.setStatus("Nie wysłano: " .. humanizeSealReason(sent.reason), "error")
+    end
+    persistContacts()
+    return { ok = false, entry = entry, reason = sent.reason }
+  end
+  -- Sukces jest lokalnym wynikiem swiadomego transportu. TTL startuje tutaj;
+  -- echo i jego timeout nigdy nie cofaja tego wyniku.
+  if ttlSec then entry.expiresAt = M.nowMs() + ttlSec * 1000 end
   c.unseenCount = 0
+  persistContacts()
+  M.setStatus("", "info")
   return { ok = true, entry = entry }
 end
 
@@ -1311,19 +1412,22 @@ end
 function M.mcAggregate(entry)
   local legs = entry and entry.recipients
   if not legs then return end
+  local allSent, allFailed = true, true
   for _, l in ipairs(legs) do
     if l.status == "pending" then
       entry.status = "pending"
       return
     end
+    if l.status ~= "wyslano" then allSent = false end
+    if l.status ~= "nie-wyslano" then allFailed = false end
   end
-  for _, l in ipairs(legs) do
-    if l.status ~= "delivered" then
-      entry.status = "failed"
-      return
-    end
+  if allSent then
+    entry.status = "wyslano"
+  elseif allFailed then
+    entry.status = "nie-wyslano"
+  else
+    entry.status = "wyslano-czesciowo"
   end
-  entry.status = "delivered"
 end
 
 -- Wspolny ladunek tekstowy 1:1/multicast (rp mcTextInner): ramka
@@ -1348,53 +1452,67 @@ end
 local function sendMulticastLeg(host, rc, entry, leg, inner, forceBearer, advance)
   local sealed = rc.machine.session.seal(inner)
   if not sealed.ok then
-    leg.status = "failed"
-    leg.reason = "błąd szyfrowania" .. (sealed.reason and (": " .. tostring(sealed.reason)) or "")
+    leg.status = "nie-wyslano"
+    leg.reason = sealed.reason and humanizeSealReason(sealed.reason) or "błąd szyfrowania"
     M.mcAggregate(entry)
     if advance then advance({ name = leg.name, reason = leg.reason }) end
     return
   end
-  -- C1: meta per noga — counter ramki + epoka sesji (lookup reakcji
-  -- i zdalnego kasowania per odbiorca; adaptacja sessionFp -> epoch,
-  -- jak F10 w M5c). Wpis grupowy celowo BEZ countera (jedna tresc,
-  -- rozne liczniki per odbiorca — ratchet przesuwa sie per noga).
+  -- Wpis grupowy nie ma jednego countera: licznik i epoka sa per noga.
+  -- Wpis jednoodbiorczy (obraz, pojedynczy glos) przechowuje je na sobie.
   local fr = wire.parseFrame2(sealed.frame)
   if fr and fr.type == "msg" then
-    leg.counter = fr.counter
-    leg.epoch = M.epochOf(rc)
+    if entry.recipients then
+      leg.counter = fr.counter
+      leg.epoch = M.epochOf(rc)
+    else
+      entry.counter = fr.counter
+      entry.epoch = M.epochOf(rc)
+    end
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
   local sentRef = noteSent(rc.name, entry, leg)
   local legKey = pendingKey(rc.name, msgId)
-  local timer = later(function()
+  local timer
+  timer = later(function()
     local p = pendingSends[legKey]
-    if not p then return end
-    pendingSends[legKey] = nil
-    p.mcLeg.status = "failed"
-    p.mcLeg.reason = "brak echa"
-    M.mcAggregate(entry)
-    persistContacts()
-    if M.onPendingTimeout then M.onPendingTimeout(p) end
-    if p.onDone then p.onDone({ name = p.mcLeg.name, reason = p.mcLeg.reason }) end
+    if p and p.timer == timer then pendingSends[legKey] = nil end
   end, SEND_ECHO_TIMEOUT_MS)
-  pendingSends[legKey] = {
+  -- Kolizja klucza uniewaznia korelacje obu operacji zamiast nadpisywac
+  -- cudzy rekord (rp registerPendingSend); transport biegnie dalej.
+  registerPendingSend(legKey, {
     contactName = rc.name,
     entry = entry,
     timer = timer,
     mcLeg = leg,
     viewName = host.name,
-    onDone = advance,
-  }
-  local sent = transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer, sentRef)
-  if not sent.ok then
+  })
+  local function discardPending()
     sooner(timer)
-    pendingSends[legKey] = nil
-    leg.status = "failed"
-    leg.reason = "błąd wysyłki: " .. tostring(sent.reason)
+    local p = pendingSends[legKey]
+    if p and p.timer == timer then pendingSends[legKey] = nil end
+  end
+  local sent = transport.sendFrameLines(rc, sealed.frame, msgId, forceBearer, sentRef)
+  if sentRef.failed then
+    discardPending()
+    M.mcAggregate(entry)
+    if advance then advance({ name = leg.name, reason = leg.reason or "nie wysłano" }) end
+    return
+  end
+  leg.status = sent.status
+  if not sent.ok then
+    discardPending()
+    leg.reason = sent.status == "wyslano-czesciowo"
+      and ("wysłano częściowo: " .. sent.sentLines .. " z " .. sent.totalLines .. " linii")
+      or (sent.reason and humanizeSealReason(sent.reason) or "błąd wysyłki")
     M.mcAggregate(entry)
     if advance then advance({ name = leg.name, reason = leg.reason }) end
     return
   end
+  leg.reason = nil
+  M.mcAggregate(entry)
+  persistContacts()
+  if advance then advance() end
 end
 
 -- Wysylka multicastu (rp sendMulticast, index.ts:5823). Adaptacja D6:
@@ -1421,91 +1539,105 @@ function M.sendMulticast(host, text, targetNames)
     M.setStatus(msg, "error")
     return { ok = false, reason = msg, skipped = skipped }
   end
-  -- jeden dymek w aktywnej rozmowie (host); TTL z aktywnej rozmowy
   local ttlSec = M.loadTtlSec and M.loadTtlSec(host.name) or nil
-  -- Ksztalt McLeg (rp type McLeg): { name, status, reason?, plain?,
-  -- counter?, epoch?, deleted?, reactions? } — counter/epoch dopisuje
-  -- sendMulticastLeg po seale (C1), deleted/reactions przychodza w M6c
-  -- (reakcje + zdalne kasowanie per noga).
+  -- Ksztalt McLeg: { name, status, reason?, plain?, counter?, epoch?,
+  -- deleted?, reactions? }; counter/epoch dopisuje sendMulticastLeg po seal.
   local legs = {}
   for _, t in ipairs(targets) do
     legs[#legs + 1] = { name = t.name, status = "pending" }
   end
   local entry = { ts = os.time(), dir = "out", text = m, status = "pending",
-                  recipients = legs }
+    recipients = legs }
   if ttlSec then
     entry.ttlSec = ttlSec
     entry.revealed = true
-    entry.expiresAt = M.nowMs() + ttlSec * 1000
   end
   wire.pushCapped(host.history, entry, HISTORY_CAP, purgeEntry)
   host.unseenCount = 0
   local failed = {}
-  -- kolejka szeregowa: noga i+1 startuje po rozstrzygnieciu nogi i
   local i = 0
   local function advance(failure)
-    if failure then
-      failed[#failed + 1] = failure
-    end
+    if failure then failed[#failed + 1] = failure end
     persistContacts()
     i = i + 1
     local rc = targets[i]
     if not rc then
+      -- Pozny blad mogl zmienic wczesniejsza noge. Koncowa lista zawsze
+      -- powstaje z aktualnych statusow, nie z chwilowych callbackow.
+      failed = {}
+      mcWalkLegs(legs, function(leg)
+        if leg.status ~= "wyslano" then
+          failed[#failed + 1] = { name = leg.name, reason = leg.reason or "nie wysłano" }
+        end
+      end)
       M.mcAggregate(entry)
+      if entry.status == "wyslano" and ttlSec then
+        entry.expiresAt = M.nowMs() + ttlSec * 1000
+      else
+        entry.expiresAt = nil
+      end
       persistContacts()
       local parts = {}
-      if #skipped > 0 then
-        parts[#parts + 1] = "Pominięto: " .. mcReasonList(skipped)
-      end
+      if #skipped > 0 then parts[#parts + 1] = "Pominięto: " .. mcReasonList(skipped) end
       if #failed > 0 then
-        parts[#parts + 1] = "Niedoręczono: " .. mcReasonList(failed)
+        local hasPartial = false
+        mcWalkLegs(legs, function(leg)
+          if leg.status == "wyslano-czesciowo" then hasPartial = true end
+        end)
+        parts[#parts + 1] = (hasPartial and "Niepełny wynik: " or "Nie wysłano do ")
+          .. mcReasonList(failed)
       end
-      M.setStatus(#parts > 0 and table.concat(parts, " · ") or "Wysłano do "
-        .. #targets .. " odbiorców", #parts > 0 and "error" or "info")
+      M.setStatus(table.concat(parts, " · "), #parts > 0 and "error" or "info")
       return
     end
     local leg = legs[i]
     if not rc.encryptOut then
-      -- noga jawna: encryptOut odbiorcy OFF — jak 1:1, bez sledzenia
       local ok, gateErr = M.gateForms(rc, "szept", "wysyłka multicast")
       if not ok then
-        leg.status = "failed"
+        leg.status = "nie-wyslano"
         leg.reason = gateErr
       else
-        transport.send(wire.whisperCommand(
-          (rc.dative and rc.dative ~= "") and rc.dative or rc.name, m))
-        leg.status = "delivered"
-        leg.plain = true
+        local plainSentRef = noteSent(rc.name, entry, leg)
+        local plainSent = transport.sendConscious(wire.whisperCommand(
+          (rc.dative and rc.dative ~= "") and rc.dative or rc.name, m), plainSentRef)
+        if not plainSentRef.failed then
+          if plainSent then
+            leg.status = "wyslano"
+            leg.plain = true
+          else
+            leg.status = "nie-wyslano"
+            leg.reason = "błąd wysyłki"
+          end
+        end
       end
       M.mcAggregate(entry)
-      if leg.status == "failed" then
-        failed[#failed + 1] = { name = leg.name, reason = leg.reason }
+      if leg.status ~= "wyslano" then
+        advance({ name = leg.name, reason = leg.reason or "nie wysłano" })
+      else
+        advance()
       end
-      advance() -- jawna noga rozstrzyga sie natychmiast
       return
     end
     local ok = M.gateForms(rc, "szept", "wysyłka multicast")
     if not ok then
-      leg.status = "failed"
-      leg.reason = "zła forma" -- 1:1 z rp (szczegol gateForms w statusie setStatus)
+      leg.status = "nie-wyslano"
+      leg.reason = "zła forma"
       M.mcAggregate(entry)
-      failed[#failed + 1] = { name = leg.name, reason = leg.reason }
-      advance()
+      advance({ name = leg.name, reason = leg.reason })
       return
     end
     local inner = mcTextInner(m, ttlSec)
     if not inner then
-      leg.status = "failed"
+      leg.status = "nie-wyslano"
       leg.reason = "Błąd kodowania UTF-8"
       M.mcAggregate(entry)
-      failed[#failed + 1] = { name = leg.name, reason = leg.reason }
-      advance()
+      advance({ name = leg.name, reason = leg.reason })
       return
     end
     sendMulticastLeg(host, rc, entry, leg, inner, "szept", advance)
   end
   advance()
-  return { ok = true, entry = entry, skipped = skipped }
+  return { ok = #failed == 0, entry = entry, skipped = skipped, failed = failed }
 end
 
 -- =================== VoS: wysylka zaakceptowanego podgladu (F5) ===================
@@ -1649,10 +1781,7 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
     local failed, cooldownStarted, index = {}, false, 0
     local advance
     local function finishLeg(item)
-      if item.leg.status == "failed" then
-        failed[#failed + 1] = { name = item.leg.name,
-          reason = item.leg.reason or "niedoręczono" }
-      elseif not cooldownStarted then
+      if not cooldownStarted and item.leg.status ~= "nie-wyslano" then
         cooldownStarted = true
         M.vosCooldownStart(source)
       end
@@ -1664,26 +1793,39 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
       local item = legsAll[index]
       if not item then
         if entry.recipients then M.mcAggregate(entry) else entry.status = legsAll[1].leg.status end
+        failed = {}
+        local hasPartial = false
+        mcWalkLegs(legsAll, function(legItem)
+          local leg = legItem.leg
+          if leg.status == "wyslano-czesciowo" then hasPartial = true end
+          if leg.status ~= "wyslano" then
+            failed[#failed + 1] = { name = leg.name, reason = leg.reason or "nie wysłano" }
+          end
+        end)
         persistContacts()
         local parts = {}
         if #plan.skipped > 0 then parts[#parts + 1] = "Pominięto: " .. mcReasonList(plan.skipped) end
-        if #failed > 0 then parts[#parts + 1] = "Niedoręczono do " .. mcReasonList(failed) end
+        if #failed > 0 then
+          parts[#parts + 1] = (hasPartial and "Niepełny wynik: " or "Nie wysłano do ")
+            .. mcReasonList(failed)
+        end
         M.setStatus(table.concat(parts, " · "), #parts > 0 and "error" or "info")
-        local result = { ok = true, entry = entry, skipped = plan.skipped, failed = failed }
+        local result = { ok = #failed == 0, entry = entry, skipped = plan.skipped, failed = failed }
         if onDone then onDone(result) end
         return
       end
       local rc, leg = item.rc, item.leg
       local legBearer = #legsAll == 1 and (rc.bearer or "szept") or "szept"
       if not M.gateForms(rc, legBearer, "wysyłka wiadomości głosowej") then
-        leg.status, leg.reason = "failed", "zła forma"
+        leg.status, leg.reason = "nie-wyslano", "zła forma"
         M.mcAggregate(entry)
         finishLeg(item)
         return
       end
       local okV, vos = pcall(require, "arkszept.vos")
       if not okV then
-        leg.status, leg.reason = "failed", "brak modułu VoS"
+        leg.status, leg.reason = "nie-wyslano", "brak modułu VoS"
+        M.mcAggregate(entry)
         finishLeg(item)
         return
       end
@@ -1695,7 +1837,7 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
         preview.durationMs, captionBytes, bytesByCodec[item.codecId],
         wire.voiceBudgetBytes(legLines))
       if not okInner then
-        leg.status, leg.reason = "failed", "nagranie nie mieści się w limicie linii"
+        leg.status, leg.reason = "nie-wyslano", "nagranie nie mieści się w limicie linii"
         M.mcAggregate(entry)
         finishLeg(item)
         return
@@ -1767,11 +1909,13 @@ function M.sendReaction(c, e, emoji)
     return
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  controlEcho.register(ctlKey(msgId), { kind = "react", contactName = c.name })
-  local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "react" }
+  local controlOperationId = registerControlEcho(c, sealed.frame, msgId,
+    { kind = "react", contactName = c.name })
+  local sentRef = newSentRef{ contactName = c.name, entry = e, ctrl = "react",
+    controlOperationId = controlOperationId }
   local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
   if not sent.ok then
-    controlEcho.discard(ctlKey(msgId))
+    controlEcho.discard(ctlKey(msgId), sentRef.controlOperationId)
     M.setStatus("Błąd wysyłki reakcji: " .. tostring(sent.reason), "error")
   end
 end
@@ -1807,10 +1951,10 @@ function M.reactionIncoming(contact, emoji, counter, sourceDir)
   end
 end
 
--- C2: zdalne kasowanie JEDNEJ nogi multicastu (rp mcDeleteLeg,
--- index.ts:5483). Port: zamiast Promise — callback onDone(ok); echo
--- kontrolne (kind "mc-del-leg") oznacza noge przez mcDelLegDelivered.
-function M.mcDeleteLeg(host, entry, leg, onDone)
+-- C2: zdalne kasowanie JEDNEJ nogi multicastu. Lokalny wynik powstaje po
+-- transporcie; callback onDone(ok) prowadzi kolejke, a echo jest tylko
+-- techniczna korelacja wlasnej kopii.
+function M.mcDeleteLeg(host, entry, leg, onDone, announce)
   local function done(ok)
     if onDone then onDone(ok) end
   end
@@ -1821,7 +1965,7 @@ function M.mcDeleteLeg(host, entry, leg, onDone)
     done(false)
     return false
   end
-  local ok, gateErr = M.gateForms(rc, "szept", "usunięcie wiadomości")
+  local ok, gateErr = M.gateForms(rc, rc.bearer or "szept", "usunięcie wiadomości")
   if not ok then
     M.setStatus(gateErr, "error")
     done(false)
@@ -1834,27 +1978,48 @@ function M.mcDeleteLeg(host, entry, leg, onDone)
     return false
   end
   local msgId = M.msgIdOfFrame(sealed.frame)
-  controlEcho.register(ctlKey(msgId), {
+  local entryIndex = nil
+  for i, item in ipairs(host.history or {}) do
+    if item == entry then entryIndex = i break end
+  end
+  local controlOperationId = registerControlEcho(rc, sealed.frame, msgId, {
     kind = "mc-del-leg", contactName = rc.name, hostName = host.name,
     entry = entry, leg = leg,
-    resolve = function(okRes) done(okRes) end,
   })
   local sentRef = newSentRef{ contactName = rc.name, entry = entry, mcLeg = leg,
-                  ctrl = "del-leg", resolve = function(okRes) done(okRes) end }
+    ctrl = "del-leg", msgId = msgId, hostName = host.name, entryIndex = entryIndex,
+    controlOperationId = controlOperationId }
   local sent = transport.sendFrameLines(rc, sealed.frame, msgId, nil, sentRef)
-  if not sent.ok then
-    controlEcho.discard(ctlKey(msgId))
-    M.setStatus("Niedoręczono usunięcie: " .. rc.name, "error")
+  if sentRef.failed then
     done(false)
     return false
   end
+  if not sent.ok then
+    controlEcho.discard(ctlKey(msgId), sentRef.controlOperationId)
+    M.setStatus("Nie wysłano usunięcia do " .. rc.name, "error")
+    done(false)
+    return false
+  end
+  local completed = M.mcDelLegSent({
+    contactName = rc.name, hostName = host.name, entry = entry, leg = leg,
+  })
+  local entryRemoved = completed
+  if completed then
+    for _, item in ipairs(host.history or {}) do
+      if item == entry then entryRemoved = false break end
+    end
+  end
+  sentRef.entryRemovedByDelete = entryRemoved
+  if completed or announce ~= false then
+    M.setStatus("Wysłano żądanie usunięcia do " .. rc.name, "success")
+  end
+  done(true)
   return true
 end
 
--- C2: "Usuń u wszystkich odbiorców" — DELETE szeregowo per dostarczona
--- noga (jak wysyłka multicastu: jedna świadoma akcja, atrybucja przez
--- kolejkę, noga N+1 dopiero po rozstrzygnieciu nogi N). Błąd jednej nogi
--- nie zatrzymuje kolejki (status per noga, retry przez ×).
+-- C2: "Usuń u wszystkich odbiorców" — DELETE szeregowo per wyslana noga.
+-- Blad jednej nogi nie zatrzymuje kolejki; wynik czesciowy i pending nie
+-- tworza nowego zadania usuniecia.
 function M.mcDeleteAll(host, entry)
   if not host or not entry or not entry.recipients then return end
   local legs = entry.recipients
@@ -1863,8 +2028,8 @@ function M.mcDeleteAll(host, entry)
     i = i + 1
     while i <= #legs do
       local l = legs[i]
-      if l.status == "delivered" and not l.deleted and l.counter ~= nil then
-        M.mcDeleteLeg(host, entry, l, function() advance() end)
+      if l.status == "wyslano" and not l.deleted and l.counter ~= nil then
+        M.mcDeleteLeg(host, entry, l, function() advance() end, false)
         return
       end
       i = i + 1
@@ -1873,26 +2038,36 @@ function M.mcDeleteAll(host, entry)
   advance()
 end
 
--- C2: po echu DELETE nogi — oznacz noge; jesli wszystkie dostarczone nogi
--- wpisu grupowego oznaczono, wpis znika lokalnie (razem ze statusem).
-function M.mcDelLegDelivered(meta)
-  if not meta or not meta.leg or not meta.entry then return end
+-- C2: po wyslaniu DELETE nogi oznacz zadanie jako wyslane. Noga pending lub
+-- czesciowa blokuje sprzatanie; noga niewyslana nie ma zdalnej kopii.
+function M.mcDelLegSent(meta)
+  if not meta or not meta.leg or not meta.entry then return false end
   meta.leg.deleted = true
   M.mcAggregate(meta.entry)
   persistContacts()
   local legs = meta.entry.recipients or {}
-  local allGone = true
+  local completed = true
   for _, l in ipairs(legs) do
-    if not l.deleted and l.status == "delivered" then
-      allGone = false
+    if not l.deleted and l.status ~= "nie-wyslano" then
+      completed = false
       break
     end
   end
-  if allGone then
+  if completed then
     local host = meta.hostName and findContactByName(meta.hostName) or nil
-    if host then removeEntry(host, meta.entry) end
+    if host then
+      local present = false
+      for _, item in ipairs(host.history or {}) do
+        if item == meta.entry then present = true break end
+      end
+      if present then
+        removeEntry(host, meta.entry)
+        meta.entry.deleteRemovalPending = true
+      end
+    end
   end
   if M.onMulticastChanged then M.onMulticastChanged() end
+  return completed
 end
 
 -- --- IoS (M7a): obrazy 1:1 — wysylka PNG/JPEG as-is, odbior z fallbackiem
@@ -1988,12 +2163,6 @@ function M.sendImage(c, img)
   if not innerOk then
     return { ok = false, reason = "Błąd przygotowania obrazu" }
   end
-  local sealed = c.machine.session.seal(inner)
-  if not sealed.ok then
-    return { ok = false,
-      reason = "Błąd szyfrowania: " .. tostring(sealed.reason) }
-  end
-  local msgId = M.msgIdOfFrame(sealed.frame)
   local entry = {
     ts = os.time(), dir = "out",
     text = M.imageLabelText(img.width, img.height, img.caption),
@@ -2002,40 +2171,37 @@ function M.sendImage(c, img)
               caption = tostring(img.caption or ""),
               path = img.path, previewPath = img.previewPath },
   }
-  local parsedFrame = wire.parseFrame2(sealed.frame)
-  if parsedFrame and parsedFrame.counter then
-    entry.counter = parsedFrame.counter
-  end
   if ttlSec then
     entry.ttlSec = ttlSec
-    entry.expiresAt = M.nowMs() + ttlSec * 1000
-    entry.epoch = M.epochOf(c)
+    entry.revealed = true
   end
   wire.pushCapped(c.history, entry, HISTORY_CAP, purgeEntry)
-  local sentRef = noteSent(c.name, entry)
-  local contactName = c.name
-  local pKey = pendingKey(contactName, msgId)
-  local timer = later(function()
-    local p = pendingSends[pKey]
-    if not p then return end
-    pendingSends[pKey] = nil
-    if p.entry then p.entry.status = "failed" end
-    persistContacts()
-  end, SEND_ECHO_TIMEOUT_MS)
-  -- F-7: dopiero echo serwera startuje cooldown (pierwszy pomyslny
-  -- fragment); porzucenie/pending = zero cooldownu
-  pendingSends[pKey] = { contactName = contactName, entry = entry,
-    timer = timer, onDone = function() M.iosCooldownStart() end }
-  local sent = transport.sendFrameLines(c, sealed.frame, msgId, nil, sentRef)
-  if not sent.ok then
-    sooner(timer)
-    pendingSends[pKey] = nil
-    entry.status = "failed"
-    persistContacts()
-    return { ok = false, entry = entry, reason = "Błąd wysyłki: " .. tostring(sent.reason) }
-  end
   c.unseenCount = 0
-  return { ok = true, entry = entry }
+  local leg = { name = c.name, status = "pending" }
+  if not M.gateForms(c, bearer, "wysyłka obrazu") then
+    leg.status, leg.reason = "nie-wyslano", "zła forma"
+    entry.status = leg.status
+    persistContacts()
+    return { ok = false, entry = entry, reason = leg.reason,
+      failed = { { name = c.name, reason = leg.reason } } }
+  end
+  sendMulticastLeg(c, c, entry, leg, inner, nil)
+  entry.status = leg.status
+  if leg.status == "wyslano" and ttlSec then
+    entry.expiresAt = M.nowMs() + ttlSec * 1000
+  else
+    entry.expiresAt = nil
+  end
+  persistContacts()
+  if leg.status ~= "nie-wyslano" then M.iosCooldownStart() end
+  if leg.status ~= "wyslano" then
+    local prefix = leg.status == "wyslano-czesciowo" and "Niepełny wynik: " or "Nie wysłano do "
+    M.setStatus(prefix .. c.name .. " ("
+      .. humanizeSealReason(leg.reason or "nie wysłano") .. ")", "error")
+    return { ok = false, entry = entry, reason = leg.reason or "nie wysłano",
+      failed = { { name = c.name, reason = leg.reason or "nie wysłano" } } }
+  end
+  return { ok = true, entry = entry, failed = {} }
 end
 
 -- Odbior ramki IMAGE (wiring.onFrame): cap linii I1 (blad protokolu =

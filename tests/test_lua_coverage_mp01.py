@@ -458,12 +458,20 @@ end
 
         source = (ROOT / "src" / "arkszept" / "logic.lua").read_text()
         _, record, _ = cov.instrument_source("src/arkszept/logic.lua", source, 1)
+        # §149: agregacje nog chodza przez pomocnik mcWalkLegs (while/index)
+        # zamiast petli for po listach niepustych z definicji — warunek while
+        # ma oba wyniki osiagalne, wiec analizator domyslnie wymaga
+        # [true, false] i nie istnieje nieosiagalny wynik „zero".
+        walker = next(site for site in record["sites"]
+                      if site["line"] == 861 and site.get("branchType") == "condition")
+        self.assertEqual(["true", "false"], walker["outcomes"])
         loops = {site["line"]: site for site in record["sites"]
                  if site.get("branchType") == "for"}
-        for line in (1431, 1575, 1640):
-            self.assertEqual(["taken"], loops[line]["outcomes"])
+        self.assertNotIn(1535, loops)
+        self.assertNotIn(1696, loops)
+        self.assertNotIn(1761, loops)
         infinite = next(site for site in record["sites"]
-                        if site["line"] == 1270 and site.get("branchType") == "condition")
+                        if site["line"] == 1371 and site.get("branchType") == "condition")
         self.assertEqual(["true"], infinite["outcomes"])
 
     def test_literal_ipairs_tables_do_not_require_impossible_zero_outcome(self):

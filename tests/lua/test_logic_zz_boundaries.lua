@@ -2,6 +2,26 @@
 -- Testy nie uruchamiaja macierzy natywnych ani przegladarkowych.
 package.path = "./src/?.lua;./src/?/init.lua;" .. package.path
 
+-- --- instalacja modulow jak w wrap XML / test_wire.lua (M2a) ---
+-- (kliki rejestruja echo kontrolne przez armorPayload -> base32)
+local function loadCrypto(name)
+  local chunk = assert(loadfile("src/arkszept/crypto_lua/" .. name))
+  return chunk()
+end
+_G.arkszept = _G.arkszept or { crypto = {} }
+_G.arkszept.crypto = _G.arkszept.crypto or {}
+_G.arkszept.crypto.sha256 = _G.arkszept.crypto.sha256 or loadCrypto("sha256.lua")
+_G.SHA256_MODULE = _G.SHA256_MODULE or setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.sha256[k] end })
+_G.arkszept.crypto.hmac = _G.arkszept.crypto.hmac or loadCrypto("hmac.lua")
+_G.HMAC_MODULE = _G.HMAC_MODULE or setmetatable({}, { __index = function(_, k)
+  return _G.arkszept.crypto.hmac[k] end })
+_G.arkszept.crypto.hkdf = _G.arkszept.crypto.hkdf or loadCrypto("hkdf.lua")
+_G.arkszept.crypto.aes_gcm = _G.arkszept.crypto.aes_gcm or loadCrypto("aes_gcm.lua")
+_G.arkszept.crypto.x25519 = _G.arkszept.crypto.x25519 or loadCrypto("x25519.lua")
+_G.arkszept.base32 = _G.arkszept.base32 or assert(loadfile("src/arkszept/base32.lua"))()
+_G.arkszept.utf8 = _G.arkszept.utf8 or assert(loadfile("src/arkszept/utf8.lua"))()
+
 local originalLogic = package.loaded["arkszept.logic"]
 local originalLogicPreload = package.preload["arkszept.logic"]
 local originalTransport = package.loaded["arkszept.transport"]
@@ -60,7 +80,8 @@ local function fixture(configure)
   f.transport = {}
   function f.transport.sendFrameLines(...)
     f.calls[#f.calls + 1] = { kind = "frame", args = { ... } }
-    local result = f.sendResult or { ok = true }
+    local result = f.sendResult or
+      { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
     if f.onSend then f.onSend(...) end
     return result
   end
@@ -95,7 +116,9 @@ local function contact(name)
       state = "sparowany", peerCaps = 31, fp8 = { 0, 15, 255 },
       session = {
         active = function() return true end,
-        seal = function() return { ok = true, frame = { "synthetic-frame" } } end,
+        -- ramka musi byc tablica bajtow: kliki rejestruja echo kontrolne
+        -- przez armorPayload (base32) — string tu bylby bledem typu
+        seal = function() return { ok = true, frame = { 0x05 } } end,
       },
     },
   }
@@ -175,11 +198,11 @@ test("oferta parowania obsluguje bramki keygen odmowe i transport", function()
 
   c = contact()
   function c.machine:clickPair() return { frame = { 1 } } end
-  f.sendResult = { ok = false, reason = "brak celu" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "brak celu" }
   eq(f.logic.doPairClick(c), nil)
   contains(f.statuses[#f.statuses].text, "Nie wysłano: brak celu")
 
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   eq(f.logic.doPairClick(c)[1], 1)
   eq(stirred, 5)
 end)
@@ -212,14 +235,21 @@ test("anulowanie i akceptacja parowania maja komplet negatywow", function()
   c = contact()
   function c.machine:clickAccept() return nil end
   eq(f.logic.doAcceptClick(c), nil)
-  eq(c.desync, false)
+  eq(c.desync, nil)
   c = contact(); c.desync = true
   function c.machine:clickAccept() return { frame = { 2 } } end
-  f.sendResult = { ok = false, reason = "offline" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   eq(f.logic.doAcceptClick(c), nil)
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   eq(f.logic.doAcceptClick(c)[1], 2)
   eq(c.desync, false)
+  -- blad gry przy akceptacji: flaga failed, echo discarded, desync bez zmian
+  c = contact(); c.desync = true
+  function c.machine:clickAccept() return { frame = { 2 } } end
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  eq(f.logic.doAcceptClick(c), nil)
+  eq(c.desync, true, "blad gry przy akceptacji nie czysci desync")
+  f.onSend = nil
 end)
 
 test("odrzucenie unpair i reset obsluguja puste ramki oraz bledy gry", function()
@@ -230,44 +260,177 @@ test("odrzucenie unpair i reset obsluguja puste ramki oraz bledy gry", function(
   eq(f.logic.doRejectClick(c), nil)
   c.machine.incoming = { 1 }
   c.machine.clearIncomingOffer = function() c.machine.incoming = nil end
-  f.sendResult = { ok = false, reason = "brak" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "brak" }
   eq(f.logic.doRejectClick(c), nil)
   c.machine.incoming = { 1 }
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   yes(f.logic.doRejectClick(c) ~= nil)
-  contains(f.statuses[#f.statuses].text, "Wysyłanie odrzucenia")
+  contains(f.statuses[#f.statuses].text, "Odrzucono ofertę parowania")
+  c = contact(); c.machine.incoming = { 1 }
+  c.machine.clearIncomingOffer = function() return false end
+  eq(f.logic.doRejectClick(c), nil)
+  contains(f.statuses[#f.statuses].text, "Nie wysłano")
+  c.machine.incoming = { 1 }
+  c.machine.clearIncomingOffer = function() return { ok = false, reason = "oferta wygasla" } end
+  eq(f.logic.doRejectClick(c), nil)
+  contains(f.statuses[#f.statuses].text, "oferta wygasla")
+  c = contact(); c.machine.incoming = { 1 }
+  c.machine.clearIncomingOffer = function() c.machine.incoming = nil end
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  eq(f.logic.doRejectClick(c), nil)
+  f.onSend = nil
+  local oldPrint = f.logic.printGame
+  f.logic.printGame = nil
+  c = contact(); c.machine.incoming = { 1 }
+  c.machine.clearIncomingOffer = function() c.machine.incoming = nil end
+  yes(f.logic.doRejectClick(c) ~= nil, "odrzucenie dziala bez printGame")
+  f.logic.printGame = oldPrint
 
   eq(f.logic.doUnpairClick(nil), nil)
   eq(f.logic.doUnpairClick({}), nil)
   c = contact(); c.dative = nil
   eq(f.logic.doUnpairClick(c), nil)
-  c = contact()
-  function c.machine:clickUnpair() return {} end
+  c = contact(); c.desync = true
+  function c.machine:clickUnpair() return { ok = false, reason = "sesja zamknieta" } end
   eq(f.logic.doUnpairClick(c), nil)
-  eq(c.desync, false)
+  eq(c.desync, true, "odmowa przygotowania UNPAIR nie zmienia desync")
   c = contact()
-  function c.machine:clickUnpair() return { frame = { 3 } } end
+  function c.machine:clickUnpair() return { ok = true, frame = { 3 } } end
+  function c.machine:removePairingLocally() return { ok = true } end
   f.logic.msgIdOfFrame = function() return "MSG" end
-  f.sendResult = { ok = false, reason = "offline" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   eq(f.logic.doUnpairClick(c), nil)
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   eq(f.logic.doUnpairClick(c)[1], 3)
   eq(#c.history, 1, "tylko skuteczny UNPAIR dopisuje historie")
+  c = contact()
+  function c.machine:clickUnpair() return nil end
+  eq(f.logic.doUnpairClick(c), nil)
+  c = contact()
+  function c.machine:clickUnpair() return { ok = true } end
+  eq(f.logic.doUnpairClick(c), nil, "UNPAIR bez ramki konczy sie cicho")
+  c = contact()
+  function c.machine:clickUnpair() return { ok = true, frame = { 3 } } end
+  function c.machine.removePairingLocally() return nil end
+  f.logic.msgIdOfFrame = function() return "MSG" end
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  eq(f.logic.doUnpairClick(c), nil)
+  contains(f.statuses[#f.statuses].text, "nie zapisano stanu lokalnego")
+  c = contact()
+  function c.machine:clickUnpair() return { ok = true, frame = { 3 } } end
+  function c.machine.removePairingLocally() error("removePairingLocally nie moze sie wywolac") end
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  eq(f.logic.doUnpairClick(c), nil)
+  f.onSend = nil
 
   eq(f.logic.doResetNotifyClick(nil), nil)
   eq(f.logic.doResetNotifyClick({}), nil)
   c = contact(); c.dative = nil
   eq(f.logic.doResetNotifyClick(c), nil)
+  c = contact(); c.desync = true
+  function c.machine:clickResetNotify()
+    return { ok = false, reason = "awaria zapisu stanu — wysylka przerwana" }
+  end
+  eq(f.logic.doResetNotifyClick(c), nil)
+  eq(c.desync, true, "odmowa zapisu RESET_NOTIFY nie zmienia desync")
   c = contact()
-  function c.machine:clickResetNotify() return {} end
+  function c.machine:clickResetNotify() return { ok = true, frame = { 4 } } end
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
+  eq(f.logic.doResetNotifyClick(c), nil)
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  c = contact()
+  function c.machine:clickResetNotify() return nil end
   eq(f.logic.doResetNotifyClick(c), nil)
   c = contact()
-  function c.machine:clickResetNotify() return { frame = { 4 } } end
-  f.sendResult = { ok = false, reason = "offline" }
-  eq(f.logic.doResetNotifyClick(c), nil)
-  f.sendResult = { ok = true }
+  function c.machine:clickResetNotify() return { ok = true } end
+  eq(f.logic.doResetNotifyClick(c), nil, "RESET_NOTIFY bez ramki konczy sie cicho")
+  c = contact()
+  function c.machine:clickResetNotify() return { ok = true, frame = { 4 } } end
   eq(f.logic.doResetClick, nil)
   eq(f.logic.doResetNotifyClick(c)[1], 4)
+end)
+
+test("unpair kasuje klucze dopiero po transporcie i skutecznym zapisie", function()
+  local f = fixture()
+  local c = contact(); c.desync = true
+  local removals = 0
+  function c.machine:clickUnpair() return { ok = true, frame = { 3 } } end
+  function c.machine:removePairingLocally()
+    removals = removals + 1
+    return { ok = true }
+  end
+  f.logic.msgIdOfFrame = function() return "MSG" end
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1,
+    reason = "offline" }
+  eq(f.logic.doUnpairClick(c), nil)
+  eq(removals, 0, "blad transportu nie wywoluje teardown")
+  eq(c.machine.state, "sparowany")
+  eq(c.desync, true)
+  eq(#c.history, 0)
+
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  eq(f.logic.doUnpairClick(c)[1], 3)
+  eq(removals, 1, "pelny transport wywoluje lokalne usuniecie dokladnie raz")
+  eq(c.desync, false)
+  eq(#c.history, 1)
+
+  local failed = contact(); failed.desync = true
+  function failed.machine:clickUnpair() return { ok = true, frame = { 4 } } end
+  function failed.machine:removePairingLocally()
+    return { ok = false, reason = "awaria zapisu stanu — wysylka przerwana" }
+  end
+  eq(f.logic.doUnpairClick(failed), nil)
+  eq(#failed.history, 0, "blad zapisu nie dopisuje sukcesu UNPAIR")
+  eq(failed.desync, true, "blad zapisu nie zmienia desync")
+  contains(f.statuses[#f.statuses].text,
+    "Wysłano żądanie usunięcia parowania, ale nie zapisano stanu lokalnego: " ..
+    "nie udało się zapisać stanu sesji — spróbuj ponownie")
+
+  local inGame = contact()
+  local inGameRemovals = 0
+  function inGame.machine:clickUnpair() return { ok = true, frame = { 5 } } end
+  function inGame.machine:removePairingLocally()
+    inGameRemovals = inGameRemovals + 1
+    return { ok = true }
+  end
+  f.onSend = function(_, _, _, _, sentRef) sentRef.failed = true end
+  eq(f.logic.doUnpairClick(inGame), nil)
+  eq(inGameRemovals, 0, "blad gry w trakcie transportu zachowuje parowanie")
+  eq(#inGame.history, 0)
+end)
+
+test("reset notify ma wynik transportu i pelny sentRef", function()
+  local f = fixture()
+  local c = contact(); c.desync = true
+  function c.machine:clickResetNotify() return { ok = true, frame = { 4 } } end
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1,
+    reason = "offline" }
+  eq(f.logic.doResetNotifyClick(c), nil)
+  eq(#c.history, 0, "blad transportu RESET_NOTIFY nie dopisuje sukcesu")
+  eq(c.desync, true)
+  eq(f.logic.controlEcho.has(f.logic.ctlKey("AAA")), false,
+    "blad transportu wyrejestrowuje korelacje RESET_NOTIFY")
+
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  eq(f.logic.doResetNotifyClick(c)[1], 4)
+  eq(c.desync, false)
+  eq(#c.history, 1)
+  local call = f.calls[#f.calls]
+  local sentRef = call.args[5]
+  yes(sentRef and sentRef.ctrl == "reset", "RESET_NOTIFY przekazuje sentRef.ctrl")
+  eq(sentRef.contactName, c.name)
+
+  local inGame = contact(); inGame.desync = true
+  function inGame.machine:clickResetNotify() return { ok = true, frame = { 4 } } end
+  f.onSend = function(_, _, _, _, ref)
+    ref.sendErrors.register(ref, { recipient = "alfie", payload = "04", bearer = "szept" })
+    f.logic.handleSendError("generic")
+  end
+  eq(f.logic.doResetNotifyClick(inGame), nil)
+  eq(#inGame.history, 0, "blad gry RESET_NOTIFY nie dopisuje sukcesu")
+  eq(inGame.desync, true)
+  contains(f.statuses[#f.statuses].text, "Nie wysłano żądania naprawy do Alfa")
 end)
 
 test("warunek akceptacji rozstrzyga skrzyzowanie i pierwszenstwo", function()
@@ -353,6 +516,43 @@ test("ramki kontrolne rozrozniaja wszystkie odpowiedzi maszyny", function()
   f.logic.handleControlFrame2(c, {}, { kind = "reset" })
   eq(c.desync, false)
   f.logic.handleControlFrame2(c, {}, { kind = "unknown" })
+end)
+
+test("rejestracja echa kontrolnego odrzuca szerokie ramki a telepatia wybiera dopełnienie", function()
+  local f = fixture()
+  local registerControlEcho = upvalue(f.logic.doAcceptClick, "registerControlEcho")
+  local c = contact()
+  c.bearer = "telepatia"; c.genitive = "alfy"; c.dative = "alfie"
+  local meta = { kind = "unpair", contactName = "Alfa" }
+  registerControlEcho(c, { 0x05 }, "MSG", meta, nil)
+  eq(meta.recipient, "alfy", "telepatia wybiera dopełnienie")
+  eq(meta.bearer, "telepatia")
+  local big = {}
+  for i = 1, 2400 do big[i] = i % 251 end
+  local okCall = pcall(registerControlEcho, contact(), big, "MSG", {}, nil)
+  eq(okCall, false, "szeroka ramka kontrolna odrzucana")
+end)
+
+test("aktualnosc echa kontrolnego odmawia bez nazwy i bez kontaktu", function()
+  local f = fixture()
+  local controlEchoCurrent = upvalue(f.logic.handleEcho, "controlEchoCurrent")
+  local generation = upvalue(controlEchoCurrent, "characterGeneration")
+  eq(controlEchoCurrent({ characterGeneration = generation }), false)
+  eq(controlEchoCurrent({ characterGeneration = generation, contactName = "Nieznany" }), false)
+end)
+
+test("agregacja mcFailureStatus rozstrzyga czesciowe ciche i zwykle porazki", function()
+  local f = fixture()
+  local mcFailureStatus = upvalue(f.logic.handleSendError, "mcFailureStatus")
+  eq(mcFailureStatus(nil), "")
+  eq(mcFailureStatus({}), "")
+  eq(mcFailureStatus({ recipients = {} }), "")
+  eq(mcFailureStatus({ recipients = { { name = "A", status = "pending" } } }), "")
+  eq(mcFailureStatus({ recipients = { { name = "A", status = "wyslano-czesciowo" } } }),
+    "Niepełny wynik: A (nie wysłano)")
+  eq(mcFailureStatus({ recipients = {
+    { name = "B", status = "nie-wyslano", reason = "offline" } } }),
+    "Nie wysłano do B (" .. f.logic.humanizeSealReason("offline") .. ")")
 end)
 
 test("desync zdalne kasowanie i epoka zachowuja izolacje wpisow", function()
@@ -505,37 +705,13 @@ test("lookup kontaktow i kluczy pending rozstrzyga niejednoznacznosc", function(
   eq(resolve("MSG", nil), nil)
 end)
 
-test("callback dostarczenia kontrolki obsluguje kazdy rodzaj akcji", function()
+test("korelacja kontrolna nie ma semantycznych callbackow", function()
   local f = fixture()
-  local delivered = upvalue(f.logic.controlEcho.matchEcho, "onDelivered")
-  local resolved, deleted = {}, 0
-  f.logic.mcDelLegDelivered = function(meta) deleted = deleted + 1; eq(meta.kind, "mc-del-leg") end
-  delivered({ kind = "mc-del-leg", resolve = function(value) resolved[#resolved + 1] = value end })
-  eq(deleted, 1); eq(resolved[1], true)
-  delivered({ kind = "del", resolve = function(value) resolved[#resolved + 1] = value end })
-  eq(resolved[2], true)
-  delivered({ kind = "wipe" })
-  delivered(nil)
-
-  local c = contact("Alfa"); f.logic.contacts = { c }
-  delivered({ kind = "pair-offer", contactName = "Alfa" })
-  eq(#c.history, 1); eq(#f.prints, 1)
-  delivered({ kind = "pair-offer", contactName = "Brak" })
-  contains(f.statuses[#f.statuses].text, "Brak")
-  delivered({ kind = "pair-offer" })
-  delivered({ kind = "pair-accept", contactName = "Alfa" })
-  eq(c.history[#c.history].kind, "success")
-  delivered({ kind = "pair-accept" })
-  f.logic.printGame = nil
-  delivered({ kind = "pair-reject", contactName = "Alfa" })
-  eq(#c.history, 3)
-  delivered({ kind = "pair-reject", contactName = "Brak" })
-  delivered({ kind = "pair-reject" })
-  delivered({ kind = "react" })
-  contains(f.statuses[#f.statuses].text, "Żądanie dostarczone")
+  eq(upvalue(f.logic.controlEcho.matchEcho, "onMatch"), nil)
+  eq(upvalue(f.logic.controlEcho.register, "onTimeout"), nil)
 end)
 
-test("timeout kontrolki zachowuje historie i status kazdej akcji", function()
+test("timeout kontrolki wygasza wylacznie korelacje techniczna", function()
   local f = fixture()
   local serial = 0
   local function fire(meta)
@@ -549,23 +725,14 @@ test("timeout kontrolki zachowuje historie i status kazdej akcji", function()
     callback()
   end
   local resolved = {}
-  fire({ kind = "mc-del-leg", resolve = function(v) resolved[#resolved + 1] = v end })
-  fire({ kind = "del", resolve = function(v) resolved[#resolved + 1] = v end })
-  eq(resolved[1], false); eq(resolved[2], false); eq(#resolved, 2)
-  fire({ kind = "wipe" })
-  fire(nil)
-
   local c = contact("Alfa"); f.logic.contacts = { c }
-  fire({ kind = "pair-offer", contactName = "Alfa" })
-  eq(#c.history, 1); eq(c.history[1].kind, "error")
-  fire({ kind = "pair-offer" })
-  fire({ kind = "pair-accept", contactName = "Alfa" })
-  eq(#c.history, 2)
-  fire({ kind = "pair-accept" })
-  fire({ kind = "pair-reject", contactName = "Alfa" })
-  fire({ kind = "pair-reject" })
-  fire({ kind = "react" })
-  contains(f.statuses[#f.statuses].text, "Żądanie wysłane")
+  for _, kind in ipairs({ "mc-del-leg", "del", "wipe", "pair-offer",
+                          "pair-accept", "pair-reject", "react" }) do
+    fire({ kind = kind, contactName = "Alfa",
+      resolve = function(v) resolved[#resolved + 1] = v end })
+  end
+  fire(nil)
+  eq(#resolved, 0); eq(#c.history, 0); eq(#f.statuses, 0); eq(#f.prints, 0)
 end)
 
 test("blad gry obsluguje kontrolki pair i przywracanie DELETE", function()
@@ -585,6 +752,30 @@ test("blad gry obsluguje kontrolki pair i przywracanie DELETE", function()
   current = { contactName = "Alfa", ctrl = "del-leg", resolve = function(v) resolved[#resolved + 1] = v end }
   eq(f.logic.handleSendError("offline", "telepatia"), true)
   eq(resolved[#resolved], false); eq(f.lastBearer, "telepatia")
+
+  local deleteHost = contact("Host")
+  local deleteLeg = { name = "Alfa", status = "wyslano", deleted = true }
+  local deleteEntry = { recipients = { deleteLeg }, deleteRemovalPending = true }
+  deleteHost.history = { { text = "przed" }, { text = "po" } }
+  f.logic.contacts = { deleteHost }
+  current = { contactName = "Alfa", ctrl = "del-leg", hostName = "Host",
+    entry = deleteEntry, mcLeg = deleteLeg, entryIndex = 2, msgId = "DEL" }
+  eq(f.logic.handleSendError("offline", "szept"), true)
+  eq(deleteLeg.deleted, false)
+  eq(deleteHost.history[2], deleteEntry)
+  eq(deleteEntry.deleteRemovalPending, false)
+  eq(discarded[#discarded], "ctl:DEL")
+
+  deleteHost.history = { deleteEntry }
+  deleteEntry.deleteRemovalPending = true
+  deleteLeg.deleted = true
+  eq(f.logic.handleSendError("offline", "szept"), true)
+  eq(#deleteHost.history, 1)
+  eq(deleteEntry.deleteRemovalPending, true)
+  deleteHost.history = {}
+  deleteEntry.deleteRemovalPending = false
+  eq(f.logic.handleSendError("offline", "szept"), true)
+  eq(#deleteHost.history, 0)
 
   local c = contact("Alfa"); f.logic.contacts = { c }
   local failed = 0
@@ -634,7 +825,17 @@ test("blad gry obsluguje kontrolki pair i przywracanie DELETE", function()
     eq(f.logic.handleSendError("generic", "szept"), true)
     eq(resolved[#resolved], false)
   end
-  yes(#discarded >= 7)
+  f.logic.contacts = { deleteHost }
+  f.logic.onMulticastChanged = function() end
+  deleteHost.history = nil
+  deleteEntry.deleteRemovalPending = true
+  deleteLeg.deleted = true
+  current = { contactName = "Alfa", ctrl = "del-leg", hostName = "Host",
+    entry = deleteEntry, mcLeg = deleteLeg, entryIndex = "zly", msgId = "DEL" }
+  eq(f.logic.handleSendError("offline", "szept"), true)
+  eq(deleteHost.history[1], deleteEntry, "pusta historia odtwarza wpis na koncu")
+  eq(deleteEntry.deleteRemovalPending, false)
+  yes(#discarded >= 8)
 end)
 
 test("blad gry rozstrzyga nogi multicast i zwykle pending", function()
@@ -644,47 +845,75 @@ test("blad gry rozstrzyga nogi multicast i zwykle pending", function()
   setUpvalue(f.logic.handleSendError, "controlEcho", { discard = function() end })
   local c = contact("Alfa"); f.logic.contacts = { c }
   local aggregated, done = 0, {}
-  local plainDone, plainValue = 0, "untouched"
+  local plainDone = 0
   f.logic.mcAggregate = function(entry) aggregated = aggregated + 1; eq(entry.text, "grupa") end
   local entry = { text = "grupa" }
-  local mcLeg = { name = "Beta", status = "delivered" }
+  local mcLeg = { name = "Beta", status = "wyslano" }
+  local otherLeg = { name = "Inny", status = "wyslano" }
   local killed = 0
-  setUpvalue(f.logic.handleSendError, "pendingSends", {
+  local pending = {
     ["Beta:MSG"] = { entry = entry, mcLeg = mcLeg, timer = 4, viewName = "Host",
       onDone = function(value) done[#done + 1] = value end },
-    ["Inny:MSG"] = { entry = {} },
-  })
+    ["Inny:MSG"] = { entry = entry, mcLeg = otherLeg },
+  }
+  setUpvalue(f.logic.handleSendError, "pendingSends", pending)
   withGlobal("killTimer", function(id) eq(id, 4); killed = killed + 1 end, function()
-    current = { contactName = "Beta", entry = entry, mcLeg = mcLeg }
+    current = { contactName = "Beta", entry = entry, mcLeg = mcLeg,
+      sentLines = 0, totalLines = 1 }
     eq(f.logic.handleSendError("offline", "szept"), true)
   end)
-  eq(mcLeg.status, "failed"); eq(mcLeg.reason, "offline")
-  eq(aggregated, 1); eq(killed, 1); eq(done[1].name, "Beta")
+  eq(mcLeg.status, "nie-wyslano"); eq(mcLeg.reason, "offline")
+  eq(aggregated, 1); eq(killed, 1); eq(#done, 0)
+  eq(pending["Beta:MSG"], nil); yes(pending["Inny:MSG"] ~= nil,
+    "blad jednej nogi nie usuwa korelacji innej nogi tego samego wpisu")
 
   mcLeg = { name = "Beta" }
-  current = { contactName = "Beta", entry = entry, mcLeg = mcLeg }
-  setUpvalue(f.logic.handleSendError, "pendingSends", {
-    ["Beta:MSG"] = { entry = entry, mcLeg = mcLeg },
-  })
+  current = { contactName = "Beta", entry = entry, mcLeg = mcLeg,
+    sentLines = 1, totalLines = 2 }
+  setUpvalue(f.logic.handleSendError, "pendingSends", {})
   eq(f.logic.handleSendError("nieznany", "szept"), true)
-  eq(mcLeg.reason, "zła forma albo offline")
+  eq(mcLeg.status, "wyslano-czesciowo")
+  eq(mcLeg.reason, "wysłano częściowo: 1 z 2 linii")
 
   entry = { text = "solo", status = "pending" }
-  current = { contactName = "Alfa", entry = entry }
+  current = { contactName = "Alfa", entry = entry, sentLines = 0, totalLines = 1 }
   setUpvalue(f.logic.handleSendError, "pendingSends", {
-    ["Alfa:MSG"] = { entry = entry, onDone = function(value)
-      plainDone = plainDone + 1; plainValue = value
-    end },
+    ["Alfa:MSG"] = { entry = entry, onDone = function() plainDone = plainDone + 1 end },
   })
   eq(f.logic.handleSendError("inactive", "telepatia"), true)
-  eq(entry.status, "failed"); eq(c.history[#c.history].kind, "error")
-  eq(plainDone, 1); eq(plainValue, nil)
+  eq(entry.status, "nie-wyslano"); eq(c.history[#c.history].kind, "error")
+  eq(plainDone, 0)
 
   entry = { text = "solo2" }
   current = { contactName = "Brak", entry = entry }
   setUpvalue(f.logic.handleSendError, "pendingSends", {})
   eq(f.logic.handleSendError("nieznany", "szept"), true)
   contains(f.statuses[#f.statuses].text, "sprawdź formy")
+
+  entry = { text = "grupa" }
+  mcLeg = { name = "Beta" }
+  current = { contactName = "Beta", entry = entry, mcLeg = mcLeg,
+    sentLines = 2, totalLines = nil, transportComplete = nil }
+  setUpvalue(f.logic.handleSendError, "pendingSends", {})
+  eq(f.logic.handleSendError("offline", "szept"), true)
+  eq(mcLeg.status, "wyslano-czesciowo")
+  eq(mcLeg.reason, "wysłano częściowo: 2 z 0 linii")
+
+  mcLeg = { name = "Beta" }
+  current = { contactName = "Beta", entry = entry, mcLeg = mcLeg,
+    sentLines = 0, transportComplete = true }
+  setUpvalue(f.logic.handleSendError, "pendingSends", {})
+  eq(f.logic.handleSendError("bogus-kind", "szept"), true)
+  eq(mcLeg.status, "nie-wyslano")
+  eq(mcLeg.reason, "zła forma albo offline")
+
+  entry = { text = "grupa" }
+  current = { contactName = "Alfa", entry = entry, sentLines = 2,
+    transportComplete = true }
+  setUpvalue(f.logic.handleSendError, "pendingSends", {})
+  eq(f.logic.handleSendError("offline", "szept"), true)
+  eq(entry.status, "wyslano-czesciowo")
+
   current = { contactName = "Brak", ctrl = "react" }
   eq(f.logic.handleSendError("generic", "szept"), true)
 end)
@@ -712,15 +941,16 @@ test("echo ukrywa kontrolki i pending oraz zachowuje obce ramki", function()
 
   controlMatch = true
   eq(f.logic.handleEcho("Alfa", "  " .. string.lower(marker .. "MSG") .. "  ", "szept"), "hide")
-  eq(notices.values[#notices.values], "MSG")
+  eq(#notices.values, 0, "kontrolka nie jest notka tekstowego echa")
   controlMatch = false
+  local known = contact("Alfa"); known.genitive = "alfy"; f.logic.contacts = { known }
   notices.hasValue = true
-  eq(f.logic.handleEcho("Alfa", marker .. "MSG", "szept"), "hide")
+  eq(f.logic.handleEcho("alfy", marker .. "MSG", "szept"), "hide")
   notices.hasValue = false
   eq(f.logic.handleEcho("Alfa", marker .. "MSG", "szept"), "keep-foreign")
 
   local c = contact("Alfa"); c.genitive = "alfy"; f.logic.contacts = { c }
-  local entry = { status = "pending" }
+  local entry = { status = "wyslano" }
   local killed, completed = 0, 0
   setUpvalue(f.logic.handleEcho, "pendingSends", {
     ["Alfa:MSG"] = { entry = entry, timer = 9, onDone = function() completed = completed + 1 end },
@@ -728,16 +958,17 @@ test("echo ukrywa kontrolki i pending oraz zachowuje obce ramki", function()
   withGlobal("killTimer", function(id) eq(id, 9); killed = killed + 1 end, function()
     eq(f.logic.handleEcho(" alfy ", marker .. "MSG", "telepatia"), "hide")
   end)
-  eq(entry.status, "delivered"); eq(killed, 1); eq(completed, 1)
+  eq(entry.status, "wyslano"); eq(killed, 1); eq(completed, 0)
+  eq(notices.values[#notices.values], "Alfa:MSG")
   contains(f.prints[#f.prints], "alfy")
 
-  local leg = { status = "pending" }
+  local leg = { status = "wyslano-czesciowo" }
   setUpvalue(f.logic.handleEcho, "pendingSends", {
     ["Alfa:MSG"] = { entry = {}, mcLeg = leg },
   })
   f.logic.printGame = nil
   eq(f.logic.handleEcho("alfy", marker .. "MSG", "szept"), "hide")
-  eq(leg.status, "delivered")
+  eq(leg.status, "wyslano-czesciowo")
 
   setUpvalue(f.logic.handleEcho, "pendingSends", {})
   f.logic.printGame = function(text) f.prints[#f.prints + 1] = text end
@@ -821,11 +1052,11 @@ test("DELETE 1 na 1 ma guardy szyfrowania transportu i jednokrotny koniec", func
   eq(done[#done], false); contains(f.statuses[#f.statuses].text, "seal")
 
   c.machine.session.seal = function() return { ok = true, frame = {} } end
-  f.sendResult = { ok = false, reason = "send" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "send" }
   f.logic.doDeleteRemote(c, e, function(v) done[#done + 1] = v end)
   eq(done[#done], false); eq(#discarded, 1)
 
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   f.onSend = function(_, _, _, _, sentRef) sentRef.failed = true end
   f.logic.doDeleteRemote(c, e, function(v) done[#done + 1] = v end)
   eq(done[#done], false); eq(c.history[1], e)
@@ -836,8 +1067,8 @@ test("DELETE 1 na 1 ma guardy szyfrowania transportu i jednokrotny koniec", func
   f.logic.doDeleteRemote(c, e, function(v) done[#done + 1] = v end)
   eq(done[#done], true); eq(#c.history, 0)
   eq(#registered, 3)
-  registered[3].meta.resolve(false)
-  eq(done[#done], true, "pozny callback nie zmienia zakonczenia")
+  eq(registered[3].meta.resolve, nil, "korelacja DELETE nie przechowuje callbacku semantycznego")
+  eq(done[#done], true, "pozne echo nie zmienia zakonczenia")
 
   c.history = {}
   f.onSend = nil
@@ -863,17 +1094,17 @@ test("czyszczenie historii i WIPE zachowuja kolejnosc oraz negatywy", function()
   eq(f.logic.doWipeHistory(c), false)
   eq(#c.history, 1, "bramka form przed czyszczeniem")
 
-  setUpvalue(f.logic.doWipeHistory, "controlEcho", { register = function() end })
+  setUpvalue(f.logic.doWipeHistory, "controlEcho", { register = function() end, discard = function() end })
   f.logic.msgIdOfFrame = function() return "MSG" end
   c = contact(); c.history = { {} }
   f.logic.onVosPurgeContact = function(name) eq(name, "Alfa"); error("IGNORED") end
   c.machine.session.seal = function() return { ok = false, reason = "sesja zamknieta" } end
-  eq(f.logic.doWipeHistory(c), false); eq(#c.history, 0)
+  eq(f.logic.doWipeHistory(c), false); eq(#c.history, 1)
   c = contact()
   c.machine.session.seal = function() return { ok = true, frame = {} } end
-  f.sendResult = { ok = false, reason = "offline" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   eq(f.logic.doWipeHistory(c), false)
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   eq(f.logic.doWipeHistory(c), true)
 end)
 
@@ -934,9 +1165,10 @@ test("szyfrowany sendText domyka TTL parse timery i bledy", function()
   withUpvalue(f.logic.sendText, "wire", wireStub, function()
     f.logic.msgIdOfFrame = function() return "MSG" end
     c = contact(); c.machine.session.seal = function() return { ok = true, frame = {} } end
-    f.sendResult = { ok = true }
+    f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
     result = f.logic.sendText(c, "plain")
     eq(result.ok, true); eq(result.entry.counter, nil)
+    eq(result.entry.status, "wyslano")
 
     wireStub.parseFrame2 = function() return { counter = 12 } end
     f.logic.loadTtlSec = function(name) eq(name, "Alfa"); return 3 end
@@ -947,33 +1179,106 @@ test("szyfrowany sendText domyka TTL parse timery i bledy", function()
     end)
     eq(result.entry.counter, 12); eq(result.entry.ttlSec, 3)
     eq(result.entry.expiresAt, 4000); eq(result.entry.epoch, "000fff")
-    local timeoutCalls = 0
-    f.logic.onPendingTimeout = function(p) timeoutCalls = timeoutCalls + 1; eq(p.entry, result.entry) end
-    callback(); eq(result.entry.status, "failed"); eq(timeoutCalls, 1)
-    callback(); eq(timeoutCalls, 1)
+    callback(); eq(result.entry.status, "wyslano")
+    eq(pending["Alfa:MSG"], nil, "timeout usuwa tylko korelacje")
+    callback()
 
-    f.sendResult = { ok = false, reason = "offline" }
+    f.sendResult = { ok = false, status = "nie-wyslano",
+      sentLines = 0, totalLines = 1, reason = "offline" }
     local killed = 0
     withGlobal("tempTimer", function() return 12 end, function()
       withGlobal("killTimer", function(id) eq(id, 12); killed = killed + 1 end, function()
         result = f.logic.sendText(c, "failed")
       end)
     end)
-    eq(result.ok, false); eq(result.entry.status, "failed"); eq(killed, 1)
+    eq(result.ok, false); eq(result.entry.status, "nie-wyslano"); eq(killed, 1)
+    eq(result.entry.expiresAt, nil, "porazka nie startuje TTL")
 
+    f.sendResult = { ok = false, status = "wyslano-czesciowo",
+      sentLines = 1, totalLines = 2, reason = "Błąd wysyłki (linia 2/2)" }
+    withGlobal("tempTimer", function() return 14 end, function()
+      withGlobal("killTimer", function() end, function()
+        result = f.logic.sendText(c, "partial")
+      end)
+    end)
+    eq(result.ok, false); eq(result.entry.status, "wyslano-czesciowo")
+    contains(f.statuses[#f.statuses].text, "Wysłano częściowo: 1 z 2 linii")
+
+    -- MP-02: wpis-zombie pod kluczem to dla registerPendingSend kolizja —
+    -- oba wpisy traca korelacje (klucz w ambiguousPendingSends), a timeout
+    -- zarejestrowanej wysylki zdejmuje wylacznie wlasny (juz sciagniety) wpis.
     pending["Alfa:MSG"] = { entry = nil }
-    f.sendResult = { ok = true }
+    f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
     withGlobal("tempTimer", function(_, fn) callback = fn; return 13 end, function()
       result = f.logic.sendText(c, "without-entry")
     end)
-    pending["Alfa:MSG"].entry = nil
-    f.logic.onPendingTimeout = function(p)
-      eq(p.entry, nil); timeoutCalls = timeoutCalls + 1
-    end
-    callback(); eq(timeoutCalls, 2)
+    eq(pending["Alfa:MSG"], nil, "kolizja z wpisem-zombie uniewaznia korelacje")
+    yes(f.logic.ambiguousPendingSends.has("Alfa:MSG"),
+      "klucz po kolizji w zbiorze niejednoznacznosci")
+    callback(); eq(pending["Alfa:MSG"], nil,
+      "timeout zdejmuje wylacznie wlasny rekord — powtorka bez wpisu")
+    callback(); eq(pending["Alfa:MSG"], nil, "powtorky timeoutu sa no-op")
   end)
 end)
 
+
+test("sendText timeout i discardPending rozstrzygaja wlasny cudzy i pusty wpis", function()
+  local f = fixture()
+  local pending = {}
+  setUpvalue(f.logic.sendText, "pendingSends", pending)
+  local wireStub = {
+    pushCapped = function(history, entry) history[#history + 1] = entry end,
+    parseFrame2 = function() return { counter = 3 } end,
+    buildTextTimedInner = function(ttl) return { 5, ttl } end,
+  }
+  withUpvalue(f.logic.sendText, "wire", wireStub, function()
+    f.logic.msgIdOfFrame = function() return "MSG" end
+    f.logic.loadTtlSec = function() return nil end
+    local fns = {}
+    withGlobal("tempTimer", function(_, fn) fns[#fns + 1] = fn; return 100 + #fns end, function()
+      local c = contact()
+      c.machine.session.seal = function() return { ok = true, frame = {} } end
+      f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+      local result = f.logic.sendText(c, "one")
+      eq(result.ok, true)
+      local timeoutFn = fns[1]
+      timeoutFn(); eq(pending["Alfa:MSG"], nil, "timeout zdejmuje wlasna korelacje")
+      timeoutFn() -- pusty: and-sc + If-false
+      pending["Alfa:MSG"] = { timer = 9999 }
+      timeoutFn()
+      eq(pending["Alfa:MSG"].timer, 9999, "timeout z cudzym timerem zostawia obcy wpis")
+      pending["Alfa:MSG"] = nil
+
+      f.sendResult = { ok = false, status = "nie-wyslano",
+        sentLines = 0, totalLines = 1, reason = "offline" }
+      f.onSend = function() pending["Alfa:MSG"] = { timer = 7777 } end
+      result = f.logic.sendText(c, "two")
+      eq(result.ok, false)
+      eq(pending["Alfa:MSG"].timer, 7777, "discardPending nie zdejmuje cudzego wpisu")
+      f.onSend = function() pending["Alfa:MSG"] = nil end
+      result = f.logic.sendText(c, "three")
+      eq(result.ok, false); eq(pending["Alfa:MSG"], nil, "discardPending na pustym wpisie")
+      f.onSend = nil
+
+      f.sendResult = { ok = false, status = "wyslano-czesciowo",
+        sentLines = 1, totalLines = 2, reason = "przerwano" }
+      f.onSend = function(_, _, _, _, ref) ref.failed = true end
+      local statusCount = #f.statuses
+      result = f.logic.sendText(c, "four")
+      eq(result.ok, false); eq(result.reason, "Błąd wysyłki w grze")
+      eq(result.entry.status, "wyslano-czesciowo")
+      contains(f.statuses[#f.statuses].text, "Wysłano częściowo: 1 z 2 linii")
+      eq(#f.statuses, statusCount + 1)
+      f.sendResult = { ok = false, status = "nie-wyslano",
+        sentLines = 0, totalLines = 1, reason = "offline" }
+      statusCount = #f.statuses
+      result = f.logic.sendText(c, "five")
+      eq(result.ok, false); eq(result.reason, "Błąd wysyłki w grze")
+      eq(#f.statuses, statusCount, "failed bez partial nie dodaje statusu czesciowego")
+      f.onSend = nil
+    end)
+  end)
+end)
 
 test("pomocnicze warunki domykaja puste kontakty historie i callbacki", function()
   local f = fixture()
@@ -1013,13 +1318,11 @@ test("pomocnicze warunki domykaja puste kontakty historie i callbacki", function
   }
   eq(resolve("MSG", "alfa"), nil)
 
-  local delivered = upvalue(f.logic.controlEcho.matchEcho, "onDelivered")
-  f.logic.mcDelLegDelivered = function() end
-  delivered({ kind = "mc-del-leg" })
-  delivered({ kind = "del" })
+  -- tracker generacyjny: onMatch istnieje jako upvalue, ale nie jest podpiety
+  eq(upvalue(f.logic.controlEcho.matchEcho, "onMatch"), nil)
+  f.logic.mcDelLegDelivered = function() error("echo nie moze oznaczac DELETE") end
+  f.logic.mcDelLegSent = function() error("echo nie moze oznaczac DELETE") end
   local host = contact("Alfa"); f.logic.contacts = { host }; f.logic.printGame = nil
-  delivered({ kind = "pair-offer", contactName = "Alfa" })
-  eq(#host.history, 1)
 
   local serial = 0
   local function timeout(meta)
@@ -1059,7 +1362,7 @@ test("obronne fallbacki historii echa i jawnych form zachowuja kontrakt", functi
   setUpvalue(f.logic.doDeleteRemote, "controlEcho", {
     register = function() end, discard = function() end,
   })
-  f.sendResult = { ok = false, reason = "offline" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   f.logic.doDeleteRemote(c, entry, nil)
 
   c = contact(); c.history = { entry }
@@ -1081,7 +1384,7 @@ test("obronne fallbacki historii echa i jawnych form zachowuja kontrakt", functi
   f.logic.gateForms = oldGate
 
   c = contact()
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   withModule("arkszept.utf8", { encode = function() return {} end }, nil, function()
     result = f.logic.sendText(c, "x")
   end)
@@ -1096,7 +1399,7 @@ test("obronne fallbacki historii echa i jawnych form zachowuja kontrakt", functi
     result = f.logic.sendText(c, "timeout-bez-hooka")
   end)
   f.logic.onPendingTimeout = nil
-  callback(); eq(result.entry.status, "failed")
+  callback(); eq(result.entry.status, "wyslano")
 
   local marker = require("arkszept.wire").MARKER2
   f.logic.contacts = {}
@@ -1149,13 +1452,15 @@ test("normalizacja dopasowania i agregat multicastu maja wszystkie wyniki", func
   f.logic.mcAggregate(nil)
   f.logic.mcAggregate({})
   local entry = { recipients = {} }
-  f.logic.mcAggregate(entry); eq(entry.status, "delivered")
-  entry = { recipients = { { status = "delivered" }, { status = "pending" } } }
+  f.logic.mcAggregate(entry); eq(entry.status, "wyslano")
+  entry = { recipients = { { status = "wyslano" }, { status = "pending" } } }
   f.logic.mcAggregate(entry); eq(entry.status, "pending")
-  entry = { recipients = { { status = "delivered" }, { status = "failed" } } }
-  f.logic.mcAggregate(entry); eq(entry.status, "failed")
-  entry = { recipients = { { status = "delivered" }, { status = "delivered" } } }
-  f.logic.mcAggregate(entry); eq(entry.status, "delivered")
+  entry = { recipients = { { status = "wyslano" }, { status = "nie-wyslano" } } }
+  f.logic.mcAggregate(entry); eq(entry.status, "wyslano-czesciowo")
+  entry = { recipients = { { status = "nie-wyslano" }, { status = "nie-wyslano" } } }
+  f.logic.mcAggregate(entry); eq(entry.status, "nie-wyslano")
+  entry = { recipients = { { status = "wyslano" }, { status = "wyslano" } } }
+  f.logic.mcAggregate(entry); eq(entry.status, "wyslano")
 
   local textInner = upvalue(f.logic.sendMulticast, "mcTextInner")
   local timed = textInner("x", 2)
@@ -1194,9 +1499,10 @@ test("multicast domyka odmowy TTL seal transport i timeouty nog", function()
   f.logic.nowMs = function() return 1000 end
   rc.machine.session.seal = function() return { ok = false, reason = "seal" } end
   result = f.logic.sendMulticast(host, " x  ", { "Alfa", "Brak" })
-  eq(result.ok, true); eq(result.entry.text, " x"); eq(result.entry.ttlSec, 2)
-  eq(result.entry.revealed, true); eq(result.entry.expiresAt, 3000)
-  eq(result.entry.recipients[1].status, "failed")
+  eq(result.ok, false); eq(result.entry.text, " x"); eq(result.entry.ttlSec, 2)
+  eq(result.entry.revealed, true); eq(result.entry.expiresAt, nil)
+  eq(result.entry.status, "nie-wyslano")
+  eq(result.entry.recipients[1].status, "nie-wyslano")
   contains(result.entry.recipients[1].reason, "seal")
 
   local plain = contact("Beta"); plain.encryptOut = false
@@ -1211,10 +1517,10 @@ test("multicast domyka odmowy TTL seal transport i timeouty nog", function()
   end
   result = f.logic.sendMulticast(host, "plain", { "Beta", "Gamma", "Delta" })
   f.logic.gateForms = oldGate
-  eq(result.ok, true); eq(result.entry.recipients[1].status, "delivered")
-  eq(result.entry.recipients[2].status, "failed")
-  eq(result.entry.recipients[3].status, "delivered")
-  eq(result.entry.status, "failed")
+  eq(result.ok, false); eq(result.entry.recipients[1].status, "wyslano")
+  eq(result.entry.recipients[2].status, "nie-wyslano")
+  eq(result.entry.recipients[3].status, "wyslano")
+  eq(result.entry.status, "wyslano-czesciowo")
 
   local legFn = upvalue(f.logic.sendMulticast, "sendMulticastLeg")
   local pending = {}
@@ -1225,7 +1531,7 @@ test("multicast domyka odmowy TTL seal transport i timeouty nog", function()
   rc = contact("Alfa")
   rc.machine.session.seal = function() return { ok = false } end
   legFn(host, rc, bareEntry(leg), leg, {}, "szept", nil)
-  eq(leg.status, "failed"); eq(leg.reason, "błąd szyfrowania")
+  eq(leg.status, "nie-wyslano"); eq(leg.reason, "błąd szyfrowania")
   leg = { name = "Alfa", status = "pending" }
   rc.machine.session.seal = function() return { ok = false, reason = "seal" } end
   local advanced = {}
@@ -1243,7 +1549,7 @@ test("multicast domyka odmowy TTL seal transport i timeouty nog", function()
       return bareEntry(leg)
     end
     local entry = prepare("Alfa")
-    f.sendResult = { ok = true }
+    f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
     withGlobal("tempTimer", function(_, fn) callback = fn; return 41 end, function()
       legFn(host, rc, entry, leg, {}, "szept", nil)
     end)
@@ -1256,26 +1562,30 @@ test("multicast domyka odmowy TTL seal transport i timeouty nog", function()
       legFn(host, rc, entry, leg, {}, "szept", nil)
     end)
     f.logic.onPendingTimeout = nil
-    callback(); eq(leg.status, "failed"); eq(leg.reason, "brak echa")
+    callback(); eq(leg.status, "wyslano"); eq(leg.reason, nil)
+    eq(pending["Alfa:MSG"], nil, "timeout nogi usuwa tylko korelacje")
 
     parseResult = { type = "other", counter = 7 }
     entry = prepare("Alfa")
-    local timeoutNotices, done = 0, {}
-    f.logic.onPendingTimeout = function(p) timeoutNotices = timeoutNotices + 1; eq(p.mcLeg, leg) end
+    local done = 0
     withGlobal("tempTimer", function(_, fn) callback = fn; return 43 end, function()
-      legFn(host, rc, entry, leg, {}, "szept", function(v) done[#done + 1] = v end)
+      legFn(host, rc, entry, leg, {}, "szept", function(v)
+        eq(v, nil); done = done + 1
+      end)
     end)
-    callback(); eq(timeoutNotices, 1); eq(done[1].name, "Alfa")
+    eq(done, 1, "kolejna noga startuje po transporcie, nie po timeoutcie")
+    callback(); eq(leg.status, "wyslano"); eq(done, 1)
 
     parseResult = { type = "msg", counter = 7 }
     entry = prepare("Alfa")
-    f.sendResult = { ok = false, reason = "offline" }
+    f.sendResult = { ok = false, status = "nie-wyslano",
+      sentLines = 0, totalLines = 1, reason = "offline" }
     withGlobal("tempTimer", function() return 44 end, function()
       withGlobal("killTimer", function() end, function()
         legFn(host, rc, entry, leg, {}, "szept", nil)
       end)
     end)
-    eq(leg.status, "failed"); eq(leg.counter, 7); eq(leg.epoch, "000fff")
+    eq(leg.status, "nie-wyslano"); eq(leg.counter, 7); eq(leg.epoch, "000fff")
     leg = { name = "Alfa", status = "pending" }
     entry = bareEntry(leg)
     withGlobal("tempTimer", function() return 45 end, function()
@@ -1283,10 +1593,137 @@ test("multicast domyka odmowy TTL seal transport i timeouty nog", function()
         legFn(host, rc, entry, leg, {}, "szept", function(v) advanced[#advanced + 1] = v end)
       end)
     end)
-    eq(leg.status, "failed"); contains(leg.reason, "offline")
+    eq(leg.status, "nie-wyslano"); contains(leg.reason, "offline")
   end)
 end)
 
+
+test("multicast domyka finalna agregacje czesciowe nogi i jawne flagi plain", function()
+  local f = fixture()
+  local host = contact("Host")
+  local a, b, g = contact("Alfa"), contact("Beta"), contact("Gamma")
+  f.logic.contacts = { a, b, g }
+  f.logic.nowMs = function() return 1000 end
+  f.logic.loadTtlSec = function() return nil end
+  local calls = 0
+  f.onSend = function(_, _, _, _, ref)
+    calls = calls + 1
+    if calls == 2 then
+      ref.failed = true
+      f.sendResult = { ok = false, status = "wyslano-czesciowo",
+        sentLines = 1, totalLines = 2, reason = "przerwano" }
+    end
+  end
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  local result = f.logic.sendMulticast(host, "mix", { "Alfa", "Beta", "Gamma" })
+  eq(result.ok, false)
+  eq(result.entry.recipients[1].status, "wyslano")
+  eq(result.entry.recipients[2].status, "pending")
+  eq(result.entry.recipients[3].status, "wyslano-czesciowo")
+  eq(result.entry.expiresAt, nil, "czesciowy wynik nie startuje TTL")
+  contains(f.statuses[#f.statuses].text, "Niepełny wynik")
+  f.onSend = nil
+
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  f.logic.loadTtlSec = function() return 4 end
+  result = f.logic.sendMulticast(host, "full", { "Alfa", "Beta" })
+  eq(result.ok, true); eq(result.entry.expiresAt, 5000)
+
+  local p1, p2 = contact("P1"), contact("P2")
+  p1.encryptOut = false; p2.encryptOut = false
+  f.logic.contacts = { p1, p2 }
+  f.logic.loadTtlSec = nil
+  f.onConscious = function(_, ref) ref.failed = true end
+  result = f.logic.sendMulticast(host, "plain1", { "P1" })
+  eq(result.ok, false); eq(result.entry.recipients[1].status, "pending")
+  f.onConscious = nil
+  f.consciousResult = false
+  result = f.logic.sendMulticast(host, "plain2", { "P2" })
+  eq(result.ok, false); eq(result.entry.recipients[1].reason, "błąd wysyłki")
+  f.consciousResult = nil
+
+  local legFn = upvalue(f.logic.sendMulticast, "sendMulticastLeg")
+  local pending = {}
+  setUpvalue(legFn, "pendingSends", pending)
+  f.logic.msgIdOfFrame = function() return "MSG" end
+  local rc = contact("Alfa")
+  local function bareEntry(leg) return { recipients = { leg }, status = "pending" } end
+  local leg = { name = "Alfa", status = "pending" }
+  local entry = bareEntry(leg)
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  local failAdvance = nil
+  withGlobal("tempTimer", function() return 71 end, function()
+    withGlobal("killTimer", function() end, function()
+      legFn(host, rc, entry, leg, {}, "szept", function(v) failAdvance = v end)
+    end)
+  end)
+  eq(leg.status, "pending")
+  eq(failAdvance.reason, "nie wysłano", "flaga failed bez powodu nogi daje domyslny")
+  f.onSend = nil
+
+  leg = { name = "Alfa", status = "pending" }; entry = bareEntry(leg)
+  f.sendResult = { ok = false, status = "wyslano-czesciowo",
+    sentLines = 1, totalLines = 2, reason = "przerwano" }
+  local partialAdvance = nil
+  withGlobal("tempTimer", function() return 72 end, function()
+    withGlobal("killTimer", function() end, function()
+      legFn(host, rc, entry, leg, {}, "szept", function(v) partialAdvance = v end)
+    end)
+  end)
+  eq(leg.status, "wyslano-czesciowo")
+  eq(leg.reason, "wysłano częściowo: 1 z 2 linii")
+  eq(partialAdvance.reason, "wysłano częściowo: 1 z 2 linii")
+
+  leg = { name = "Alfa", status = "pending" }; entry = bareEntry(leg)
+  f.sendResult = { ok = false, status = "nie-wyslano",
+    sentLines = 0, totalLines = 1, reason = nil }
+  withGlobal("tempTimer", function() return 73 end, function()
+    withGlobal("killTimer", function() end, function()
+      legFn(host, rc, entry, leg, {}, "szept", nil)
+    end)
+  end)
+  eq(leg.reason, "błąd wysyłki", "transport bez powodu dostaje domyslny")
+
+  leg = { name = "Alfa", status = "pending" }; entry = bareEntry(leg)
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  pending["Alfa:MSG"] = nil
+  local timeoutFn
+  withGlobal("tempTimer", function(_, fn) timeoutFn = fn; return 74 end, function()
+    legFn(host, rc, entry, leg, {}, "szept", nil)
+  end)
+  pending["Alfa:MSG"] = { timer = 4242 }
+  timeoutFn()
+  eq(pending["Alfa:MSG"].timer, 4242, "timeout nogi z cudzym timerem zostawia obcy wpis")
+  pending["Alfa:MSG"] = nil
+
+  -- discardPending na pustym wpisie: transport nieudany, korelacja sciagnieta w trakcie
+  leg = { name = "Alfa", status = "pending" }; entry = bareEntry(leg)
+  f.sendResult = { ok = false, status = "nie-wyslano",
+    sentLines = 0, totalLines = 1, reason = "offline" }
+  f.onSend = function() pending["Alfa:MSG"] = nil end
+  withGlobal("tempTimer", function() return 75 end, function()
+    withGlobal("killTimer", function() end, function()
+      legFn(host, rc, entry, leg, {}, "szept", nil)
+    end)
+  end)
+  eq(leg.status, "nie-wyslano")
+  eq(pending["Alfa:MSG"], nil, "discardPending z pustym wpisem zostawia pusto")
+  f.onSend = nil
+
+  -- flaga failed z juz ustawionym powodem nogi: advance dostaje istniejacy powod
+  leg = { name = "Alfa", status = "pending", reason = "wczesniej" }; entry = bareEntry(leg)
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  local reasonedAdvance = nil
+  withGlobal("tempTimer", function() return 76 end, function()
+    withGlobal("killTimer", function() end, function()
+      legFn(host, rc, entry, leg, {}, "szept", function(v) reasonedAdvance = v end)
+    end)
+  end)
+  eq(reasonedAdvance.reason, "wczesniej", "flaga failed szanuje istniejacy powod nogi")
+  f.onSend = nil
+end)
 
 test("ostatnie fallbacki pomocnicze maja jawne puste wejscia", function()
   local f = fixture()
@@ -1297,10 +1734,11 @@ test("ostatnie fallbacki pomocnicze maja jawne puste wejscia", function()
   eq(#byGenitive(nil), 0); eq(#byDative(nil), 0)
 
   local callback
+  local statusCount = #f.statuses
   withGlobal("tempTimer", function(_, fn) callback = fn; return 51 end, function()
     f.logic.controlEcho.register("ctl:nazwa", { kind = "mc-del-leg", contactName = "Alfa" })
   end)
-  callback(); contains(f.statuses[#f.statuses].text, "Alfa")
+  callback(); eq(#f.statuses, statusCount, "timeout DELETE nogi jest neutralny")
 
   local c
   local oldGate = f.logic.gateForms
@@ -1313,7 +1751,7 @@ test("ostatnie fallbacki pomocnicze maja jawne puste wejscia", function()
   local plain = contact("Plain"); plain.encryptOut = false; plain.dative = nil
   f.logic.contacts = { plain }
   local result = f.logic.sendMulticast(host, "x", { "Plain" })
-  eq(result.entry.recipients[1].status, "delivered")
+  eq(result.entry.recipients[1].status, "wyslano")
   f.logic.gateForms = oldGate
 end)
 
@@ -1336,7 +1774,7 @@ test("reakcje lokalne i transport domykaja zmiane usuniecie oraz bledy", functio
   c = contact(); c.machine.session.seal = function() return { ok = false, reason = "seal" } end
   f.logic.sendReaction(c, { counter = 1, dir = "in" }, 1)
   contains(f.statuses[#f.statuses].text, "seal")
-  c = contact(); f.sendResult = { ok = false, reason = "offline" }
+  c = contact(); f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   f.logic.msgIdOfFrame = function() return "MSG" end
   local discarded = 0
   withUpvalue(f.logic.sendReaction, "controlEcho", {
@@ -1375,7 +1813,7 @@ test("odbior reakcji rozroznia kierunek puste historie i nogi", function()
   local host = contact("Host")
   local emptyLegs = { recipients = {} }
   local noHistory = contact("BezHistorii"); noHistory.history = nil
-  local target = { counter = 7, epoch = "000fff", status = "delivered" }
+  local target = { counter = 7, epoch = "000fff", status = "wyslano" }
   host.history = { emptyLegs, { recipients = { target } } }
   f.logic.contacts = { noHistory, host }
   f.logic.reactionIncoming(c, 4, 7)
@@ -1384,7 +1822,7 @@ test("odbior reakcji rozroznia kierunek puste historie i nogi", function()
   eq(#target.reactions, 0)
 end)
 
-test("zdalne kasowanie nog ma komplet odmow i konczy sie jednokrotnie", function()
+test("zdalne kasowanie nog rozstrzyga transport bez echa", function()
   local f = fixture()
   f.logic.mcDeleteLeg(nil, nil, nil, nil)
   f.logic.mcDeleteLeg(nil, nil, nil, function(v) eq(v, false) end)
@@ -1395,7 +1833,7 @@ test("zdalne kasowanie nog ma komplet odmow i konczy sie jednokrotnie", function
   f.logic.mcDeleteLeg(host, {}, { counter = 1, deleted = true }, function(v) eq(v, false) end)
 
   local entry = { recipients = {} }
-  local leg = { name = "Alfa", counter = 1, status = "delivered" }
+  local leg = { name = "Alfa", counter = 1, status = "wyslano" }
   f.logic.contacts = {}
   f.logic.mcDeleteLeg(host, entry, leg, function(v) eq(v, false) end)
   local rc = contact("Alfa"); f.logic.contacts = { rc }
@@ -1409,23 +1847,32 @@ test("zdalne kasowanie nog ma komplet odmow i konczy sie jednokrotnie", function
   f.logic.contacts = { rc }
   f.logic.mcDeleteLeg(host, entry, leg, function(v) eq(v, false) end)
 
-  rc = contact("Alfa"); f.logic.contacts = { rc }; f.sendResult = { ok = false, reason = "offline" }
+  rc = contact("Alfa"); f.logic.contacts = { rc }; f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   f.logic.msgIdOfFrame = function() return "MSG" end
+  local failedDone = {}
   withUpvalue(f.logic.mcDeleteLeg, "controlEcho", {
     register = function() end, discard = function() end,
   }, function()
-    eq(f.logic.mcDeleteLeg(host, entry, leg, nil), false)
+    eq(f.logic.mcDeleteLeg(host, entry, leg, function(v) failedDone[#failedDone + 1] = v end), false)
   end)
+  eq(failedDone[1], false); eq(leg.deleted, nil)
 
   local done = {}
-  f.sendResult = { ok = true }
-  f.onSend = function(_, _, _, _, sentRef) sentRef.resolve(true) end
+  local operationRef
+  entry = { recipients = { leg } }
+  host.history = { entry }
+  f.logic.contacts = { rc, host }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  f.onSend = function(_, _, _, _, sentRef) operationRef = sentRef end
   withUpvalue(f.logic.mcDeleteLeg, "controlEcho", {
     register = function() end, discard = function() end,
   }, function()
     eq(f.logic.mcDeleteLeg(host, entry, leg, function(v) done[#done + 1] = v end), true)
   end)
-  eq(done[1], true)
+  eq(done[1], true); eq(#done, 1)
+  eq(leg.deleted, true); eq(#host.history, 0)
+  eq(entry.deleteRemovalPending, true)
+  eq(operationRef.entryRemovedByDelete, true)
   f.onSend = nil
 
   f.logic.mcDeleteAll(nil, nil)
@@ -1435,9 +1882,11 @@ test("zdalne kasowanie nog ma komplet odmow i konczy sie jednokrotnie", function
   local visited = {}
   local legs = {
     { status = "pending", counter = 1 },
-    { status = "delivered", deleted = true, counter = 2 },
-    { status = "delivered" },
-    { status = "delivered", counter = 4 },
+    { status = "wyslano", deleted = true, counter = 2 },
+    { status = "wyslano" },
+    { status = "wyslano", counter = 4 },
+    { status = "wyslano-czesciowo", counter = 5 },
+    { status = "nie-wyslano", counter = 6 },
   }
   f.logic.mcDeleteLeg = function(_, _, item, callback)
     visited[#visited + 1] = item.counter; callback()
@@ -1446,30 +1895,88 @@ test("zdalne kasowanie nog ma komplet odmow i konczy sie jednokrotnie", function
   eq(#visited, 1); eq(visited[1], 4)
 end)
 
-test("dostarczenie DELETE nogi obsluguje puste metadane i hosty", function()
+test("wyslanie DELETE nogi domyka wpis tylko dla obslugiwalnych nog", function()
   local f = fixture()
-  f.logic.mcDelLegDelivered(nil)
-  f.logic.mcDelLegDelivered({})
-  f.logic.mcDelLegDelivered({ leg = {} })
-  local leg = { status = "delivered" }
+  eq(f.logic.mcDelLegSent(nil), false)
+  eq(f.logic.mcDelLegSent({}), false)
+  eq(f.logic.mcDelLegSent({ leg = {} }), false)
+  local leg = { status = "wyslano" }
   local entry = { recipients = nil }
-  f.logic.mcDelLegDelivered({ leg = leg, entry = entry, hostName = nil })
+  eq(f.logic.mcDelLegSent({ leg = leg, entry = entry, hostName = nil }), true)
   eq(leg.deleted, true)
-  leg = { status = "delivered" }; entry = { recipients = {} }
-  f.logic.mcDelLegDelivered({ leg = leg, entry = entry, hostName = "Brak" })
-  leg = { status = "delivered" }
-  local other = { status = "delivered" }
-  entry = { recipients = { leg, other } }
-  f.logic.mcDelLegDelivered({ leg = leg, entry = entry })
-  eq(entry.status, "delivered")
-  other.deleted = true
-  local host = contact("Host"); host.history = { entry }; f.logic.contacts = { host }
-  local changed = 0
-  f.logic.onMulticastChanged = function() changed = changed + 1 end
-  f.logic.mcDelLegDelivered({ leg = other, entry = entry, hostName = "Host" })
-  eq(#host.history, 0); eq(changed, 1)
+  leg = { status = "wyslano" }; entry = { recipients = {} }
+  eq(f.logic.mcDelLegSent({ leg = leg, entry = entry, hostName = "Brak" }), true)
+
+  local cases = {
+    { status = "pending", completed = false, aggregate = "pending" },
+    { status = "wyslano-czesciowo", completed = false, aggregate = "wyslano-czesciowo" },
+    { status = "wyslano", completed = false, aggregate = "wyslano" },
+    { status = "nie-wyslano", completed = true, aggregate = "wyslano-czesciowo" },
+  }
+  for _, case in ipairs(cases) do
+    leg = { status = "wyslano" }
+    local other = { status = case.status }
+    entry = { recipients = { leg, other } }
+    local host = contact("Host"); host.history = { entry }; f.logic.contacts = { host }
+    local changed = 0
+    f.logic.onMulticastChanged = function() changed = changed + 1 end
+    eq(f.logic.mcDelLegSent({ leg = leg, entry = entry, hostName = "Host" }), case.completed)
+    eq(entry.status, case.aggregate)
+    eq(leg.deleted, true); eq(changed, 1)
+    if case.completed then
+      eq(#host.history, 0); eq(entry.deleteRemovalPending, true)
+    else
+      eq(#host.history, 1); eq(entry.deleteRemovalPending, nil)
+    end
+  end
 end)
 
+
+test("kasowanie nogi domyka puste historie i flage failed bez skutkow lokalnych", function()
+  local f = fixture()
+  local host = contact("Host")
+  local alfa = contact("Alfa")
+  f.logic.contacts = { host, alfa }
+  local leg = { name = "Alfa", status = "wyslano", counter = 5 }
+  local entry = { recipients = { leg, { name = "Beta", status = "nie-wyslano" } } }
+  host.history = nil
+  local doneValue = nil
+  local ok = f.logic.mcDeleteLeg(host, entry, leg, function(v) doneValue = v end)
+  eq(ok, true); eq(doneValue, true)
+  eq(leg.deleted, true)
+  eq(host.history, nil, "brak historii hosta nie tworzy wpisu")
+  eq(entry.deleteRemovalPending, nil)
+
+  leg = { name = "Alfa", status = "wyslano", counter = 6 }
+  entry = { recipients = { leg, { name = "Beta", status = "nie-wyslano" } } }
+  host.history = { entry }
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  doneValue = nil
+  ok = f.logic.mcDeleteLeg(host, entry, leg, function(v) doneValue = v end)
+  eq(ok, false); eq(doneValue, false)
+  eq(leg.deleted, nil, "flaga failed nie oznacza nogi jako skasowanej")
+  f.onSend = nil
+
+  doneValue = nil
+  ok = f.logic.mcDeleteLeg(host, entry,
+    { name = "Alfa", status = "wyslano", counter = nil },
+    function(v) doneValue = v end)
+  eq(ok, false); eq(doneValue, false)
+
+  eq(f.logic.mcDelLegSent({ leg = { name = "G" },
+    entry = { recipients = { { status = "nie-wyslano" } } }, hostName = "Host" }), true)
+
+  -- host spoza rejestru: mcDelLegSent nie moze posprzatac, skan po fakcie widzi wpis
+  f.logic.contacts = { alfa }
+  leg = { name = "Alfa", status = "wyslano", counter = 7 }
+  entry = { recipients = { leg, { name = "Beta", status = "nie-wyslano" } } }
+  host.history = { entry }
+  doneValue = nil
+  ok = f.logic.mcDeleteLeg(host, entry, leg, function(v) doneValue = v end)
+  eq(ok, true); eq(doneValue, true)
+  eq(#host.history, 1, "host spoza rejestru nie zostaje posprzatany")
+  eq(entry.deleteRemovalPending, nil)
+end)
 
 local function voiceController(plan)
   local controller = {
@@ -1498,21 +2005,6 @@ end
 
 local function oneVoicePlan(names, skipped)
   return { variants = { { codecId = 1, names = names or { "Alfa" } } }, skipped = skipped or {} }
-end
-
-local function finishVoicePending(f)
-  local pending = upvalue(f.logic.handleEcho, "pendingSends")
-  local keys = {}
-  for key in pairs(pending) do keys[#keys + 1] = key end
-  local count = 0
-  for _, key in ipairs(keys) do
-    local p = pending[key]
-    pending[key] = nil
-    p.mcLeg.status = "delivered"
-    if p.onDone then p.onDone() end
-    count = count + 1
-  end
-  return count
 end
 
 test("cooldowny i etykieta glosu obsluguja brak preferencji i hookow", function()
@@ -1662,17 +2154,20 @@ test("VoS domyka bledy nog oraz pojedynczy i grupowy sukces", function()
   f.logic.gateForms = function() return false end
   local controller = voiceController(oneVoicePlan())
   local final = {}
+  local cooldowns = {}
+  f.logic.vosCooldownStart = function(source) cooldowns[#cooldowns + 1] = source end
   f.logic.onVosPreviewChanged = function() error("IGNORED") end
   local result = f.logic.sendVosPreview(host, controller, { "Alfa" }, function(v) final[#final + 1] = v end)
-  eq(result.ok, true); eq(result.entry.status, "failed")
-  eq(final[#final].failed[1].reason, "zła forma"); eq(controller.cancelled, true)
+  eq(result.ok, true); eq(result.entry.status, "nie-wyslano")
+  eq(final[#final].failed[1].reason, "zła forma"); eq(final[#final].ok, false)
+  eq(#cooldowns, 0); eq(controller.cancelled, true)
 
   f = fixture(); host = contact("Host"); rc = contact("Alfa"); f.logic.contacts = { rc }
   controller = voiceController(oneVoicePlan())
   withMissingDependency("arkszept.vos", function()
     result = f.logic.sendVosPreview(host, controller, { "Alfa" }, nil)
   end)
-  eq(result.entry.status, "failed"); contains(f.statuses[#f.statuses].text, "")
+  eq(result.entry.status, "nie-wyslano"); contains(f.statuses[#f.statuses].text, "")
 
   f = fixture(); host = contact("Host"); rc = contact("Alfa"); f.logic.contacts = { rc }
   controller = voiceController(oneVoicePlan())
@@ -1681,17 +2176,17 @@ test("VoS domyka bledy nog oraz pojedynczy i grupowy sukces", function()
   withUpvalue(f.logic.sendVosPreview, "wire", wireProxy, function()
     result = f.logic.sendVosPreview(host, controller, { "Alfa" }, nil)
   end)
-  eq(result.entry.status, "failed"); eq(final[1].failed[1].reason, "zła forma")
+  eq(result.entry.status, "nie-wyslano"); eq(final[1].failed[1].reason, "zła forma")
 
   f = fixture(); host = contact("Host"); rc = contact("Alfa"); rc.bearer = "telepatia"; f.logic.contacts = { rc }
   controller = voiceController(oneVoicePlan())
-  local cooldowns = {}
+  cooldowns = {}
   f.logic.vosCooldownStart = function(source) cooldowns[#cooldowns + 1] = source end
   f.logic.onVosPreviewChanged = nil
   final = {}
   result = f.logic.sendVosPreview(host, controller, { "Alfa" }, function(v) final[#final + 1] = v end)
-  eq(result.ok, true); eq(finishVoicePending(f), 1)
-  eq(result.entry.status, "delivered"); eq(cooldowns[1], "mic"); eq(final[1].ok, true)
+  eq(result.ok, true)
+  eq(result.entry.status, "wyslano"); eq(cooldowns[1], "mic"); eq(final[1].ok, true)
 
   f = fixture(); host = contact("Host")
   local a = contact("Alfa"); a.bearer = nil
@@ -1704,18 +2199,34 @@ test("VoS domyka bledy nog oraz pojedynczy i grupowy sukces", function()
   f.logic.onVosPreviewChanged = function() error("IGNORED") end
   result = f.logic.sendVosPreview(host, controller, { "Alfa", "Beta" }, nil)
   eq(#result.entry.recipients, 2)
-  eq(finishVoicePending(f), 1); eq(finishVoicePending(f), 1)
-  eq(result.entry.status, "delivered"); eq(#cooldowns, 1); eq(cooldowns[1], "file")
+  eq(result.entry.status, "wyslano"); eq(#cooldowns, 1); eq(cooldowns[1], "file")
 
   f = fixture(); host = contact("Host"); rc = contact("Alfa"); f.logic.contacts = { rc }
   controller = voiceController(oneVoicePlan())
+  cooldowns = {}
+  f.logic.vosCooldownStart = function(source) cooldowns[#cooldowns + 1] = source end
   withUpvalue(f.logic.sendVosPreview, "sendMulticastLeg", function(_, _, _, leg, _, _, advance)
-    leg.status = "failed"; leg.reason = nil; advance()
+    leg.status = "nie-wyslano"; leg.reason = nil; advance()
   end, function()
     final = {}
     result = f.logic.sendVosPreview(host, controller, { "Alfa" }, function(v) final[#final + 1] = v end)
   end)
-  eq(final[1].failed[1].reason, "niedoręczono")
+  eq(final[1].failed[1].reason, "nie wysłano"); eq(final[1].ok, false)
+  eq(#cooldowns, 0)
+
+  f = fixture(); host = contact("Host"); rc = contact("Alfa"); f.logic.contacts = { rc }
+  controller = voiceController(oneVoicePlan())
+  cooldowns = {}
+  f.logic.vosCooldownStart = function(source) cooldowns[#cooldowns + 1] = source end
+  withUpvalue(f.logic.sendVosPreview, "sendMulticastLeg", function(_, _, _, leg, _, _, advance)
+    leg.status = "wyslano-czesciowo"; leg.reason = "1 z 2 linii"; advance()
+  end, function()
+    final = {}
+    result = f.logic.sendVosPreview(host, controller, { "Alfa" }, function(v) final[#final + 1] = v end)
+  end)
+  eq(result.entry.status, "wyslano-czesciowo")
+  eq(final[1].ok, false); eq(final[1].failed[1].reason, "1 z 2 linii")
+  eq(#cooldowns, 1); contains(f.statuses[#f.statuses].text, "Niepełny wynik")
 end)
 
 
@@ -1820,7 +2331,7 @@ test("sendImage domyka TTL parse przygotowanie i odmowe seal", function()
   f.logic.iosCooldownLeft = function() return 0 end
   f.logic.loadTtlSec = nil
   f.logic.msgIdOfFrame = function() return "MSG" end
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   local result
   withImageDeps(f, { encode = function() return nil end }, nil,
     { parseFrame2 = function() return nil end }, function()
@@ -1832,12 +2343,13 @@ test("sendImage domyka TTL parse przygotowanie i odmowe seal", function()
   f.logic.loadTtlSec = function(name) eq(name, "Alfa"); return 3 end
   f.logic.nowMs = function() return 1000 end
   local img = smallImage(); img.caption = nil
-  withImageDeps(f, nil, nil, { parseFrame2 = function() return {} end }, function()
+  withImageDeps(f, nil, nil, { parseFrame2 = function() return { type = "msg" } end }, function()
     result = f.logic.sendImage(c, img)
   end)
   eq(result.entry.ttlSec, 3); eq(result.entry.expiresAt, 4000)
+  eq(result.entry.revealed, true)
   eq(result.entry.epoch, "000fff"); eq(result.entry.image.caption, "")
-  withImageDeps(f, nil, nil, { parseFrame2 = function() return { counter = 0 } end }, function()
+  withImageDeps(f, nil, nil, { parseFrame2 = function() return { type = "msg", counter = 0 } end }, function()
     result = f.logic.sendImage(c, smallImage())
   end)
   eq(result.entry.counter, 0)
@@ -1851,43 +2363,79 @@ test("sendImage domyka TTL parse przygotowanie i odmowe seal", function()
   contains(result.reason, "seal")
 end)
 
-test("sendImage wykonuje timeout bez rekordu i wpisu oraz odmowe transportu", function()
+test("sendImage rozstrzyga transport TTL i cooldown bez echa", function()
   local f = fixture()
   local c = contact(); c.machine.peerCaps = 2
   f.logic.iosCooldownLeft = function() return 0 end
   f.logic.loadTtlSec = nil
   f.logic.msgIdOfFrame = function() return "MSG" end
-  f.sendResult = { ok = true }
-  local pending = {}
-  setUpvalue(f.logic.sendImage, "pendingSends", pending)
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  local pending = upvalue(f.logic.handleEcho, "pendingSends")
+  local cooldowns = 0
+  f.logic.iosCooldownStart = function() cooldowns = cooldowns + 1 end
   local callback
   local result
   withGlobal("tempTimer", function(_, fn) callback = fn; return 61 end, function()
     withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
   end)
-  for key in pairs(pending) do pending[key] = nil end
-  callback(); eq(result.entry.status, "pending")
+  eq(result.ok, true); eq(result.entry.status, "wyslano"); eq(cooldowns, 1)
+  callback(); eq(result.entry.status, "wyslano"); eq(pending["Alfa:MSG"], nil)
 
   withGlobal("tempTimer", function(_, fn) callback = fn; return 62 end, function()
     withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
   end)
-  for _, p in pairs(pending) do p.entry = nil end
-  callback(); eq(result.entry.status, "pending")
+  for key in pairs(pending) do pending[key] = nil end
+  callback(); eq(result.entry.status, "wyslano"); eq(cooldowns, 2)
 
-  withGlobal("tempTimer", function(_, fn) callback = fn; return 63 end, function()
-    withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
-  end)
-  callback(); eq(result.entry.status, "failed")
+  local oldGate = f.logic.gateForms
+  f.logic.gateForms = function() return false end
+  withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
+  eq(result.ok, false); eq(result.entry.status, "nie-wyslano")
+  eq(result.reason, "zła forma"); eq(cooldowns, 2)
+  f.logic.gateForms = oldGate
 
-  f.sendResult = { ok = false, reason = "offline" }
+  f.sendResult = { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
   local killed = 0
   withGlobal("tempTimer", function() return 64 end, function()
     withGlobal("killTimer", function(id) eq(id, 64); killed = killed + 1 end, function()
       withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
     end)
   end)
-  eq(result.ok, false); eq(result.entry.status, "failed"); eq(killed, 1)
-  contains(result.reason, "offline")
+  eq(result.ok, false); eq(result.entry.status, "nie-wyslano"); eq(killed, 1)
+  eq(cooldowns, 2); contains(result.reason, "offline")
+
+  f.logic.loadTtlSec = function() return 3 end
+  f.logic.nowMs = function() return 1000 end
+  f.sendResult = { ok = false, status = "wyslano-czesciowo",
+    sentLines = 1, totalLines = 2, reason = "przerwano" }
+  withGlobal("tempTimer", function() return 65 end, function()
+    withGlobal("killTimer", function() end, function()
+      withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
+    end)
+  end)
+  eq(result.ok, false); eq(result.entry.status, "wyslano-czesciowo")
+  eq(result.entry.expiresAt, nil); eq(cooldowns, 3)
+  contains(result.reason, "1 z 2"); contains(f.statuses[#f.statuses].text, "Niepełny wynik")
+
+  -- sukces z TTL: expiresAt startuje, cooldown leci
+  f.logic.loadTtlSec = function() return 5 end
+  f.logic.nowMs = function() return 2000 end
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  withGlobal("tempTimer", function() return 66 end, function()
+    withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
+  end)
+  eq(result.ok, true); eq(result.entry.expiresAt, 7000); eq(cooldowns, 4)
+  for key in pairs(pending) do pending[key] = nil end
+  -- flaga failed: noga zostaje pending, tail zwraca domyslny powod
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  withGlobal("tempTimer", function() return 67 end, function()
+    withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
+  end)
+  eq(result.ok, false); eq(result.entry.status, "pending")
+  contains(f.statuses[#f.statuses].text, "Nie wysłano do Alfa")
+  eq(cooldowns, 5)
+  f.onSend = nil
+  for key in pairs(pending) do pending[key] = nil end
 end)
 
 test("handleImage zachowuje odbior bez hooka i pusty podpis", function()
@@ -1962,7 +2510,7 @@ test("ostatnie wykonalne warianty domykaja fallbacki i puste wyniki zaleznosci",
   local controller = voiceController(oneVoicePlan())
   local result = f.logic.sendVosPreview(host, controller, { "Alfa" }, nil)
   eq(result.ok, true); eq(result.entry.bearer, "szept"); eq(seenBearer, "szept")
-  eq(finishVoicePending(f), 1); eq(result.entry.status, "delivered")
+  eq(result.entry.status, "wyslano")
 
   f = fixture(); host = contact("Host"); rc = contact("Alfa"); f.logic.contacts = { rc }
   controller = voiceController(oneVoicePlan())
@@ -1979,7 +2527,7 @@ test("ostatnie wykonalne warianty domykaja fallbacki i puste wyniki zaleznosci",
   f.logic.iosCooldownLeft = function() return 0 end
   f.logic.loadTtlSec = nil
   f.logic.msgIdOfFrame = function() return "MSG" end
-  f.sendResult = { ok = true }
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   withImageDeps(f, nil, nil, nil, function() result = f.logic.sendImage(c, smallImage()) end)
   eq(result.ok, true); eq(result.entry.bearer, "szept")
 
@@ -2007,6 +2555,113 @@ test("ostatnie wykonalne warianty domykaja fallbacki i puste wyniki zaleznosci",
   eq(f.logic.handleSendError("offline", nil), true)
   eq(backing.history[1], entry); eq(current.entryRemovedByDelete, false)
   eq(historyReads, 3)
+end)
+
+test("oferta parowania konczy sie po transporcie a echo jest neutralne", function()
+  local f = fixture()
+  local c = contact("Oferta")
+  f.logic.contacts = { c }
+  function c.machine:clickPair() return { ok = true, frame = { 1 } } end
+  yes(f.logic.doPairClick(c) ~= nil)
+  eq(#c.history, 1, "sukces oferty powstaje po transporcie")
+  contains(c.history[1].text, "Wysłano ofertę parowania dla Oferta")
+  eq(f.statuses[#f.statuses].text, "Wysłano ofertę parowania dla Oferta")
+  eq(#f.prints, 1)
+  local historyCount, statusCount, printCount = #c.history, #f.statuses, #f.prints
+  for _, callbackName in ipairs({ "onDelivered", "onTimeout" }) do
+    local callback = f.logic.controlEcho[callbackName]
+    if callback then callback({ kind = "pair-offer", contactName = c.name }) end
+  end
+  eq(#c.history, historyCount); eq(#f.statuses, statusCount); eq(#f.prints, printCount)
+
+  c = contact("OfertaBlad"); f.logic.contacts = { c }
+  function c.machine:clickPair() return { ok = true, frame = { 2 } } end
+  f.onSend = function(_, _, _, _, sentRef) sentRef.failed = true end
+  eq(f.logic.doPairClick(c), nil, "rozpoznany blad gry blokuje sukces oferty")
+  eq(#c.history, 0)
+end)
+
+test("akceptacja i odrzucenie maja wynik transportu bez semantyki echa", function()
+  local f = fixture()
+  local c = contact("Akceptacja")
+  f.logic.contacts = { c }
+  function c.machine:clickAccept() return { ok = true, frame = { 2 } } end
+  yes(f.logic.doAcceptClick(c) ~= nil)
+  eq(#c.history, 1); contains(c.history[1].text, "Sparowano z Akceptacja")
+  eq(f.statuses[#f.statuses].text,
+    "Sparowano z Akceptacja — porównaj kod bezpieczeństwa")
+  local historyCount, statusCount = #c.history, #f.statuses
+  for _, callbackName in ipairs({ "onDelivered", "onTimeout" }) do
+    local callback = f.logic.controlEcho[callbackName]
+    if callback then callback({ kind = "pair-accept", contactName = c.name }) end
+  end
+  eq(#c.history, historyCount); eq(#f.statuses, statusCount)
+
+  c = contact("Odrzucenie"); f.logic.contacts = { c }
+  c.machine.incoming = { 1 }
+  c.machine.clearIncomingOffer = function() c.machine.incoming = nil; return { ok = true } end
+  yes(f.logic.doRejectClick(c) ~= nil)
+  eq(#c.history, 1); contains(c.history[1].text, "Odrzucono ofertę parowania od Odrzucenie")
+  eq(f.statuses[#f.statuses].text, "Odrzucono ofertę parowania od Odrzucenie")
+  historyCount, statusCount = #c.history, #f.statuses
+  for _, callbackName in ipairs({ "onDelivered", "onTimeout" }) do
+    local callback = f.logic.controlEcho[callbackName]
+    if callback then callback({ kind = "pair-reject", contactName = c.name }) end
+  end
+  eq(#c.history, historyCount); eq(#f.statuses, statusCount)
+end)
+
+test("WIPE zatwierdza historie dopiero po pelnym transporcie", function()
+  local f = fixture()
+  local c = contact("Wipe")
+  local media = { image = { path = "synthetic" } }
+  c.history = { media }
+  f.logic.msgIdOfFrame = function() return "MSG" end
+  local purges = 0
+  f.logic.onVosPurgeContact = function() purges = purges + 1 end
+  f.sendResult = { ok = false, status = "wyslano-czesciowo", sentLines = 1, totalLines = 2, reason = "offline" }
+  eq(f.logic.doWipeHistory(c), false)
+  eq(#c.history, 1); eq(c.history[1], media); eq(purges, 0)
+  contains(f.statuses[#f.statuses].text, "Historia i media pozostały bez zmian")
+
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  eq(f.logic.doWipeHistory(c), true)
+  eq(#c.history, 0); eq(purges, 1)
+  eq(f.statuses[#f.statuses].text, "Wysłano żądanie wyczyszczenia do rozmówcy")
+  -- blad gry: flaga failed wycofuje WIPE bez czyszczenia historii
+  local c2 = contact("Wipe2"); c2.history = { { text = "a" }, { text = "b" } }
+  f.logic.msgIdOfFrame = function() return "MS2" end
+  f.onSend = function(_, _, _, _, ref) ref.failed = true end
+  eq(f.logic.doWipeHistory(c2), false)
+  eq(#c2.history, 2, "flaga failed zostawia historie nietkniete")
+  f.onSend = nil
+  -- sukces bez hooka czyszczenia profilu
+  f.logic.onVosPurgeContact = nil
+  eq(f.logic.doWipeHistory(c2), true)
+  eq(#c2.history, 0); eq(purges, 1, "hook nie byl wywolywany po odpięciu")
+  local statusCount = #f.statuses
+  for _, callbackName in ipairs({ "onDelivered", "onTimeout" }) do
+    local callback = f.logic.controlEcho[callbackName]
+    if callback then callback({ kind = "wipe", contactName = c.name }) end
+  end
+  eq(#f.statuses, statusCount, "echo i timeout WIPE sa techniczne")
+end)
+
+test("DELETE jeden do jednego nie zmienia wyniku przez echo ani timeout", function()
+  local f = fixture()
+  local c = contact("Delete")
+  local entry = { counter = 7, status = "wyslano" }
+  c.history = { entry }; f.logic.contacts = { c }
+  f.logic.msgIdOfFrame = function() return "MSG" end
+  local completions = {}
+  f.logic.doDeleteRemote(c, entry, function(ok) completions[#completions + 1] = ok end)
+  eq(#completions, 1); eq(completions[1], true); eq(#c.history, 0)
+  local statusCount = #f.statuses
+  for _, callbackName in ipairs({ "onDelivered", "onTimeout" }) do
+    local callback = f.logic.controlEcho[callbackName]
+    if callback then callback({ kind = "del", contactName = c.name }) end
+  end
+  eq(#f.statuses, statusCount); eq(#completions, 1); eq(#c.history, 0)
 end)
 
 local ok, err = pcall(function()

@@ -325,13 +325,13 @@ local function t_scroll_list_timeout_and_note()
   assert(ui.sendText() == "Synthetic active timeout",
     "fixture: produkt przyjal szyfrowana wiadomosc")
   local entry = c.history[#c.history]
-  assert(entry and entry.status == "pending" and #timers == timerCount + 1,
-    "fixture: wysylka utworzyla oczekujacy wpis i timer echa")
+  assert(entry and entry.status == "wyslano" and #timers == timerCount + 1,
+    "fixture: transport domknal wpis, a korelacja echa ma timer")
   local historyRepaints = repaints.history or 0
   timers[#timers].fn()
-  assert(entry.status == "failed", "timeout echa oznacza wpis jako nieudany")
-  assert((repaints.history or 0) > historyRepaints,
-    "timeout aktywnego kontaktu przerysowuje jego historie")
+  assert(entry.status == "wyslano", "timeout echa nie zmienia wyniku transportu")
+  assert((repaints.history or 0) == historyRepaints,
+    "neutralny timeout nie wymusza semantycznego przerysowania")
   _G.composerText = nil
   ui.onComposerInput()
   ui.onBearerPick("szept")

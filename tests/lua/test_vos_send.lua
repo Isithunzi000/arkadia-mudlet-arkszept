@@ -55,8 +55,10 @@ local function fixture(names)
   local transport = require("arkszept.transport")
   transport.sendFrameLines = function(rc, frame, msgId, forceBearer)
     f.frames[#f.frames + 1] = { rc = rc, frame = frame, msgId = msgId, forceBearer = forceBearer }
-    if f.failFirst and #f.frames == 1 then return { ok = false, reason = "offline" } end
-    return { ok = true }
+    if f.failFirst and #f.frames == 1 then
+      return { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "offline" }
+    end
+    return { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   end
   f.controller = {
     preview = { durationMs = 2000, caption = "test", sourceName = nil },
@@ -93,29 +95,30 @@ local function fixture(names)
   return f
 end
 
-test("multicast ma jedna noge w locie jeden wpis i cooldown po pierwszym echu", function()
+test("multicast domyka nogi po transporcie a echo pozostaje neutralne", function()
   local f = fixture(); local got = {}
   local result = logic.sendVosPreview(f.host, f.controller, { "A", "B" }, function(r) got = r end)
-  eq(result.ok, true); eq(#f.frames, 1); eq(#f.host.history, 1)
+  eq(result.ok, true); eq(#f.frames, 2); eq(#f.host.history, 1)
   local entry = f.host.history[1]
-  eq(entry.status, "pending"); eq(#entry.recipients, 2); eq(entry.voice.durationMs, 2000)
-  eq(f.controller.preview, nil); eq(f.prefs[logic.VOS_COOLDOWN_LS_KEY], nil)
-  f:echo(1)
-  eq(#f.frames, 2); eq(f.prefs[logic.VOS_COOLDOWN_LS_KEY], "1000000")
+  eq(entry.status, "wyslano"); eq(#entry.recipients, 2); eq(entry.voice.durationMs, 2000)
+  eq(f.controller.preview, nil); eq(f.prefs[logic.VOS_COOLDOWN_LS_KEY], "1000000")
   eq(f.prefs[logic.VOS_COOLDOWN_SRC_LS_KEY], "mic")
-  f:echo(2)
-  eq(entry.status, "delivered"); eq(got.ok, true); eq(got.entry, entry)
+  eq(got.ok, true); eq(got.entry, entry)
+  f:echo(1); f:echo(2)
+  eq(entry.status, "wyslano"); eq(#f.frames, 2)
 end)
 
-test("pierwsza noga failed nie startuje cooldownu przed dostarczeniem drugiej", function()
-  local f = fixture(); f.failFirst = true
-  local result = logic.sendVosPreview(f.host, f.controller, { "A", "B" })
+test("czesciowy multicast startuje cooldown po wyslanej nodze", function()
+  local f = fixture(); f.failFirst = true; local got = {}
+  local result = logic.sendVosPreview(f.host, f.controller, { "A", "B" }, function(r) got = r end)
   eq(result.ok, true); eq(#f.frames, 2)
-  eq(f.host.history[1].recipients[1].status, "failed")
-  eq(f.prefs[logic.VOS_COOLDOWN_LS_KEY], nil)
-  f:echo(2)
+  eq(f.host.history[1].recipients[1].status, "nie-wyslano")
+  eq(f.host.history[1].recipients[2].status, "wyslano")
+  eq(f.host.history[1].status, "wyslano-czesciowo")
   eq(f.prefs[logic.VOS_COOLDOWN_LS_KEY], "1000000")
-  eq(f.host.history[1].recipients[2].status, "delivered")
+  eq(got.ok, false)
+  f:echo(2)
+  eq(f.host.history[1].recipients[2].status, "wyslano")
 end)
 
 test("multi ponad 10 s odmawia przed kodowaniem historia i cooldownem", function()

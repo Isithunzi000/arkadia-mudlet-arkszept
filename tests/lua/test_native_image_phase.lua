@@ -54,7 +54,7 @@ local function driveSendImage()
     io = fake,
     send = function(c, image)
       sent[#sent + 1] = image
-      c.history[#c.history + 1] = { dir = "out", image = image, status = "delivered" }
+      c.history[#c.history + 1] = { dir = "out", image = image, status = "wyslano" }
       return { ok = true, entry = { image = image } }
     end,
   })

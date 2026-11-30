@@ -781,54 +781,137 @@ local function newReassembler(opts)
   return m
 end
 
--- Sledzenie ech wiadomosci kontrolnych (rp EchoTracker): echo serwera =
--- delivered; brak echa w timeoutMs = brak potwierdzenia. Pierwsze
--- dopasowanie konsumuje wpis; discard() = wyrejestrowanie bez onTimeout.
+local function trimEdges(value)
+  return tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+-- Techniczne sledzenie ech wiadomosci kontrolnych (rp EchoTracker,
+-- generacyjny): pod jednym id wspolistnieje wiele operacji; echo konsumuje
+-- WYŁACZNIE wpis o zgodnym payloadzie, odbiorcy i nosniku przy dokladnie
+-- jednym trafieniu — niejednoznacznosc niczego nie konsumuje. Oba callbacki
+-- sa opcjonalne — korelacja nie wymaga semantyki.
 local function newEchoTracker(opts)
   local timeoutMs = opts.timeoutMs
   local setTimeoutFn = opts.setTimeoutFn
   local clearTimeoutFn = opts.clearTimeoutFn
-  local onDelivered = opts.onDelivered
+  local onMatch = opts.onMatch
   local onTimeout = opts.onTimeout
-  local pending = {} -- id -> {meta, timer}
+  local pending = {} -- id -> { [operationId] = {meta=, timer=} }
+  -- plaska mapa timerow (klucz id|operationId): pozwala m.clear() gasic
+  -- timery bez zagniezdzonej petli po wiadrach — wiadra wg niezmiennika
+  -- nigdy nie sa puste, wiec petla wewnetrzna mialaby nieosiagalny
+  -- wynik „zero" (§149).
+  local timers = {}
+  local nextOperationId = 1
 
   local m = {}
 
-  function m.register(id, meta)
-    id = tostring(id)
-    local existing = pending[id]
-    if existing then clearTimeoutFn(existing.timer) end
-    local timer = setTimeoutFn(function()
-      local p = pending[id]
-      if not p then return end
-      pending[id] = nil
-      onTimeout(p.meta)
-    end, timeoutMs)
-    pending[id] = { meta = meta, timer = timer }
+  local function remove(id, operationId)
+    local bucket = pending[id]
+    if not bucket then return nil end
+    local entry = bucket[operationId]
+    if not entry then return nil end
+    clearTimeoutFn(entry.timer)
+    timers[id .. "|" .. operationId] = nil
+    bucket[operationId] = nil
+    if next(bucket) == nil then pending[id] = nil end
+    return entry
   end
 
-  function m.matchEcho(id)
+  -- @returns number identyfikator operacji do selektywnego discard
+  function m.register(id, meta)
     id = tostring(id)
-    local p = pending[id]
-    if not p then return false end
-    clearTimeoutFn(p.timer)
-    pending[id] = nil
-    onDelivered(p.meta)
+    local operationId = nextOperationId
+    nextOperationId = nextOperationId + 1
+    local storedMeta = {}
+    for k, v in pairs(meta or {}) do storedMeta[k] = v end
+    storedMeta.operationId = operationId
+    local bucket = pending[id]
+    if not bucket then
+      bucket = {}
+      pending[id] = bucket
+    end
+    local timer = setTimeoutFn(function()
+      local entry = remove(id, operationId)
+      if entry and onTimeout then onTimeout(entry.meta) end
+    end, timeoutMs)
+    timers[id .. "|" .. operationId] = timer
+    bucket[operationId] = { meta = storedMeta, timer = timer }
+    return operationId
+  end
+
+  -- expected: {payload=, recipient=, bearer=}; isCurrent(meta) opcjonalna
+  -- kontrola epoki/wlasciciela. @returns boolean — dokladnie jedno trafienie
+  function m.matchEcho(id, expected, isCurrent)
+    id = tostring(id)
+    local bucket = pending[id]
+    if not bucket then return false end
+    local recipient = string.lower(trimEdges(tostring(expected.recipient)))
+    local hits = {}
+    -- skan next()/while zamiast pairs()+for: wiadra wg niezmiennika sa
+    -- niepuste, wiec petla for mialaby nieosiagalny wynik „zero" (§149);
+    -- warunek while ma wyniki true (skan trwa) i false (koniec skanu),
+    -- oba osiagalne.
+    local operationId, entry = next(bucket)
+    while operationId ~= nil do
+      local meta = entry.meta
+      if meta.payload == expected.payload then
+        if string.lower(trimEdges(tostring(meta.recipient))) == recipient then
+          if meta.bearer == expected.bearer then
+            if not isCurrent or isCurrent(meta) then
+              hits[#hits + 1] = operationId
+            end
+          end
+        end
+      end
+      operationId, entry = next(bucket, operationId)
+    end
+    if #hits ~= 1 then return false end
+    -- remove() na trafionym operationId zawsze zwraca wpis (jeden
+    -- watek, brak yieldow w skanie), wiec osobny guard byl martwy (§149).
+    local hit = remove(id, hits[1])
+    if onMatch then onMatch(hit.meta) end
     return true
   end
 
-  function m.has(id) return pending[tostring(id)] ~= nil end
+  function m.has(id)
+    -- wiadra wg niezmiennika sa niepuste; and/or daje tylko wyniki
+    -- short-circuit (brak wiadra) i evaluated (wiadro istnieje) — oba
+    -- osiagalne, bez nieosiagalnego „zero" petli for (§149).
+    local bucket = pending[tostring(id)]
+    return bucket ~= nil and next(bucket) ~= nil
+  end
 
-  function m.discard(id)
+  -- Selektywne wyrejestrowanie bez onTimeout. Bez identyfikatora wolno
+  -- usunac tylko jednoznaczny wpis; grupa niejednoznaczna zostaje nietknieta.
+  function m.discard(id, operationId)
     id = tostring(id)
-    local p = pending[id]
-    if not p then return end
-    clearTimeoutFn(p.timer)
-    pending[id] = nil
+    local bucket = pending[id]
+    if not bucket then return false end
+    if operationId == nil then
+      local only = nil
+      local count = 0
+      local opId = next(bucket)
+      while opId ~= nil do
+        only = opId
+        count = count + 1
+        opId = next(bucket, opId)
+      end
+      -- count ~= 1: true osiagalne wieloelementowym wiadrem (grupa
+      -- niejednoznaczna), false jednoelementowym; count == 0 (wiadro
+      -- puste — defensywnie zamiast wywalenia na remove(id, nil)) nie
+      -- jest osobnym wynikiem, bo „zero" petli for nie istnieje (§149).
+      if count ~= 1 then return false end
+      operationId = only
+    end
+    return remove(id, operationId) ~= nil
   end
 
   function m.clear()
-    for _, p in pairs(pending) do clearTimeoutFn(p.timer) end
+    -- plaska mapa timerow: pojedyncza petla, wynik „zero" osiagalny
+    -- przez clear() na swiezym trackerze (§149).
+    for _, timer in pairs(timers) do clearTimeoutFn(timer) end
+    timers = {}
     pending = {}
   end
 
@@ -1190,9 +1273,13 @@ local function newContactMachine2(opts)
     }
   end
 
-  function m.persist()
-    local ok, result = pcall(persistFn, m.snapshot())
+  function m.persistCandidate(snapshot)
+    local ok, result = pcall(persistFn, snapshot)
     return ok and result ~= false
+  end
+
+  function m.persist()
+    return m.persistCandidate(m.snapshot())
   end
 
   local function persistFailure()
@@ -1365,24 +1452,29 @@ local function newContactMachine2(opts)
     return true
   end
 
-  -- Klik "Usun parowanie": najpierw ramka UNPAIR (szyfrowana), dopiero
-  -- potem kasowanie kluczy — inwariant 5.5. W N/O bez kluczy: same
-  -- lokalne czyszczenie, bez ramki.
+  -- Klik "Usun parowanie" przygotowuje szyfrowana ramke, ale nie kasuje
+  -- kluczy przed wynikiem transportu. Blad seal/persist zachowuje sesje.
   function m.clickUnpair()
-    local frame = nil
-    if m.session.active() then
-      local sealed = m.session.seal(buildUnpairInner())
-      if sealed.ok then frame = sealed.frame end
+    if not m.session.active() then
+      return { ok = false, reason = "sesja zamknieta" }
     end
-    m.teardown()
-    return { frame = frame }
+    local sealed = m.session.seal(buildUnpairInner())
+    if not sealed.ok then return sealed end
+    return { ok = true, frame = sealed.frame }
   end
 
-  -- Klik "Napraw szyfrowanie" (sciezka desync): jawny RESET_NOTIFY +
-  -- lokalne skasowanie stanu kontaktu.
+  -- Osobny commit po skutecznym transporcie; obsluguje takze usuniecie
+  -- wylacznie lokalne. Atomowy zapis poprzedza przejscie kluczy w grace.
+  function m.removePairingLocally()
+    if not m.teardown() then return persistFailure() end
+    return { ok = true }
+  end
+
+  -- Klik "Napraw szyfrowanie": RESET_NOTIFY i lokalny teardown sa
+  -- publikowane dopiero po atomowym zapisie nowego stanu.
   function m.clickResetNotify()
-    m.teardown()
-    return { frame = buildResetNotifyFrame() }
+    if not m.teardown() then return persistFailure() end
+    return { ok = true, frame = buildResetNotifyFrame() }
   end
 
   -- Odebrany RESET_NOTIFY: kasuje sesje (odbiorcza w grace) -> N.
@@ -1460,8 +1552,18 @@ local function newContactMachine2(opts)
     end
   end
 
-  -- Wspolne czyszczenie: klucze w grace, oferty umieraja ze stanem.
+  -- Wspolne czyszczenie: najpierw atomowy zapis kandydata, dopiero potem
+  -- klucze w grace i publiczny stan. Odmowa zapisu zachowuje cala sesje.
   function m.teardown()
+    local candidate = m.snapshot()
+    candidate.state = "niesparowany"
+    candidate.verified = false
+    candidate.pending = {}
+    candidate.incoming = nil
+    candidate.peerCaps = 0
+    candidate.fp8 = nil
+    candidate.session = { kSend = nil, kRecv = nil, nextSend = 0, lastRecv = -1 }
+    if not m.persistCandidate(candidate) then return false end
     m.session.retireKeys()
     m.state = "niesparowany"
     m.verified = false
@@ -1469,7 +1571,7 @@ local function newContactMachine2(opts)
     m.incoming = nil
     m.peerCaps = 0 -- caps zyja z parowaniem; re-pair renegocjuje
     m.fp8 = nil
-    m.persist()
+    return true
   end
 
   return m
@@ -1504,13 +1606,17 @@ local function newTtlSet(opts)
   function m.add(id)
     id = tostring(id)
     local existing = entries[id]
-    if existing ~= nil then clearTimeoutFn(existing) end
+    -- true = wpis bez timera (brak setTimeoutFn w srodowisku): has() musi
+    -- dzialac, wygaszenie nastapi po restarcie runtime'u (clear).
+    if existing ~= nil and existing ~= true then clearTimeoutFn(existing) end
     local timer = setTimeoutFn(function() entries[id] = nil end, ttlMs)
-    entries[id] = timer
+    entries[id] = timer or true
   end
   function m.has(id) return entries[tostring(id)] ~= nil end
   function m.clear()
-    for _, t in pairs(entries) do clearTimeoutFn(t) end
+    for _, t in pairs(entries) do
+      if t ~= true then clearTimeoutFn(t) end
+    end
     entries = {}
   end
   function m.size()

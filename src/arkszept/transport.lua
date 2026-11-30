@@ -43,7 +43,8 @@ local DEFS = {
   {name = "TELEPATHY_LOCAL",
    pattern = "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
    handler = "teleLocal", gag = false},
-  {name = "ERR_WHISPER", pattern = "^Szepnij komu co\\?$",
+  {name = "ERR_WHISPER",
+   pattern = "^(?:Szepnij komu co\\?|Nie widzisz takiej postaci\\.)$",
    handler = "sendError", kind = "generic", bearer = "szept", gag = true},
   {name = "ERR_TELEPATHY", pattern = "^Slucham\\?$",
    handler = "sendError", kind = "generic", bearer = "telepatia", gag = true},
@@ -182,17 +183,37 @@ function EXPORT.sendFrameLines(c, frame, msgId, forceBearer, sentRef)
   local wire = require("arkszept.wire")
   local bearer = forceBearer or (c and c.bearer) or "szept"
   local armorOk, lines = pcall(wire.armorPayload, frame, msgId)
-  if not armorOk then return { ok = false, reason = "Wiadomość za długa" } end
+  if not armorOk then
+    return { ok = false, status = "nie-wyslano", sentLines = 0,
+      totalLines = 0, reason = "Wiadomość za długa" }
+  end
+  -- guard inline'owany (#lines zamiast aliasu totalLines): analizator
+  -- pokrycia dowodzi niepustosci ipairs(lines) wylacznie z bezposredniego
+  -- guarda na dlugosci — alias lamal dowod i wymuszal nieosiagalny
+  -- wynik „zero" na petli (§149).
+  if #lines == 0 then
+    return { ok = false, status = "nie-wyslano", sentLines = 0,
+      totalLines = 0, reason = "Brak linii do wysłania" }
+  end
+  local totalLines = #lines
   if bearer == "telepatia" and c and c.recipients and #c.recipients > 1 then
     -- multicast wylacznie szeptem (ARKSZEPT-v1 v1.4); recipient list
     -- dociera z M6 — guard forward-compatible
-    return { ok = false, reason = "Telepatia jest 1:1 — multicast wyślij szeptem" }
+    return { ok = false, status = "nie-wyslano", sentLines = 0,
+      totalLines = totalLines,
+      reason = "Telepatia jest 1:1 — multicast wyślij szeptem" }
   end
-  if bearer == "telepatia" and #lines > 2 then
+  if bearer == "telepatia" and totalLines > 2 then
     -- cap 1:1 rp TELEPATHY_MAX_LINES (logic.lua eksportuje te sama stala);
     -- tu litera z uwagi na ladunek przed logic (brak cyklu require)
-    return { ok = false,
+    return { ok = false, status = "nie-wyslano", sentLines = 0,
+      totalLines = totalLines,
       reason = "Za długie na telepatię — skróć albo przełącz nośnik na szept" }
+  end
+  local sentLines = 0
+  if sentRef then
+    sentRef.sentLines = 0
+    sentRef.totalLines = totalLines
   end
   for _, line in ipairs(lines) do
     local cmd
@@ -204,9 +225,23 @@ function EXPORT.sendFrameLines(c, frame, msgId, forceBearer, sentRef)
         (c and c.dative and c.dative ~= "") and c.dative or (c and c.name), line)
     end
     local sent = EXPORT.sendConscious(cmd, sentRef)
-    if not sent then return { ok = false, reason = "Błąd wysyłki" } end
+    if sentRef and sentRef.failed then
+      return { ok = false,
+        status = sentLines > 0 and "wyslano-czesciowo" or "nie-wyslano",
+        sentLines = sentLines, totalLines = totalLines,
+        reason = "Błąd wysyłki w grze (linia " .. (sentLines + 1) .. "/" .. totalLines .. ")" }
+    end
+    if not sent then
+      return { ok = false,
+        status = sentLines > 0 and "wyslano-czesciowo" or "nie-wyslano",
+        sentLines = sentLines, totalLines = totalLines,
+        reason = "Błąd wysyłki (linia " .. (sentLines + 1) .. "/" .. totalLines .. ")" }
+    end
+    sentLines = sentLines + 1
+    if sentRef then sentRef.sentLines = sentLines end
   end
-  return { ok = true }
+  if sentRef then sentRef.transportComplete = true end
+  return { ok = true, status = "wyslano", sentLines = sentLines, totalLines = totalLines }
 end
 
 local function removeOld()

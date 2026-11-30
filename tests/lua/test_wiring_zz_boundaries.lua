@@ -39,6 +39,7 @@ local function fixture(configure)
     imagesSaved = {}, imagesRemoved = {}, contactsSaved = 0,
     status = {}, renders = 0, hostRepaints = 0, hostAttached = false,
     hostTeardowns = 0, transportTeardowns = 0, sendErrorsCleared = 0,
+    resetRuntimeCalls = 0,
     prefs = {}, header = { kind = "none" }, frame = { type = "msg" },
     decoded = { 2, 3 }, applyInner = { kind = "text", text = "odebrane" },
     sessionOpen = { kind = "badtag" }, sessionActive = true,
@@ -145,6 +146,7 @@ local function fixture(configure)
     handleEcho = function() return f.echoVerdict or "keep" end,
     handleSendError = record("handleSendError"),
     sendErrors = { clear = function() f.sendErrorsCleared = f.sendErrorsCleared + 1 end },
+    resetRuntime = function() f.resetRuntimeCalls = f.resetRuntimeCalls + 1 end,
   }
   f.logic = logic
 
@@ -1140,11 +1142,15 @@ test("zdarzenia wyjscia i deinstalacji sprzataja zaleznosci", function()
   local f = fixture()
   local before = f.contactsSaved
   f.events["sysExitEvent"]()
-  eq(f.sendErrorsCleared, 1)
+  eq(f.resetRuntimeCalls, 1)
   eq(f.contactsSaved, before + 1)
   eq(f.audioStopped, "exit")
   f.logic.sendErrors = nil
   f.events["sysExitEvent"]()
+  f.logic.resetRuntime = nil -- brak API resetu przy wyjsciu jest bezpieczny
+  f.events["sysExitEvent"]()
+  eq(f.contactsSaved, before + 3)
+  f.logic.resetRuntime = function() f.resetRuntimeCalls = f.resetRuntimeCalls + 1 end
   f.events["sysUninstallPackage"]("sysUninstallPackage", "inna")
   eq(f.transportTeardowns, 0)
   f.events["sysUninstallPackage"]("sysUninstallPackage", "arkszept")
@@ -1159,7 +1165,7 @@ test("zdarzenia wyjscia i deinstalacji sprzataja zaleznosci", function()
     f.fail["arkszept.host"] = true
     f.ui.resetMcState = nil
     f.ui.rewindImageLabels = nil
-    f.logic.sendErrors = nil
+    f.logic.resetRuntime = nil -- brak API resetu jest bezpieczny (guard)
   end)
   minimal.events["sysUninstallPackage"]("sysUninstallPackage", "arkszept")
   eq(minimal.transportTeardowns, 1)
@@ -1403,7 +1409,7 @@ test("domkniecie nil sweep i odinstalowania z pelnymi zaleznosciami", function()
   f.every["ttl-sweep"].cb()
   eq(f.renders, 0)
   f.events["sysUninstallPackage"]("sysUninstallPackage", "arkszept")
-  eq(f.sendErrorsCleared, 1)
+  eq(f.resetRuntimeCalls, 1)
   local noUi = fixture(function(f) f.fail["arkszept.ui"] = true end)
   noUi.events["sysUninstallPackage"]("sysUninstallPackage", "arkszept")
   eq(noUi.transportTeardowns, 1)

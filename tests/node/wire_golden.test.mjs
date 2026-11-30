@@ -339,7 +339,7 @@ const MACHINES = {
       timeoutMs: o.timeoutMs,
       setTimeoutFn: ctx.clock.setTimeout,
       clearTimeoutFn: ctx.clock.clearTimeout,
-      onDelivered: (meta) => { log.delivered.push(meta); },
+      onMatch: (meta) => { log.delivered.push(meta); },
       onTimeout: (meta) => { log.timedOut.push(meta); },
     });
   },

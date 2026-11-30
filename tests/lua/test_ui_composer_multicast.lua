@@ -130,9 +130,11 @@ local function t_picker_render_and_send(host, beta, gamma, unpaired)
   for i, name in ipairs(expected) do
     assert(entry.recipients[i].name == name,
       "nogi multicastu maja deterministyczna kolejnosc")
-    assert(entry.recipients[i].status == "pending",
-      "szyfrowana noga oczekuje na rozstrzygniecie echa")
+    assert(entry.recipients[i].status == "wyslano",
+      "szyfrowana noga ma wynik natychmiast po transporcie")
   end
+  assert(entry.status == "wyslano",
+    "pelny multicast jest wyslany bez oczekiwania na echo")
   local state = ui.viewState()
   assert(state.mcMode == "picked" and state.pickerOpen
     and state.mcPicked[host.name] and state.mcPicked[beta.name]
@@ -215,14 +217,13 @@ local function t_plain_leg_success(host)
   local plain = pairedWorld("Mcprobeplainok", 184)
   plain.encryptOut = false
   local result = logic.sendMulticast(host, "Synthetic plain multicast", { plain.name })
-  assert(result.ok and result.entry.status == "delivered",
-    "jawna noga konczy caly multicast jako delivered")
+  assert(result.ok and result.entry.status == "wyslano",
+    "jawna noga konczy caly multicast jako wyslano")
   assert(#result.entry.recipients == 1
-    and result.entry.recipients[1].status == "delivered"
+    and result.entry.recipients[1].status == "wyslano"
     and result.entry.recipients[1].plain == true,
-    "jawna noga zapisuje dostarczenie i znacznik plain")
-  contains(ui.status.text, "Wysłano do 1 odbiorców",
-    "wynik bez pominietych i bledow ma zwykly status")
+    "jawna noga zapisuje lokalny transport i znacznik plain")
+  assert(ui.status.text == "", "pelny sukces czysci pasek statusu")
   local sent = stub.state().sends[#stub.state().sends]
   assert(sent.cmd == "szepnij mcprobeplainok Synthetic plain multicast"
     and sent.show == false,
@@ -241,19 +242,19 @@ local function t_mixed_leg_outcomes(host, unpaired)
   local result = logic.sendMulticast(host, "Synthetic mixed multicast", {
     plainMissing.name, plainOk.name, encryptedMissing.name, unpaired.name,
   })
-  assert(result.ok and #result.skipped == 1
+  assert(not result.ok and #result.skipped == 1
     and result.skipped[1].reason == "niesparowany",
     "mieszany multicast zwraca jednego pominietego odbiorce")
   local legs = result.entry.recipients
-  assert(legs[1].status == "failed" and legs[1].reason
-    and legs[2].status == "delivered" and legs[2].plain == true
-    and legs[3].status == "failed" and legs[3].reason == "zła forma",
+  assert(not result.ok and legs[1].status == "nie-wyslano" and legs[1].reason
+    and legs[2].status == "wyslano" and legs[2].plain == true
+    and legs[3].status == "nie-wyslano" and legs[3].reason == "zła forma",
     "kazda noga zachowuje wlasny wynik i powod")
-  assert(result.entry.status == "failed",
-    "obecnosc blednej nogi ustawia wynik calego wpisu")
+  assert(result.entry.status == "wyslano-czesciowo",
+    "mieszane nogi daja wynik czesciowy calego wpisu")
   contains(ui.status.text, "Pominięto:",
     "status zbiorczy zawiera pominietych odbiorcow")
-  contains(ui.status.text, "Niedoręczono:",
+  contains(ui.status.text, "Nie wysłano do ",
     "status zbiorczy zawiera bledne nogi")
 end
 
@@ -271,14 +272,14 @@ local function t_encrypted_seal_failure(host)
   bad.machine.session.seal = originalSeal
   assert(ok, result)
   local legs = result.entry.recipients
-  assert(result.ok and result.entry.status == "failed"
-    and legs[1].status == "failed"
-    and legs[1].reason == "błąd szyfrowania: synthetic-seal"
-    and legs[2].status == "delivered" and legs[2].plain == true,
+  assert(not result.ok and result.entry.status == "wyslano-czesciowo"
+    and legs[1].status == "nie-wyslano"
+    and legs[1].reason == "synthetic-seal"
+    and legs[2].status == "wyslano" and legs[2].plain == true,
     "blad seal konczy tylko swoja noge i kontynuuje multicast")
-  contains(ui.status.text, "Niedoręczono:",
+  contains(ui.status.text, "Nie wysłano do ",
     "blad seal trafia do zbiorczego komunikatu")
-  contains(ui.status.text, "błąd szyfrowania: synthetic-seal",
+  contains(ui.status.text, "synthetic-seal",
     "zbiorczy komunikat zachowuje powod bledu seal")
   local sent = stub.state().sends[#stub.state().sends]
   assert(sent.cmd == "szepnij mcprobesealnext Synthetic seal failure",
@@ -289,9 +290,9 @@ local function t_invalid_utf8_leg(host)
   local contact = pairedWorld("Mcprobeutfbad", 188)
   local sendsBefore = #stub.state().sends
   local result = logic.sendMulticast(host, "Synthetic invalid UTF-8: \255", { contact.name })
-  assert(result.ok and result.entry.status == "failed",
-    "blad UTF-8 konczy noge i wpis jako failed")
-  assert(result.entry.recipients[1].status == "failed"
+  assert(not result.ok and result.entry.status == "nie-wyslano",
+    "blad UTF-8 konczy noge i wpis jako nie-wyslano")
+  assert(result.entry.recipients[1].status == "nie-wyslano"
     and result.entry.recipients[1].reason == "Błąd kodowania UTF-8",
     "blad UTF-8 ma jawny powod przed szyfrowaniem")
   assert(#stub.state().sends == sendsBefore,
@@ -302,11 +303,11 @@ end
 
 local function assertAsyncFailureAggregated(result, plain, text, reason, label)
   local legs = result.entry.recipients
-  assert(result.ok and result.entry.status == "failed"
-    and legs[1].status == "failed" and legs[1].reason == reason
-    and legs[2].status == "delivered" and legs[2].plain == true,
+  assert(result.entry.status == "wyslano-czesciowo"
+    and legs[1].status == "nie-wyslano" and legs[1].reason == reason
+    and legs[2].status == "wyslano" and legs[2].plain == true,
     label .. " konczy tylko swoja noge i kontynuuje multicast")
-  contains(ui.status.text, "Niedoręczono:",
+  contains(ui.status.text, "Nie wysłano do ",
     label .. " trafia do zbiorczego komunikatu")
   contains(ui.status.text, reason,
     label .. " zachowuje powod w zbiorczym komunikacie")
@@ -322,29 +323,39 @@ local function t_encrypted_transport_failure(host)
   local transport = loaded.transport
   local originalSend = transport.sendFrameLines
   transport.sendFrameLines = function()
-    return { ok = false, reason = "synthetic-transport" }
+    return { ok = false, status = "nie-wyslano", sentLines = 0,
+      totalLines = 1, reason = "synthetic-transport" }
   end
   local text = "Synthetic transport failure"
   local ok, result = pcall(logic.sendMulticast, host, text, { bad.name, plain.name })
   transport.sendFrameLines = originalSend
   assert(ok, result)
+  assert(not result.ok, "odrzucenie transportu jest wynikiem calej operacji")
   assertAsyncFailureAggregated(result, plain, text,
-    "błąd wysyłki: synthetic-transport", "blad transportu")
+    "synthetic-transport", "blad transportu")
 end
 
-local function t_encrypted_timeout_failure(host)
+local function t_encrypted_timeout_neutral(host)
   local bad = pairedWorld("Mcprobetimeoutbad", 194)
   local plain = pairedWorld("Mcprobetimeoutnext", 195)
   plain.encryptOut = false
-  local text = "Synthetic timeout failure"
+  local text = "Synthetic timeout success"
   local result = logic.sendMulticast(host, text, { bad.name, plain.name })
-  assert(result.ok and result.entry.recipients[1].status == "pending"
-    and result.entry.recipients[2].status == "pending",
-    "fixture: timeout nie jest rozstrzygniety przed odpaleniem timera")
+  assert(result.ok and result.entry.status == "wyslano"
+    and result.entry.recipients[1].status == "wyslano"
+    and result.entry.recipients[2].status == "wyslano",
+    "obie nogi maja wynik przed jakimkolwiek echem")
+  local sent = stub.state().sends[#stub.state().sends]
+  assert(sent.cmd == "szepnij " .. string.lower(plain.name) .. " " .. text,
+    "kolejna noga nie czeka na timeout poprzedniej")
   local timer = table.remove(stub.state().widgets.timers)
-  assert(timer, "fixture: szyfrowana noga rejestruje timeout echa")
+  assert(timer, "fixture: szyfrowana noga rejestruje timeout korelacji")
   timer.fn()
-  assertAsyncFailureAggregated(result, plain, text, "brak echa", "brak echa")
+  assert(result.entry.status == "wyslano"
+    and result.entry.recipients[1].status == "wyslano"
+    and result.entry.recipients[1].reason == nil,
+    "timeout nie zmienia wyniku ani powodu nogi")
+  assert(ui.status.text == "", "timeout nie tworzy komunikatu bledu")
 end
 
 local function t_encrypted_game_error_failure(host)
@@ -354,6 +365,7 @@ local function t_encrypted_game_error_failure(host)
   logic.sendErrors.clear()
   local text = "Synthetic game error failure"
   local result = logic.sendMulticast(host, text, { bad.name, plain.name })
+  assert(result.ok, "pozny blad nie cofa pierwotnego zwrotu operacji")
   assert(logic.handleSendError("offline", "szept") == true,
     "fixture: blad gry zostal przypisany do szyfrowanej nogi")
   assertAsyncFailureAggregated(result, plain, text, "offline", "blad gry")
@@ -376,7 +388,7 @@ return function(only)
     t_encrypted_seal_failure(host)
   end
   if not only or only == "transport" then t_encrypted_transport_failure(host) end
-  if not only or only == "timeout" then t_encrypted_timeout_failure(host) end
+  if not only or only == "timeout" then t_encrypted_timeout_neutral(host) end
   if not only or only == "gameerror" then t_encrypted_game_error_failure(host) end
   if not only then t_invalid_utf8_leg(host) end
 end

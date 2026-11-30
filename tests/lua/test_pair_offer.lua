@@ -250,7 +250,9 @@ local function t_native_banner_click_cancels_without_transport()
       == "Anulowano własną ofertę parowania — nie wysłano żadnej komendy",
     "natywny klik ustawil status")
   host.repaint()
-  assert(ui.renderBanner(c) == nil, "baner wlasnej oferty zniknal")
+  local after = ui.renderBanner(c)
+  assert(after and after.kind == "unpaired" and after.text == "Rozmowa niesparowana",
+    "baner oferty zniknal; wpis historii pokazuje stan niesparowany")
 end
 
 local cases = {

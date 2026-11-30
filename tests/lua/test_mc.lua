@@ -64,13 +64,15 @@ end
 
 -- ============ Kolejka szeregowa (U3: jedna noga w locie) ============
 
-local function t_on_done_teza_delivered()
-  -- rp: promise nogi rozstrzyga sie na echcie/blędzie/timeoutie, co
-  -- serializuje kolejke. Port: p.onDone odpalane na KAZDYM rozstrzygnieciu.
-  local i = assert(string.find(SRC.logic, 'pending.mcLeg.status = "delivered"', 1, true),
-    "brak rozstrzygniecia nogi w handleEcho")
-  local frag = string.sub(SRC.logic, i, i + 200)
-  assertIn("pending.onDone()", frag, "handleEcho delivered nie odpala onDone")
+local function t_transport_rozstrzyga_noge()
+  -- Norma: noga konczy sie po lokalnym transporcie albo bledzie gry.
+  -- Echo jedynie zamyka korelacje i nie prowadzi kolejki.
+  local body = fnBody(SRC.logic, "sendMulticastLeg")
+  assertIn("leg.status = sent.status", body, "wynik nogi po transporcie")
+  assertIn("advance()", body, "transport odblokowuje kolejna noge")
+  local echo = fnBody(SRC.logic, "handleEcho")
+  assertNotIn('pending.mcLeg.status = "delivered"', echo, "echo nie ustawia wyniku nogi")
+  assertNotIn("pending.onDone()", echo, "echo nie prowadzi kolejki")
 end
 
 -- ============ sendMulticast: filtry i agregat ============
@@ -90,8 +92,9 @@ end
 local function t_mc_aggregate()
   local body = fnBody(SRC.logic, "mcAggregate")
   assertIn('"pending"', body, "mcAggregate")
-  assertIn('"delivered"', body, "mcAggregate")
-  assertIn('"failed"', body, "mcAggregate")
+  assertIn('"wyslano"', body, "mcAggregate")
+  assertIn('"nie-wyslano"', body, "mcAggregate")
+  assertIn('"wyslano-czesciowo"', body, "mcAggregate")
 end
 
 -- ============ mcNorm / mcWordMatch (auto-zaznaczanie, 1d rp) ============
@@ -212,7 +215,7 @@ end
 return function()
   t_mclegr_ma_pola_meta()
   t_noga_dostaje_counter_po_seal()
-  t_on_done_teza_delivered()
+  t_transport_rozstrzyga_noge()
   t_sendmulticast_pomija_niesparowanych()
   t_sendmulticast_gate_forms_leg()
   t_mc_aggregate()

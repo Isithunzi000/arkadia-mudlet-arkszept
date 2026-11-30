@@ -81,7 +81,7 @@ end
 
 local function t_mc_status_row()
   for _, s in ipairs({ "arkszept-mc-status", "arkszept-mc-row",
-                       "arkszept-mc-toggle", "dostarczono: ", "rozwiń" }) do
+                       "arkszept-mc-toggle", "✓ wysłano: ", "rozwiń" }) do
     assertIn(s, SRC.ui, "mc_status_row")
   end
   local body = fnBody(SRC.ui, "buildMcStatus")

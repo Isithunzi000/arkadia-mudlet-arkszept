@@ -773,16 +773,16 @@ local function paintHistoryEntry(c, i, h, cons)
   -- U3: status multicastu (zwiniety/rozwiniety)
   if h.recipients then
     local legs = h.recipients
-    local delivered, pending, failedL = {}, {}, {}
+    local sent, pending, unsent = {}, {}, {}
     for _, l in ipairs(legs) do
-      if l.status == "delivered" then delivered[#delivered + 1] = l.name
+      if l.status == "wyslano" then sent[#sent + 1] = l.name
       elseif l.status == "pending" then pending[#pending + 1] = l.name
-      else failedL[#failedL + 1] = l.name end
+      elseif l.status == "nie-wyslano" then unsent[#unsent + 1] = l.name end
     end
     local bits = {}
-    if #delivered > 0 then bits[#bits + 1] = "✓ dostarczono: " .. table.concat(delivered, ", ") end
+    if #sent > 0 then bits[#bits + 1] = "✓ wysłano: " .. table.concat(sent, ", ") end
     if #pending > 0 then bits[#bits + 1] = "⏳ " .. table.concat(pending, ", ") end
-    if #failedL > 0 then bits[#bits + 1] = "✗ " .. table.concat(failedL, ", ") end
+    if #unsent > 0 then bits[#bits + 1] = "✗ " .. table.concat(unsent, ", ") end
     decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">    "
       .. table.concat(bits, "  ·  ") .. " ")
     echoLink(cons, h.mcExpanded and "[zwiń]" or "[rozwiń]", function()
@@ -791,10 +791,10 @@ local function paintHistoryEntry(c, i, h, cons)
     echo(cons, "\n")
     if h.mcExpanded then
       for _, l in ipairs(legs) do
-        local icon = l.status == "delivered" and "✓"
+        local icon = l.status == "wyslano" and "✓"
           or (l.status == "pending" and "⏳" or "✗")
         local info = l.plain and " (jawnie)" or ""
-        if l.deleted then info = info .. " — usunięto u odbiorcy"
+        if l.deleted then info = info .. " — wysłano żądanie usunięcia"
         elseif l.reason then info = info .. " — " .. l.reason end
         decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">      "
           .. icon .. " " .. l.name .. info .. "\n")

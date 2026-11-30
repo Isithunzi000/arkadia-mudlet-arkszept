@@ -154,7 +154,7 @@ local function sendImage(id, path)
       log("phase_media image.decode image.encode format=" .. tostring(preview.format))
       waitFor(id, function()
         for _, candidate in ipairs(c.history) do
-          if candidate.dir == "out" and candidate.image and candidate.status == "delivered" then
+          if candidate.dir == "out" and candidate.image and candidate.status == "wyslano" then
             return true
           end
         end

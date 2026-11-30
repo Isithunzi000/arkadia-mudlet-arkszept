@@ -1997,22 +1997,21 @@ local function renderComposerMeta()
 end
 M.renderComposerMeta = renderComposerMeta
 
--- U3 (UI-v3 pkt 6): wiersz statusu dymku multicast — zwiniety:
--- "✓ dostarczono: A, B · ⏳ C · ✗ D [rozwiń]", rozwiniecie = lista per
--- odbiorca z powodem niepowodzenia (zdalne kasowanie nogi = M6c, C2).
+-- U3: zwiniety agregat opisuje wynik transportu per odbiorca. Nogi
+-- czesciowe maja ikone i powod po rozwinieciu, bez osobnej listy w naglowku.
 function buildMcStatus(c, e, i) -- forward z renderHistory (deklaracja wyzej)
   local legs = e.recipients or {}
   local parts = { '<div class="arkszept-mc-status"><span>' }
-  local delivered, pending, failedL = {}, {}, {}
+  local sent, pending, unsent = {}, {}, {}
   for _, l in ipairs(legs) do
-    if l.status == "delivered" then delivered[#delivered + 1] = l.name
+    if l.status == "wyslano" then sent[#sent + 1] = l.name
     elseif l.status == "pending" then pending[#pending + 1] = l.name
-    else failedL[#failedL + 1] = l.name end
+    elseif l.status == "nie-wyslano" then unsent[#unsent + 1] = l.name end
   end
   local bits = {}
-  if #delivered > 0 then bits[#bits + 1] = "✓ dostarczono: " .. table.concat(delivered, ", ") end
+  if #sent > 0 then bits[#bits + 1] = "✓ wysłano: " .. table.concat(sent, ", ") end
   if #pending > 0 then bits[#bits + 1] = "⏳ " .. table.concat(pending, ", ") end
-  if #failedL > 0 then bits[#bits + 1] = "✗ " .. table.concat(failedL, ", ") end
+  if #unsent > 0 then bits[#bits + 1] = "✗ " .. table.concat(unsent, ", ") end
   parts[#parts + 1] = table.concat(bits, "  ·  ")
   parts[#parts + 1] = '</span><button class="arkszept-mc-toggle"'
     .. ' data-event="mc-toggle" data-entry="' .. i .. '"'
@@ -2020,10 +2019,10 @@ function buildMcStatus(c, e, i) -- forward z renderHistory (deklaracja wyzej)
     .. (e.mcExpanded and "zwiń" or "rozwiń") .. "</button></div>"
   if e.mcExpanded then
     for _, l in ipairs(legs) do
-      local icon = l.status == "delivered" and "✓"
+      local icon = l.status == "wyslano" and "✓"
         or (l.status == "pending" and "⏳" or "✗")
       local info = l.plain and " (jawnie)" or ""
-      if l.deleted then info = info .. " — usunięto u odbiorcy"
+      if l.deleted then info = info .. " — wysłano żądanie usunięcia"
       elseif l.reason then info = info .. " — " .. l.reason end
       parts[#parts + 1] = '<div class="arkszept-mc-row">' .. icon .. " "
         .. l.name .. info .. "</div>"

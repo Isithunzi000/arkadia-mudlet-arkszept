@@ -133,6 +133,7 @@ end
 local function t_errors()
   local cases = {
     {"Szepnij komu co?", "ERR_WHISPER", "generic", "szept"},
+    {"Nie widzisz takiej postaci.", "ERR_WHISPER", "generic", "szept"},
     {"Slucham?", "ERR_TELEPATHY", "generic", "telepatia"},
     {"Wydaje sie, ze nikt cie nie uslyszal.", "ERR_TELEPATHY_OFFLINE", "offline", "telepatia"},
     {"Pomysl sobie [co] ?", "ERR_TELEPATHY_INACTIVE", "inactive", "telepatia"},
@@ -414,8 +415,9 @@ local function t_send_frame_boundaries()
   withModule("arkszept.wire", function() return fake end, function()
     armorError = "za dluga"
     local result = T.sendFrameLines(nil, {type = "msg"}, "abc")
-    assert(not result.ok and result.reason == "Wiadomość za długa",
-      "blad zbroi jest mapowany")
+    assert(not result.ok and result.status == "nie-wyslano" and
+      result.sentLines == 0 and result.totalLines == 0 and
+      result.reason == "Wiadomość za długa", "blad zbroi jest mapowany")
     assert(armorArgs[1].type == "msg" and armorArgs[2] == "abc",
       "armorPayload dostaje ramke i msgId")
 
@@ -432,7 +434,10 @@ local function t_send_frame_boundaries()
     lines = {}
     resetSends()
     result = T.sendFrameLines(nil, {}, "abc", "telepatia")
-    assert(result.ok and #S().sends == 0, "pusta zbroj nie wysyla komend")
+    assert(not result.ok and result.status == "nie-wyslano" and
+      result.sentLines == 0 and result.totalLines == 0 and
+      result.reason == "Brak linii do wysłania" and #S().sends == 0,
+      "pusta zbroja jest bledem lokalnym bez wysylki")
 
     lines = {"x"}
     resetSends()
@@ -458,8 +463,96 @@ local function t_send_frame_boundaries()
 
     withSend(function() error("brak polaczenia") end, function()
       result = T.sendFrameLines({name = "Ktos"}, {}, "abc")
-      assert(not result.ok and result.reason == "Błąd wysyłki",
+      assert(not result.ok and result.status == "nie-wyslano" and
+        result.sentLines == 0 and result.totalLines == 1 and
+        result.reason == "Błąd wysyłki (linia 1/1)",
         "blad linii przerywa wysylke")
+    end)
+  end)
+end
+
+-- T25: pelny wynik transportu 1:1 z norma: sukces, czesc i blad gry.
+local function t_send_frame_result_contract()
+  local lines = {"a", "b", "c"}
+  local fake = {
+    armorPayload = function() return lines end,
+    whisperCommand = function(who, line)
+      return "szepnij " .. tostring(who) .. " " .. line
+    end,
+    telepathyCommand = function(who, line)
+      return "pomysl do " .. tostring(who) .. " " .. line
+    end,
+  }
+  withModule("arkszept.wire", function() return fake end, function()
+    local calls = 0
+    local ref = {}
+    withSend(function() calls = calls + 1 end, function()
+      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
+      assert(result.ok and result.status == "wyslano" and
+        result.sentLines == 3 and result.totalLines == 3,
+        "pelny transport zwraca status i liczby linii")
+      assert(ref.sentLines == 3 and ref.totalLines == 3 and
+        ref.transportComplete == true, "sentRef zamyka pelny transport")
+    end)
+
+    calls, ref = 0, {}
+    withSend(function()
+      calls = calls + 1
+      if calls == 3 then error("odrzucenie trzeciej linii") end
+    end, function()
+      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
+      assert(not result.ok and result.status == "wyslano-czesciowo" and
+        result.sentLines == 2 and result.totalLines == 3 and
+        result.reason == "Błąd wysyłki (linia 3/3)",
+        "wyjatek po dwoch liniach daje wynik czesciowy")
+      assert(ref.sentLines == 2 and ref.totalLines == 3 and
+        ref.transportComplete == nil, "czesciowy transport nie jest kompletny")
+    end)
+
+    calls, ref = 0, {}
+    withSend(function()
+      calls = calls + 1
+      error("odrzucenie pierwszej linii")
+    end, function()
+      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
+      assert(not result.ok and result.status == "nie-wyslano" and
+        result.sentLines == 0 and result.totalLines == 3 and
+        result.reason == "Błąd wysyłki (linia 1/3)",
+        "wyjatek pierwszej linii daje blad lokalny z pozycja")
+    end)
+
+    calls, ref = 0, {}
+    withSend(function()
+      calls = calls + 1
+      ref.failed = true
+    end, function()
+      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
+      assert(not result.ok and result.status == "nie-wyslano" and
+        result.sentLines == 0 and result.totalLines == 3 and
+        result.reason == "Błąd wysyłki w grze (linia 1/3)",
+        "blad gry rozstrzyga biezaca linie bez globalnej ostatniej wysylki")
+    end)
+
+    calls, ref = 0, {}
+    withSend(function()
+      calls = calls + 1
+      if calls == 2 then ref.failed = true end
+    end, function()
+      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
+      assert(not result.ok and result.status == "wyslano-czesciowo" and
+        result.sentLines == 1 and result.totalLines == 3 and
+        result.reason == "Błąd wysyłki w grze (linia 2/3)",
+        "blad gry po pierwszej linii daje status czesciowy")
+    end)
+
+    lines = {"a"}
+    ref = {transportComplete = true, sentLines = 99, totalLines = 99}
+    withSend(function() end, function()
+      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
+      assert(result.ok and result.status == "wyslano" and
+        result.sentLines == 1 and result.totalLines == 1 and
+        ref.sentLines == 1 and ref.totalLines == 1 and ref.transportComplete,
+        "liczniki sentRef sa resetowane dla nowej operacji")
     end)
   end)
 end
@@ -495,6 +588,7 @@ return function()
   t_alias_filter_dependencies()
   t_send_conscious_failures()
   t_send_frame_boundaries()
+  t_send_frame_result_contract()
   t_load_without_optional_api()
   t_teardown()
   t_uninstall_event()

@@ -277,6 +277,10 @@ test("layout i timeout historii obsluguja brakujace dane", function()
   target.unseenCount = 4
   initialLogic.onPendingTimeout({ contactName = target.name })
   eq(target.unseenCount, 5, "istniejacy licznik rosnie")
+  ui.activeContact = target
+  initialLogic.onPendingTimeout({ contactName = target.name })
+  eq(target.unseenCount, 5, "widoczny kontakt nie liczy niewidzianych")
+  ui.activeContact = nil
 end)
 
 test("przelaczanie i lista kontaktow zachowuja puste stany", function()

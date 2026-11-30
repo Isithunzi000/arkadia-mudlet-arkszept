@@ -185,6 +185,18 @@ export class Reassembler {
         this.buffers.clear();
     }
 
+    /** Gasi timery i usuwa wylacznie bufory spelniajace predykat. */
+    clearWhere(predicate) {
+        let removed = 0;
+        for (const [key, buf] of Array.from(this.buffers.entries())) {
+            if (!predicate(key)) continue;
+            this.clearTimeoutFn(buf.timer);
+            this.buffers.delete(key);
+            removed += 1;
+        }
+        return removed;
+    }
+
     /** @returns {number} liczba otwartych buforow */
     get size() {
         return this.buffers.size;
@@ -195,14 +207,17 @@ export class Reassembler {
 export const HISTORY_CAP = 500;
 
 /**
- * Klucz bufora reassembly: nadawca + msgId. Dwoje rozmowcow z tym samym
- * losowym msgId nigdy nie wymiesza fragmentow jednej wiadomosci.
+ * Klucz bufora reassembly: nadawca, opcjonalny wlasciciel, epoka i nosnik,
+ * a na koncu msgId. Nadawca zostaje pierwszym polem limitu per kontakt.
  * @param {string} sender
  * @param {string} msgId
+ * @param {{owner: number|string, epoch: number|string, bearer: string}} [context]
  * @returns {string}
  */
-export function bufferKey(sender, msgId) {
-    return String(sender) + ":" + String(msgId);
+export function bufferKey(sender, msgId, context) {
+    if (!context) return String(sender) + ":" + String(msgId);
+    return String(sender) + ":" + String(context.owner) + ":" + String(context.epoch) +
+        ":" + String(context.bearer) + ":" + String(msgId);
 }
 
 /**
@@ -226,83 +241,203 @@ export function pushCapped(arr, entry, cap, onEvict) {
 }
 
 /**
- * Sledzenie ech wiadomosci kontrolnych (WIPE). Echo serwera = komenda
- * przyjeta i przekazana ("delivered"); brak echa w timeoutMs = brak
- * potwierdzenia. Zadnych odpowiedzi do gry - to tylko lokalny status.
+ * Techniczna korelacja ech operacji. Wiele operacji moze miec ten sam msgId;
+ * dopasowanie wymaga pelnego payloadu, odbiorcy i nosnika oraz co najwyzej
+ * jednego aktualnego kandydata. Timeout wylacznie sprzata korelacje.
  */
 export class EchoTracker {
     /**
      * @param {{timeoutMs: number,
      *          setTimeoutFn: (cb: () => void, ms: number) => any,
      *          clearTimeoutFn: (id: any) => void,
-     *          onDelivered: (meta: any) => void,
-     *          onTimeout: (meta: any) => void}} opts
+     *          onMatch?: (meta: any) => void,
+     *          onTimeout?: (meta: any) => void}} opts
      */
     constructor(opts) {
         this.timeoutMs = opts.timeoutMs;
         this.setTimeoutFn = opts.setTimeoutFn;
         this.clearTimeoutFn = opts.clearTimeoutFn;
-        this.onDelivered = opts.onDelivered;
-        this.onTimeout = opts.onTimeout;
-        /** @type {Map<string, {meta: any, timer: any}>} */
+        this.onMatch = opts.onMatch || null;
+        this.onTimeout = opts.onTimeout || null;
+        /** @type {Map<string, Map<number, {meta: any, timer: any}>>} */
         this.pending = new Map();
+        this.nextOperationId = 1;
+    }
+
+    remove(id, operationId) {
+        const bucket = this.pending.get(id);
+        if (!bucket) return null;
+        const entry = bucket.get(operationId);
+        if (!entry) return null;
+        this.clearTimeoutFn(entry.timer);
+        bucket.delete(operationId);
+        if (bucket.size === 0) this.pending.delete(id);
+        return entry;
     }
 
     /**
      * @param {string} id msgId kontrolki
-     * @param {any} meta
+     * @param {any} meta pelny kontekst operacji
+     * @returns {number} identyfikator operacji do selektywnego discard
      */
     register(id, meta) {
-        const existing = this.pending.get(id);
-        if (existing) this.clearTimeoutFn(existing.timer);
+        const operationId = this.nextOperationId++;
+        const storedMeta = Object.assign({}, meta, { operationId });
+        let bucket = this.pending.get(id);
+        if (!bucket) {
+            bucket = new Map();
+            this.pending.set(id, bucket);
+        }
         const timer = this.setTimeoutFn(() => {
-            const p = this.pending.get(id);
-            if (!p) return;
-            this.pending.delete(id);
-            this.onTimeout(p.meta);
+            const entry = this.remove(id, operationId);
+            if (entry && this.onTimeout) this.onTimeout(entry.meta);
         }, this.timeoutMs);
-        this.pending.set(id, { meta, timer });
+        bucket.set(operationId, { meta: storedMeta, timer });
+        return operationId;
     }
 
     /**
-     * Echo linii o danym msgId. Pierwsze dopasowanie konsumuje wpis.
      * @param {string} id
-     * @returns {boolean} true gdy echo bylo nasze (kontrolne)
+     * @param {{payload: string, recipient: string, bearer: string}} expected
+     * @param {(meta: any) => boolean} [isCurrent] kontrola epoki/wlasciciela
+     * @returns {boolean} true tylko przy dokladnie jednym dopasowaniu
      */
-    matchEcho(id) {
-        const p = this.pending.get(id);
-        if (!p) return false;
-        this.clearTimeoutFn(p.timer);
-        this.pending.delete(id);
-        this.onDelivered(p.meta);
+    matchEcho(id, expected, isCurrent) {
+        const bucket = this.pending.get(id);
+        if (!bucket) return false;
+        const recipient = String(expected.recipient).trim().toLowerCase();
+        const hits = [];
+        for (const [operationId, entry] of bucket) {
+            const meta = entry.meta;
+            if (meta.payload !== expected.payload) continue;
+            if (String(meta.recipient).trim().toLowerCase() !== recipient) continue;
+            if (meta.bearer !== expected.bearer) continue;
+            if (isCurrent && !isCurrent(meta)) continue;
+            hits.push(operationId);
+        }
+        if (hits.length !== 1) return false;
+        const entry = this.remove(id, hits[0]);
+        if (!entry) return false;
+        if (this.onMatch) this.onMatch(entry.meta);
         return true;
     }
 
     /** @param {string} id @returns {boolean} */
     has(id) {
-        return this.pending.has(id);
+        const bucket = this.pending.get(id);
+        return !!bucket && bucket.size > 0;
     }
 
     /**
-     * Bezwarunkowe wyrejestrowanie (bez onTimeout) — gdy wysylka padla
-     * przed wyruszeniem na drut i echo juz nadejdzie (fala C2: DELETE
-     * per noga multicastu rejestruje pod msgId "AAA", wiec wiszacy wpis
-     * zjadulby echo cudzej kontrolki).
+     * Selektywne wyrejestrowanie bez onTimeout. Bez identyfikatora wolno
+     * usunac tylko jednoznaczny wpis; grupa niejednoznaczna zostaje nietknieta.
      * @param {string} id
+     * @param {number} [operationId]
+     * @returns {boolean}
      */
-    discard(id) {
-        const p = this.pending.get(id);
-        if (!p) return;
-        this.clearTimeoutFn(p.timer);
-        this.pending.delete(id);
+    discard(id, operationId) {
+        const bucket = this.pending.get(id);
+        if (!bucket) return false;
+        if (operationId === undefined) {
+            if (bucket.size !== 1) return false;
+            operationId = bucket.keys().next().value;
+        }
+        return this.remove(id, operationId) !== null;
     }
 
     /** Gasi wszystkie timery (bez onTimeout). */
     clear() {
-        for (const p of this.pending.values()) {
-            this.clearTimeoutFn(p.timer);
+        for (const bucket of this.pending.values()) {
+            for (const entry of bucket.values()) this.clearTimeoutFn(entry.timer);
         }
         this.pending.clear();
+    }
+}
+
+/**
+ * Korelacja odpowiedzi gry z kolejnymi komendami jednej operacji lub wielu
+ * operacji. Blad bez adresata wybiera najstarsza oczekujaca komende danego
+ * nosnika; echo zdejmuje wylacznie rekord o zgodnym odbiorcy i payloadzie.
+ * Rejestr nie przechowuje wyniku operacji i nigdy go nie zmienia przy timeoutcie.
+ */
+export class SendErrorTracker {
+    /**
+     * @param {{timeoutMs: number, now: () => number}} opts
+     */
+    constructor(opts) {
+        this.timeoutMs = opts.timeoutMs;
+        this.now = opts.now;
+        /** @type {Array<{operation: any, sentAt: number, recipient: string,
+         * payload: string, bearer: string}>} */
+        this.records = [];
+    }
+
+    prune() {
+        const current = this.now();
+        this.records = this.records.filter((record) => current - record.sentAt <= this.timeoutMs);
+    }
+
+    /**
+     * @param {any} operation
+     * @param {{recipient: string, payload: string, bearer: string}} context
+     * @returns {any} token do selektywnego discard po lokalnym odrzuceniu
+     */
+    register(operation, context) {
+        this.prune();
+        const record = {
+            operation,
+            sentAt: this.now(),
+            recipient: String(context.recipient).trim().toLowerCase(),
+            payload: String(context.payload).trim(),
+            bearer: context.bearer,
+        };
+        this.records.push(record);
+        return record;
+    }
+
+    /** @param {any} token @returns {boolean} */
+    discard(token) {
+        const index = this.records.indexOf(token);
+        if (index < 0) return false;
+        this.records.splice(index, 1);
+        return true;
+    }
+
+    /**
+     * @param {{recipient: string, payload: string, bearer: string}} echo
+     * @returns {boolean} true tylko przy dokladnie jednym dopasowaniu
+     */
+    matchEcho(echo) {
+        this.prune();
+        const recipient = String(echo.recipient).trim().toLowerCase();
+        const payload = String(echo.payload).trim();
+        const hits = [];
+        for (let i = 0; i < this.records.length; i += 1) {
+            const record = this.records[i];
+            if (record.bearer !== echo.bearer || record.recipient !== recipient) continue;
+            let expected = record.payload;
+            if (record.bearer === "telepatia" && !expected.endsWith(".")) expected += ".";
+            if (record.payload !== payload && expected !== payload) continue;
+            hits.push(i);
+        }
+        if (hits.length !== 1) return false;
+        this.records.splice(hits[0], 1);
+        return true;
+    }
+
+    /**
+     * @param {string} bearer
+     * @returns {any|null} operacja najstarszej oczekujacej komendy nosnika
+     */
+    matchError(bearer) {
+        this.prune();
+        const index = this.records.findIndex((record) => record.bearer === bearer);
+        if (index < 0) return null;
+        return this.records.splice(index, 1)[0].operation;
+    }
+
+    clear() {
+        this.records.length = 0;
     }
 }
 
@@ -411,6 +546,17 @@ export class TtlSet {
 }
 
 /**
+ * Kanonizacja swiadomie wpisywanego tekstu kompozera. Usuwa wylacznie
+ * koncowe biale znaki; poczatek i wnetrze pozostaja bajtowo nietkniete.
+ * Surowe serializery komend oraz buildery ramek nie stosuja tej funkcji.
+ * @param {string} value tresc kompozera
+ * @returns {string}
+ */
+export function normalizeComposerText(value) {
+    return String(value).replace(/\s+$/, "");
+}
+
+/**
  * Komenda szeptu klienta gry ("szepnij <celownik> <tresc>", pomoc gry:
  * szepnij <komu> - celownik, np. "szepnij andrzejowi"). Uzywana zarowno
  * dla szyfrogramu (payload z markerem) jak i dla jawnego szeptu
@@ -489,8 +635,9 @@ export function voiceBudgetBytes(lines) {
     }
     return lines * 2335 - 30;
 }
-// 0-2 Codec2 (3 = 700C reserved, odrzucone na zawsze decyzja ownera
-// 2026-09-26), 6 = Opus/diet; 4 = legacy Opus/WebM WYCIETY w 3.8.0
+// 0-3 = Codec2 (3 = 700C, obslugiwany na drucie i przy dekodowaniu;
+// nadawcza drabinka w vos.js wybiera wylacznie 0/1/2), 6 = Opus/diet;
+// 4 = legacy Opus/WebM WYCIETY w 3.8.0
 // (decyzja ownera 2026-09-27: zero kompatybilnosci wstecznej, brak
 // userow) - ramki codec_id 4 traktowane jak nieznany kodek;
 // 5 zarezerwowane pod MELP (nie wdrozone)
@@ -810,7 +957,7 @@ export function buildUnpairInner() {
 export const TIMED_TEXT_MAX_TTL_SEC = 3600;
 
 /**
- * TEXT_TIMED (ramka wewnetrzna): 0x03 + ttl 4B uint32 BE (sekundy)
+ * TEXT_TIMED (ramka wewnetrzna): 0x05 + ttl 4B uint32 BE (sekundy)
  * + tresc UTF-8. Znikajaca wiadomosc: odbiorca widzi placeholder do
  * klikniecia, odliczanie startuje od odczytania (warstwa UI).
  * ttl musi byc w zakresie 1..TIMED_TEXT_MAX_TTL_SEC.
@@ -819,14 +966,16 @@ export const TIMED_TEXT_MAX_TTL_SEC = 3600;
  * @returns {Uint8Array}
  */
 export function buildTextTimedInner(ttlSec, text) {
+    if (!Number.isSafeInteger(ttlSec) || ttlSec < 1 || ttlSec > TIMED_TEXT_MAX_TTL_SEC) {
+        throw new Error("TEXT_TIMED: TTL poza zakresem 1..3600");
+    }
     const body = new TextEncoder().encode(String(text));
     const inner = new Uint8Array(5 + body.length);
     inner[0] = INNER2_TEXT_TIMED;
-    const ttl = Number(ttlSec) >>> 0;
-    inner[1] = (ttl >>> 24) & 0xff;
-    inner[2] = (ttl >>> 16) & 0xff;
-    inner[3] = (ttl >>> 8) & 0xff;
-    inner[4] = ttl & 0xff;
+    inner[1] = (ttlSec >>> 24) & 0xff;
+    inner[2] = (ttlSec >>> 16) & 0xff;
+    inner[3] = (ttlSec >>> 8) & 0xff;
+    inner[4] = ttlSec & 0xff;
     inner.set(body, 5);
     return inner;
 }
@@ -871,7 +1020,7 @@ export function buildDeleteInner(counters) {
  * Reguly twarde (pkt. 16.3): V2 duration <= 10 000 ms, V3 caption +
  * bitstream <= 2305 B - nadawca gwarantuje konstrukcyjnie (drabinka 16.5);
  * V1 (partCount = 1) i V4 (caps bit0) pilnowane poza ta funkcja.
- * @param {number} codecId 0-2 Codec2 (3 reserved), 6 Opus/diet
+ * @param {number} codecId 0-3 Codec2, 6 Opus/diet
  * @param {number} durationMs dlugosc mowy po trimie (1..30000; multicast
  *   10 s pilnuje vos.js / guard V5)
  * @param {Uint8Array} caption UTF-8, <= 100 B (0 = brak podpisu)
@@ -881,7 +1030,7 @@ export function buildDeleteInner(counters) {
  */
 export function buildVoiceInner(codecId, durationMs, caption, bitstream, budgetBytes = VOICE_MAX_BODY) {
     if (!VOICE_KNOWN_CODECS.includes(codecId)) {
-        throw new Error("VOICE: codec_id nieznany (0-2 Codec2, 6 Opus/diet)");
+        throw new Error("VOICE: codec_id nieznany (0-3 Codec2, 6 Opus/diet)");
     }
     if (!Number.isInteger(durationMs) || durationMs < 1 || durationMs > VOICE_MAX_DURATION_MS) {
         throw new Error("VOICE: duration_ms poza zakresem 1..30000 (V2)");
@@ -940,11 +1089,13 @@ export const IMAGE_MAX_DIM_WIRE = 1024; // I3
 export const IMAGE_CAPTION_MAX_BYTES_WIRE = 100; // pkt. 15.2
 
 /**
- * REACTION (U6c): 0x07 || emoji_id(1) || counter(4B BE). Reakcja na
- * wiadomosc o danym liczniku MSG; toggle (ta sama emotka = zdjecie)
- * obsluguje UI. Odbiorca NIGDY nie odpowiada na drut.
+ * REACTION (U6c): 0x07 || emoji_id(1) || counter(4B BE) || [dir(1)].
+ * dir=0/1 oznacza out/in po stronie reagujacego i rozstrzyga kolizje
+ * niezaleznych licznikow kierunkow. Format 6 B bez dir pozostaje czytelny.
+ * Toggle (ta sama emotka = zdjecie) obsluguje UI. Odbiorca NIGDY nie odpowiada.
  * @param {number} emojiId 0..REACTION_EMOJIS.length-1
  * @param {number} counter licznik ramki MSG celu (uint32)
+ * @param {"out"|"in"} [dir] kierunek wpisu po stronie reagujacego
  * @returns {Uint8Array}
  */
 export function buildReactionInner(emojiId, counter, dir) {
@@ -1135,11 +1286,17 @@ export function armorPayload(frameBytes, msgId) {
  * @param {boolean} timed ramka TEXT_TIMED (TTL wlaczone)
  * @returns {number} liczba linii szeptu na drucie
  */
-export function estimateMsgLines(textBytes, timed) {
-    const inner = (timed ? 5 : 1) + textBytes;
-    const frame = 9 + inner + 16;
+export function estimateInnerLines(innerBytes) {
+    if (!Number.isSafeInteger(innerBytes) || innerBytes < 0) {
+        throw new Error("estimateInnerLines: nieprawidlowa dlugosc inner");
+    }
+    const frame = 9 + innerBytes + 16;
     const b32 = Math.ceil((frame * 8) / 5);
     return Math.max(1, Math.ceil(b32 / CHUNK_SIZE));
+}
+
+export function estimateMsgLines(textBytes, timed) {
+    return estimateInnerLines((timed ? 5 : 1) + textBytes);
 }
 
 /**
@@ -1290,8 +1447,21 @@ export async function hkdfExpand2(prk, info, length, crypt = defaultCrypt) {
  * @param {object} [crypt] adapter krypto (domyslnie WebCrypto)
  * @returns {Promise<{role: "lo"|"hi", kSend: Uint8Array, kRecv: Uint8Array, fp8: Uint8Array}>}
  */
+const X25519_ALL_ZERO_ERROR = "X25519: all-zero shared secret";
+
+function validateSharedSecret2(shared) {
+    let nonZero = 0;
+    for (const byte of shared) nonZero |= byte;
+    if (nonZero === 0) throw new Error(X25519_ALL_ZERO_ERROR);
+}
+
+function isAllZeroSharedSecretError(err) {
+    return err instanceof Error && err.message === X25519_ALL_ZERO_ERROR;
+}
+
 export async function deriveSessionKeys2(privOwn, pubOwn, pubPeer, crypt = defaultCrypt) {
     const shared = x25519(privOwn, pubPeer);
+    validateSharedSecret2(shared);
     const loFirst = compareBytes(pubOwn, pubPeer) < 0;
     const pubLO = loFirst ? pubOwn : pubPeer;
     const pubHI = loFirst ? pubPeer : pubOwn;
@@ -1410,6 +1580,9 @@ export async function decryptMsg2(kRecv, counter, ctTag, crypt = defaultCrypt) {
  */
 export const MAX_SKIP = 4096;
 
+/** Ostatni counter, ktory miesci sie w polach DELETE/REACTION (uint32). */
+export const MAX_SEND_COUNTER = 0xffffffff;
+
 /**
  * Ratchet symetryczny (ARKSZEPT-v2 pkt 6.7.1): steps-krotne zastosowanie
  * SHA256 do klucza (k_{n+1} = SHA256(k_n)). Funkcja czysta i bezstanowa —
@@ -1451,6 +1624,7 @@ export class Session2 {
      * @param {number} [opts.graceMs] dlugosc okna grace (testy)
      * @param {object} [opts.crypt] adapter krypto {hmacSha256, aesGcmEncrypt,
      *   aesGcmDecrypt, sha256} — domyslnie WebCrypto
+     * @param {(epoch: number) => void} [opts.onEpochChange] uniewaznia zasoby starej epoki
      */
     constructor(opts) {
         this.kSend = opts.kSend || null;
@@ -1461,9 +1635,23 @@ export class Session2 {
         this.setTimeoutFn = opts.setTimeoutFn || ((cb, ms) => setTimeout(cb, ms));
         this.clearTimeoutFn = opts.clearTimeoutFn || ((id) => clearTimeout(id));
         this.crypt = opts.crypt || defaultCrypt;
+        this.onEpochChange = opts.onEpochChange || null;
         this.graceMs = opts.graceMs ?? GRACE_MS;
         /** @type {{kRecv: Uint8Array, lastRecv: number, timerId: any, token: object} | null} */
         this.grace = null;
+        this.operationQueue = Promise.resolve();
+        this.epoch = 0;
+    }
+
+    /** Jedna kolejka operacji sesji; epoka uniewaznia stare kontynuacje. */
+    enqueue(operation) {
+        const run = this.operationQueue.then(() => operation(this.epoch));
+        this.operationQueue = run.then(() => undefined, () => undefined);
+        return run;
+    }
+
+    epochCurrent(epoch) {
+        return this.epoch === epoch;
     }
 
     get active() {
@@ -1492,22 +1680,34 @@ export class Session2 {
      * @param {Uint8Array} inner ramka wewnetrzna
      * @returns {Promise<{ok: true, frame: Uint8Array} | {ok: false, reason: string}>}
      */
-    async seal(inner) {
-        if (!this.active) return { ok: false, reason: "sesja zamknieta" };
-        if (this.nextSend >= Number.MAX_SAFE_INTEGER) {
-            return { ok: false, reason: "przepelnienie licznika wysylkowego" };
-        }
-        const counter = this.nextSend;
-        const kSend = this.kSend;
-        const ctTag = await encryptMsg2(kSend, counter, inner, this.crypt);
-        this.kSend = await this.crypt.sha256(kSend);
-        this.nextSend = counter + 1;
-        if (!this.persist()) {
-            this.kSend = kSend; // nic nie wyslano — klucz i licznik wolne
-            this.nextSend = counter;
-            return { ok: false, reason: "awaria zapisu stanu — wysylka przerwana" };
-        }
-        return { ok: true, frame: buildMsgFrame(counter, ctTag) };
+    seal(inner) {
+        return this.enqueue(async (epoch) => {
+            if (!this.active) return { ok: false, reason: "sesja zamknieta" };
+            // DELETE/REACTION adresuja cele uint32. Po zużyciu ostatniego
+            // countera nie wolno zawinac identyfikatora ani wykonac kolejnego
+            // AES. Reset jest mozliwy wylacznie przez swiadome nowe parowanie.
+            if (this.nextSend > MAX_SEND_COUNTER) {
+                return { ok: false, reason: "przepelnienie licznika wysylkowego" };
+            }
+            const counter = this.nextSend;
+            const kSend = this.kSend;
+            const ctTag = await encryptMsg2(kSend, counter, inner, this.crypt);
+            if (!this.epochCurrent(epoch)) {
+                return { ok: false, reason: "operacja uniewazniona przez zmiane sesji" };
+            }
+            const nextKey = await this.crypt.sha256(kSend);
+            if (!this.epochCurrent(epoch)) {
+                return { ok: false, reason: "operacja uniewazniona przez zmiane sesji" };
+            }
+            this.kSend = nextKey;
+            this.nextSend = counter + 1;
+            if (!this.persist()) {
+                this.kSend = kSend; // nic nie wyslano — klucz i licznik wolne
+                this.nextSend = counter;
+                return { ok: false, reason: "awaria zapisu stanu — wysylka przerwana" };
+            }
+            return { ok: true, frame: buildMsgFrame(counter, ctTag) };
+        });
     }
 
     /**
@@ -1522,40 +1722,52 @@ export class Session2 {
      * wind forward RAM-only, bez zapisu.
      * @param {Uint8Array} frameBytes
      * @returns {Promise<{kind: "ok", inner: Uint8Array, counter: number, via?: "grace"}
-     *   | {kind: "dup"} | {kind: "badtag"} | {kind: "badframe"}>}
+     *   | {kind: "inactive"} | {kind: "dup"} | {kind: "badtag"} | {kind: "badframe"}>}
      */
-    async open(frameBytes) {
-        const frame = parseFrame2(frameBytes);
-        if (!frame) return { kind: "badframe" };
-        if (frame.type !== "msg") return { kind: "badframe" };
+    open(frameBytes) {
+        return this.enqueue(async (epoch) => {
+            const frame = parseFrame2(frameBytes);
+            if (!frame) return { kind: "badframe" };
+            if (frame.type !== "msg") return { kind: "badframe" };
 
-        if (this.kRecv) {
-            if (frame.counter <= this.lastRecv) return { kind: "dup" };
-            const steps = frame.counter - Math.max(this.lastRecv, 0);
-            if (steps > MAX_SKIP) return { kind: "badtag" };
-            const candidate = await ratchetForward(this.kRecv, steps, this.crypt);
-            const pt = await decryptMsg2(candidate, frame.counter, frame.ctTag, this.crypt);
-            if (pt !== null) {
-                this.kRecv = candidate;
-                this.lastRecv = frame.counter;
-                this.persist(); // stan po akceptacji (pkt. 11)
-                return { kind: "ok", inner: pt, counter: frame.counter };
+            if (this.kRecv) {
+                if (frame.counter <= this.lastRecv) return { kind: "dup" };
+                const steps = frame.counter - Math.max(this.lastRecv, 0);
+                if (steps > MAX_SKIP) return { kind: "badtag" };
+                const candidate = await ratchetForward(this.kRecv, steps, this.crypt);
+                if (!this.epochCurrent(epoch)) return { kind: "inactive" };
+                const pt = await decryptMsg2(candidate, frame.counter, frame.ctTag, this.crypt);
+                if (!this.epochCurrent(epoch)) return { kind: "inactive" };
+                if (pt !== null) {
+                    this.kRecv = candidate;
+                    this.lastRecv = frame.counter;
+                    this.persist(); // stan po akceptacji (pkt. 11)
+                    return { kind: "ok", inner: pt, counter: frame.counter };
+                }
             }
-        }
-        if (this.grace) {
-            if (frame.counter <= this.grace.lastRecv) return { kind: "dup" };
-            const steps = frame.counter - Math.max(this.grace.lastRecv, 0);
-            if (steps > MAX_SKIP) return { kind: "badtag" };
-            const candidate = await ratchetForward(this.grace.kRecv, steps, this.crypt);
-            const pt = await decryptMsg2(candidate, frame.counter, frame.ctTag, this.crypt);
-            if (pt !== null) {
-                // grace RAM-only: wind forward koncowki lancucha, bez zapisu
-                this.grace.kRecv = candidate;
-                this.grace.lastRecv = frame.counter;
-                return { kind: "ok", inner: pt, counter: frame.counter, via: "grace" };
+
+            const grace = this.grace;
+            if (grace) {
+                if (frame.counter <= grace.lastRecv) return { kind: "dup" };
+                const steps = frame.counter - Math.max(grace.lastRecv, 0);
+                if (steps > MAX_SKIP) return { kind: "badtag" };
+                const candidate = await ratchetForward(grace.kRecv, steps, this.crypt);
+                if (!this.epochCurrent(epoch) || this.grace !== grace) {
+                    return { kind: "inactive" };
+                }
+                const pt = await decryptMsg2(candidate, frame.counter, frame.ctTag, this.crypt);
+                if (!this.epochCurrent(epoch) || this.grace !== grace) {
+                    return { kind: "inactive" };
+                }
+                if (pt !== null) {
+                    // grace RAM-only: wind forward koncowki lancucha, bez zapisu
+                    grace.kRecv = candidate;
+                    grace.lastRecv = frame.counter;
+                    return { kind: "ok", inner: pt, counter: frame.counter, via: "grace" };
+                }
             }
-        }
-        return { kind: "badtag" };
+            return { kind: "badtag" };
+        });
     }
 
     /** Przenies biezacy klucz odbiorczy do grace (glebokosc 1, timer). */
@@ -1578,14 +1790,17 @@ export class Session2 {
      * odbiorczy trafia do grace; liczniki od zera (pkt. 5.4).
      * @param {Uint8Array} kSend
      * @param {Uint8Array} kRecv
+     * @param {boolean} [persist] false gdy kandydat zapisano przed zmiana RAM
      */
-    rekey(kSend, kRecv) {
+    rekey(kSend, kRecv, persist = true) {
+        this.epoch += 1;
+        if (this.onEpochChange) this.onEpochChange(this.epoch);
         this.demoteRecvToGrace();
         this.kSend = kSend;
         this.kRecv = kRecv;
         this.nextSend = 0;
         this.lastRecv = -1;
-        this.persist();
+        if (persist) this.persist();
     }
 
     /**
@@ -1593,25 +1808,155 @@ export class Session2 {
      * zeby skrzyzowane ramki kontrolne doszly (pkt. 5.6). Wysylka juz
      * niemozliwa — inwariant 5.5: ramke UNPAIR buduje sie PRZED retireKeys.
      */
-    retireKeys() {
+    retireKeys(persist = true) {
+        this.epoch += 1;
+        if (this.onEpochChange) this.onEpochChange(this.epoch);
         this.demoteRecvToGrace();
         this.kSend = null;
         this.kRecv = null;
         this.nextSend = 0;
         this.lastRecv = -1;
-        this.persist();
+        if (persist) this.persist();
     }
 }
 
 // ---------------------------------------------------------------------------
 // Maszyna stanow kontaktu v2 (WIRE-v2 pkt. 6, 7, 12): N/O/P, ceremonia
-// parowania 2-ramkowego, LO-priority W SILNIKU, echo 8B, jedna oferta.
+// parowania 2-ramkowego, LO-priority W SILNIKU, echo 8B, jedna wlasna oferta.
 // Zero auto-send: metody rx* nigdy nie zwracaja ramek; ramke daja wylacznie
 // swiadome kliki (clickPair/clickAccept/clickUnpair/clickResetNotify).
 // Generator par kluczy, storage i timery wstrzykiwane przez adapter.
 // ---------------------------------------------------------------------------
 
-const PENDING_OFFERS_CAP = 1;
+const SNAPSHOT_PENDING_OFFERS_CAP = 1;
+
+export const MACHINE_SNAPSHOT_VERSION = 1;
+
+const STORAGE_BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function isPlainRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function snapshotInvalid(reason) {
+    return { ok: false, reason };
+}
+
+function decodeSnapshotField(value, expectedLength, nullable, decodeBase64) {
+    if (value === null) {
+        return nullable ? { ok: true, value: null } : snapshotInvalid("bytes");
+    }
+    if (typeof value !== "string" || !STORAGE_BASE64_RE.test(value)) {
+        return snapshotInvalid("bytes");
+    }
+    let bytes;
+    try {
+        bytes = decodeBase64(value);
+    } catch {
+        return snapshotInvalid("bytes");
+    }
+    if (!(bytes instanceof Uint8Array) || bytes.length !== expectedLength) {
+        return snapshotInvalid("bytes");
+    }
+    return { ok: true, value: bytes };
+}
+
+/**
+ * Jedyny schemat odczytu persistowanej maszyny. Wejsciem jest wynik
+ * JSON.parse, a bajty dekoduje wstrzyknieta funkcja platformowa. Brak wersji
+ * i peerCaps oznacza poprawny zapis sprzed v3; kazda inna migracja jest
+ * odrzucana. Funkcja nie ma skutkow ubocznych i nigdy nie zwraca czesci stanu.
+ */
+export function parseMachineSnapshot2(value, decodeBase64) {
+    try {
+        if (!isPlainRecord(value)) return snapshotInvalid("schema");
+        if (value.version !== undefined && value.version !== MACHINE_SNAPSHOT_VERSION) {
+            return snapshotInvalid("version");
+        }
+        if (!["niesparowany", "oczekuje", "sparowany"].includes(value.state)) {
+            return snapshotInvalid("state");
+        }
+        if (typeof value.verified !== "boolean") return snapshotInvalid("schema");
+        if (!Array.isArray(value.pending) || value.pending.length > SNAPSHOT_PENDING_OFFERS_CAP) {
+            return snapshotInvalid("pending");
+        }
+        const pending = [];
+        for (const offer of value.pending) {
+            if (!isPlainRecord(offer)) return snapshotInvalid("pending");
+            const pub = decodeSnapshotField(offer.pub, 32, false, decodeBase64);
+            if (!pub.ok) return snapshotInvalid("pending");
+            const priv = decodeSnapshotField(offer.priv, 32, false, decodeBase64);
+            if (!priv.ok) return snapshotInvalid("pending");
+            pending.push({ pub: pub.value, priv: priv.value });
+        }
+        const incoming = decodeSnapshotField(value.incoming, 32, true, decodeBase64);
+        if (!incoming.ok) return incoming;
+        const fp8 = decodeSnapshotField(value.fp8, 8, true, decodeBase64);
+        if (!fp8.ok) return fp8;
+        if (!isPlainRecord(value.session)) return snapshotInvalid("session");
+        const kSend = decodeSnapshotField(value.session.kSend, 32, true, decodeBase64);
+        if (!kSend.ok) return kSend;
+        const kRecv = decodeSnapshotField(value.session.kRecv, 32, true, decodeBase64);
+        if (!kRecv.ok) return kRecv;
+        const nextSend = value.session.nextSend;
+        const lastRecv = value.session.lastRecv;
+        if (!Number.isSafeInteger(nextSend) || nextSend < 0) return snapshotInvalid("counter");
+        if (!Number.isSafeInteger(lastRecv) || lastRecv < -1) return snapshotInvalid("counter");
+        if (value.version !== undefined && value.peerCaps === undefined) {
+            return snapshotInvalid("schema");
+        }
+        const peerCaps = value.peerCaps === undefined ? 0 : value.peerCaps;
+        if (!Number.isInteger(peerCaps) || peerCaps < 0 || peerCaps > 0x3f) {
+            return snapshotInvalid("caps");
+        }
+
+        if (value.state === "sparowany") {
+            if (!kSend.value || !kRecv.value || !fp8.value) return snapshotInvalid("relation");
+        } else {
+            if (kSend.value || kRecv.value || fp8.value || value.verified) {
+                return snapshotInvalid("relation");
+            }
+            if (nextSend !== 0 || lastRecv !== -1) return snapshotInvalid("relation");
+            if (value.state === "niesparowany" && pending.length !== 0) {
+                return snapshotInvalid("relation");
+            }
+            if (value.state === "oczekuje" && pending.length === 0) {
+                return snapshotInvalid("relation");
+            }
+        }
+
+        return {
+            ok: true,
+            migrated: value.version === undefined,
+            snapshot: {
+                state: value.state,
+                verified: value.verified,
+                pending,
+                incoming: incoming.value,
+                fp8: fp8.value,
+                peerCaps,
+                session: {
+                    kSend: kSend.value,
+                    kRecv: kRecv.value,
+                    nextSend,
+                    lastRecv,
+                },
+            },
+        };
+    } catch {
+        return snapshotInvalid("schema");
+    }
+}
+
+function validateEntropyPoolSnapshot2(snapshot) {
+    if (snapshot === undefined) return undefined;
+    const valid = isPlainRecord(snapshot) &&
+        snapshot.pool instanceof Uint8Array && snapshot.pool.length === 32 &&
+        Number.isSafeInteger(snapshot.events) && snapshot.events >= 0 &&
+        Number.isSafeInteger(snapshot.draws) && snapshot.draws >= 0;
+    if (!valid) throw new Error("EntropyPool2: nieprawidlowy snapshot");
+    return snapshot;
+}
 
 function bytesEqual(a, b) {
     if (a.length !== b.length) return false;
@@ -1630,6 +1975,7 @@ export class ContactMachine2 {
      * @param {number} [opts.caps] wlasny bajt mozliwosci (ArkSzept v1 pkt. 5)
      * @param {object} [opts.crypt] adapter krypto {hmacSha256, aesGcmEncrypt,
      *   aesGcmDecrypt, sha256} — domyslnie WebCrypto (seam pod porty)
+     * @param {(epoch: number) => void} [opts.onEpochChange] uniewaznia zasoby starej epoki
      */
     constructor(opts) {
         this.generateKeyPair = opts.generateKeyPair;
@@ -1661,6 +2007,7 @@ export class ContactMachine2 {
             setTimeoutFn: this.setTimeoutFn,
             clearTimeoutFn: this.clearTimeoutFn,
             crypt: this.crypt,
+            onEpochChange: opts.onEpochChange,
         });
     }
 
@@ -1767,42 +2114,77 @@ export class ContactMachine2 {
      * Self-pair: silnik odmawia, zero ramki.
      * @returns {Promise<{ok: true, frame: Uint8Array} | {ok: false, reason: string}>}
      */
-    async clickAccept() {
-        if (!this.incoming) return { ok: false, reason: "brak oferty do akceptacji" };
+    clickAccept() {
+        return this.session.enqueue(async (epoch) => {
+            if (!this.incoming) return { ok: false, reason: "brak oferty do akceptacji" };
+            const incoming = this.incoming;
 
-        if (this.state === "oczekuje" && this.pending.length > 0) {
-            const own = this.pending[this.pending.length - 1];
-            if (compareBytes(own.pub, this.incoming) <= 0) {
-                if (bytesEqual(own.pub, this.incoming)) {
-                    return { ok: false, reason: "self-pair zakazany" };
+            if (this.state === "oczekuje" && this.pending.length > 0) {
+                const own = this.pending[this.pending.length - 1];
+                if (compareBytes(own.pub, incoming) <= 0) {
+                    if (bytesEqual(own.pub, incoming)) {
+                        return { ok: false, reason: "self-pair zakazany" };
+                    }
+                    return { ok: false, reason: "pierwszenstwo strony LO — czekaj na akceptacje wlasnej oferty" };
                 }
-                return { ok: false, reason: "pierwszenstwo strony LO — czekaj na akceptacje wlasnej oferty" };
+                // HI akceptuje skrzyzowana oferte pubem z wlasnej oferty.
+                // Dopiero poprawny derive i ponowna walidacja wolno skonsumowac oferte.
+                let keys;
+                try {
+                    keys = await deriveSessionKeys2(own.priv, own.pub, incoming, this.crypt);
+                } catch (err) {
+                    if (isAllZeroSharedSecretError(err)) return { ok: false, reason: "invalid-peer-key" };
+                    throw err;
+                }
+                if (!this.session.epochCurrent(epoch) || this.incoming !== incoming ||
+                    this.state !== "oczekuje" || this.pending[this.pending.length - 1] !== own) {
+                    return { ok: false, reason: "oferta zmienila sie przed akceptacja" };
+                }
+                const frame = buildPairAcceptFrame(own.pub, incoming.slice(0, 8), this.caps);
+                return this.commitAccept(frame, keys, true);
             }
-            // HI akceptuje skrzyzowana oferte pubem z wlasnej oferty
-            this.pending.pop();
-            const keys = await deriveSessionKeys2(own.priv, own.pub, this.incoming, this.crypt);
-            const frame = buildPairAcceptFrame(own.pub, this.incoming.slice(0, 8), this.caps);
-            this.session.rekey(keys.kSend, keys.kRecv);
-            this.fp8 = keys.fp8;
-            this.state = "sparowany";
-            this.verified = false;
-            this.incoming = null;
-            this.persist();
-            return { ok: true, frame };
-        }
 
-        const kp = this.generateKeyPair();
-        if (bytesEqual(kp.pub, this.incoming)) {
-            return { ok: false, reason: "self-pair zakazany" }; // zero ramki
-        }
-        const keys = await deriveSessionKeys2(kp.priv, kp.pub, this.incoming, this.crypt);
-        const frame = buildPairAcceptFrame(kp.pub, this.incoming.slice(0, 8), this.caps);
-        this.session.rekey(keys.kSend, keys.kRecv); // w P: re-pair; w N: swieza sesja
+            const kp = this.generateKeyPair();
+            if (bytesEqual(kp.pub, incoming)) {
+                return { ok: false, reason: "self-pair zakazany" }; // zero ramki
+            }
+            let keys;
+            try {
+                keys = await deriveSessionKeys2(kp.priv, kp.pub, incoming, this.crypt);
+            } catch (err) {
+                if (isAllZeroSharedSecretError(err)) return { ok: false, reason: "invalid-peer-key" };
+                throw err;
+            }
+            if (!this.session.epochCurrent(epoch) || this.incoming !== incoming) {
+                return { ok: false, reason: "oferta zmienila sie przed akceptacja" };
+            }
+            const frame = buildPairAcceptFrame(kp.pub, incoming.slice(0, 8), this.caps);
+            return this.commitAccept(frame, keys, false);
+        });
+    }
+
+    // Persist kandydata poprzedza rekey i konsumpcje oferty. Sukces nie moze
+    // oznaczac sesji istniejacej wylacznie w RAM.
+    commitAccept(frame, keys, consumePending) {
+        const candidate = this.snapshot();
+        if (consumePending) candidate.pending.pop();
+        candidate.state = "sparowany";
+        candidate.verified = false;
+        candidate.incoming = null;
+        candidate.fp8 = keys.fp8;
+        candidate.session = {
+            kSend: keys.kSend,
+            kRecv: keys.kRecv,
+            nextSend: 0,
+            lastRecv: -1,
+        };
+        if (!this.persistCandidate(candidate)) return this.persistFailure();
+        if (consumePending) this.pending.pop();
+        this.session.rekey(keys.kSend, keys.kRecv, false);
         this.fp8 = keys.fp8;
         this.state = "sparowany";
         this.verified = false;
         this.incoming = null;
-        this.persist();
         return { ok: true, frame };
     }
 
@@ -1813,25 +2195,36 @@ export class ContactMachine2 {
      * @param {Uint8Array} echo 8 bajtow
      * @returns {Promise<{kind: "paired"|"repaired"|"ignored"}>}
      */
-    async rxAccept(pub, echo, caps = 0) {
-        const idx = this.pending.findIndex((o) => bytesEqual(o.pub.slice(0, 8), echo));
-        if (idx < 0) return { kind: "ignored" };
-        const offer = this.pending[idx];
-        if (bytesEqual(offer.pub, pub)) return { kind: "ignored" }; // self-pair
-        this.pending.splice(idx, 1);
-        this.peerCaps = caps; // v3: mozliwosci peera z ramki akceptacji
-        const keys = await deriveSessionKeys2(offer.priv, offer.pub, pub, this.crypt);
-        const wasRepaired = this.state === "sparowany";
-        this.session.rekey(keys.kSend, keys.kRecv);
-        this.fp8 = keys.fp8;
-        this.state = "sparowany";
-        this.verified = false; // re-pair kasuje flage po obu stronach
-        this.persist();
-        return { kind: wasRepaired ? "repaired" : "paired" };
+    rxAccept(pub, echo, caps = 0) {
+        return this.session.enqueue(async (epoch) => {
+            const idx = this.pending.findIndex((o) => bytesEqual(o.pub.slice(0, 8), echo));
+            if (idx < 0) return { kind: "ignored" };
+            const offer = this.pending[idx];
+            if (bytesEqual(offer.pub, pub)) return { kind: "ignored" }; // self-pair
+            let keys;
+            try {
+                keys = await deriveSessionKeys2(offer.priv, offer.pub, pub, this.crypt);
+            } catch (err) {
+                if (isAllZeroSharedSecretError(err)) return { kind: "invalid", reason: "invalid-peer-key" };
+                throw err;
+            }
+            if (!this.session.epochCurrent(epoch)) return { kind: "ignored" };
+            const currentIdx = this.pending.indexOf(offer);
+            if (currentIdx < 0) return { kind: "ignored" };
+            this.pending.splice(currentIdx, 1);
+            this.peerCaps = caps; // v3: mozliwosci peera z ramki akceptacji
+            const wasRepaired = this.state === "sparowany";
+            this.session.rekey(keys.kSend, keys.kRecv);
+            this.fp8 = keys.fp8;
+            this.state = "sparowany";
+            this.verified = false; // re-pair kasuje flage po obu stronach
+            this.persist();
+            return { kind: wasRepaired ? "repaired" : "paired" };
+        });
     }
 
     /**
-     * Odebrana PAIR_REJECT: kasuje NADAWCE jego najnowsza oczekujaca oferte.
+     * Odebrana PAIR_REJECT: kasuje NADAWCE jego jedyna oczekujaca oferte.
      * Guard anty-spam: bez wiszacej oferty -> ignored, stan nietkniety.
      * Oferta PRZYCHODZACA (skrzyzowana) zostaje — strona HI moze akceptowac.
      * @returns {{kind: "rejected"|"ignored"}}
@@ -1848,58 +2241,59 @@ export class ContactMachine2 {
 
     /**
      * Rollback wlasnej oferty po bledzie wysylki (serwer: "Szepnij komu
-     * co?" / brak celu na lokacji). Symetria z rxReject — zdejmuje najnowsza
+     * co?" / brak celu na lokacji). Symetria z rxReject — zdejmuje jedyna
      * oczekujaca oferte; przy pustej kolejce w stanie oczekuje wraca do
      * niesparowanego. Stan sparowany nietkniety (oferta i tak juz domknieta
      * lub — w P — re-pair przechodzi przez osobna sciezke).
      * @returns {{kind: "rolled-back"|"ignored"}}
      */
     clickPairFailed() {
-        if (this.pending.length === 0) return { kind: "ignored" };
-        this.pending.pop();
-        if (this.state === "oczekuje" && this.pending.length === 0) {
-            this.state = "niesparowany";
-        }
-        this.persist();
-        return { kind: "rolled-back" };
+        const result = this.cancelPairOffer();
+        return result.ok ? { kind: "rolled-back" } : { kind: "ignored" };
     }
 
     /**
      * Kasuje oferte przychodzaca (klik "Odrzuc" w banerze). Bez ramki
      * wysylanej — ramke PAIR_REJECT wysyla osobno doRejectClick.
-     * @returns {boolean} true gdy cos skasowano
+     * @returns {{ok: true} | {ok: false, reason: string}}
      */
     clearIncomingOffer() {
-        if (!this.incoming) return false;
+        if (!this.incoming) return { ok: false, reason: "brak oferty do odrzucenia" };
+        const candidate = this.snapshot();
+        candidate.incoming = null;
+        if (!this.persistCandidate(candidate)) return this.persistFailure();
         this.incoming = null;
-        this.persist();
-        return true;
+        return { ok: true };
     }
 
     /**
-     * Klik "Usun parowanie": najpierw ramka UNPAIR (szyfrowana), dopiero
-     * potem kasowanie kluczy — inwariant 5.5. W N/O bez kluczy: same
-     * lokalne czyszczenie, bez ramki.
-     * @returns {Promise<{frame: Uint8Array|null}>}
+     * Klik "Usun parowanie": przygotowuje szyfrowana ramke UNPAIR, ale nie
+     * kasuje kluczy przed wynikiem swiadomego transportu. Blad seal/persist
+     * zachowuje sesje. Po sukcesie transportu adapter wywoluje osobno
+     * removePairingLocally(); ta sama metoda obsluguje usuniecie bez ramki.
+     * @returns {Promise<{ok: true, frame: Uint8Array} | {ok: false, reason: string}>}
      */
     async clickUnpair() {
-        let frame = null;
-        if (this.session.active) {
-            const sealed = await this.session.seal(buildUnpairInner());
-            if (sealed.ok) frame = sealed.frame;
-        }
-        this.teardown();
-        return { frame };
+        if (!this.session.active) return { ok: false, reason: "sesja zamknieta" };
+        const sealed = await this.session.seal(buildUnpairInner());
+        if (!sealed.ok) return sealed;
+        return { ok: true, frame: sealed.frame };
+    }
+
+    /** Swiadome lokalne usuniecie parowania: zero ramki i zero komend. */
+    removePairingLocally() {
+        if (!this.teardown()) return this.persistFailure();
+        return { ok: true };
     }
 
     /**
      * Klik "Powiadom o resecie" (sciezka desync): jawny RESET_NOTIFY +
      * lokalne skasowanie stanu kontaktu.
-     * @returns {{frame: Uint8Array}}
+     * @returns {{ok: true, frame: Uint8Array} | {ok: false, reason: string}}
      */
     clickResetNotify() {
-        this.teardown();
-        return { frame: buildResetNotifyFrame() };
+        if (!this.teardown()) return this.persistFailure();
+        return { ok: true, frame: buildResetNotifyFrame() };
     }
 
     /**
@@ -1977,30 +2371,43 @@ export class ContactMachine2 {
 
     /** Klik "Zweryfikowano" po porownaniu SAS poza gra. */
     markVerified() {
-        if (this.state === "sparowany") {
-            this.verified = true;
-            this.persist();
+        if (this.state !== "sparowany") {
+            return { ok: false, reason: "kontakt nie jest sparowany" };
         }
+        const candidate = this.snapshot();
+        candidate.verified = true;
+        if (!this.persistCandidate(candidate)) return this.persistFailure();
+        this.verified = true;
+        return { ok: true };
     }
 
-    /** Wspolne czyszczenie: klucze w grace, oferty umieraja ze stanem. */
+    /** Wspolne czyszczenie: najpierw atomowy zapis, potem klucze w grace. */
     teardown() {
-        this.session.retireKeys();
+        const candidate = this.snapshot();
+        candidate.state = "niesparowany";
+        candidate.verified = false;
+        candidate.pending = [];
+        candidate.incoming = null;
+        candidate.peerCaps = 0;
+        candidate.fp8 = null;
+        candidate.session = { kSend: null, kRecv: null, nextSend: 0, lastRecv: -1 };
+        if (!this.persistCandidate(candidate)) return false;
+        this.session.retireKeys(false);
         this.state = "niesparowany";
         this.verified = false;
         this.pending = [];
         this.incoming = null;
         this.peerCaps = 0; // caps zyja z parowaniem; re-pair renegocjuje
         this.fp8 = null;
-        this.persist();
+        return true;
     }
 }
 
 // ---------------------------------------------------------------------------
-// Entropia (WIRE-v2 pkt. 9): wodospad zrodel. W JS pierwszy jest CSPRNG
-// (crypto.getRandomValues — odpowiednik /dev/urandom), fallbackiem pula
-// addytywna SHA-256 z progiem odmowy 64 zdarzen. Zuzycie: 32B na keygen,
-// zero losowosci per wiadomosc (nonce = licznik).
+// Entropia: klucze prywatne pochodza wylacznie z CSPRNG
+// (crypto.getRandomValues — odpowiednik /dev/urandom). Pula addytywna
+// SHA-256 pozostaje samodzielnym narzedziem zgodnosci, nie jest fallbackiem
+// keygenu. Zero losowosci per wiadomosc (nonce = licznik).
 // math.random NIGDY nie jest zrodlem entropii (zakaz twardy, jak w Lua).
 // ---------------------------------------------------------------------------
 
@@ -2008,7 +2415,7 @@ export class ContactMachine2 {
 export const ENTROPY_MIN_EVENTS = 64;
 
 /**
- * Pula entropii (fallback): addytywna, niedestrukcyjna.
+ * Pula entropii: addytywna, niedestrukcyjna, nieuzywana przez keygen.
  * Zdarzenie: pula = SHA-256(pula || skladnik). Pobor: SHA-256(pula ||
  * numer_poboru 8B BE) — unikalny i nie zmieniajacy puli. Stan (pula +
  * liczniki) persistowany per instalacja (pkt. 11).
@@ -2022,7 +2429,7 @@ export class EntropyPool2 {
      *   domyslnie WebCrypto
      */
     constructor(opts) {
-        const snap = opts.snapshot;
+        const snap = validateEntropyPoolSnapshot2(opts.snapshot);
         this.pool = snap ? snap.pool : new Uint8Array(32); // start: 32 zera
         this.events = snap ? snap.events : 0;
         this.draws = snap ? snap.draws : 0;

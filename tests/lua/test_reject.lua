@@ -10,7 +10,10 @@
 
 local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
 stub.install()
-_G.arkszept = { crypto = {} }
+-- scalaj, nie nadpisuj: kliki rejestruja echo kontrolne przez
+-- armorPayload -> arkszept.base32 (ustawiane ponizej i w module base32)
+_G.arkszept = _G.arkszept or {}
+_G.arkszept.crypto = {}
 os.execute('rm -rf "' .. stub.state().config.home .. '"')
 
 local function loadCrypto(name)
@@ -255,7 +258,7 @@ local function t_host_banner_reject_button()
   stub.feedAlias("/arkszept") -- zamknij panel na koniec scenariusza
 end
 
--- ============ doRejectClick + echo (dg 4509-4544, 829-843) ============
+-- ============ doRejectClick + neutralne echo techniczne ============
 
 local function t_reject_tx_echo()
   local c = incomingOffer("Henryk", "henryka", "henrykowi", 36)
@@ -263,22 +266,25 @@ local function t_reject_tx_echo()
   local frame = logic.doRejectClick(c)
   assert(frame ~= nil, "doRejectClick zwraca ramke")
   assert(c.machine.incoming == nil,
-    "baner znika od razu — nie czeka na echo odrzucenia (dg)")
+    "baner znika od razu — nie czeka na echo odrzucenia")
   local p = decodeSentFrame()
   assert(p and p.type == "reject", "na drucie PAIR_REJECT (szept, AAA)")
-  -- oferta zniknela — kolejny klik cicho (dg: guard m.incoming)
+  -- oferta zniknela — kolejny klik cicho (guard m.incoming)
   local sentBefore = #stub.state().sends
   assert(logic.doRejectClick(c) == nil, "bez oferty -> cicho (nil)")
   assert(#stub.state().sends == sentBefore, "bez oferty -> zero wysylki")
-  -- echo serwera = dostarczenie (dg onDelivered pair-reject)
-  stub.feedLine("Szepczesz do henrykowi: " .. lastSendArmor())
   assert(sawPrint("Odrzucasz zaproszenie do tajemniczej rozmowy od Henryk"),
-    "B6: print odrzucenia na ekranie gry (na echo, dg 838-843)")
+    "print odrzucenia powstaje po transporcie")
   assert(sawHistory(c, "Odrzucono ofertę parowania od Henryk"),
-    "wpis w historii po echo (dg)")
-  assert(ui.status.text
-      == "Odrzucono ofertę parowania od Henryk — dostarczono do serwera",
-    "status dostarczenia (dg), jest: " .. tostring(ui.status.text))
+    "wpis w historii po transporcie")
+  assert(ui.status.text == "Odrzucono ofertę parowania od Henryk",
+    "status wyniku transportu, jest: " .. tostring(ui.status.text))
+  local entries = historyCount(c, "Odrzucono ofertę parowania od Henryk")
+  stub.feedLine("Szepczesz do henrykowi: " .. lastSendArmor())
+  assert(historyCount(c, "Odrzucono ofertę parowania od Henryk") == entries,
+    "echo nie duplikuje wpisu odrzucenia")
+  assert(ui.status.text == "Odrzucono ofertę parowania od Henryk",
+    "echo nie zmienia wyniku odrzucenia")
 end
 
 -- ============ rx reject: nadawca traci oczekujaca oferte (dg 1612) ====
@@ -306,6 +312,7 @@ end
 
 local function t_senderror_rollback_offer()
   logic.sendErrors.clear() -- niezalezny scenariusz bledu transportu
+  logic.controlEcho.clear() -- scenariusz niezalezny: tracker generacyjny akumuluje operacje
   seedEntropy()
   local c = wiring.addContact("Jacek", "jacka", "jackowi")
   assert(logic.doPairClick(c), "doPairClick wysyla oferte")
@@ -326,6 +333,7 @@ end
 
 local function t_senderror_accept_norollback()
   logic.sendErrors.clear() -- niezalezny scenariusz bledu transportu
+  logic.controlEcho.clear() -- scenariusz niezalezny: tracker generacyjny akumuluje operacje
   local c = incomingOffer("Kazik", "kazika", "kazikowi", 37)
   assert(logic.doAcceptClick(c), "doAcceptClick wysyla akceptacje")
   assert(c.machine.state == "sparowany", "fixture: sparowany")
@@ -343,16 +351,22 @@ end
 
 local function t_senderror_reject_status()
   logic.sendErrors.clear() -- niezalezny scenariusz bledu transportu
+  logic.controlEcho.clear() -- scenariusz niezalezny: tracker generacyjny akumuluje operacje
   local c = incomingOffer("Lech", "lecha", "lechowi", 38)
   assert(logic.doRejectClick(c), "doRejectClick wysyla odrzucenie")
   assert(logic.handleSendError("generic") == true, "blad przypisany")
-  assert(ui.status.text == "Niedoręczono odrzucenie parowania do Lech",
-    "CTRL_ERROR_MSGS[pair-reject] werbatim z dg, jest: "
+  assert(ui.status.text == "Nie wysłano odrzucenie parowania do Lech",
+    "CTRL_ERROR_MSGS[pair-reject] zgodny z norma, jest: "
       .. tostring(ui.status.text))
-  -- dg NIE wyrejestrowuje echa przy pair-reject (generic CTRL branch) —
-  -- timeout echa nadpisze status tekstem z onTimeout (1:1)
+  -- Blad gry przychodzi juz po zwroceniu wyniku transportu. Korelacja
+  -- techniczna zostaje do echa lub timeoutu, ale nie ma semantycznych callbackow.
   assert(logic.controlEcho.has(logic.ctlKey("AAA")),
-    "echo AAA zostaje (dg: timeout pair-reject ma swoj tekst)")
+    "korelacja pair-reject czeka wylacznie na techniczne echo")
+  local entries = #c.history
+  local status = ui.status.text
+  stub.runTimers()
+  assert(#c.history == entries and ui.status.text == status,
+    "pozny timeout pair-reject jest neutralny")
 end
 
 -- ============ B1: pick-location bez allowlisty (dg 5109-5116) ============

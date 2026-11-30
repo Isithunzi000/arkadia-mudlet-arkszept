@@ -146,6 +146,9 @@ local function t_negatywy_starych_tekstow()
     "Kod bezpieczeństwa: ",
     "Pomysł do — 1:1, sesyjny",
     "Szept — domyślnie",
+    "dostarczono: ",
+    "usunięto u odbiorcy",
+    "Niedoręczono",
   }
   for _, where in ipairs({ "ui", "host", "logic", "transport" }) do
     for _, text in ipairs(retired) do assertNotIn(SRC[where], text, where) end

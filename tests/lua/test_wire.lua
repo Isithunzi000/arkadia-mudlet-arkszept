@@ -491,7 +491,7 @@ MACHINES.echotracker = function(opts, ctx, snapshot, rec)
     timeoutMs = o.timeoutMs,
     setTimeoutFn = ctx.clock.setTimeout,
     clearTimeoutFn = ctx.clock.clearTimeout,
-    onDelivered = function(meta) push0(log.delivered, meta) end,
+    onMatch = function(meta) push0(log.delivered, meta) end,
     onTimeout = function(meta) push0(log.timedOut, meta) end,
   }
 end
@@ -1317,18 +1317,39 @@ local function t_wire_reassembly_and_trackers()
       return #callbacks
     end,
     clearTimeoutFn = function(id) cleared[#cleared + 1] = id end,
-    onDelivered = function() end,
+    onMatch = function() end,
     onTimeout = function() end,
   }
   e.clear()
-  e.register("id", "pierwsza")
-  e.register("id", "druga")
-  assert(#cleared == 1 and cleared[1] == 1, "ponowna rejestracja gasi stary timer")
-  e.discard("brak")
-  e.discard("id")
-  assert(not e.has("id") and #cleared == 2, "discard zdejmuje dokladny wpis")
-  callbacks[2]()
+  local op1 = e.register("id", { tag = "pierwsza" })
+  local op2 = e.register("id", { tag = "druga" })
+  assert(#cleared == 0, "wspolistniejace operacje pod tym samym kluczem nie gasic timerow")
+  assert(e.has("id"), "bucket zyje")
+  assert(e.discard("id") == false and e.has("id"),
+    "bare discard przy niejednoznacznym bucket niczego nie zdejmuje")
+  assert(e.discard("id", op1) == true and e.has("id"),
+    "discard z operationId zdejmuje wybrany wpis")
+  assert(e.discard("id", op1) == false, "powtorzony discard tego samego id jest pusty")
+  assert(e.discard("id", op2) == true and not e.has("id"), "drugi wpis zdejmowany selektywnie")
+  local op3 = e.register("id", { tag = "trzecia" })
+  assert(e.discard("id") == true and not e.has("id"),
+    "bare discard przy jednoznacznym bucket zdejmuje wpis")
+  callbacks[1]()
   assert(not e.has("id"), "stary callback nie odtwarza wpisu")
+  local op4 = e.register("mid", { tag = "czwarta" })
+  assert(e.matchEcho("mid", { payload = "X", recipient = "y", bearer = "szept" }) == false,
+    "probe bez zgodnego identity niczego nie konsumuje")
+  assert(e.has("mid"), "nieudany probe zostawia wpis")
+  assert(e.matchEcho("mid", { payload = "X", recipient = "y", bearer = "telepatia" }) == false,
+    "niezgodny nosnik nie meczy")
+  assert(e.discard("mid", op4) == true, "porzadek po probach")
+  assert(e.discard("nieznane-id") == false, "discard nieznanego id odmawia")
+  local clearedBefore = #cleared
+  e.register("wyczysc", { tag = "piata" })
+  e.register("wyczysc", { tag = "szosta" })
+  e.clear()
+  assert(not e.has("wyczysc"), "clear zdejmuje wszystkie wpisy")
+  assert(#cleared - clearedBefore == 2, "clear gasci oba timery z plaskiej mapy")
 
   local now = 0
   local s = W.newSendErrorTracker{timeoutMs = 10, now = function() return now end}
@@ -1377,6 +1398,19 @@ local function t_wire_reassembly_and_trackers()
   ttl.add("id")
   assert(ttl.size() == 1 and ttl.has("id"), "TtlSet liczy aktywny wpis")
   ttl.clear()
+
+  local sentinelCleared = {}
+  local ttlNil = W.newTtlSet{ttlMs = 10,
+    setTimeoutFn = function() return nil end,
+    clearTimeoutFn = function(id) sentinelCleared[#sentinelCleared + 1] = id end}
+  ttlNil.add("bez-timera")
+  assert(ttlNil.has("bez-timera") and ttlNil.size() == 1,
+    "wpis z nil timerem istnieje dzieki sentinelowi true")
+  ttlNil.add("bez-timera")
+  assert(#sentinelCleared == 0, "odswiezenie sentinelu nie gasi timera")
+  ttlNil.clear()
+  assert(#sentinelCleared == 0 and not ttlNil.has("bez-timera"),
+    "clear nie probuje gasic sentinelu true i zdejmuje wpis")
 end
 
 -- Domyslne zaleznosci sesji, okno grace i obronne granice maszyny kontaktu.
@@ -1505,12 +1539,57 @@ local function t_wire_session_and_contact_boundaries()
   assert(incoming.clearIncomingOffer() == true and incoming.incoming == nil,
     "czyszczenie oferty przychodzacej")
 
-  assert(contact{crypt = crypt}.clickUnpair().frame == nil,
+  local inactiveUnpair = contact{crypt = crypt}.clickUnpair()
+  assert(inactiveUnpair.ok == false and inactiveUnpair.frame == nil,
     "UNPAIR bez aktywnej sesji nie tworzy ramki")
   local sealFailed = contact{persist = function() return false end,
-    snapshot = {pending = {}, session = {kSend = {1}}}, crypt = crypt}
-  assert(sealFailed.clickUnpair().frame == nil and sealFailed.state == "niesparowany",
-    "UNPAIR nie publikuje ramki po awarii zapisu")
+    snapshot = {state = "sparowany", pending = {}, session = {kSend = {1}, kRecv = {2}}},
+    crypt = crypt}
+  local sealFailure = sealFailed.clickUnpair()
+  assert(sealFailure.ok == false and sealFailure.frame == nil and
+    sealFailed.state == "sparowany" and sealFailed.session.active(),
+    "blad przygotowania UNPAIR zachowuje klucze i parowanie")
+
+  local unpaired = contact{snapshot = {state = "sparowany", verified = true,
+    pending = {}, session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+    setTimeout = timers, clearTimeout = function() end}
+  local prepared = unpaired.clickUnpair()
+  assert(prepared.ok and prepared.frame and unpaired.state == "sparowany" and
+    unpaired.verified and unpaired.session.active(),
+    "przygotowanie UNPAIR nie kasuje kluczy przed transportem")
+  local removed = unpaired.removePairingLocally()
+  assert(removed.ok and unpaired.state == "niesparowany" and
+    not unpaired.verified and not unpaired.session.active(),
+    "osobna operacja usuwa parowanie dopiero po transporcie")
+
+  local removeWrites = 0
+  local removeFailed = contact{persist = function()
+    removeWrites = removeWrites + 1
+    return removeWrites ~= 2
+  end, snapshot = {state = "sparowany", verified = true, pending = {},
+    session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+    setTimeout = timers, clearTimeout = function() end}
+  assert(removeFailed.clickUnpair().ok, "fixture: ramka UNPAIR przygotowana")
+  removed = removeFailed.removePairingLocally()
+  assert(removed.ok == false and removeFailed.state == "sparowany" and
+    removeFailed.verified and removeFailed.session.active(),
+    "blad zapisu po wyslaniu nie pozostawia pozornego lokalnego sukcesu")
+
+  local resetFailed = contact{persist = function() return false end,
+    snapshot = {state = "sparowany", verified = true, pending = {},
+      session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+    setTimeout = timers, clearTimeout = function() end}
+  local resetFailure = resetFailed.clickResetNotify()
+  assert(resetFailure.ok == false and resetFailure.frame == nil and
+    resetFailed.state == "sparowany" and resetFailed.session.active(),
+    "RESET_NOTIFY nie publikuje ramki po odmowie zapisu")
+  local resetOk = contact{snapshot = {state = "sparowany", verified = true,
+    pending = {}, session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+    setTimeout = timers, clearTimeout = function() end}
+  local resetResult = resetOk.clickResetNotify()
+  assert(resetResult.ok and resetResult.frame and resetResult.frame[1] == 4 and
+    resetOk.state == "niesparowany" and not resetOk.session.active(),
+    "RESET_NOTIFY po atomowym zapisie zwraca jawny sukces i ramke")
 
   local apply = contact{crypt = crypt}
   assert(apply.applyInner({}).kind == "unknown", "pusty inner")

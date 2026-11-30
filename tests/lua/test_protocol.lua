@@ -37,8 +37,11 @@ end
 
 -- --- T1: brak maszynerii ACK (WIPE bez ACK) ---
 local function t_no_ack()
+  -- UWAGA: "registerControlEcho" wyleciało z listy — nazwa nalezy do
+  -- obecnej normy rp (index.ts:841, korelacja echa kontrolnego z pelnym
+  -- identity operacji). Zakaz dotyczyl dawnej maszynerii ACK.
   local banned = {"INNER_ACK", "pendingAck", "ackPrompt", "wipeLog",
-    "pendingWipes", "registerControlEcho", "sendAck",
+    "pendingWipes", "sendAck",
     "WIPE_ACK_TIMEOUT", "WIPE_LOG_MAX"}
   for _, bad in ipairs(banned) do
     assertNotIn(bad, ALL, "zrodla")
@@ -86,10 +89,12 @@ local function t_v2_wired()
     assert(string.find(SRC.ui .. SRC.logic, good, 1, true),
       "ui/logic nie zawiera: " .. good)
   end
-  -- kontrakt destrukturyzacji ramki: klikUnpair/clickResetNotify
-  -- zwracają {frame} i adapter bierze tylko ramkę
-  assertIn("clickUnpair().frame", SRC.logic, "logic.lua")
-  assertIn("clickResetNotify().frame", SRC.logic, "logic.lua")
+  -- UNPAIR rozdziela przygotowanie ramki od usuniecia kluczy po transporcie;
+  -- RESET_NOTIFY przekazuje wynik przygotowania i pelny sentRef transportowi.
+  assertIn("clickUnpair()", SRC.logic, "logic.lua")
+  assertIn("removePairingLocally()", SRC.logic, "logic.lua")
+  assertIn("clickResetNotify()", SRC.logic, "logic.lua")
+  assertIn('ctrl = "reset"', SRC.logic, "logic.lua")
 end
 
 -- --- T7/T8: maszyneria v1 wycięta ---

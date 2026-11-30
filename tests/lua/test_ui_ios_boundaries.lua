@@ -5,6 +5,9 @@
 
 local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
 stub.install()
+-- Preferencje globalne nie moga przenosic cooldownu miedzy plikami runnera.
+_G.loadPrefs = nil
+_G.savePrefs = nil
 _G.arkszept = { crypto = {} }
 os.execute('rm -rf "' .. stub.state().config.home .. '"')
 

@@ -6722,3 +6722,266 @@ kolejnym aktywnym etapem jest MP-02. To zamknięcie nie oznacza pełnego pokryci
 parytetu całego produktu ani wykonania fizycznych F9B — te wymagania pozostają otwarte w MP-08 i MP-09. Nie zmieniono
 kodu produktu ani centralnego harnessu, nie uruchamiano pełnych macierzy natywnych lub przeglądarkowych i nie utworzono
 nowej wersji, tagu ani wydania.
+
+
+## §151 — MP-02: GREEN najnowszej partii i korekty pinów testowych (2026-11-30)
+
+Przed rozpoczęciem ponownie zweryfikowano zdalny stan: HEAD `main` to nadal `bfe0d8556d5850531fa26155d4b24b32fdb5dbf8`
+(„Zamyka etap pomiaru i adaptera MP-01", drzewo `1d265103e47dddd18812598dcaecf8e0b1dbe791`), `Tests` run 46287995795
+oraz `Validate XML` run 46287995758 zielone na tym HEAD, najnowsze wydanie v1.3.1. Kandydat lokalny porównano z
+zdalnym drzewem przez SHA-1 blobów: 544 pliki, 0 brakujących, 0 dodatkowych, 29 zmienionych — dokładnie pięć plików
+produkcyjnych (`host.lua`, `logic.lua`, `transport.lua`, `ui.lua`, `wire.lua`) i 24 pliki testowe, zgodnie z planem.
+
+Przywrócono wyłącznie brakujące narzędzia: `lua5.1` oraz `luac5.1` z zachowanej lokalnej kompilacji Lua 5.1.5,
+`luaparser==4.2.0` oraz `coverage` z `scripts/requirements-coverage.txt` (coverage 7.17.5); Node 24 dostępny przez
+`npx -y node@24`. Pierwszy pełny `lua5.1 tests/lua/run.lua` na bieżących bajtach MP-02 dał kontrolny RED:
+`SUMMARY lua: 67 passed, 1 failed`, `FAIL test_teksty_parity.lua: paritet tekstow: 333/334, braki 1; pierwsze:
+src/arkszept/logic.lua :: Nie wysłano usunięcie do`. To był jedyny czerwony plik Lua; fixture drutu przechodziły
+250/250 w 9 plikach już w tym przebiegu.
+
+Strażnik ten wymaga, aby każde brzmienie z katalogu paritetu występowało w źródle wskazanego modułu znak do znaku.
+Wpis `Nie wysłano usunięcie do` (bez „-cia") nie ma pokrycia w normie: wyszukiwanie frazy w repozytorium normy
+Dargoth `0e9633767e86ec373dd817a87a19046a5f80e6e8` (HEAD `main`, 4.2.2) oraz WWW `22035f5da6dbf7b20893a30ffcddf76d66f41d42`
+(1.7.2) dało 0 trafień, a `src/arkadia_arkszept/arkszept_logic.js` normy WWW używa wyłącznie brzmienia
+`Nie wysłano usunięcia do ` (mapa komunikatów w linii 158 oraz wszystkie ścieżki `setStatus` w liniach 1084, 3484,
+3533). Port w nowym `logic.lua` zawiera to samo brzmienie we wszystkich czterech miejscach (wiersze 734, 799, 1879
+oraz mapa), zgodnie z normą co do znaku. Katalog z MP-01 miał wpis `Niedoręczono usunięcie do`, zgodny ze starym
+`logic.lua`; mechaniczna podmiana prefiksu w MP-02 utworzyła hybrydę `Nie wysłano usunięcie do`, której nie ma
+ani w normie, ani w poprzednim katalogu. Korekta katalogu: wpis zamieniono na `Nie wysłano usunięcia do` (bez
+końcowej spacji; wariant ze spacją pozostaje osobno chroniony). Nie zmieniano kodu produktu. Po korekcie pełny
+runner dał `SUMMARY lua: 68 passed, 0 failed`.
+
+Drugi rozjazd wykazał zestaw Python: `test_lua_coverage_mp01.py::test_true_while_and_guarded_ipairs_do_not_require_impossible_outcomes`
+padał z `KeyError: 1431`, ponieważ test twardo pinuje linie MP-01 (1431, 1575, 1640, 1270) pliku `logic.lua`, a bajty
+MP-02 przesunęły konstrukcje. Te same cztery konstrukcje (`for _, t in ipairs(targets)`, `for _, rc in ipairs(targets)`,
+`for _, item in ipairs(legsAll) do entry.recipients[...]`, `while true do`) występują w nowym pliku dokładnie raz,
+jednoznacznie, odpowiednio w liniach 1429, 1590, 1655, 1256; piny zaktualizowano na te linie. Asercje wyników
+(`["taken"]`, `["true"]`) pozostawiono bez zmian i przechodzą, zatem semantyka pętli nie zmieniła się względem
+oczekiwań analizatora. Trzeci błąd tego zestawu (`FileNotFoundError: luac5.1`) był wyłącznie brakiem narzędzia
+i zniknął po podpięciu `luac5.1`. Inne piny liniowe w tym pliku odnoszą się do źródeł syntetycznych i nie wymagały zmian.
+
+Stan bramek na bajtach MP-02 po korektach: higiena OK (544 pliki, 0 imion), build i walidacja XML OK, metadane 1.3.1
+spójne, `lua5.1 tests/lua/run.lua` 68/68, fixture 250/250 w 9 plikach, Node 24 70/72, Python 88 zaliczonych + 1
+planowane pominięcie + 1 błąd. Wszystkie trzy pozostałe czerwone pozycje (manifest SHA-256 w `mp00_inventory.test.mjs`,
+`CoverageError` w teście pakietu natywnego oraz złota noga M2a w `wire_golden.test.mjs`) mają jedną z dwóch
+przyczyn zakładanych przez plan na zamknięcie MP-02 i nie są defektami bieżącej partii. Rozjazd manifestu to
+dokładnie pięć zmienionych plików produkcyjnych (niezależny odczyt: `host.lua` 89621→89626 B, `logic.lua`
+86451→86190 B, `transport.lua` 10258→11514 B, `ui.lua` 114363→114297 B, `wire.lua` 54272→55181 B); aktualizacja
+`docs/PRODUKCJA-MP.json` jest punktem formalnego zamknięcia. Rozjazd złotej nogi M2a dotyczy wyłącznie maszyny C57
+(fixture `wire2_machines.txt`, jedyna zmiana fixture względem MP-01: oczekiwanie `sparowany` zamiast `niesparowany`
+po `clickUnpair`): `vendor/rp/wire.js` pod pinem `4e5b391b034039473513fe7846cb977c922796648ee152412c88ec0d1391df7d`
+wykonuje `teardown()` już w `clickUnpair()`, podczas gdy norma Dargoth 4.2.2 (`wire.js` z HEAD `main`, linie 2276–2281)
+rozdziela przygotowanie ramki od lokalnego commitu i parowanie zachowuje do odebrania skrzyżowanego UNPAIR — dokładnie
+kontrakt opisany dla MP-02. Synchronizacja pinu vendora z nowym, jawnym pinem i testami adaptera jest zaplanowaną
+częścią zamknięcia MP-02; do tego czasu maszyny C57-zgodne oczekiwania fixture nie są weryfikowane przez złotą nogę,
+co pozostaje odnotowanym, odtwarzalnym ograniczeniem tego przebiegu.
+
+Wykonano wymagane kontrolne mutacje obu korekt, każda zgodnie z protokołem (baza RC=0, mutant wykryty z oczekiwanym
+podpisem, bajtowe przywrócenie, ponowna baza RC=0, zero błędów infrastruktury, zero mutantów przetrwałych):
+katalog paritetu — mutant `Nie wysłano usunięcie do` wykryty podpisem `paritet tekstow: 333/334`; piny linii —
+mutant `(1431, 1575, 1640)` wykryty podpisem `KeyError: 1431`. SHA-256 po przywróceniu:
+`test_teksty_parity.lua` = `eef3037bb2f9cc4dd5b10b6370ab6a0b1d1c95762feee8aa8062f20ba61f511c`,
+`test_lua_coverage_mp01.py` = `1193b95e0888801ce7fc8b643b7fef79d29d07482aa09e3aa58aed93d7a8869d`.
+
+Nie zmieniono kodu produktu ani norm, nie uruchamiano pełnych macierzy natywnych ani przeglądarkowych, nie
+zsynchronizowano jeszcze manifestu ani pinu vendora, nie utworzono commitu, wersji, tagu ani wydania. MP-02 pozostaje
+aktywny; kolejną spójną partią pozostaje tożsamość operacji, restart, epoki i późne zdarzenia z lokalnym RED przed
+każdą poprawką.
+
+
+## §152 — MP-02: tożsamość operacji, restart, epoki, późne zdarzenia (2026-11-30)
+
+Partia wykonana w całości lokalnie (workspace `publication-candidate-mp09`, red→green z dowodem lokalnym, bez CI jako
+środowiska dowodu). Zakres zgodny z zielonym światłem: tożsamość operacji przez pełny cykl życia (identyfikator,
+epoka, kontakt, nośnik, generacja postaci), restart i poprzednie epoki, późne zdarzenia / duplikaty / kolizje kluczy,
+zakaz korelacji błędu przez globalną „ostatnią wysyłkę” (_FIFO SendErrorTracker_ już zgodny z normą), sprzątanie
+runtime'u przy wyjściu i deinstalacji.
+
+Zmiany w kodzie produktu (3 pliki, norma: Dargoth 4.2.2 `@ 0e9633767e…` — `EchoTracker` generacyjny w `wire.js`,
+`registerPendingSend` / `ambiguousPendingSends` / `registerControlEcho` / `resetCharacterRuntime` w `index.ts`):
+
+- `src/arkszept/wire.lua` — `newEchoTracker` przepisany na kształt generacyjny normy: `pending` jako `id → { [operationId] → {meta, timer} }`,
+  `register(id, meta) → operationId` (meta kopiowana, nigdy nadpisywana; `nil` meta tolerowane jak `Object.assign({}, null)`),
+  `matchEcho(id, {payload, recipient, bearer}, isCurrent?)` — dokładnie jedno trafienie konsumuje wpis i odpala `onMatch`,
+  niejednoznaczność ani niezgodny probe niczego nie konsumują; `discard(id, operationId?)` selektywny, bez identyfikatora
+  tylko jednoznaczny bucket; `has`, `clear` bez zmian semantycznych. Callback `onDelivered` zastąpiony przez `onMatch`
+  (nazwa normy; `onDelivered` nie występuje już w źródłach produktu).
+- `src/arkszept/wire.lua` — `newTtlSet.add` zapisuje wpis także gdy `setTimeoutFn` zwróci `nil` (brak `tempTimer`
+  w środowisku): sentinel `true`, `has()` działa, `clear()` gasi tylko prawdziwe timery. Dotychczasowy zapis
+  `entries[id] = timer` z `nil` timerem usuwał wpis w locie, co złamałoby `ambiguousPendingSends` poza Mudletem.
+- `src/arkszept/logic.lua` — `ambiguousPendingSends` (TtlSet, TTL = `SEND_ECHO_TIMEOUT_MS`) i helper `registerPendingSend(key, record)`:
+  kolizja klucza lub klucz w zbiorze niejednoznaczności unieważnia OBIE korelacje (gasi oba timery, nie zostawia rekordu,
+  wpisuje klucz do zbioru, zwraca `false`) zamiast nadpisywać cudzy rekord; transport obu operacji biegnie dalej.
+  Literal `pendingSends[klucz] = record` istnieje wyłącznie w helperze — strzeżone testem strukturalnym (1 literal, 3 wywołania).
+- `src/arkszept/logic.lua` — `registerControlEcho(c, frame, msgId, meta, forceBearer?)` z pelnym identity operacji:
+  `payload = upper(armorPayload(frame, msgId)[1])`, `recipient =` celownik (szept) / dopełniacz (telepatia),
+  `bearer`, `epoch = M.epochOf(c)` (fp8), `characterGeneration`; zwraca `operationId`. Guard `controlEchoCurrent(meta)`:
+  ta sama generacja postaci + kontakt nadal na liście + ta sama epoka. `handleEcho` dopasowuje echo kontrolne
+  probe'em `{payload = upper, recipient, bearer}` z guardem, a ścieżkę `pendingSends` blokuje przy kluczu niejednoznacznym
+  (werbatim rp `index.ts:2070`). Wszystkie 9 miejsc rejestracji echa kontrolnego i 16 discardów przepięte
+  na `controlOperationId` (selektywny discard po błędzie gry / nieudanym transporcie); kliknięcia pair-ofer/pair-accept/
+  pair-reject rejestrują z `forceBearer = "szept"` (symetria z normą).
+- `src/arkszept/logic.lua` — licznik generacji postaci: `M.characterGeneration()` / `M.bumpCharacterGeneration()`;
+  `M.resetRuntime()` czyści w miejscu `pendingSends` (gaszenie timerów bez strzałów timeoutów), `ambiguousPendingSends`,
+  `controlEcho`, `noticedEchoes`, `sendErrors`, zeruje `lastSentRef/lastSentAt` i podbija generację
+  (werbatim `resetCharacterRuntime`, `index.ts:9287` — bez części UI/audio, które w porcie należą do innych modułów).
+- `src/arkszept/wiring.lua` — `onSysExitEvent` i `onSysUninstallPackage` sprzątają przez `logic.resetRuntime()`
+  (guard `if logic.resetRuntime then`); lokalne `sendErrors.clear()` zniknęło z wiringu całkowicie (strzeżone testem źródłowym).
+
+Zmiany w testach i fixture: nowy plik `tests/lua/test_operation_identity.lua` (10 grup: niejednoznaczność klucza AAA,
+selektywność po payloadzie, odrzut złego odbiorcy/nośnika, guard epoki, guard generacji postaci, selektywny discard
+przez `controlOperationId` przy błędzie gry, kolizja klucza pending, ponowna użyteczność klucza po TTL niejednoznaczności,
+`resetRuntime`, guardy źródłowe wiringu). Bezpośredni test trackera w `test_wire.lua` przepisany na semantykę
+generacyjną (współistnienie operacji, bare discard, selektywność, brak resurrection ze starego callbacka, probe mismatch).
+Fixture `wire_machines.txt` (EchoTracker): rejestracja i matchEcho z argumentami `payload`/`recipient`/`bearer` —
+nowy port dopasowuje identity, stary vendor-pin ignoruje probe (matchEcho per-id), więc ta sama fixture przechodzi
+na obu nogach do synchronizacji pinu. `test_pending_sends.lua`: guard `t_set_only_keyed_args` na nowy kontrakt
+(1 przypisanie `= record` w helperze, 3 wywołania `registerPendingSend(`). `test_logic_zz_boundaries.lua`: bootstrap
+modułów jak w `test_wire.lua` (kliki rejestrują echo przez `armorPayload` → `base32`), stub `seal` zwraca ramkę-bajty
+zamiast stringa, scenariusz „wpis-zombie” przepisany na semantykę kolizji, upvalue `onMatch` zamiast nieistniejącego
+`onDelivered`. `test_reject.lua`: bootstrap scalający (`_G.arkszept` nie jest nadpisywany), `controlEcho.clear()`
+przy starcie niezależnych scenariuszy błędów (tracker generacyjny akumuluje operacje zamiast nadpisywać).
+`test_reactions.lua`: scalający zapis `_G.arkszept`. `test_wiring_zz_boundaries.lua`: licznik `resetRuntimeCalls`
+zamiast `sendErrorsCleared`. `test_protocol.lua`: nazwa `registerControlEcho` usunięta z listy T1 — należy do obecnej
+normy rp (zakaz dotyczył dawnej maszynerii ACK). `test_lua_coverage_mp01.py`: piny linii `1429/1590/1655/1256` →
+`1535/1696/1761/1360` (te same cztery konstrukty, przesunięte o wstawki tej partii).
+
+RED (stary kod, nowe testy): `lua5.1 tests/lua/run.lua` → 65 passed, 4 failed — `test_logic_zz_boundaries`
+(`brak upvalue onMatch`), `test_operation_identity` (`hide ~= keep-foreign`), `test_pending_sends`
+(`pendingSends[klucz] = { x2`), `test_wire` (`wspolistniejace operacje … nie gasic timerow`). W ślad RED wykryto
+i naprawiono dwa defekty własnych nowych testów przed fazą zieloną: brak bootstrapu modułów w pliku nowym
+(gaśnięcie w `xpcall` bez handlera + global `arkszept`) oraz zbyt słaby pattern guarda wiringu (`.-end` zatrzymywał
+się na pierwszym wewnętrznym `end`).
+
+GREEN (po implementacji i korektach testów): `lua5.1 tests/lua/run.lua` 69/69, fixture 250/250 w 9 plikach
+(w tym złota noga fixture na porcie), `luac -p` na trzech zmienionych źródłach czyste, Node 24: 2 czerwone pozycje
+dokładnie jak na wejściu partii (manifest SHA-256 — rozjazd to m.in. te trzy pliki produkcyjne; złota noga M2a — C57
+vs pin vendora), `sas_e2e` zielone przy `LUA_BIN` wskazującym na Lua 5.1, Python: 88 zaliczonych + 1 planowane
+pominięcie + 1 znany błąd manifestu. Higiena, XML, metadane 1.3.1 — zielone. Stan czerwonych pozycji nie zmienił
+się względem wejścia; wszystkie należą do zaplanowanego zamknięcia MP-02 (manifest, pin vendora z testami adaptera).
+
+Kontrolne mutacje (5/5 wykrytych, każda: baza RC=0 → mutant czerwony z podpisem → bajtowe przywrócenie → baza RC=0):
+(1) `wire.lua` `#hits ~= 1` → `== 0`: podpis `hide ~= keep-foreign` (niejednoznaczność konsumuje);
+(2) `logic.lua` gałąź kolizji w `registerPendingSend` wyłączona: podpis `kolizja nie zostawia rekordu … table ~= nil`;
+(3) `logic.lua` guard `not ambiguousPendingSends.has(pKey)` usunięty z `handleEcho`: podpis `hide ~= keep-foreign`
+(wykrywalny dopiero po wzmocnieniu testu kolizji wpisem pod niejednoznacznym kluczem — pierwsza wersja testu
+pomijała tę gałąź); (4) `logic.lua` guard generacji w `controlEchoCurrent` wyłączony: podpis
+`echo z poprzedniej generacji … hide ~= keep-foreign`; (5) `wiring.lua` powrót do `sendErrors.clear()`:
+podpis guarda źródłowego `onSysExitEvent`. Przywrócenia bajtowe zweryfikowane `diff` względem kopii roboczych.
+
+SHA-256 po przywróceniu: `wire.lua` = `8fc7baffd7d8941ea0d1b7ba8527c983c060c894d571e587dbb26e7746130124`,
+`logic.lua` = `f039f6d97a4328117ac0d317bf835ade73247413820fa618ece1d250d036db92`,
+`wiring.lua` = `cc600b8b23c2ddf137cbb75bdc2279c6593b26190155cfaf2c02377d0c2439d8`,
+`test_operation_identity.lua` = `ef4b6ee00c5f2d76e3794ef71d360b450dda26fde0690820332d03b0601b2efe`.
+
+Nie utworzono commitu, wersji, tagu ani wydania. Nie zsynchronizowano manifestu ani pinu vendora (osobne, zaplanowane
+punkty zamknięcia MP-02). MP-02 pozostaje aktywny; kolejny krok wg §12 handoffu: manifest + synchronizacja pinu
+vendora z testami adaptera, pełny pomiar pokrycia (68 plików Lua, 250 fixture, 3 pliki trafione), aktualizacja
+planu/manifestu i commit zbiorczy partii.
+
+
+## §153 — MP-02: pełne pokrycie 100% × 3 metryki × 69 plików Lua (2026-11-30)
+
+Partia wykonana w całości lokalnie (workspace `publication-candidate-mp09`, red→green z dowodem lokalnym, bez CI jako
+środowiska dowodu). Zakres: domknięcie ostatnich braków pokrycia MP-02 wykazanych przez pomiar `coverage-mp02-close-2`
+(21 linii + 78 wyników gałęzi wyłącznie w `src/arkszept/logic.lua`), restrukturyzacja produktu tam, gdzie wynik
+był nieosiągalny z niezmiennika (§149), aktualizacja manifestu i pinów testowych analizatora, a na końcu autorytatywny
+pełny pomiar z wynikiem 100%/100%/100% dla wszystkich 69 plików Lua oraz 4 kontrolne mutacje zmian produktu.
+
+Zmiany w kodzie produktu (3 pliki, wszystkie minimalne i komentowane §149):
+
+- `src/arkszept/wire.lua` — skan bucketów w `matchEcho` przepisany z `pairs` na `next`-index (`while operationId ~= nil`),
+  co eliminuje nieosiągalny wynik pętli i zbędny guard `if not entry`; `remove()` kasuje wpis w płaskiej mapie
+  `timers[id .. "|" .. operationId]`; `register()` dopisuje timer do tej mapy; `clear()` gasi timery z mapy zamiast
+  skanować buckety; `has()` używa `next(bucket)`; `discard()` liczy przez `next`-index. Semantyka generacyjna
+  z §152 bez zmian.
+- `src/arkszept/transport.lua` — guard pustej listy inline'owany (`if #lines == 0 then … end` tuż przed
+  `local totalLines = #lines`): alias `totalLines` liczony przed guardem łamał dowód analizatora na niepustość
+  `ipairs(lines)` i wymuszał nieosiągalny wynik „zero" (komentarz w źródle).
+- `src/arkszept/logic.lua` — pomocnik `mcWalkLegs(legs, visit)` (while/index) zastąpił trzy pętle `ipairs` po listach
+  nóg niepustych z definicji (agregacja `sendMulticast` ×2 oraz VoS): pętla `for` miałaby nieosiągalny wynik „zero",
+  warunek `while legs[i + 1] ~= nil` ma oba wyniki osiągalne bez zmian w analizatorze.
+
+Zmiany w testach (wszystkie w `tests/lua/test_logic_zz_boundaries.lua` poza zaznaczonymi):
+
+- Partia T1–T11 domykająca 21 linii + 78 wyników: kliki parowania (flaga `sentRef.failed` przez `f.onSend` na 5.
+  argumencie stubu, `clearIncomingOffer → false/{ok=false}`, `printGame = nil`, `prepared → nil/{ok=true}` bez ramki,
+  `removePairingLocally → nil`, nosnik telepatii przez bezpośrednią upvalue `registerControlEcho` — 2400-bajtowa ramka
+  dla guardu szerokości, CHUNK_SIZE wynosi 3736 znaków base32), `controlEchoCurrent` bez nazki i z nieznanym kontaktem,
+  `mcFailureStatus` przez upvalue (częściowa bez powodu, zwykła z powodem, pending, puste wejścia), del-leg restore
+  z `host.history = nil` i `entryIndex = "zly"`, `handleSendError` (`totalLines = nil`, `transportComplete = true`
+  z nieznanym `errKind` → `MC_ERROR_REASONS.generic`, zwykły wpis częściowy), WIPE (flaga failed bez czyszczenia,
+  sukces bez hooka `onVosPurgeContact`), `sendText` (timeout własny/cudzy/pusty, `discardPending` na cudzym i pustym
+  wpisie, failed + partial i failed bez partial — kluczowy idioma: `f.sendResult` czytany PRZED `f.onSend`, więc
+  podmiana wyniku musi nastąpić w `onSend` poprzedniej wywołania), multicast (finalna agregacja: pełny sukces z TTL,
+  mieszany wynik z nogą pending i częściową → „Niepełny wynik", nogi plain z flagą failed i z `sendConscious → false`,
+  cztery scenariusze `sendMulticastLeg`: failed z `advance` i bez, partial z powodem, `reason = nil` → „błąd wysyłki",
+  timeout z cudzym timerem, `discardPending` na pustym wpisie, failed z istniejącym powodem nogi),
+  `mcDeleteLeg`/`mcDelLegSent` (pusta historia hosta, flaga failed bez skutków, `counter = nil`, host spoza rejestru
+  kontaktów — jedyny przypadek, w którym skan po fakcie widzi wpis i zamyka `if item == entry then` TRUE),
+  `sendImage` (sukces z TTL → `expiresAt`, flaga failed → noga `pending` i domyślny powód w tailu).
+- Rozszerzenia w istniejących testach: `test_wire.lua` (clear gasi oba timery z płaskiej mapy, sentinel TtlSet),
+  `test_transport.lua` (częściowy błąd gry), `test_wiring_zz_boundaries.lua` (brak API resetu przy wyjściu bezpieczny),
+  `test_host_zz_boundaries.lua` (status „wyslano-czesciowo”), `test_ui_zz_branch_boundaries.lua` (widoczny kontakt
+  nie liczy niewidzianych).
+- `tests/test_lua_coverage_mp01.py` — piny przesunięte na nową rzeczywistość: pętle `1535/1696/1761` zastąpione
+  pinem spaceru `mcWalkLegs` (linia 861, wyniki `["true","false"]` + asercje `assertNotIn` na starych liniach)
+  oraz `1360` → `1371` dla warunku `while true`.
+
+RED dowodzony pomiarem: `coverage-mp02-close-2` wykazał 8306/8327 linii, 8391/8469 gałęzi (99.08%), funkcje 100% —
+to był stan „czerwony" tych konstruktów. Iteracja pośrednia `coverage-mp02-close-3` (rc=0, zielone testy) wykazała
+jeszcze 5 wyników: 901 TRUE (hook `onMulticastChanged` nieustawiony przy odnalezionym hoście), 1493 FALSE+SC
+(`discardPending` nogi z pustym wpisem), 1499 SC (`leg.reason or "nie wysłano"` z istniejącym powodem na flagi
+failed), 2009 TRUE (`if item == entry` po `completed` — osiągalne tylko gdy `mcDelLegSent` nie może posprzątać:
+host spoza rejestru). Diagnoza liczników trafień (agregacja `artifacts/hits/*.json` per site id) potwierdziła każdy
+brak; tryb `focus` na `test_logic_zz_boundaries` zweryfikował 5/5 uzupełnień przed pełnym pomiarem; naprawy własnych
+testów wykryte po drodze: kontakt wypadnięty z `f.logic.contacts` (sekcja pair nadpisuje rejestr), kolejność
+`f.sendResult` przed `f.onSend`, `msgId` musi mieć dokładnie 3 znaki.
+
+GREEN autorytatywny (`coverage-mp02-close-4`, rc=0, `status: ok`, `complete: true`):
+linie **8332/8332 (100.00%)**, funkcje **1010/1010 (100.00%)**, gałęzie **8465/8465 (100.00%)**; plików z pełnym
+pokryciem **35/35**; 69 plików Lua, 250 fixture w 9 plikach, 3 pliki trafień, `luaFailed: 0`, `sasPassed: 1`.
+SHA-256 dowodu: `measuredHitsSha256 = 35deccfd27a063cd960e983e238fc9a45e7cbeeed5c0537b2d330ab44e7f2eed`,
+`rawReportSha256 = c60d5a0c8acb88f889f36b5973df6f13a8388d15ce4d6de8af427d46ba4b5a07`,
+`staticSha256 = 20642e75295ced942535c2a8c3fd44ba0a0a60e74e986443bb849cf6b4d8fa1c`. Przed pomiarem: suite Lua
+69/69, bramka Python 90/90 (1 planowane pominięcie), `luac -p` czyste.
+
+Kontrolne mutacje (4/4 wykryte, każda: baza RC=0 → mutant czerwony z podpisem → przywrócenie bajtowe
+zweryfikowane sha256 → baza RC=0):
+(1) `wire.lua` — wycięcie rejestracji w płaskiej mapie timerów: podpis `clear gasci oba timery z plaskiej mapy`
+(`test_wire.lua:1352`); (2) `logic.lua` — `mcWalkLegs` odwiedza `legs[i + 1]`: podpis `attempt to index local
+'leg'/'legItem' (a nil value)` w czterech plikach, w tym `test_logic_zz_boundaries.lua:2680`; (3a) `transport.lua` —
+inwersja guarda `#lines == 0` → `~= 0`: podpis `sendText ok: Brak linii do wysłania` (`test_b5.lua:216`) i trzy
+kolejne; (3b) `transport.lua` — guard wyłączony (`if false then`): podpis `pusta zbroja jest bledem lokalnym bez
+wysylki` (`test_transport.lua:437`).
+
+Synchronizacja pinu vendora (zaplanowany punkt zamknięcia MP-02 z §151): `vendor/rp/wire.js` przypięto
+do bazy 4.2.2 (`0e9633767e86`, norma Dargoth) z jedną jawnie dokumentowaną deltą — fabryka `makeKeygen2`
+trzyma wodospad CSPRNG -> pula entropii -> odmowa, tak jak port (Mudlet bez `/dev/urandom` nie ma innego
+CSPRNG; norma 4.2.2 wymaga wyłącznie CSPRNG; usunięcie wodospadu to zakres MP-03). Dzięki temu złota noga M2a
+ponownie weryfikuje maszynę C57 (rozdział `clickUnpair`/`teardown` zgodnie z normą) zamiast pomijać jej
+oczekiwania. `scripts/sync_pin.py --write` zregenerował `vendor/rp/PIN`; read-only strażnik zwraca `PIN OK:
+5 plików zgodnych`. Nowy `tests/node/vendor_adapter.test.mjs` (2 testy) dopina deltę: podmiana `wire.js`
+na czyste 4.2.2 musi tu paść (brak `clearWhere`/rotacji puli A7/`onMatch` albo obecność twardego błędu
+`CSPRNG niedostepny` w keygenie) i wymusić świadomą aktualizację adaptera. Osobno w tej samej partii
+`tests/lua/test_vos_send.lua` dostosowano do semantyki wyników MP-02: nogi VoS domykają się po wyniku
+transportu (status `wyslano` zamiast oczekiwania na echo), cooldown startuje po wysłanej nodze, a echo
+pozostaje neutralne dla statusu (regresja `delivered` wypadła z asercji).
+
+SHA-256 po przywróceniu: `wire.lua` = `fbde86e831fecb83422b9682e1717fca1bbdcbd8951e20f1495332827884e76d`,
+`transport.lua` = `08eab515971e9263a2b46f14d5cf79ee34797968e3660b36c84a67f1ec3f60b7`,
+`logic.lua` = `5be5acde46addfb740e81a3fcd2bf22aad72bb6b5222cc47609b6433bf41217d` (91473 B),
+`docs/PRODUKCJA-MP.json` = `4a040d54b8f58af1174491ac0e954f5b2696940ff0adca04cda75bf3c85bf99a`,
+`tests/test_lua_coverage_mp01.py` = `6b7a4b5db63bd4bb1ee766c4155066d76d54a740048a375f5d9d4a460eac6be0`,
+`tests/lua/test_logic_zz_boundaries.lua` = `c5c2aee5a8560062a8bffefc59f0de4ccf61376a455049ab8f991578a11cc9f1`,
+`vendor/rp/wire.js` = `490e99600099b9acb1d37bac2e686fd1a323febfc6d9e0d431b0c8cbd8aaf811`,
+`vendor/rp/PIN` = `80db13363d78a5374b78bd4402ae7e1775a582811525c61c2cd5379c31b91803`,
+`tests/node/vendor_adapter.test.mjs` = `2870c1c476eca8276e2c7f9264d6c46b56e229171b7b2e24e52f65893ff75a16`,
+`scripts/sync_pin.py` = `416122bcdac4b62f6d2f8bcbc7450083b100df09b1fa21905aebc05dd2f3ee62`,
+`tests/lua/test_vos_send.lua` = `c716390c3da1d5e3f8b8e6b5fa6f5344957ce10f90a62b057df02b15227feb6f`.
+
+Nie utworzono commitu, wersji, tagu ani wydania. Pokrycie MP-02 osiągnęło 100% na wszystkich trzech metrykach;
+kolejne kroki zamknięcia MP-02 wg §12 handoffu: commit zbiorczy C1 partii przez Git Data API z readbackiem
+i zielonym CI (bez wydania), synchronizacja mirroru centralnego z testami adaptera (2×3/3+5/5) i commit H1,
+następnie C2 (PLAN-FALE bez MP-02, `plan_mp` stages [3..9], piny mirror→C1 i testy→H1). Mutacje kontrolne
+dla partii pinu vendora wykonuje się przy jej zamknięciu.

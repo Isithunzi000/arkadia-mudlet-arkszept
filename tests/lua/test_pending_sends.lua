@@ -59,27 +59,26 @@ local function t_pendingkey_helper_exists()
 end
 
 local function t_set_only_keyed_args()
-  -- adaptacja (M4-D6): rp liczy pendingSends.set( == 2 w index.ts
-  -- (sendText + sendMulticastLeg). Port dzieli monolit: wysyłka żyje w
-  -- logic.lua; sendMulticastLeg dochodzi w M6, więc pin = 1 set
-  -- (sendText) + zakaz klucza gołym msgId.
-  -- tylko set tworzy rekord (literal tabeli); czyszczenia "= nil"
-  -- (handleEcho, timeout) nie sa setami — jak w rp (licznik .set()
-  -- nie lapie .delete())
-  local n = 0
-  -- klucz zmiennej (pKey/legKey) — jak w rp: licznik .set() nie zalezy
-  -- od nazwy zmiennej klucza
-  for _ in string.gmatch(SRC.logic, "pendingSends%[[%w_]+%]%s*=%s*%{") do n = n + 1 end
-  -- M6a: sendMulticastLeg dolozyl drugi set (rp liczy .set() == 2:
-  -- sendText + sendMulticastLeg, index.ts); M7a: trzeci set —
-  -- sendImage (pending obrazu, cooldown dopiero za echem F-7)
-  assert(n == 3, "pendingSends[klucz] = { x" .. n .. ", oczekiwano 3 (sendText + sendMulticastLeg + sendImage)")
+  -- MP-02 (tożsamość operacji): rejestracja wyłącznie przez helper
+  -- registerPendingSend — jak w rp: helper przy kolizji klucza
+  -- unieważnia OBa rekordy i wpisuje klucz do ambiguousPendingSends.
+  -- Literal tabeli (pendingSends[klucz] = { ... }) istnieje więc
+  -- wyłącznie w ciele helpera; call-sity liczymy jak w rp (.set()).
+  local sets = 0
+  for _ in string.gmatch(SRC.logic, "pendingSends%[[%w_]+%]%s*=%s*record") do sets = sets + 1 end
+  assert(sets == 1, "pendingSends[klucz] = record x" .. sets ..
+    ", oczekiwano 1 (przypisanie tylko w helperze registerPendingSend)")
+  local regs = 0
+  for _ in string.gmatch(SRC.logic, "registerPendingSend%(") do regs = regs + 1 end
+  -- definicja helpera + sendText + sendMulticastLeg = 3
+  assert(regs == 3, "registerPendingSend( x" .. regs ..
+    ", oczekiwano 3 (def + sendText + sendMulticastLeg)")
   local bare = string.find(SRC.logic, "pendingSends[msgId", 1, true)
   assert(not bare, "pendingSends[msgId ...] - klucz bez kontaktu")
   local uses = 0
   for _ in string.gmatch(SRC.logic, "pendingKey%(") do uses = uses + 1 end
-  -- rp: definicja + resolvePendingKey + 2 sety = 4; port M6a: 2 sety
-  -- (sendText + sendMulticastLeg) -> spodziewane 4
+  -- definicja + resolvePendingKey + klucz w sendText + klucz w
+  -- sendMulticastLeg (>= 4); helper dostaje gotowy klucz
   assert(uses >= 4, "pendingKey( x" .. uses .. ", oczekiwano >= 4")
 end
 
@@ -160,10 +159,10 @@ local function t_handle_send_error_ma_statusy_ctrl()
   local i = string.find(SRC.logic, "local CTRL_ERROR_MSGS", 1, true)
   assert(i, "brak CTRL_ERROR_MSGS")
   local decl = string.sub(SRC.logic, i, i + 500)
-  -- dg 4.0.15 (index.ts:1849-1856): wariant z " do " (M12c-1 sync)
-  assertIn("Niedoręczono usunięcie do ", decl, "CTRL_ERROR_MSGS")
-  assertIn("Niedoręczono wyczyszczenie do ", decl, "CTRL_ERROR_MSGS")
-  assertIn("Niedoręczono usunięcie parowania do ", decl, "CTRL_ERROR_MSGS")
+  assertIn("Nie wysłano usunięcia do ", decl, "CTRL_ERROR_MSGS")
+  assertIn("Nie wysłano wyczyszczenia do ", decl, "CTRL_ERROR_MSGS")
+  assertIn("Nie wysłano usunięcia parowania do ", decl, "CTRL_ERROR_MSGS")
+  assertIn("Nie wysłano żądania naprawy do ", decl, "CTRL_ERROR_MSGS")
   assertIn("if ctrl and CTRL_ERROR_MSGS[ctrl] then", SRC.logic,
     "handleSendError")
 end
@@ -180,16 +179,13 @@ local function t_delete_1of1_usuwany_po_transporcie()
 end
 
 local function t_control_echo_del_nie_kasuje_ponownie()
-  -- Wpis znika po transporcie. Echo jest wyłącznie techniczną korelacją
-  -- i nie może ponownie usunąć wpisu przywróconego po błędzie DELETE.
-  local i = string.find(SRC.logic, 'kind == "del"', 1, true)
-  assert(i, "brak gałęzi kind del")
-  local frag = string.sub(SRC.logic, i, i + 400)
-  assertNotIn("removeEntry(host, meta.entry)", frag, "onDelivered kind del")
-  local i2 = string.find(SRC.logic, "(brak potwierdzenia z serwera)", 1, true)
-  assert(i2, "brak tekstu timeoutu del")
-  local frag2 = string.sub(SRC.logic, i2, i2 + 200)
-  assertIn("resolve(false)", frag2, "onTimeout kind del")
+  -- Wpis znika po transporcie. Rejestr echa nie przechowuje callbacku
+  -- semantycznego, a timeout nie przywraca ani nie usuwa historii.
+  local body = fnBody(SRC.logic, "doDeleteRemote")
+  assertIn('kind = "del"', body, "techniczny rejestr echa DELETE")
+  assertNotIn('kind == "del"', SRC.logic, "brak semantycznej gałęzi echa DELETE")
+  assertNotIn("(brak potwierdzenia z serwera)", SRC.logic,
+    "brak semantycznego timeoutu kontrolnego")
 end
 
 return function()

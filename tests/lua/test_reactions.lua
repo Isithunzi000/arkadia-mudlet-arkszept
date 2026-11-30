@@ -130,26 +130,29 @@ end
 
 local function t_c2_mcdelete()
   for _, s in ipairs({ "function M.mcDeleteLeg", "function M.mcDeleteAll",
-                       "function M.mcDelLegDelivered" }) do
+                       "function M.mcDelLegSent" }) do
     assertIn(s, SRC.logic, "C2 (logika)")
   end
   local leg = fnBody(SRC.logic, "M.mcDeleteLeg")
   assertIn("mc-del-leg", leg, "mcDeleteLeg (rejestr echa)")
   assertIn("buildDeleteInner", leg, "mcDeleteLeg (ramka DELETE)")
   assertIn("gateForms", leg, "mcDeleteLeg (bramka form)")
+  assertIn("mcDelLegSent", leg, "mcDeleteLeg (wynik po transporcie)")
   -- kolejka szeregowa jak wysylka: noga N+1 po rozstrzygnieciu nogi N
   local all = fnBody(SRC.logic, "M.mcDeleteAll")
   assertIn("mcDeleteLeg", all, "mcDeleteAll (petla po nogach)")
-  assertIn("delivered", all, "mcDeleteAll (tylko dostarczone nogi)")
+  assertIn('l.status == "wyslano"', all, "mcDeleteAll (tylko wyslane nogi)")
   assertIn("not l.deleted", all, "mcDeleteAll (pomijaj usuniete)")
-  local del = fnBody(SRC.logic, "M.mcDelLegDelivered")
-  assertIn("leg.deleted = true", del, "mcDelLegDelivered (oznaczenie)")
-  assertIn("removeEntry", del, "mcDelLegDelivered (wpis znika gdy wszystkie)")
-  -- echo kontrolne mc-del-leg oznacza noge (controlEcho onDelivered)
+  local del = fnBody(SRC.logic, "M.mcDelLegSent")
+  assertIn("leg.deleted = true", del, "mcDelLegSent (oznaczenie)")
+  assertIn("removeEntry", del, "mcDelLegSent (wpis znika gdy wszystkie)")
+  assertIn('l.status ~= "nie-wyslano"', del, "mcDelLegSent (niewyslana nie blokuje)")
+  -- echo kontrolne mc-del-leg jest wylacznie techniczna korelacja
   local i = assert(string.find(SRC.logic, '"mc-del-leg"', 1, true),
     "brak galezi mc-del-leg w controlEcho")
   local frag = string.sub(SRC.logic, i, i + 400)
-  assertIn("mcDelLegDelivered", frag, "controlEcho delivered nie oznacza nogi")
+  assertNotIn("mcDelLegSent", frag, "controlEcho delivered nie moze oznaczac nogi")
+  assertNotIn("mcDelLegDelivered", SRC.logic, "stary model DELETE po echu")
   -- UI: przycisk w potwierdzeniu usuwania wpisu grupowego
   assertIn("Usuń u wszystkich odbiorców", SRC.ui, "C2 (przycisk)")
   assertIn('data-event="del-all"', SRC.ui, "C2 (event)")
@@ -191,12 +194,14 @@ local function loadLogic()
             payload = msgId .. ":" .. tostring(#sent),
           })
         end
-        return { ok = true }
+        return { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
       end,
       send = function() return { ok = true } end,
     }
   end
-  _G.arkszept = { utf8 = require("arkszept.utf8") }
+  -- scalaj, nie nadpisuj: inne pliki testowe moga juz miec crypto/base32
+  _G.arkszept = _G.arkszept or {}
+  _G.arkszept.utf8 = require("arkszept.utf8")
   logic = assert(loadfile("src/arkszept/logic.lua"))()
   return logic
 end
@@ -246,8 +251,8 @@ local function t_reaction_incoming_1na1_i_noga()
   assert(#peer.history[1].reactions == 1, "reactionIncoming: brak wpisu cicho")
   -- C3: multicast — lookup trafia w NOGE (counter+epoch per noga)
   local host = mkContact("Host")
-  host.history[1] = { dir = "out", text = "x", status = "delivered",
-    recipients = { { name = "Peer", status = "delivered", counter = 7,
+  host.history[1] = { dir = "out", text = "x", status = "wyslano",
+    recipients = { { name = "Peer", status = "wyslano", counter = 7,
                      epoch = "ab" } } }
   lg.contacts = { host, peer }
   lg.reactionIncoming(peer, 1, 7)
@@ -352,15 +357,15 @@ local function t_blad_transportu_trafia_do_najstarszej_wysylki()
   local first = lg.sendText(peer, "pierwsza")
   local second = lg.sendText(peer, "druga")
   assert(first and first.ok and second and second.ok, "fixture: dwie wysylki")
-  assert(first.entry.status == "pending" and second.entry.status == "pending",
-    "fixture: obie wiadomosci oczekuja")
+  assert(first.entry.status == "wyslano" and second.entry.status == "wyslano",
+    "fixture: obie wiadomosci maja wynik po transporcie")
   -- Pierwsza ramka zostala utracona. Pozniejszy blad bez adresata musi
   -- rozstrzygnac najstarsza komende tego samego nosnika, nie ostatnia.
   assert(lg.handleSendError("generic", "szept") == true, "blad przypisany")
-  assert(first.entry.status == "failed",
-    "blad musi oznaczyc pierwsza, najstarsza oczekujaca wiadomosc")
-  assert(second.entry.status == "pending",
-    "pozniejsza wiadomosc nie moze zostac oznaczona jako nieudana")
+  assert(first.entry.status == "nie-wyslano",
+    "blad musi oznaczyc pierwsza, najstarsza komende")
+  assert(second.entry.status == "wyslano",
+    "pozniejsza wiadomosc nie moze zostac oznaczona jako niewyslana")
   assert(#peer.history == 3 and peer.history[3].kind == "error",
     "komunikat bledu musi trafic do historii wlasciwego kontaktu")
 end
@@ -411,28 +416,22 @@ local function t_mcdelete_c2_szeregowo()
   local host = mkContact("Host")
   local a, b = mkContact("Ala"), mkContact("Bob")
   lg.contacts = { host, a, b }
-  host.history[1] = { dir = "out", text = "x", status = "delivered",
+  host.history[1] = { dir = "out", text = "x", status = "wyslano",
     recipients = {
-      { name = "Ala", status = "delivered", counter = 1, epoch = "ab" },
-      { name = "Bob", status = "delivered", counter = 2, epoch = "ab" },
-      { name = "Cel", status = "failed", reason = "zła forma" },
+      { name = "Ala", status = "wyslano", counter = 1, epoch = "ab" },
+      { name = "Bob", status = "wyslano", counter = 2, epoch = "ab" },
+      { name = "Cel", status = "nie-wyslano", reason = "zła forma" },
     } }
   local entry = host.history[1]
-  -- tylko 2 dostarczone nogi dostaja DELETE; failed pominieta
+  -- MP-02: transport domyka kolejne nogi; niewyslana jest pomijana.
   lg.mcDeleteAll(host, entry)
-  assert(#sent == 1, "C2: jedna noga w locie (szeregowo), jest " .. #sent)
-  assert(sent[1].name == "Ala", "C2: pierwsza noga = Ala")
-  -- echo DELETE nogi 1 -> noga oznaczona, wpis zostaje (noga 2 nieusunieta)
-  local wire = require("arkszept.wire")
-  local msgId = wire.msgIdFromCounter(42)
-  local r = lg.handleEcho("Ala", wire.MARKER2 .. msgId, nil)
-  assert(r == "hide", "C2: echo kontrolne schowane")
-  assert(entry.recipients[1].deleted == true, "C2: noga 1 oznaczona po echcie")
-  assert(#host.history == 1, "C2: wpis zostaje dopoki wszystkie dostarczone usuniete")
-  -- echo DELETE nogi 2 -> wpis znika lokalnie
-  r = lg.handleEcho("Bob", wire.MARKER2 .. msgId, nil)
-  assert(r == "hide", "C2: echo nogi 2 schowane")
-  assert(#host.history == 0, "C2: wpis grupowy znika gdy wszystkie nogi usuniete")
+  assert(#sent == 2, "C2: DELETE dwoch wyslanych nog, jest " .. #sent)
+  assert(sent[1].name == "Ala" and sent[2].name == "Bob",
+    "C2: kolejnosc nog pozostaje deterministyczna")
+  assert(entry.recipients[1].deleted == true
+    and entry.recipients[2].deleted == true,
+    "C2: wynik transportu oznacza obie nogi")
+  assert(#host.history == 0, "C2: wpis grupowy znika po domknieciu nog")
 end
 
 local function t_mcdelete_pomija_rozparowana_noge()
@@ -444,10 +443,10 @@ local function t_mcdelete_pomija_rozparowana_noge()
   inactive.machine.session.active = function() return false end
   active.machine.session.active = function() return true end
   lg.contacts = { host, inactive, active }
-  host.history[1] = { dir = "out", text = "grupa", status = "delivered",
+  host.history[1] = { dir = "out", text = "grupa", status = "wyslano",
     recipients = {
-      { name = inactive.name, status = "delivered", counter = 1, epoch = "ab" },
-      { name = active.name, status = "delivered", counter = 2, epoch = "ab" },
+      { name = inactive.name, status = "wyslano", counter = 1, epoch = "ab" },
+      { name = active.name, status = "wyslano", counter = 2, epoch = "ab" },
     } }
   local entry = host.history[1]
 
@@ -469,8 +468,8 @@ local function t_mcdelete_obsluguje_odmowy_operacji()
   local host = mkContact("Host")
   local peer = mkContact("Peer")
   lg.contacts = { host, peer }
-  local entry = { dir = "out", text = "grupa", status = "delivered" }
-  local leg = { name = peer.name, status = "delivered", counter = 1, epoch = "ab" }
+  local entry = { dir = "out", text = "grupa", status = "wyslano" }
+  local leg = { name = peer.name, status = "wyslano", counter = 1, epoch = "ab" }
   local seals = 0
   peer.machine.session.seal = function()
     seals = seals + 1
@@ -509,7 +508,9 @@ local function t_mcdelete_obsluguje_odmowy_operacji()
     return { ok = true, frame = { 9 } }
   end
   local transport = require("arkszept.transport")
-  transport.sendFrameLines = function() return { ok = false, reason = "transport" } end
+  transport.sendFrameLines = function()
+    return { ok = false, status = "nie-wyslano", sentLines = 0, totalLines = 1, reason = "transport" }
+  end
   result, completions = attempt()
   assert(result == false and #completions == 1 and completions[1] == false,
     "blad transportu DELETE konczy sie jedna odmowa")
@@ -539,7 +540,7 @@ local function t_delete_po_starszym_bledzie_zachowuje_usuniecie()
 
   assert(lg.handleSendError("generic", "szept") == true,
     "błąd przypisany do najstarszej wysyłki")
-  assert(first.entry.status == "failed",
+  assert(first.entry.status == "nie-wyslano",
     "błąd dotyczy starszej, utraconej wiadomości")
   for _, entry in ipairs(peer.history) do
     assert(entry ~= target.entry,
@@ -552,9 +553,9 @@ end
 local function t_blad_samego_delete_przywraca_wpis_na_miejsce()
   local lg = loadLogic()
   local peer = mkContact("Peer")
-  local before = { dir = "out", text = "przed", status = "delivered" }
-  local target = { counter = 7, dir = "out", text = "cel", status = "delivered" }
-  local after = { dir = "out", text = "po", status = "delivered" }
+  local before = { dir = "out", text = "przed", status = "wyslano" }
+  local target = { counter = 7, dir = "out", text = "cel", status = "wyslano" }
+  local after = { dir = "out", text = "po", status = "wyslano" }
   peer.history = { before, target, after }
   lg.contacts = { peer }
   local completions = {}
@@ -570,7 +571,7 @@ local function t_blad_samego_delete_przywraca_wpis_na_miejsce()
   assert(#peer.history == 3 and peer.history[1] == before
     and peer.history[2] == target and peer.history[3] == after,
     "błąd DELETE przywraca dokładnie jego wpis na pierwotnej pozycji")
-  assert(target.status == "delivered", "błąd DELETE nie zmienia statusu wiadomości")
+  assert(target.status == "wyslano", "błąd DELETE nie zmienia statusu wiadomości")
   assert(#completions == 1, "późny błąd nie kończy operacji drugi raz")
 end
 
@@ -606,13 +607,13 @@ local function t_pozne_echo_po_bledzie_nie_dopisuje_historii()
 
   local result = lg.sendText(peer, "późny błąd")
   assert(result and result.ok and result.entry, "fixture: wiadomość wysłana")
-  assert(#peer.history == 1 and result.entry.status == "pending",
-    "fixture: jedna oczekująca wiadomość")
+  assert(#peer.history == 1 and result.entry.status == "wyslano",
+    "fixture: jedna wiadomość z wynikiem transportu")
   local msgId = sent[1] and sent[1].msgId
   assert(msgId, "fixture: msgId wysłanej ramki")
 
   transport.handlers.sendError("generic", "telepatia")
-  assert(result.entry.status == "failed" and #peer.history == 2,
+  assert(result.entry.status == "nie-wyslano" and #peer.history == 2,
     "fixture: późny błąd rozstrzygnął bieżącą wysyłkę")
 
   local oldDeleteLine = _G.deleteLine
@@ -624,8 +625,8 @@ local function t_pozne_echo_po_bledzie_nie_dopisuje_historii()
   assert(deleted == 0, "rozpoznane echo po błędzie zostaje w oknie gry")
   assert(#peer.history == 2,
     "echo po błędzie nie może dopisać dodatkowej wiadomości do historii")
-  assert(result.entry.status == "failed",
-    "późne echo nie może zmienić nieudanej wysyłki na dostarczoną")
+  assert(result.entry.status == "nie-wyslano",
+    "późne echo nie może zmienić wyniku operacji")
 end
 
 return function()

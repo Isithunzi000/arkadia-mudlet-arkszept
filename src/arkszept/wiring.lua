@@ -937,8 +937,11 @@ function M.bootstrap()
 end
 
 -- sysExitEvent: snapshot kontaktow (M4-D2) i stop wszystkich procesow.
+-- Caly runtime korelacji/eha postaci gasnie przez logic.resetRuntime
+-- (rp resetCharacterRuntime): pendingSends, ambiguousPendingSends,
+-- controlEcho, noticedEchoes, sendErrors + nowa generacja postaci.
 local function onSysExitEvent()
-  if logic.sendErrors then logic.sendErrors.clear() end
+  if logic.resetRuntime then logic.resetRuntime() end
   storage.saveContacts(M.contacts)
   stopAudio("exit")
 end
@@ -949,7 +952,7 @@ end
 local function onSysUninstallPackage(event, name)
   if name == "arkszept" then stopAudio("uninstall") end
   if name == "arkszept" and transport.teardown then
-    if logic.sendErrors then logic.sendErrors.clear() end
+    if logic.resetRuntime then logic.resetRuntime() end
     transport.teardown()
     local okH, host = pcall(require, "arkszept.host")
     if okH and host and host.teardown then host.teardown() end

@@ -271,14 +271,14 @@ local function t_generated_media_and_channel(c)
   contains(ui.renderHistory(c), "arkszept-msg-image",
     "historia nadaje dymkowi obrazu wlasciwa klase")
 
-  assert(result.entry.counter ~= nil and result.entry.epoch == nil,
-    "fixture: obraz bez TTL ma licznik, ale nie ma epoki")
+  assert(result.entry.counter ~= nil and result.entry.epoch ~= nil,
+    "fixture: wspolna noga zapisuje licznik i epoke na obrazie")
   ui.onHistoryEvent(c, "msg-del", #c.history)
   html = ui.renderHistory(c)
   contains(html, 'data-event="del-local"',
-    "obraz bez epoki zachowuje usuwanie lokalne")
-  notContains(html, 'data-event="del-remote"',
-    "obraz bez epoki nie oferuje zdalnego usuwania")
+    "obraz z epoka zachowuje usuwanie lokalne")
+  contains(html, 'data-event="del-remote"',
+    "obraz z epoka oferuje zdalne usuwanie")
   ui.onHistoryEvent(c, "del-cancel", #c.history)
   assert(ui.viewState().delConfirmEntry == nil,
     "anulowanie zamyka potwierdzenie obrazu bez epoki")
@@ -305,8 +305,7 @@ end
 
 local function t_remote_delete(c)
   local entry, index = sendOwn(c, "Synthetic remote")
-  echoLast(c)
-  assert(entry.status == "delivered", "fixture: wpis do DELETE dostarczony")
+  assert(entry.status == "wyslano", "fixture: wpis do DELETE ma wynik transportu")
   ui.onHistoryEvent(c, "msg-del", index)
   contains(ui.renderHistory(c), 'data-event="del-remote"',
     "potwierdzenie oferuje zdalne usuniecie 1:1")
@@ -315,9 +314,6 @@ local function t_remote_delete(c)
     "del-remote uruchamia DELETE i usuwa lokalny wpis po transporcie")
   contains(ui.status.text, "Wysłano żądanie usunięcia do " .. c.name,
     "del-remote pokazuje status wyslania")
-  echoLast(c)
-  contains(ui.status.text, "Usunięto u rozmówcy — dostarczono do serwera",
-    "echo DELETE potwierdza zdalne usuniecie")
 end
 
 local function t_delete_with_encryption_disabled(c)
@@ -377,16 +373,12 @@ local function t_multicast_toggle_and_delete_all(host, beta)
     and entry.recipients[2].name == beta.name,
     "fixture: kolejnosc nog jest deterministyczna")
 
-  echoLast(host)
-  assert(entry.recipients[1].status == "delivered"
+  assert(entry.status == "wyslano"
+    and entry.recipients[1].status == "wyslano"
+    and entry.recipients[2].status == "wyslano"
     and entry.recipients[1].counter ~= nil
     and entry.recipients[2].counter ~= nil,
-    "fixture: echo pierwszej nogi uruchamia druga")
-  echoLast(beta)
-  assert(entry.status == "delivered"
-    and entry.recipients[1].status == "delivered"
-    and entry.recipients[2].status == "delivered",
-    "fixture: obie nogi sa dostarczone przez produkt")
+    "fixture: transport domknal obie nogi i zapisal ich liczniki")
   local reactionRowsEmpty = select(2, string.gsub(ui.renderHistory(host),
     'class="arkszept%-reactions"', ""))
   assert(reactionRowsEmpty == reactionRowsBefore,
@@ -416,19 +408,11 @@ local function t_multicast_toggle_and_delete_all(host, beta)
   ui.onHistoryEvent(host, "del-all", index)
   assert(ui.viewState().delConfirmEntry == nil,
     "del-all zamyka potwierdzenie")
-  assert(#stub.state().sends == sendsBefore + 1,
-    "del-all wysyla DELETE pierwszej dostarczonej nogi")
-  assert(entry.recipients[1].deleted == nil
-    and entry.recipients[2].deleted == nil and hasEntry(host, entry),
-    "del-all czeka na echo pierwszego DELETE")
-
-  echoLast(host)
+  assert(#stub.state().sends == sendsBefore + 2,
+    "del-all przetwarza DELETE obu wyslanych nog po transporcie")
   assert(entry.recipients[1].deleted == true
-    and entry.recipients[2].deleted == nil and hasEntry(host, entry),
-    "echo pierwszej nogi oznacza ja i uruchamia druga")
-  echoLast(beta)
-  assert(entry.recipients[2].deleted == true and not hasEntry(host, entry),
-    "echo ostatniej nogi usuwa caly wpis grupowy")
+    and entry.recipients[2].deleted == true and not hasEntry(host, entry),
+    "wynik transportu domyka obie nogi i usuwa caly wpis grupowy")
 end
 
 local function t_multicast_delete_guards(c, other)
@@ -442,14 +426,7 @@ local function t_multicast_delete_guards(c, other)
     and ((entry.recipients[1].name == c.name and entry.recipients[2].name == other.name)
       or (entry.recipients[1].name == other.name and entry.recipients[2].name == c.name)),
     "fixture: grupowy wpis graniczny ma wlasciwe dwie nogi")
-  if entry.recipients[1].name == c.name then
-    echoLast(c)
-    echoLast(other)
-  else
-    echoLast(other)
-    echoLast(c)
-  end
-  assert(entry.status == "delivered", "fixture: obie nogi graniczne dostarczone")
+  assert(entry.status == "wyslano", "fixture: obie nogi graniczne wyslane")
 
   ui.onHistoryEvent(c, "msg-del", index)
   ui.onEncryptCheckChange(c, false)

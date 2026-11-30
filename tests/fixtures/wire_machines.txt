@@ -153,17 +153,21 @@ want: 500
 fn: op.pushCapped
 arg.cap: 500
 
-# --- EchoTracker: echo = delivered, powtorka nie strzela ---
+# --- EchoTracker: echo = delivered tylko przy zgodnym identity
+# (payload, odbiorca, nosnik); powtorka nie strzela ---
+# Probe w metadanych i wywolaniu: nowy port (dg 4.2.2) dopasowuje
+# identity; stary vendor-pin ignoruje probe (matchEcho per-id), wiec
+# ta sama fixture przechodzi na obu nogach do synchronizacji pina.
 machine echotracker
 opt.timeoutMs: 5000
-> call register str:ABC kind=wipe contactName=Adam
+> call register str:ABC kind=wipe contactName=Adam payload=RAW recipient=ADAM bearer=szept
 expect state has str:ABC: true
-> call matchEcho str:ABC
+> call matchEcho str:ABC payload=RAW recipient=adam bearer=szept
 expect last: true
 expect log.delivered.count: 1
 expect log.delivered.0.kind: wipe
 expect log.delivered.0.contactName: Adam
-> call matchEcho str:ABC
+> call matchEcho str:ABC payload=RAW recipient=adam bearer=szept
 expect last: false
 expect state has str:ABC: false
 

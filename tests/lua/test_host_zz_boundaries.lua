@@ -473,6 +473,15 @@ end
 
 test("historia renderuje potwierdzenia, typy wpisow, reakcje i multicast", function()
   isolated(function()
+    local source = assert(io.open(HOST_SOURCE, "rb")):read("*a")
+    yes(string.find(source, 'l.status == "wyslano"', 1, true),
+      "natywny agregat rozpoznaje wynik wyslano")
+    yes(string.find(source, "✓ wysłano: ", 1, true),
+      "natywny agregat opisuje transport, nie odbior przez rozmowce")
+    yes(string.find(source, "— wysłano żądanie usunięcia", 1, true),
+      "natywna noga DELETE opisuje wyslane zadanie")
+    no(string.find(source, "dostarczono: ", 1, true),
+      "natywny agregat nie uzywa starego dostarczono")
     local logic = richLogic()
     local host, u = openedHost({ logic = logic })
     installModule("arkszept.wire", { REACTION_EMOJIS = { "👍", "❤" } })
@@ -481,7 +490,7 @@ test("historia renderuje potwierdzenia, typy wpisow, reakcje i multicast", funct
     u.activeContact, u.contacts = c, { c }
 
     local confirmed = { dir = "out", text = "do usuniecia", counter = 4,
-      epoch = 77, recipients = { { name = "Beta", status = "delivered" } } }
+      epoch = 77, recipients = { { name = "Beta", status = "wyslano" } } }
     c.history = { confirmed }
     u.view.delConfirmEntry = confirmed
     host.repaint()
@@ -518,10 +527,10 @@ test("historia renderuje potwierdzenia, typy wpisow, reakcje i multicast", funct
     local info = { dir = "info", kind = "info", text = "info" }
     local multicast = { dir = "out", text = "grupowa", mcExpanded = true,
       recipients = {
-        { name = "Beta", status = "delivered", plain = true,
+        { name = "Beta", status = "wyslano", plain = true,
           reactions = { { emoji = 1, from = "Beta" } } },
         { name = "Cel", status = "pending", deleted = true },
-        { name = "Dag", status = "failed", reason = "odrzucono" },
+        { name = "Dag", status = "nie-wyslano", reason = "odrzucono" },
       } }
     c.history = { image, system, success, failure, info, multicast }
     u.view.reactPickerFor = image
@@ -1584,9 +1593,10 @@ test("historia domyka negatywy sesji, reakcji i puste statusy", function()
 
     local statuses = {
       {},
-      { { name = "A", status = "delivered" } },
+      { { name = "A", status = "wyslano" } },
       { { name = "B", status = "pending" } },
-      { { name = "C", status = "failed" } },
+      { { name = "C", status = "nie-wyslano" } },
+      { { name = "D", status = "wyslano-czesciowo" } },
     }
     for _, recipients in ipairs(statuses) do
       local entry = { dir = "out", text = "grupa", recipients = recipients,
