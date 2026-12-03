@@ -7153,3 +7153,28 @@ Pokrycie instrumentowane: Lua 69/69, EXIT=0, linie 8341/8341 (100%), funkcje 101
 gałęzie 8473/8473 (100%), 35/35 plików; nowe gałęzie (wynik zapisu, strażnik UI)
 pokryte bezpośrednio nowymi testami. Zakres zmian względem C4: dokładnie 6 plików
 (storage, ui, manifest, dwa testy, ten dokument). Nie utworzono wersji, tagu ani wydania.
+
+## §158 — Zmiana definicji ukończenia: 100% wymagań jako jedyny próg (2026-12-03)
+
+Decyzja właściciela z 2026-12-03, zapisana w `docs/PLAN-FALE.md`: definicja 100%
+ukończenia zmieniona z pełnego pokrycia kodu (100% linii, funkcji i gałęzi wszystkich
+plików, macierz trzyproduktowa, mutacje wszystkich gałęzi, potrójne eksporty
+systemowe) na parytet wymagań z weryfikacją różnicową.
+
+Nowa definicja w skrócie: zamknięcie wszystkich wymagań z testem i dowodem RED→GREEN
+jest jedynym progiem gotowości do wydania; zachowanie każdego modułu portu weryfikuje
+złoty test różnicowy i fuzzing różnicowy względem przypiętej normy JS; rdzeń
+kryptograficzno-transportowy (składanie, kryptografia, persist, parowanie) zachowuje
+pełny standard wraz z mutacjami kontrolnymi; pełne pokrycie poza rdzeniem nie jest
+progiem — gałęzie krytyczne domykają testy wycelowane, braki uzasadnione w rejestrze
+wyjątków; macierz trzyproduktowa zastąpiona weryfikacją różnicową; smoke test GUI
+przed wydaniem; próby F9B i zasady wydania bez zmian.
+
+Ważność wsteczna: prace MP-00–MP-03/3 (C1–C5) zostały wykonane według wcześniejszej,
+ostrzejszej definicji i zachowują pełną ważność; poziom dowodu dla przyszłych zmian
+rdzeniowych nie obniża się.
+
+Zakres zmian: wyłącznie dokumentacja (`docs/PLAN-FALE.md` oraz ten wpis). Zero zmian
+kodu, testów, manifestów, `docs/PRODUKCJA-MP.json` i `docs/WYMAGANIA-MP.json`. Lokalne
+kontrole przed zapisem: higiena 0 problemów; zestawy Lua/Node/Python bez zmian
+względem C5 (brak modyfikacji kodu). Nie utworzono wersji, tagu ani wydania.

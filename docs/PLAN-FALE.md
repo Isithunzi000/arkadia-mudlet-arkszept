@@ -7,6 +7,9 @@ Git, dokumentacji wymagań i raportach weryfikacji.
 Zatwierdzenie: 2026-11-21, jedno jawne zatwierdzenie całego zakresu MP-00–MP-09.
 Rozszerzenie natywne zatwierdzone 2026-11-23.
 Szczegółowy plan osiągnięcia 100% zatwierdzony 2026-11-24.
+Definicja ukończenia zmieniona 2026-12-03: 100% wymagań jako jedyny próg,
+rdzeń kryptograficzno-transportowy na pełnym standardzie, weryfikacja
+różnicowa (złoty test i fuzzing) zamiast kampanii pokrycia kodu.
 
 ## 0. Aktualne środowisko natywne i kolejność wykonania
 
@@ -24,13 +27,12 @@ Szczegółowy plan osiągnięcia 100% zatwierdzony 2026-11-24.
    Nie omijają UI przez bezpośrednie wywołania logiki ani zapis stanu produktu.
    Każda partia ma osobny lokalny dowód RED przed implementacją, raport i osobny
    commit. Wykonany punkt jest usuwany z tej listy po spełnieniu wszystkich dowodów.
-   a. **Pokrycie.** Wykonać bazowy raport osobno dla linii, funkcji i
-      gałęzi. Uzupełnianie samych dowodów pokrycia wymaga kontroli pokrycia i
-      kontrolnej mutacji, nie udawania defektu produktu. Pełna końcowa macierz
-      następuje raz na kandydacie.
-6. Kolejność dalszej pracy: uruchomienie AppImage, runner natywny, bazowy raport
-   pokrycia per plik, pełniejsza współpraca trzech produktów i mediów, pozostałe
-   różnice produktu, scalone pokrycie systemów, końcowe macierze, próby F9B i wydanie.
+   a. **Pokrycie.** Raport pokrycia obowiązuje jako bramka wyłącznie dla rdzenia
+      kryptograficzno-transportowego (definicja ukończenia, pkt 4). Poza rdzeniem
+      pokrycie nie jest progiem; braki zachowania krytycznego domykają testy
+      wycelowane z dowodem RED→GREEN.
+6. Kolejność dalszej pracy: uruchomienie AppImage, runner natywny, weryfikacja
+   różnicowa modułów, pozostałe różnice produktu, smoke test GUI, próby F9B i wydanie.
 7. Lokalnie uruchamiane są wyłącznie konkretne scenariusze natywne i szybkie kontrole.
    Pełne macierze natywne oraz przeglądarkowe wykonuje GitHub na kandydacie.
 8. Raporty natywne trafiają do `docs/WERYFIKACJE.md`; wykonane elementy są usuwane
@@ -61,27 +63,32 @@ Nie wolno po cichu mieszać zachowań z różnych wersji.
 Prace są zakończone dopiero, gdy jednocześnie spełnione są wszystkie warunki:
 
 1. Każde wymaganie normy ma identyfikator, właściciela implementacji, co najmniej
-   jeden test i aktualny wynik. Nie ma pozycji bez dowodu.
-2. Dla każdego pliku produkcyjnego Lua, JavaScript/TypeScript wchodzącego w zakres
-   oraz C/C++ osiągnięto 100% linii, funkcji i gałęzi. Raport podaje wynik per
-   plik i sumę kontrolną; średnia globalna nie może maskować braków.
-3. Nie ma ukrytych wyłączeń pomiaru. Wykluczenie jest dopuszczalne wyłącznie dla
-   pliku niewchodzącego w produkt, z nazwą, powodem i strażnikiem zakazu dostawy.
-4. Wszystkie zdefiniowane klasy scenariuszy przechodzą: pojedynczy klient,
-   restart, odrzucenie, wyścigi, błędy zależności, współpraca między klientami
-   oraz kontrolowane mutacje.
-5. Mudlet jest trzecim produktem w niezależnym modelu referencyjnym i testach
-   porównawczych. Własny snapshot Mudleta nie jest wystarczającym dowodem.
-6. Wszystkie zaplanowane mutacje są wykryte. Błąd infrastruktury nie jest liczony
-   jako wykrycie mutacji.
+   jeden test i aktualny wynik. Nie ma pozycji bez dowodu. Zamknięcie wszystkich
+   wymagań = 100% ukończenia i jest jedynym progiem gotowości do wydania.
+2. Każda poprawka produktu ma lokalny dowód RED→GREEN: test zawodzi na kodzie
+   sprzed poprawki i przechodzi po niej. Kontrola GitHub potwierdza, nie dowodzi.
+3. Zachowanie każdego modułu portu jest weryfikowane testem różnicowym względem
+   przypiętej normy JS: złoty test (identyczne sekwencje wejść, porównanie bajtowe
+   wyjść) oraz fuzzing różnicowy (losowe gramatyczne sekwencje operacji: nadawca,
+   epoka, nośnik, zmiana postaci, restart, TTL, duplikaty; porównanie znormalizowanego
+   stanu i zdarzeń). Rozjazdu niewyjaśnionego nie wolno przechodzić dalej.
+4. Rdzeń kryptograficzno-transportowy (składanie wiadomości, kryptografia, persist,
+   parowanie) zachowuje pełny standard: 100% linii, funkcji i gałęzi oraz mutacje
+   kontrolne. Dotyczy to prac MP-00–MP-03/3 oraz każdej przyszłej zmiany tych plików.
+5. Dla pozostałych plików pełne pokrycie kodu nie jest wymagane. Gałąź krytyczna
+   (utrata danych, bezpieczeństwo wiadomości) poza rdzeniem wymaga testu wycelowanego
+   z dowodem RED→GREEN; inne braki pokrycia wymagają uzasadnienia per plik w rejestrze
+   wyjątków, gdy dotyczą zachowania użytkownika.
+6. Wszystkie zdefiniowane klasy scenariuszy przechodzą: pojedynczy klient, restart,
+   odrzucenie, wyścigi, błędy zależności, współpraca między klientami.
 7. Rzeczywisty natywny interfejs Mudleta jest testowany osobno od modelu `ui.lua`.
    Test samego modelu nie dowodzi obecności ani działania kontrolki natywnej.
-8. Raporty C/C++ z Linuxa, Windowsa i macOS są scalone. Kod zależny od systemu
-   nie jest wyłączany z pomiaru z powodu niewykonywania się na jednym hoście.
-9. Fizyczne próby mikrofonu, odsłuchu, PTT, fokusu i żywej Arkadii są wykonane
+   Przed wydaniem wykonano co najmniej jeden smoke test rzeczywistego GUI.
+8. Fizyczne próby mikrofonu, odsłuchu, PTT, fokusu i żywej Arkadii są wykonane
    według `docs/F9B-PROTOKOL.md`. Test syntetyczny nie zastępuje tych prób.
-10. Dokumentacja i README opisują dostarczony stan, pełna macierz końcowa działa
-    na dokładnym commicie kandydata, a GitHub Release odpowiada najnowszemu `main`.
+9. Dokumentacja i README opisują dostarczony stan, pełny zestaw szybkich kontroli
+   działa na dokładnym commicie kandydata, a GitHub Release odpowiada najnowszemu
+   `main`.
 
 „100% na ile się da” oznacza maksymalny parytet zachowania produktu. Różnice
 architektury hosta są dozwolone tylko wtedy, gdy nie zmieniają obserwowalnego
@@ -93,9 +100,10 @@ kontraktu albo są jawnie opisane jako ograniczenie fizyczne platformy.
   poprawionym kodzie i zawodzi na kodzie sprzed poprawki. Test i poprawka trafiają
   do jednego commita. Kontrola GitHub potwierdza wynik, ale nie służy do dowodu
   początkowego niepowodzenia.
-- Testy wyłącznie zwiększające pokrycie poprawnego zachowania są oznaczane jako
-  coverage-only. Ich skuteczność potwierdza kontrolna mutacja; nie są przedstawiane
-  jako naprawa defektu.
+- Mutacje kontrolne są wymagane wyłącznie w rdzeniu kryptograficzno-transportowym
+  (pkt 4 definicji ukończenia). Testy zwiększające pokrycie poza rdzeniem są
+  oznaczane jako coverage-only i nie są przedstawiane jako naprawa defektu; ich
+  skuteczność wykazuje lokalny RED na starym kodzie.
 - Przed każdym commitem uruchamiane są wszystkie szybkie kontrole wymagane przez
   dany zakres: higiena, testy Lua, testy Node, testy Python, budowanie i walidacja
   XML oraz właściwe kontrole helpera. Przy zmianie TypeScript obowiązuje pełne
@@ -223,87 +231,63 @@ Poniższa lista jest punktem startowym testów, nie zastępuje macierzy wymagań
 - Wynik: pełna zgodność nawigacji i fokusu albo jedynie udokumentowane ograniczenie
   fizyczne potwierdzone na docelowym Mudlecie.
 
-### MP-07 — trzyproduktowy model, porównania i współpraca
+### MP-07 — weryfikacja różnicowa i współpraca między produktami
 
-- Rozszerzyć niezależny model referencyjny o Mudleta, bez kopiowania implementacji
-  produktu jako modelu.
-- Uruchamiać identyczne, deterministyczne sekwencje na WWW, Dargoth i Mudlecie;
-  porównywać znormalizowane zdarzenia, ramy, trwały stan i komunikaty użytkownika.
+- Zachowanie portu weryfikowane testem różnicowym względem przypiętej normy JS:
+  złoty test (identyczne, deterministyczne sekwencje wejść, porównanie bajtowe
+  wyjść i zdarzeń) oraz fuzzing różnicowy (losowe gramatyczne sekwencje operacji:
+  nadawca, epoka, nośnik, zmiana postaci, restart, TTL, duplikaty; porównanie
+  znormalizowanego stanu i komunikatów użytkownika).
 - Objąć tekst, telepatię, reakcje, obrazy, głos, TTL, multicast, restart, parowanie,
   rozparowanie, błędy zależności, duplikaty, zmianę epoki i zmianę postaci.
 - Pełna współpraca Mudlet ↔ WWW i Mudlet ↔ Dargoth w obu kierunkach, z zachowaniem
   starszego formatu REACTION i aktualnego formatu z kierunkiem oraz licznikiem.
-- Kontrolowane mutacje każdej krytycznej klasy; 100% zaplanowanych mutacji wykrytych,
-  zero ocalałych i zero błędów infrastruktury uznanych za dowód.
-- Wynik: raport per produkt i per sekwencja na tym samym zestawie pinów.
+- Kontrolowane mutacje krytycznych klas w rdzeniu; poza rdzeniem mutacje nie są
+  wymagane, ale każdy test musi wykazać lokalny RED na starym kodzie.
+- Wynik: raport per moduł na tym samym zestawie pinów; zero niewyjaśnionych
+  rozjazdów z normą.
 
-### MP-08 — rzeczywiste GUI i domknięcie pokrycia
+### MP-08 — rzeczywiste GUI i domknięcie wymagań
 
 - Natywny runner ma obsługiwać widoczny panel, pola, przyciski, menu, warstwy, zoom,
   picker, kompozytor, scroll i fokus; nie może omijać UI przez bezpośrednie `logic()`.
 - Wykonywać rzeczywiste procesy Mudleta i helpera, z syntetycznym serwerem tam, gdzie
   nie jest wymagana żywa Arkadia.
-- Uzupełniać braki pokrycia od raportu per plik, nie od średniej. Każdy dodany test
-  coverage-only przechodzi kontrolną mutację odpowiadającej gałęzi.
-- Scalić pokrycie adapterów Linux/Windows/macOS i udowodnić kompletność sumy plików.
-- Zamknąć 100% wymagań, klas scenariuszy, linii, funkcji i gałęzi albo zatrzymać
-  wydanie z konkretnym, odtwarzalnym brakiem. Nie wolno obniżyć progu raportu.
-- Wynik: jednoznaczny raport końcowy powiązany z SHA kandydata.
+- Domknąć 100% wymagań: każde otwarte wymaganie ma test i dowód RED→GREEN.
+  Nie wolno obniżyć progu wymagań ani zamknąć pozycji bez dowodu.
+- Gałęzie krytyczne poza rdzeniem (utrata danych, bezpieczeństwo wiadomości)
+  wymagają testu wycelowanego, który pada na starym kodzie.
+- Rejestr uzasadnionych wyjątków: plik, miejsce, powód, status dowodu — odtwarzalny
+  z JSON, nie ręczna lista procentów. Nie ma automatycznych wykluczeń ani ręcznych
+  zmian liczników.
+- Przed wydaniem co najmniej jeden smoke test rzeczywistego GUI na Mudlecie 5.0.1:
+  panel otwiera się, kompozytor wysyła, historia renderuje, warstwy działają.
+- Wynik: wszystkie wymagania zamknięte, smoke test GUI zielony, jednoznaczny raport
+  końcowy powiązany z SHA kandydata.
 
-#### Plan operacyjny osiągnięcia 100%
+#### Plan operacyjny domknięcia
 
-Punktem odniesienia jest poprawiony pomiar źródeł `e138faf6`, opublikowany
-w `c8b5c92a`: Lua 6795/8133 linii, 826/1004 funkcji i 4875/8394 gałęzi;
-natywny Linux 626/748 linii, 111/128 funkcji i 543/946 gałęzi. Oba raporty
-mają `complete=false` i nie są dowodem pełnego pokrycia.
-
-1. **Jedna definicja wyniku.** Dla każdego pliku produkcyjnego wymagane jest
-   100% linii, funkcji i gałęzi. Lua musi objąć wszystkie 35 plików z pomiaru.
-   Kod natywny musi mieć osobne eksporty Linux/Windows/macOS i jeden scalony
-   raport. Wynik scalony nie może ukryć braku w żadnym pliku ani systemie.
-2. **Rejestr braków.** Z aktualnych raportów wygenerować rejestr: plik,
-   identyfikator miejsca, rodzaj metryki, linia, liczba trafień, scenariusz
-   docelowy i status dowodu. Rejestr jest odtwarzalny z JSON, a nie ręczną
-   listą procentów. Po każdej partii raport i rejestr są generowane ponownie.
-3. **Kolejność Lua.** Najpierw `ui.lua`, `host.lua`, `logic.lua` i `wiring.lua`,
-   ponieważ zawierają 83,26% brakujących linii, 89,89% brakujących funkcji
-   i 70,90% brakujących wyników gałęzi. Następnie `wire.lua`, `vos_io.lua`,
-   `ios_preview.lua`, `vos_controller.lua`, `utf8.lua`, `ios_io.lua` i pozostałe
-   pliki do pełnych trzech metryk. `bootstrap.lua` i `build.lua` wymagają
-   bezpośredniego scenariusza ładowania albo korekty momentu pomiaru.
-4. **Partie dowodowe.** Jedna partia obejmuje spójną klasę zachowania i małe
-   commity. Test coverage-only przechodzi na poprawnym kodzie, następnie
-   kontrolna mutacja odpowiadającej ścieżki musi dać lokalny RED z właściwym
-   podpisem, a przywrócona baza ponownie GREEN. Jeżeli test ujawni defekt,
-   najpierw musi paść na starym kodzie, a test i poprawka lądują razem.
-5. **Dostęp do produktu.** Scenariusze wywołują rzeczywiste operacje produktu
+1. **Jedna definicja wyniku.** 100% wymagań zamkniętych z dowodem; brak pozycji
+   bez testu. Pokrycie kodu jako bramka wyłącznie dla rdzenia (pkt 4 definicji).
+2. **Kolejność.** Najpierw zachowanie użytkownika (wysyłka, szkice, parowanie,
+   historia), potem warstwy i nawigacja, na końcu wykończenie i dokumentacja.
+3. **Partie dowodowe.** Jedna partia obejmuje spójną klasę zachowania i małe
+   commity. Test najpierw pada lokalnie na starym kodzie, potem test i poprawka
+   lądują razem. Poza rdzeniem bez mutacji kontrolnych; w rdzeniu bez zmian.
+4. **Dostęp do produktu.** Scenariusze wywołują rzeczywiste operacje produktu
    i UI przez adapter. Wolno sterować zależnościami, zegarem, procesami,
    transportem i zdarzeniami hosta. Nie wolno zastępować produktu modelem,
    poprawiać jego historii, pending, kontaktów, reakcji ani obserwacji w
    adapterze lub asercji. Rzeczywiste kontrolki sprawdza runner natywny.
-6. **Priorytety natywne.** Najpierw `platform_clipboard.h`,
-   `platform_adapters.h`, `production_playback.h` i `arkszept_audio.cpp`, potem
-   `production_record.h` i `platform_macos.mm`. Objąć callbacki capture/playback,
-   `focusLost`, modyfikatory, błędy JPEG, schowek, zależności i ścieżki błędów.
-   Lokalnie tylko konkretne scenariusze; eksporty pozostałych systemów i scalenie
-   wykonuje GitHub bez uruchamiania pełnej macierzy po każdym commicie.
-7. **Miejsca nieosiągalne.** Nie ma automatycznych wykluczeń ani ręcznych zmian
-   liczników. Każde podejrzenie artefaktu instrumentacji albo gałęzi
-   nieosiągalnej wymaga osobnego, odtwarzalnego dowodu. Korekta narzędzia
-   przechodzi własny lokalny RED→GREEN; błędny pomiar jest odrzucany. Bez
-   rozstrzygnięcia takiego miejsca plik nie jest uznawany za zamknięty.
-8. **Kryterium zamknięcia pliku.** Wszystkie trzy metryki wynoszą 100%, raport
-   odpowiada surowym trafieniom, kontrolna mutacja jest wykryta, źródło zostało
-   przywrócone bajtowo, pełne szybkie kontrole są zielone, a CI potwierdza commit.
-9. **Finał.** Po ostatniej partii wykonać dwa powtarzalne pomiary i porównać je,
-   scalić systemy, uruchomić pełną macierz dokładnie raz na kandydacie, domknąć
-   mutacje krytycznych klas i zaktualizować dokumentację. Fizyczne F9B pozostaje
-   odrębnym wymaganiem przed wydaniem. Wersja, tag i GitHub Release powstają
-   dopiero na najnowszym, zielonym `main`.
+5. **Finał.** Pełny zestaw szybkich kontroli na kandydacie, smoke test GUI,
+   aktualizacja dokumentacji. Fizyczne F9B pozostaje odrębnym wymaganiem przed
+   wydaniem. Wersja, tag i GitHub Release powstają dopiero na najnowszym,
+   zielonym `main`.
 
 ### MP-09 — końcowa macierz, próby fizyczne i wydanie
 
-- Uruchomić pełną macierz na dokładnym commicie kandydata po zakończeniu zmian kodu.
+- Uruchomić pełny zestaw szybkich kontroli na dokładnym commicie kandydata po
+  zakończeniu zmian kodu.
 - Wykonać z użytkownikiem: `F9B-MIC-01`, `F9B-PLAY-01`, `F9B-PTT-01`, `F9B-PTT-02`,
   `F9B-FOCUS-01`, `F9B-LIVE-01`, `F9B-LIVE-02`.
 - Zaktualizować README, dokumentację UI, normy, macierz wymagań, notatki wydania i
