@@ -2135,11 +2135,22 @@ end
 -- =================== Wiadomosci glosowe: PTT, blur, bind (W3e) ===================
 
 local PTT_KEY = "arkszept.voice_ptt"
+-- MP-03/5: PTT jest per postac (rp: prefiks name + ":" jak w normie —
+-- LS_CURRENT_CHAR_KEY w character_context.js). Surowa nazwa z GMCP bez
+-- fallbacku "_wspolny" z logiki; brak postaci = stary wspolny klucz.
+local function charPrefPrefix()
+  local g = rawget(_G, "gmcp")
+  local name = g and g.Char and g.Char.Name and g.Char.Name.name
+  if type(name) ~= "string" then return "" end
+  name = name:gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" then return "" end
+  return name .. ":"
+end
 local function loadVoicePtt()
-  return loadPrefs and loadPrefs(PTT_KEY) == true or false
+  return loadPrefs and loadPrefs(charPrefPrefix() .. PTT_KEY) == true or false
 end
 local function saveVoicePtt(v)
-  if savePrefs then savePrefs(PTT_KEY, v == true) end
+  if savePrefs then savePrefs(charPrefPrefix() .. PTT_KEY, v == true) end
 end
 M.loadVoicePtt = loadVoicePtt
 M.saveVoicePtt = saveVoicePtt

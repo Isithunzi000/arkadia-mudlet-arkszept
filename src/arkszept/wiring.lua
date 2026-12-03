@@ -85,6 +85,34 @@ local function initEntropy()
   keygen = wire.makeKeygen2{ randomBytes = systemRandomBytes, pool = entropyPool }
 end
 
+-- --- Kontekst postaci (MP-03/5; norma: character_context.js + GMCP
+-- Char.Name). Czytamy surowa nazwe z GMCP BEZ fallbacku "_wspolny"
+-- z logic.playerName() — zakres storage musi znac dokladna postac;
+-- fallback zostaje wylacznie dla wyswietlania/szeptow. Zmiana postaci
+-- reinicjalizuje runtime (rp syncCharacterContext -> resetCharacterRuntime
+-- + loadContacts + emit): nowy zakres storage, swieza pula entropii,
+-- bufory reassembly i kontakty wymienione; osierocone maszyny starej
+-- postaci gasna bezpiecznie (grace timer dotyka tylko stanu wlasnej
+-- maszyny).
+local currentCharacterName = nil
+
+local function rawCharacterName()
+  local g = rawget(_G, "gmcp")
+  local name = g and g.Char and g.Char.Name and g.Char.Name.name
+  if type(name) ~= "string" then return nil end
+  name = name:gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" then return nil end
+  return name
+end
+
+local function charPrefPrefix()
+  local name = rawCharacterName()
+  if not name then return "" end
+  return name .. ":"
+end
+
+local onCharacterName -- forward (deklaracja ponizej, po revive)
+
 -- Bufor skladania multipart (lazy — ensureReassembly); deklaracja przed
 -- buildMachine, bo hook onEpochChange maszyny czysci ten rejestr.
 local reassembly = nil
@@ -283,11 +311,14 @@ local function startIos()
     io = sendIo,
     loadGray = function()
       local load = rawget(_G, "loadPrefs")
-      return type(load) == "function" and load("arkszept.v3.ios.gray") == true or false
+      return type(load) == "function"
+        and load(charPrefPrefix() .. "arkszept.v3.ios.gray") == true or false
     end,
     saveGray = function(value)
       local save = rawget(_G, "savePrefs")
-      if type(save) == "function" then save("arkszept.v3.ios.gray", value == true) end
+      if type(save) == "function" then
+        save(charPrefPrefix() .. "arkszept.v3.ios.gray", value == true)
+      end
     end,
     send = function(contact, image)
       if image.previewPath then
@@ -945,9 +976,43 @@ local function revive(c, savedMachine)
   c.machine = buildMachine(c.name, c)
 end
 
+-- Zmiana postaci (rp syncCharacterContext): zakres storage, runtime
+-- korelacji/echa, bufory reassembly, pula entropii i kontakty — w tej
+-- kolejnosci. Brak nazwy ZAMYKA zakres (legacy), nigdy nie cofa danych
+-- postaci do wspolnej przestrzeni. Zwraca true gdy nastapila zmiana.
+function onCharacterName()
+  local name = rawCharacterName()
+  if name == currentCharacterName then return false end
+  currentCharacterName = name
+  storage.scopeCharacter(name)
+  -- rp resetCharacterRuntime: pendingSends/echa/generacja nowej postaci
+  if logic.resetRuntime then logic.resetRuntime() end
+  -- rp resetCharacterRuntime czysci tez bufory reassembly
+  if reassembly then reassembly.clear() end
+  -- pula entropii jest per postac (WIRE-v2 pkt. 9): swieza pula ze
+  -- snapshota katalogu nowej postaci (albo od zera)
+  entropyPool = nil
+  keygen = nil
+  initEntropy()
+  M.contacts = storage.loadContacts(revive)
+  logic.contacts = M.contacts
+  local okU, ui = pcall(require, "arkszept.ui")
+  if okU and ui then
+    ui.contacts = M.contacts
+    if ui.activeContact then ui.activeContact = nil end
+    if ui.cancelInline then ui.cancelInline() end
+    if ui.renderActiveHistory then ui.renderActiveHistory() end
+  end
+  return true
+end
+
 function M.bootstrap()
   startAudio()
   startIos()
+  -- zakres storage pod aktywna postac zanim powstanie pula entropii
+  -- i kontakty (przy braku GMCP — login pozniej — no-op; event
+  -- gmcp.Char.Name domknie przełaczenie po zalogowaniu)
+  onCharacterName()
   initEntropy()
   M.contacts = storage.loadContacts(revive)
   logic.contacts = M.contacts
@@ -1033,6 +1098,11 @@ function M.registerEvents()
     registerAnonymousEventHandler("sysUninstallPackage", onSysUninstallPackage)
     registerAnonymousEventHandler("gmcp.Objects.Nums", onObjectsNums)
     registerAnonymousEventHandler("gmcp.Objects.Data", onObjectsData)
+    -- MP-03/5: zmiana postaci w profilu (GMCP dzwoni po aktualizacji
+    -- paczki, wiec nazwa jest swieza w chwili eventu)
+    registerAnonymousEventHandler("gmcp.Char.Name", function()
+      onCharacterName()
+    end)
   end
 end
 

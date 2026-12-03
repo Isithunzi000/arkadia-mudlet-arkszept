@@ -7234,3 +7234,66 @@ Pokrycie instrumentowane (jeden pomiar): Lua 70/70, linie 8376/8376 (100%), funk
 SHA-256 zawartości, kompletny pomiar pełny). Zakres zmian: 5 plików (wire.lua, wiring.lua,
 nowy test, manifest `docs/PRODUKCJA-MP.json` — bajty+SHA dwóch plików źródłowych, ten
 dokument). Nie utworzono wersji, tagu ani wydania.
+
+## §160 — MP-03/5: izolacja storage i sesji per postać (2026-12-03)
+
+Partia MP-03/5. Wymóg MP-TRANSPORT-043: „Zmiana postaci przełącza pełny storage i sesję
+albo bezpiecznie reinicjalizuje" (klasy testowe: positive, negative, race, restart).
+Norma: `character_context.js` — token postaci `{name, prefix „name:", generation}`;
+per postaci klucze kontaktów, snapshotów maszyn (z „.disappearing"), PTT głosu,
+szarości IoS; globalne: bind/autoplay głosu, enter sends, cooldowny IoS/VoS; pula
+entropii per postać (WIRE-v2 pkt. 9); komentarz normy: brak/błędny odczyt ZAMYKA
+kontekst zamiast cofać dane do wspólnej, nieprefiksowanej przestrzeni; zmiana postaci
+(`syncCharacterContext`) → `resetCharacterRuntime` + przeładowanie kontaktów.
+
+Rozjazd: port trzymał wszystko w jednym katalogu profilu i jednej przestrzeni
+preferencji — postacie widziały nawzajem kontakty, snapshoty maszyn, pule entropii
+i preferencje PTT/szarości. Adaptacja portowa (decyzja zapisana): per-postaci
+podkatalog `char/<slug>/` wewnątrz dataDir (contacts.lua, ttl.lua, machines.lua,
+entropy.lua); slug = małe litery, znaki spoza `%w` → `_`, przycięcie spacji; pusta/
+niepoprawna nazwa zamyka zakres (nil = legacy, zgodność wsteczna bez migracji);
+obrazy celowo globalne (brak odpowiednika normy LS). Zmiana postaci: event
+`gmcp.Char.Name` (GMCP świeży po aktualizacji paczki) → `onCharacterName()` —
+zakres storage (RAW odczyt GMCP, nigdy fallback `_wspolny`), `resetRuntime`,
+czyszczenie buforów reassembly, świeża pula entropii ze snapshotu katalogu nowej
+postaci, przeładowanie kontaktów, odświeżenie UI (kontakty, gaszenie
+`activeContact`, `cancelInline`, `renderActiveHistory` przez pcall-require —
+awaria UI nie blokuje zmiany postaci). PTT i szarość IoS: klucz
+`Nazwa:arkszept.voice_ptt` / `Nazwa:arkszept.v3.ios.gray` (dokładna wielkość liter
+z GMCP jak prefix normy), plik preferencji pozostaje globalny. Grace timery maszyn
+dotykają tylko stanu własnej maszyny — porzucenie starych maszyn przy zmianie
+postaci jest bezpieczne.
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik `tests/lua/test_character_scope.lua`
+(12 grup: zakres po bootstrapie, izolacja dwóch postaci na dysku i w pamięci, reguły
+slug i prefiksu PTT/IoS, legacy bez GMCP, zamknięcie zakresu pustą nazwą, reinicjalizacja
+runtime przy zmianie postaci z pulą entropii liczoną od zera i no-op powtórzonego eventu,
+przetrwanie danych i PTT per postać po przeładowaniu modułów, pusta/spacjowa nazwa
+zamykająca zakres z fallbakiem preferencji na legacy, częściowe tabele GMCP i nie-stringowa
+nazwa, pokrycie gałęzi `onCharacterName` — nil `resetRuntime`, obecne reassembly,
+gaszenie `activeContact`, niedostępne `cancelInline`/`renderActiveHistory`, padający
+i falsy require UI, strażnicy źródła) padający na starym kodzie lokalnie
+(`red-mp035-lua.log`: exit 1, wyłącznie ten plik); GREEN = Lua 71/71, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), higiena 0 (548 plików, 0 imion z blokady),
+XML 0, metadane 0, pakiet zdeterminizowany (podwójny build identyczny,
+sha256 `a1986e99…`).
+
+Mutacje kontrolne — 16/16 wykrytych i cofniętych (logi `mutations-mp035/mp035-*-
+{before,red,after}.log`, wynik `mp035-mutations-result.json`, każdy: przed zielony,
+mutant czerwony z sygnaturą asercji, po przywróceniu zielony, SHA pliku przywrócone):
+storage.lua 5 (slug: brak małych liter, pusty slug nie-nil; scopedDir ignorowany;
+ścieżki machines i entropy globalne), wiring.lua 9 (rawCharacterName zwracający nil,
+bootstrap bez zakresu, event no-op, przełączenie bez zakresu, bez resetRuntime,
+bez resetu entropii, bez przeładowania kontaktów, bez odświeżenia UI, szarość IoS
+bez prefiksu), ui.lua 2 (PTT: odczyt i zapis bez prefiksu postaci).
+
+Pokrycie instrumentowane (jeden pomiar): Lua 71/71, linie 8435/8435 (100%), funkcje
+1025/1025, gałęzie 8547/8547 (100%), 35/35 plików kompletnych; rdzeń bez zmian
+procentowych — `storage.lua` 156/156 linie, 31/31 funkcje, 132/132 gałęzie;
+`wiring.lua` 581/581, 78/78, 713/713; `ui.lua` 1355/1355, 189/189, 1533/1533.
+Raport: `docs/POKRYCIE-68C4738C-LUA.json` (nazwa = pierwsze 8 znaków SHA-256
+zawartości, kompletny pomiar pełny). Zakres zmian: 10 plików (storage.lua, wiring.lua,
+ui.lua, nowy test, trzy testy z dopiętymi stubami storage `scopeCharacter`/
+`characterScope` — ingest, reactions, reassembly_epoch — manifest
+`docs/PRODUKCJA-MP.json` bajty+SHA trzech plików źródłowych, ten dokument, raport
+pokrycia). Nie utworzono wersji, tagu ani wydania.

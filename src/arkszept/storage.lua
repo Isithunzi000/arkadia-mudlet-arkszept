@@ -15,19 +15,57 @@ local function dataDir()
   return base .. "/" .. DIR_NAME
 end
 
+-- --- Zakres per postac (MP-03/5; norma: character_context.js —
+-- token postaci prefiksuje klucze LS, brak/bledny odczyt ZAMYKA kontekst
+-- zamiast cofac dane do wspolnej przestrzeni). Adaptacja portowa:
+-- zamiast prefiksu klucza osobny podkatalog char/<slug> w profilu —
+-- pelna izolacja kontaktow, TTL, snapshotow maszyn i puli entropii.
+-- slug = male litery, znaki niedozwolone -> "_"; brak/pusta nazwa
+-- = nil = legacy (wspolny katalog) — zgodnosc wstecz z danymi sprzed
+-- MP-03/5 i z testami, ktore nie ustawiaja postaci. Obrazy zostaja
+-- w katalogu glownym (nie maja odpowiednika w LS normy; kontakty
+-- trzymaja tylko sciezki).
+local characterScope = nil
+
+local function slugOf(name)
+  if type(name) ~= "string" then return nil end
+  local slug = name:gsub("^%s+", ""):gsub("%s+$", ""):lower():gsub("[^%w]", "_")
+  if slug == "" then return nil end
+  return slug
+end
+
+function M.scopeCharacter(name)
+  characterScope = slugOf(name)
+end
+
+function M.characterScope()
+  return characterScope
+end
+
+local function scopedDir()
+  if characterScope then
+    return dataDir() .. "/char/" .. characterScope
+  end
+  return dataDir()
+end
+
 local function dataPath()
-  return dataDir() .. "/" .. FILE_NAME
+  return scopedDir() .. "/" .. FILE_NAME
 end
 
 local function ttlPath()
-  return dataDir() .. "/" .. TTL_FILE_NAME
+  return scopedDir() .. "/" .. TTL_FILE_NAME
 end
 
 local function ensureDir()
-  local dir = dataDir()
-  -- lfs opcjonalny; bez niego zakladamy, ze katalog istnieje
+  -- lfs opcjonalny; bez niego zakladamy, ze katalog istnieje. lfs.mkdir
+  -- nie jest rekurencyjny — poziomy zakladane po kolei.
   if lfs and lfs.mkdir then
-    pcall(lfs.mkdir, dir)
+    pcall(lfs.mkdir, dataDir())
+    if characterScope then
+      pcall(lfs.mkdir, dataDir() .. "/char")
+      pcall(lfs.mkdir, scopedDir())
+    end
   end
 end
 
@@ -151,8 +189,8 @@ end
 local MACHINES_FILE_NAME = "machines.lua"
 local ENTROPY_FILE_NAME = "entropy.lua"
 
-local function machinesPath() return dataDir() .. "/" .. MACHINES_FILE_NAME end
-local function entropyPath() return dataDir() .. "/" .. ENTROPY_FILE_NAME end
+local function machinesPath() return scopedDir() .. "/" .. MACHINES_FILE_NAME end
+local function entropyPath() return scopedDir() .. "/" .. ENTROPY_FILE_NAME end
 
 local function loadKeyedTable(path)
   return loadTable(path)

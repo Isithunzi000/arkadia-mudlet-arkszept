@@ -199,6 +199,9 @@ local function loadHarness()
 
   package.preload["arkszept.storage"] = function()
     return {
+      -- MP-03/5: stub zgodny z nowym kontraktem storage (zakres postaci)
+      scopeCharacter = function() end,
+      characterScope = function() return nil end,
       saveContacts = function() end,
       loadContacts = function() return {} end,
       saveMachineSnapshot = function() end,
