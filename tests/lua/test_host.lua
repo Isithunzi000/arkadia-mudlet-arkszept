@@ -225,7 +225,15 @@ local function t_menu()
   local names = createdNames()
   for _, item in ipairs(ui.MENU_ITEMS) do
     local rec = W().byName["arkszeptPanel/menu/" .. item.action]
-    assert(rec and rec.visible, "pozycja menu widoczna: " .. item.action)
+    if item.pairedOnly then
+      -- MP-03/6 1:1 z norma renderMenu: pozycje UNPAIR tylko gdy
+      -- paired || desync — Kazik z H3 jest niesparowany, wiec etykieta
+      -- pozostaje ukryta (brak repaintu z aktywna sesja)
+      assert(rec == nil or rec.visible == false,
+        "pozycja tylko-sparowana ukryta bez parowania: " .. item.action)
+    else
+      assert(rec and rec.visible, "pozycja menu widoczna: " .. item.action)
+    end
   end
   -- confirm: Usuń kontakt -> Na pewno? -> Nie (zostaje)
   stub.click("arkszeptPanel/menu/delete-contact")
@@ -244,6 +252,40 @@ local function t_menu()
   host.repaint()
   assert(not wiring.find("Kazik"), "kontakt usuniety z listy wiring")
   assert(ui.activeContact == nil, "brak aktywnego po usunieciu")
+end
+
+-- --- H7b: pozycja "Usuń parowanie lokalnie" — widoczność przy desync
+-- i delegacja do logiki przez confirm Tak/Nie (MP-03/6) ---
+local function t_menu_unpair_local()
+  wiring.addContact("Zosia", "zosi", "zosi")
+  host.repaint()
+  assert(stub.click("arkszeptPanel/list/1/name"), "klik wiersza Zosi")
+  local c = ui.activeContact
+  assert(c and c.name == "Zosia", "Zosia aktywna")
+  c.desync = true
+  local origLocal = logic.doUnpairLocalClick
+  local localCalls = 0
+  logic.doUnpairLocalClick = function(cc)
+    localCalls = localCalls + 1
+    assert(cc == c, "delegacja z aktywnym kontaktem")
+    return true
+  end
+  stub.click("arkszeptPanel/top/menu")
+  host.repaint()
+  local rec = W().byName["arkszeptPanel/menu/unpair-local"]
+  assert(rec and rec.visible, "pozycja lokalna widoczna przy desync")
+  assert(stub.click("arkszeptPanel/menu/unpair-local"), "klik lokalnej")
+  host.repaint()
+  assert(W().byName["arkszeptPanel/menu/yes"].visible, "confirm Tak")
+  stub.click("arkszeptPanel/menu/yes")
+  host.repaint()
+  logic.doUnpairLocalClick = origLocal
+  assert(localCalls == 1, "delegacja do logiki po Tak, jest: " .. localCalls)
+  c.desync = false
+  -- sprzatanie: usuniecie Zosi, zeby dalsze grupy widzialy pusta liste
+  wiring.deleteContact("Zosia")
+  host.repaint()
+  assert(ui.activeContact == nil, "brak aktywnego po sprzataniu")
 end
 
 -- --- H8: formularz Dodaj kontakt — walidacja i zapis 1:1 z rp ---
@@ -582,7 +624,8 @@ end
 
 return function()
   t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
-  t_menu(); t_form_add(); t_form_edit(); t_ttl(); t_banner()
+  t_menu(); t_menu_unpair_local(); t_form_add(); t_form_edit(); t_ttl()
+  t_banner()
   t_banner_offer(); t_emoji(); t_teardown(); t_restart_revives_machine()
   t_history_persists_each_mutation(); t_audio_exit_and_uninstall()
 end

@@ -17,9 +17,14 @@ local capturedHideIfEmpty = nil
 debug.sethook(function()
   local info = debug.getinfo(2, "fS")
   local suffix = "arkszept/ui.lua"
-  if info and info.linedefined == 913
-      and string.sub(info.short_src, -#suffix) == suffix then
-    capturedHideIfEmpty = info.func
+  if info and string.sub(info.short_src, -#suffix) == suffix then
+    -- chwyt po kontrakcie wywolania, nie po numerze linii: podczas
+    -- ladowania modulu tylko hideIfEmpty dostaje pojedynczy {empty=true}
+    local _, arg1 = debug.getlocal(2, 1)
+    if type(arg1) == "table" and rawget(arg1, "empty") == true
+        and rawget(arg1, "visible") == nil then
+      capturedHideIfEmpty = info.func
+    end
   end
 end, "c")
 local ui = require("arkszept.ui")

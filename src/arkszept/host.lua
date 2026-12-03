@@ -1261,6 +1261,7 @@ local function execMenuAction(c, action)
   elseif action == "wipe" then
     if lg and lg.doWipeHistory then lg.doWipeHistory(c) end
   elseif action == "unpair" then ui.onAction(c, "unpair")
+  elseif action == "unpair-local" then ui.onAction(c, "unpair-local")
   elseif action == "reset-notify" then ui.onAction(c, "reset-notify")
   elseif action == "ttl" then ui.openTtlView()
   elseif action == "edit" then ui.setInlineMode("edit")
@@ -1300,30 +1301,49 @@ local function paintMenu(x0, y0, w, h)
     end)
     return
   end
+  -- Pozycje "tylko sparowane" pomijane jak w HTML (ui.menuItemVisible —
+  -- norma renderMenu: obie pozycje UNPAIR tylko gdy paired || c.desync).
+  -- Norma trzyma menu z overflow-y:auto; etykiety nie skroluja, wiec przy
+  -- zbyt niskiej strefie pasek zageszcza sie zamiast gubic pozycje
+  -- (typowe okna: pasek 30 bez zmian).
+  local visible = 0
   for _, item in ipairs(ui.MENU_ITEMS) do
-    if y + 28 > y0 + h then break end
-    local name = WIN .. "/menu/" .. item.action
-    local danger = item.confirm == true
-    local btn = ensureLabel(zone, name, x0 + 8, y, w - 16, 26, item.label,
-      qssButton(danger and TOK.danger or TOK.text, TOK.surface))
-    -- dg 4233-4289: tooltipy pozycji z modelu (ui.MENU_TOOLTIPS);
-    -- wipe przy wylaczonym szyfrowaniu zostaje bramkowany (G1, port);
-    -- pozycje spoza dg (pair/reset-notify/bearer/add) bez tooltipu
-    local tip = ui.MENU_TOOLTIPS and ui.MENU_TOOLTIPS[item.action] or nil
-    if item.action == "wipe" and c and c.encryptOut == false then
-      tip = "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"
+    if ui.menuItemVisible == nil or ui.menuItemVisible(item, c) then
+      visible = visible + 1
     end
-    if tip then setLabelToolTip(btn, tip) end
-    setLabelClickCallback(btn, function()
-      if item.confirm then
-        pendingConfirm = item.action
-      else
-        execMenuAction(c, item.action)
-        ui.closeMenu()
+  end
+  local pitch = 30
+  local rowH = 26
+  if visible * pitch + 8 > h then
+    pitch = math.max(20, math.floor((h - 8) / math.max(visible, 1)))
+    rowH = math.max(18, pitch - 2)
+  end
+  for _, item in ipairs(ui.MENU_ITEMS) do
+    if ui.menuItemVisible == nil or ui.menuItemVisible(item, c) then
+      if y + rowH + 2 > y0 + h then break end
+      local name = WIN .. "/menu/" .. item.action
+      local danger = item.confirm == true
+      local btn = ensureLabel(zone, name, x0 + 8, y, w - 16, rowH, item.label,
+        qssButton(danger and TOK.danger or TOK.text, TOK.surface))
+      -- dg 4233-4289: tooltipy pozycji z modelu (ui.MENU_TOOLTIPS);
+      -- wipe przy wylaczonym szyfrowaniu zostaje bramkowany (G1, port);
+      -- pozycje spoza dg (pair/reset-notify/bearer/add) bez tooltipu
+      local tip = ui.MENU_TOOLTIPS and ui.MENU_TOOLTIPS[item.action] or nil
+      if item.action == "wipe" and c and c.encryptOut == false then
+        tip = "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"
       end
-      M.repaint()
-    end)
-    y = y + 30
+      if tip then setLabelToolTip(btn, tip) end
+      setLabelClickCallback(btn, function()
+        if item.confirm then
+          pendingConfirm = item.action
+        else
+          execMenuAction(c, item.action)
+          ui.closeMenu()
+        end
+        M.repaint()
+      end)
+      y = y + pitch
+    end
   end
 end
 

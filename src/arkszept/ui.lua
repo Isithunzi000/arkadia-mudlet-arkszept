@@ -738,6 +738,12 @@ function M.onAction(c, action)
     local r = logic() and logic().doUnpairClick(c)
     if r then M.closeSasView() end
     return r
+  elseif action == "unpair-local" then
+    -- lokalna kasacja kluczy: bez komendy; po sukcesie SAS znika
+    -- (parowanie skasowane — jak przy zdalnym UNPAIR)
+    local r = logic() and logic().doUnpairLocalClick(c)
+    if r then M.closeSasView() end
+    return r
   elseif action == "reset-notify" then
     -- dg 4606: po sukcesie widok SAS znika (klucze skasowane)
     local r = logic() and logic().doResetNotifyClick(c)
@@ -1290,7 +1296,10 @@ local MENU_ITEMS = {
   { action = "pair", label = "Sparuj" },
   { action = "sas", label = "Zweryfikuj" },
   { action = "wipe", label = "Wyczyść rozmowę", confirm = true },
-  { action = "unpair", label = "Usuń parowanie", confirm = true },
+  { action = "unpair", label = "Usuń parowanie", confirm = true,
+    pairedOnly = true },
+  { action = "unpair-local", label = "Usuń parowanie lokalnie",
+    confirm = true, pairedOnly = true },
   { action = "reset-notify", label = "Napraw szyfrowanie" },
   { action = "ttl", label = "Znikające wiadomości" },
   { action = "edit", label = "Edytuj kontakt" },
@@ -1307,6 +1316,7 @@ local MENU_TOOLTIPS = {
   sas = "Otwiera widok kodu bezpieczeństwa",
   wipe = "Czyści historię rozmowy u Ciebie i u rozmówcy",
   unpair = "Kasuje klucze szyfrowania po obu stronach",
+  ["unpair-local"] = "Kasuje klucze wyłącznie u Ciebie — bez wysyłania komendy",
   ttl = "Nowe wiadomości znikają po wybranym czasie od odczytania",
   edit = "Zmień dopełniacz lub celownik (np. po zmianie odmiany imienia przez MG)",
   ["delete-contact"] = "Usuń kontakt z listy",
@@ -1316,9 +1326,24 @@ M.MENU_TOOLTIPS = MENU_TOOLTIPS
 
 -- F-1b: menu renderowane do hosta bedacego overlayem wewnatrz roota
 -- (position:absolute w RULES; scroll wewnetrzny, cele >= 32px).
+-- Widoczność pozycji "tylko sparowane" (norma arkszept_panel.js renderMenu):
+-- obie pozycje UNPAIR widoczne wyłącznie gdy paired (aktywna sesja) albo
+-- c.desync (klucze rozjechane — naprawa może wymagać kasacji).
+local function menuItemVisible(item, c)
+  if not item.pairedOnly then return true end
+  local lg = logic()
+  local paired = c ~= nil and c.machine ~= nil and c.machine.session ~= nil
+    and ((lg ~= nil and lg.sessionActive ~= nil
+      and lg.sessionActive(c.machine.session))
+      or c.machine.session.active == true)
+  return paired or (c ~= nil and c.desync == true)
+end
+M.menuItemVisible = menuItemVisible
+
 local function renderContactMenu(c)
   local parts = { '<div class="arkszept-menu-host"><div class="arkszept-menu" role="menu">' }
   for _, item in ipairs(MENU_ITEMS) do
+    if menuItemVisible(item, c) then
     local cls = "arkszept-menu-item"
     if item.confirm then cls = cls .. " arkszept-menu-danger" end
     local title = ""
@@ -1330,6 +1355,7 @@ local function renderContactMenu(c)
     end
     parts[#parts + 1] = '<button class="' .. cls .. '"' .. title
       .. ' data-menu-action="' .. item.action .. '">' .. item.label .. "</button>"
+    end
   end
   parts[#parts + 1] = "</div></div>"
   return table.concat(parts)

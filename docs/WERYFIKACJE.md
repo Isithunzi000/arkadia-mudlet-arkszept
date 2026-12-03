@@ -7297,3 +7297,64 @@ ui.lua, nowy test, trzy testy z dopiętymi stubami storage `scopeCharacter`/
 `characterScope` — ingest, reactions, reassembly_epoch — manifest
 `docs/PRODUKCJA-MP.json` bajty+SHA trzech plików źródłowych, ten dokument, raport
 pokrycia). Nie utworzono wersji, tagu ani wydania.
+
+## §161 — MP-03/6: lokalne usuwanie parowania i widoczność pozycji UNPAIR (2026-12-04)
+
+Partia MP-03/6. Wymogi MP-TRANSPORT-024 („Lokalne usunięcie parowania niczego nie
+wysyła i jest wyraźnie rozróżnione") i MP-TRANSPORT-022 (zdalny UNPAIR: seal →
+persist → wysyłka → teardown — strona negatywna lokalna musi być od niego wyraźnie
+oddzielona; klasy testowe: positive, negative). Norma: `arkszept_logic.js`
+`unpairLocal` — osobna operacja czysto lokalna: bez `gateForms`, bez ramki, bez
+komendy, bez mieszania entropii; sukces = dokładny tekst historii i statusu
+„Parowanie usunięte lokalnie — nie wysłano żadnej komendy", `c.desync = false`;
+porażka = status błędu „Nie usunięto parowania: "+ludzki powód, klucze nietknięte,
+ponowienie możliwe. Norma `arkszept_panel.js` `renderMenu`: obie pozycje
+„Usuń parowanie" / „Usuń parowanie lokalnie" widoczne wyłącznie gdy `paired || c.desync`;
+tooltip lokalnej: „Kasuje klucze wyłącznie u Ciebie — bez wysyłania komendy";
+menu normy scrolluje (`max-height: 100%; overflow-y: auto`) — etykiety hosta nie
+potrafią scrollować, więc adaptacja portowa (decyzja zapisana): przy przepełnieniu
+strefy kompaktowanie skoku wiersza (pitch ≥ 20, wysokość ≥ 18) zachowujące normalny
+układ 30/26 w typowych oknach; widoczność przez pole `pairedOnly` na pozycjach
+MENU_ITEMS (niestandardowe MENU_ITEMS w testach nietknięte) i helper
+`menuItemVisible(item, c)` używany wspólnie przez `renderContactMenu` (UI) i
+`paintMenu` (host).
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik `tests/lua/test_unpair_local.lua`
+(7 grup: positive — zero wywołań transportu, zero gateForms, zero mieszania entropii,
+dokładny tekst historii/statusu, `desync` skasowany; negative — odmowa teardown
+zachowuje klucze i `desync`, status błędu z ludzkim powodem, ponowienie po naprawie
+przechodzi; nil z maszyny = odmowa; menu: sparowany widzi obie pozycje z tooltipami
+i klasą danger, niesparowany bez desync nie widzi żadnej, desync pokazuje obie;
+onAction deleguje do logiki i zamyka SAS tylko przy sukcesie) padający na starym
+kodzie lokalnie (`red-mp036-lua.log`: exit 1, wyłącznie ten plik, 71/72); GREEN =
+Lua 72/72, Node 74/74, Python 90 OK (1 istniejące pominięcie), higiena 0
+(550 plików, 0 imion z blokady), XML 0, metadane 0, pakiet zdeterminizowany
+(podwójny build identyczny, sha256 `72a422db…`). Gałęzie widoczności
+`menuItemVisible` (nil kontakt, braki maszyny/sesji, logika niedostępna, brak
+`sessionActive`) dopięte ósmą grupą w tym samym pliku — pierwszy pomiar pokrycia
+wskazał 6 nieosiąganych short-circuitów (ui.lua 1335–1339), test je domknął.
+
+Mutacje kontrolne — 15/15 wykrytych i cofniętych (logi `mutations-mp036/mp036-*-
+{before,red,after}.log`, wynik `mp036-mutations-result.json`, każdy: przed zielony,
+mutant czerwony z sygnaturą asercji, po przywróceniu zielony, SHA pliku przywrócone):
+logic.lua 7 (lokalny unpair: dodany gateForms, dodane mieszanie entropii, pominięty
+teardown, połknięta porażka, nieskasowany desync, zły tekst sukcesu, status sukcesu
+zamiast błędu), ui.lua 6 (menu: usunięta pozycja lokalna, ignorowana widoczność,
+zdalna traci `pairedOnly`, usunięty tooltip lokalny, usunięta akcja onAction,
+desync ignorowany przez `menuItemVisible`), host.lua 2 (ignorowana widoczność,
+brak `unpair-local` w `execMenuAction`).
+
+Pokrycie instrumentowane (jeden pomiar): Lua 72/72, linie 8466/8466 (100%), funkcje
+1027/1027, gałęzie 8597/8597 (100%), 35/35 plików kompletnych. Raport:
+`docs/POKRYCIE-97157C40-LUA.json` (nazwa = pierwsze 8 znaków SHA-256 zawartości,
+kompletny pomiar pełny). Piny `tests/test_lua_coverage_mp01.py` przesunięte
+deterministycznie za wstawkami (logic.lua +19: 873→892, 1545→1564, 1706→1725,
+1771→1790, 1382→1401; host.lua: ≤1150 bez zmian, 1364→1384, 1632→1652,
+1706→1726, 2018→2038, 2260–2262→2280–2282, 2274→2294) — treści linii i wyniki
+miejsc zweryfikowane zgodne. Zakres zmian: 10 plików (logic.lua, ui.lua, host.lua,
+nowy `tests/lua/test_unpair_local.lua`, `tests/lua/test_host.lua` — asercje menu
+świadome `pairedOnly` i nowa grupa delegacji lokalnej, `test_ui_zz_branch_boundaries.lua`
+— przechwyt hideIfEmpty na kontrakcie wywołania zamiast numeru linii,
+`test_lua_coverage_mp01.py` — piny, manifest `docs/PRODUKCJA-MP.json` bajty+SHA
+trzech plików źródłowych, ten dokument, raport pokrycia). Nie utworzono wersji,
+tagu ani wydania.
