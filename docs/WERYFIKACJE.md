@@ -7178,3 +7178,11 @@ Zakres zmian: wyłącznie dokumentacja (`docs/PLAN-FALE.md` oraz ten wpis). Zero
 kodu, testów, manifestów, `docs/PRODUKCJA-MP.json` i `docs/WYMAGANIA-MP.json`. Lokalne
 kontrole przed zapisem: higiena 0 problemów; zestawy Lua/Node/Python bez zmian
 względem C5 (brak modyfikacji kodu). Nie utworzono wersji, tagu ani wydania.
+
+Doprecyzowanie: zdalny werdykt dla commita definicji wykazał, że strażnik
+`tests/node/plan_mp.test.mjs` pinował usunięte elementy poprzedniej definicji
+(potrójne eksporty systemowe, model trzyproduktowy) i padł na nich 2/74 (run
+47128540039) — RED zarejestrowany. W jednym commicie ze zgodnością strażnika
+dokumentacja pkt 9 definicji ułożona jednoliniowo, a strażnik przypiął nową
+definicję (piny: jedyny próg wydania, fuzzing różnicowy, mutacje kontrolne rdzenia).
+Zakres rozszerzony o ten jeden plik testowy.

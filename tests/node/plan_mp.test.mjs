@@ -27,9 +27,9 @@ test("aktywny plan zawiera wyłącznie pozostałe, ciągłe etapy i mierzalny wa
   assert.doesNotMatch(plan, /^### MP-02 /m);
   assert.match(plan, /100% linii, funkcji i gałęzi/i);
   assert.match(plan, /per plik/i);
-  assert.match(plan, /Linuxa, Windowsa i macOS/i);
-  assert.match(plan, /trzecim produktem/i);
-  assert.match(plan, /100% zaplanowanych mutacji wykrytych/i);
+  assert.match(plan, /jest jedynym progiem gotowości do wydania/i);
+  assert.match(plan, /fuzzing różnicowy/i);
+  assert.match(plan, /mutacje kontrolne/i);
 });
 
 test("aktywny plan chroni dowody i oddziela proby fizyczne", () => {

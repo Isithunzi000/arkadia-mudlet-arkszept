@@ -86,9 +86,9 @@ Prace są zakończone dopiero, gdy jednocześnie spełnione są wszystkie warunk
    Przed wydaniem wykonano co najmniej jeden smoke test rzeczywistego GUI.
 8. Fizyczne próby mikrofonu, odsłuchu, PTT, fokusu i żywej Arkadii są wykonane
    według `docs/F9B-PROTOKOL.md`. Test syntetyczny nie zastępuje tych prób.
-9. Dokumentacja i README opisują dostarczony stan, pełny zestaw szybkich kontroli
-   działa na dokładnym commicie kandydata, a GitHub Release odpowiada najnowszemu
-   `main`.
+9. GitHub Release odpowiada najnowszemu `main`; dokumentacja i README opisują
+   dostarczony stan, a pełny zestaw szybkich kontroli działa na dokładnym commicie
+   kandydata.
 
 „100% na ile się da” oznacza maksymalny parytet zachowania produktu. Różnice
 architektury hosta są dozwolone tylko wtedy, gdy nie zmieniają obserwowalnego
