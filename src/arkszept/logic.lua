@@ -427,6 +427,17 @@ function M.handleControlFrame2(c, pub, frame)
   if frame.kind == "accept" then
     local r = m.rxAccept(pub, frame.echo, frame.caps)
     if r.kind == "ignored" then return end
+    -- Klucz rozmowcy niskiego rzedu: silnik odmawia, oferta zostaje,
+    -- sesja nie powstaje — zero sukcesu i zero resetu desync.
+    if r.kind == "invalid" then
+      M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
+        text = "Nie udało się sparować z " .. tostring(c.name)
+          .. " — nieprawidłowy klucz rozmówcy" })
+      if M.isActiveContact and M.isActiveContact(c) then
+        M.setStatus("Nie sparowano: nieprawidłowy klucz rozmówcy", "error")
+      end
+      return
+    end
     -- B5: widocznosc w oknie gry (strona nadawcy oferty)
     if M.printGame then
       M.printGame(c.name .. " przyjmuje zaproszenie do tajemniczej rozmowy")

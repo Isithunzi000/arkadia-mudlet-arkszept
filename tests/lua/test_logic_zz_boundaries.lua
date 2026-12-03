@@ -498,6 +498,24 @@ test("ramki kontrolne rozrozniaja wszystkie odpowiedzi maszyny", function()
   f.logic.isActiveContact = nil
   f.logic.handleControlFrame2(c, {}, { kind = "accept" })
   eq(c.history[#c.history].kind, "success")
+  -- odmowa klucza niskiego rzedu: komunikat bledu, zero sukcesu,
+  -- zero resetu desync (oferta zostaje po stronie maszyny)
+  c.machine.rxAccept = function()
+    return { kind = "invalid", reason = "invalid-peer-key" }
+  end
+  f.logic.isActiveContact = function() return true end
+  c.desync = true
+  f.logic.handleControlFrame2(c, {}, { kind = "accept" })
+  contains(c.history[#c.history].text, "nieprawidłowy klucz")
+  eq(c.history[#c.history].kind, "info")
+  eq(f.statuses[#f.statuses].kind, "error")
+  eq(c.desync, true, "odmowa klucza nie czysci desync")
+  f.logic.isActiveContact = nil
+  -- powtorka bez aktywnego kontaktu: wpis info zostaje, status pomijany
+  local statusesBefore = #f.statuses
+  f.logic.handleControlFrame2(c, {}, { kind = "accept" })
+  contains(c.history[#c.history].text, "nieprawidłowy klucz")
+  eq(#f.statuses, statusesBefore, "status tylko dla aktywnego kontaktu")
 
   c.machine.rxReject = function() return { kind = "ignored" } end
   local before = #c.history

@@ -463,15 +463,15 @@ end
         # ma oba wyniki osiagalne, wiec analizator domyslnie wymaga
         # [true, false] i nie istnieje nieosiagalny wynik „zero".
         walker = next(site for site in record["sites"]
-                      if site["line"] == 892 and site.get("branchType") == "condition")
+                      if site["line"] == 903 and site.get("branchType") == "condition")
         self.assertEqual(["true", "false"], walker["outcomes"])
         loops = {site["line"]: site for site in record["sites"]
                  if site.get("branchType") == "for"}
-        self.assertNotIn(1564, loops)
-        self.assertNotIn(1725, loops)
-        self.assertNotIn(1790, loops)
+        self.assertNotIn(1575, loops)
+        self.assertNotIn(1736, loops)
+        self.assertNotIn(1801, loops)
         infinite = next(site for site in record["sites"]
-                        if site["line"] == 1401 and site.get("branchType") == "condition")
+                        if site["line"] == 1412 and site.get("branchType") == "condition")
         self.assertEqual(["true"], infinite["outcomes"])
 
     def test_literal_ipairs_tables_do_not_require_impossible_zero_outcome(self):

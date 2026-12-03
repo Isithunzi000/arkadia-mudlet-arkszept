@@ -580,9 +580,30 @@ end
 
 -- Wyprowadzenie kluczy sesji (WIRE-v2 pkt. 5.2): role z porzadku
 -- leksykograficznego pubow -- deterministycznie, odporne na wyscigi.
+-- Odmowa all-zero shared secret (RFC 7748 pkt 6.1; rp
+-- validateSharedSecret2, wire.js:1452-1461): punkt niskiego rzedu daje
+-- znany atakujacemu shared secret, norma odrzuca taka sesje, zanim
+-- powstanie. error z poziomem 0: pcall zwraca dokladnie te wiadomosc.
+local X25519_ALL_ZERO_ERROR = "X25519: all-zero shared secret"
+
+local function validateSharedSecret2(shared)
+  -- scalarmult zwraca zawsze 32 bajty (x25519 waliduje dlugosci),
+  -- wiec pusta iteracja nie istnieje — stale granice 1..32 (konwencja
+  -- §149: bez wyniku „zero" dla pętli o nieosiagalnej pustej iteracji).
+  for i = 1, 32 do
+    if shared[i] ~= 0 then return end
+  end
+  error(X25519_ALL_ZERO_ERROR, 0)
+end
+
+local function isAllZeroSharedSecretError(err)
+  return err == X25519_ALL_ZERO_ERROR
+end
+
 local function deriveSessionKeys2(privOwn, pubOwn, pubPeer, crypt)
   crypt = crypt or getDefaultCrypt()
   local shared = x25519(privOwn, pubPeer)
+  validateSharedSecret2(shared)
   local loFirst = compareBytes(pubOwn, pubPeer) < 0
   local pubLO = loFirst and pubOwn or pubPeer
   local pubHI = loFirst and pubPeer or pubOwn
@@ -1384,7 +1405,8 @@ local function newContactMachine2(opts)
   -- Klik "Akceptuj". W N: swiezy keypair. W O (skrzyzowanie): wolno
   -- tylko stronie HI, PA nosi pub z wlasnej wiszacej oferty. W P
   -- (re-pair request): swiezy keypair + rekey po wyslaniu PA.
-  -- Self-pair: silnik odmawia, zero ramki.
+  -- Self-pair: silnik odmawia, zero ramki. Klucz niskiego rzedu:
+  -- odmowa invalid-peer-key, stan nietkniety (rp clickAccept).
   function m.clickAccept()
     if not m.incoming then
       return { ok = false, reason = "brak oferty do akceptacji" }
@@ -1400,7 +1422,16 @@ local function newContactMachine2(opts)
       end
       -- HI akceptuje skrzyzowana oferte pubem z wlasnej oferty.
       -- Dopiero poprawny derive i zapis kandydata wolno skonsumowac oferte.
-      local keys = deriveSessionKeys2(own.priv, own.pub, m.incoming, crypt)
+      -- Klucz niskiego rzedu: odmowa, zero ramki i zero zmiany stanu
+      -- (rp clickAccept, wire.js:2136).
+      local ok, keys = pcall(deriveSessionKeys2, own.priv, own.pub,
+        m.incoming, crypt)
+      if not ok then
+        if isAllZeroSharedSecretError(keys) then
+          return { ok = false, reason = "invalid-peer-key" }
+        end
+        error(keys, 0)
+      end
       local frame = buildPairAcceptFrame(own.pub, { unpack(m.incoming, 1, 8) }, m.caps)
       return m.commitAccept(frame, keys, true)
     end
@@ -1408,7 +1439,14 @@ local function newContactMachine2(opts)
     if bytesEq(kp.pub, m.incoming) then
       return { ok = false, reason = "self-pair zakazany" } -- zero ramki
     end
-    local keys = deriveSessionKeys2(kp.priv, kp.pub, m.incoming, crypt)
+    local ok, keys = pcall(deriveSessionKeys2, kp.priv, kp.pub,
+      m.incoming, crypt)
+    if not ok then
+      if isAllZeroSharedSecretError(keys) then
+        return { ok = false, reason = "invalid-peer-key" }
+      end
+      error(keys, 0)
+    end
     local frame = buildPairAcceptFrame(kp.pub, { unpack(m.incoming, 1, 8) }, m.caps)
     return m.commitAccept(frame, keys, false)
   end
@@ -1436,7 +1474,10 @@ local function newContactMachine2(opts)
   end
 
   -- Odebrana PAIR_ACCEPT: echo dopasowuje oczekujaca oferte do jej
-  -- privu. Nieznane echo -> ignoruj. Self-pair -> ignoruj.
+  -- privu. Nieznane echo -> ignoruj. Self-pair -> ignoruj. Klucz peera
+  -- niskiego rzedu (all-zero shared secret) -> invalid z oferta
+  -- nietknieta; derive poprzedza konsumpcje oferty (rp rxAccept,
+  -- wire.js:2198-2228).
   function m.rxAccept(pub, echo, caps)
     caps = caps or 0
     local idx = nil
@@ -1446,10 +1487,16 @@ local function newContactMachine2(opts)
     if not idx then return { kind = "ignored" } end
     local offer = m.pending[idx]
     if bytesEq(offer.pub, pub) then return { kind = "ignored" } end -- self-pair
+    local ok, keys = pcall(deriveSessionKeys2, offer.priv, offer.pub, pub, crypt)
+    if not ok then
+      if isAllZeroSharedSecretError(keys) then
+        return { kind = "invalid", reason = "invalid-peer-key" }
+      end
+      error(keys, 0)
+    end
     for i = idx, #m.pending - 1 do m.pending[i] = m.pending[i + 1] end
     m.pending[#m.pending] = nil
     m.peerCaps = caps
-    local keys = deriveSessionKeys2(offer.priv, offer.pub, pub, crypt)
     local wasRepaired = m.state == "sparowany"
     m.session.rekey(keys.kSend, keys.kRecv)
     m.fp8 = keys.fp8

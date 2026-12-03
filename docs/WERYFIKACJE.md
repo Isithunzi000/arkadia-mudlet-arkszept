@@ -7435,3 +7435,87 @@ wprowadzona przez plik partii, nie płatek — naprawiona w zakresie partii.
 Zakres zmian: 5 plików (`src/arkszept/wire.lua`, nowy
 `tests/lua/test_accept_persist.lua`, `docs/PRODUKCJA-MP.json` — bajty+SHA
 wire.lua, ten dokument, raport pokrycia). Nie utworzono wersji, tagu ani wydania.
+
+
+## §163 — MP-03/8: odmowa nieprawidłowego klucza rozmówcy przy parowaniu (2026-12-04)
+
+Partia MP-03/8. Wymogi MP-PARITY-004 (zachowanie zgodne z normą implementacyjną
+`wire.js`) oraz MP-TRANSPORT-042 („nie ma trybu kontynuowania kryptografii" przy
+nieprawidłowym materiale kryptograficznym), zastosowane do weryfikacji klucza
+rozmówcy. Norma: `wire.js` `validateSharedSecret2` (wire.js:1452-1461, reguła
+RFC 7748 pkt 6.1) odrzuca all-zero shared secret; `rxAccept` (wire.js:2198-2228)
+derive'uje klucze PRZED konsumpcją oferty i mapuje all-zero na
+`{kind:"invalid", reason:"invalid-peer-key"}` z ofertą nietkniętą; `clickAccept`
+(wire.js:2136 i 2155) mapuje all-zero na `{ok:false, reason:"invalid-peer-key"}`
+w obu gałęziach (skrzyżowana HI i świeża N).
+
+Rozjazd: port nie miał walidacji all-zero, więc punkt niskiego rzędu X25519
+(u=0/u=1 — scalarmult z `crypto_lua` zwraca dla nich 32 bajty zer, sprawdzone
+programowo przed pisaniem testów) dawał cichą sesję na shared secret znanym
+atakerowi. Dodatkowo port konsumował własną ofertę PRZED derive w `rxAccept`,
+więc przy każdym błędzie derive oferta przepadała; norma derive'uje najpierw,
+więc odmowa zostawia ofertę do ponowienia. Adapter normy (`index.ts`) nie jest
+w drzewie normy — decyzja projektowa portu: `kind="invalid"` daje wpis
+info „Nie udało się sparować — nieprawidłowy klucz rozmówcy", status error
+wyłącznie dla aktywnego kontaktu, bez komunikatu sukcesu i bez resetu desync
+(sesja nie powstała, oferta zostaje).
+
+Poprawka 1:1 z normą: `wire.lua` — stała `X25519_ALL_ZERO_ERROR` (verbatim),
+`validateSharedSecret2` (pętla o stałych granicach 1..32, konwencja §149:
+`scalarmult` zwraca zawsze 32 bajty, więc wynik „zero" jest nieosiągalny —
+pierwszy przebieg pomiaru wykazał lukę dokładnie tutaj),
+`isAllZeroSharedSecretError`, walidacja na wejściu `deriveSessionKeys2`;
+`rxAccept` z derive przed konsumpcją (pcall → all-zero = invalid z ofertą
+nietkniętą, inny błąd = propagacja, 1:1 z normą); `clickAccept` z pcall w obu
+gałęziach (all-zero = `ok=false` bez ramki, inny błąd = propagacja).
+`logic.lua` — gałąź `kind=="invalid"` po `rxAccept`.
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik
+`tests/lua/test_invalid_peer_key.lua` (10 grup: rxAccept u=0 i u=1 — invalid z
+ofertą, stanem i sesją nietkniętymi; ponowienie po odmowie z poprawnym kluczem;
+kontrola paired; clickAccept świeża i skrzyżowana — `ok=false` bez ramki i
+zmiany stanu; kontrola sukcesu; propagacja błędu o innej przyczynie — pub
+31-bajtowy, stan nietknięty — dla rxAccept, clickAccept świeżej i skrzyżowanej)
+padający na starym kodzie lokalnie (`red-mp038-lua.log`: exit 1, 73/74,
+wyłącznie ten plik, 5 grup — `kind: oczekiwano invalid, jest: paired` ×3 i
+`ok=false, jest: true` ×2; obie kontrole pozytywne przechodziły już w RED);
+GREEN = Lua 74/74, Node 74/74, Python 90 testów OK (1 istniejące pominięcie),
+higiena 0 (554 pliki, 0 imion z blokady), XML 0, metadane 0, pakiet
+zdeterminizowany (podwójny build identyczny).
+
+Mutacje kontrolne — 4/4 wykrytych i cofniętych na finalnych bajtach (logi
+`mutations-mp038/m{1b..4b}.log`, każdy: mutant czerwony z sygnaturą asercji,
+po przywróceniu zielony, SHA pliku przywrócone): walidacja wyłączona (RED: 5
+grup, „jest: paired"/„jest: true"), mapowanie rxAccept na `ignored` zamiast
+`invalid` (RED: 3 grupy, „jest: ignored"), konsumpcja oferty przed derive
+(RED: 3 grupy — „oferta nietknieta po odmowie" ×2 i „ponowienie z poprawnym
+kluczem: ignored"), brak mapowania w clickAccept (RED: 2 grupy — surowy
+„X25519: all-zero shared secret" propaguje do wywołującego).
+
+Pokrycie instrumentowane (pomiar `coverage-mp038d`): Lua 74/74, linie
+8494/8494 (100%), funkcje 1030/1030, gałęzie 8628/8628 (100%), 35/35 plików
+kompletnych. Raport: `docs/POKRYCIE-3F4C37ED-LUA.json` (nazwa = pierwsze 8
+znaków SHA-256 zawartości, kompletny pomiar pełny). Dwa przebiegi odrzucające
+(`coverage-mp038`, `coverage-mp038c`) miały jawne, zamknięte luki: (1) pętla
+walidacji z wynikiem „zero" dla nieosiągalnej pustej iteracji — stałe granice
+1..32; (2) trzy gałęzie propagacji błędu nie-all-zero w rdzeniu — 3 grupy
+testów z pubem 31-bajtowym; (3) gałąź adaptera `kind=="invalid"` — przypadek
+w `test_logic_zz_boundaries.lua` wraz z wariantem bez aktywnego kontaktu.
+Piny `tests/test_lua_coverage_mp01.py`: przesunięte +11 (wstawka 11 linii w
+`logic.lua` przed liniami pinów; treść zweryfikowana liniowo — 903 = warunek
+while pomocnika agregacji, 1412 = `while true`, 1575/1736/1801 bez for).
+Manifest `docs/PRODUKCJA-MP.json` — bajty i sha256 `wire.lua` (61243→62769→
+62981) oraz `logic.lua` (92934→93459) zaktualizowane PRZED pomiarem (regex,
+bez round-tripu JSON).
+
+Zakres zmian: 8 plików (`src/arkszept/wire.lua`, `src/arkszept/logic.lua`,
+nowy `tests/lua/test_invalid_peer_key.lua`,
+`tests/lua/test_logic_zz_boundaries.lua`, `tests/test_lua_coverage_mp01.py` —
+piny +11, `docs/PRODUKCJA-MP.json` — bajty+SHA dwóch plików, ten dokument,
+raport pokrycia). Nie utworzono wersji, tagu ani wydania.
+
+Następny krok za osobnym zielonym światłem: MP-03/9 — kontrakt persist dla
+`clearIncomingOffer` (norma 1826-1836) i `markVerified` (norma 2373-2384):
+kandydat przed mutacją, sprawdzany wynik, zwrot `{ok, reason}` zamiast boolean
+i milczenia; adapter `logic.lua` już przyjmuje oba kształty zwrotu
+`clearIncomingOffer` (zweryfikowane w kodzie).

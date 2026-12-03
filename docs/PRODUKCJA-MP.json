@@ -1518,7 +1518,7 @@
    "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
   },
   {
-   "bytes": 92934,
+   "bytes": 93459,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1530,7 +1530,7 @@
    "path": "src/arkszept/logic.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "b9549a60c6f5830cc95693e9af87c8493d59a14827d5e6177733cfe7e3604b90"
+   "sha256": "8ef995993b82c593ad753484d778adb5c1e1ca37feea8efa84445bcc989156c9"
   },
   {
    "bytes": 10102,
@@ -1728,7 +1728,7 @@
    "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
   },
   {
-   "bytes": 61243,
+   "bytes": 62981,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1740,7 +1740,7 @@
    "path": "src/arkszept/wire.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "be88d028386cc43ea2fc1f105cc79d253bac3706b8ad8e93a10b769d6c7f559c"
+   "sha256": "4ed0510a3665e159890fcbb9d77f6afa8198ab2bc24a4aaa0e6b6c02db40bbce"
   },
   {
    "bytes": 43800,
