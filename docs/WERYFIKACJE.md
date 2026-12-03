@@ -7358,3 +7358,80 @@ nowy `tests/lua/test_unpair_local.lua`, `tests/lua/test_host.lua` — asercje me
 `test_lua_coverage_mp01.py` — piny, manifest `docs/PRODUKCJA-MP.json` bajty+SHA
 trzech plików źródłowych, ten dokument, raport pokrycia). Nie utworzono wersji,
 tagu ani wydania.
+
+## §162 — MP-03/7: akceptacja parowania — persist kandydata przed mutacją (2026-12-04)
+
+Partia MP-03/7. Wymogi MP-TRANSPORT-042 („Awaria persist przerywa operację; brak
+kontynuacji kryptografii tylko w pamięci") oraz punkt MP-03 „każdy wynik persist
+jest sprawdzany; błąd zapisu nie może być przedstawiony jako trwały sukces",
+zastosowane do akceptacji parowania. Norma: `wire.js` `commitAccept`
+(wire.js:2168-2196) — kandydat snapshotu jest persistowany PRZED mutacją pamięci;
+odmowa zapisu zwraca `persistFailure()` z ofertą, stanem i sesją nietkniętymi.
+
+Rozjazd: port w `clickAccept` (obie gałęzie — skrzyżowana HI i świeża N) konsumował
+własną ofertę i przeklucowywał sesję w RAM, a `m.persist()` wywoływał na końcu
+z wynikiem ignorowanym. Awaria zapisu przy akceptacji zostawiała maszynę
+„sparowaną” wyłącznie w pamięci, trwale gubiła jedyną własną ofertę i zamykała
+możliwość ponowienia — po restarcie stan przywracał się do sprzed akceptacji,
+podczas gdy druga strona mogła akceptację otrzymać (desync). Dodatkowa delta:
+sesja `rekey`/`retireKeys` w normie ma parametr `persist = true`; `teardown`
+normy woła `retireKeys(false)` — port wołał bez parametru, robiąc podwójny zapis
+po zapisie kandydata.
+
+Poprawka 1:1 z normą: `wire.lua` — nowy `m.commitAccept(frame, keys,
+consumePending)` (kandydat z konsumpcją oferty, stanem sparowanym, `fp8` i nową
+sesją → `persistCandidate` → dopiero mutacja pamięci i `rekey(..., false)`);
+`clickAccept` w obu gałęziach zwraca wynik `commitAccept`; `rekey`/`retireKeys`
+sesji z opcjonalnym `persist` (domyślnie true, 1:1 z normą); `teardown`
+przekazuje `retireKeys(false)`. Gałęzie normy niedostępne w Lua (guard epoki
+`epochCurrent` po asynchronicznym derive — Lua jest synchroniczny, więc guard
+jest spełniony konstrukcyjnie) poza zakresem partii, bez zmian.
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik
+`tests/lua/test_accept_persist.lua` (6 grup: skrzyżowana odmowa zapisu —
+`ok=false` z kanonicznym powodem, oferta nietknięta, stan „oczekuje” nietknięty,
+sesja nieprzekluczowana, epoka nietknięta, brak dodatkowego keygenu, próba zapisu
+odnotowana; skrzyżowana ponowienie po naprawie zapisu — sukces, oferta
+skonsumowana, zapisany snapshot ma nowe klucze sesji; świeża odmowa zapisu —
+stan „niesparowany” i oferta przychodząca nietknięte, sesja nieaktywna; świeża
+ponowienie; wyjątek persist = wynik `ok=false`, nie crash; pozytywna kontrola)
+padający na starym kodzie lokalnie (`red-mp037-lua.log`: exit 1, wyłącznie ten
+plik, 72/73, dokładnie 4 grupy z powodu rozjazdu — akceptacja zwracała `ok=true`
+mimo odmowy zapisu); GREEN = Lua 73/73, Node 74/74, Python 90 testów OK (1
+istniejące pominięcie), higiena 0 (552 pliki, 0 imion z blokady), XML 0,
+metadane 0, pakiet zdeterminizowany (podwójny build identyczny, sha256
+`87f9f579…`).
+
+Mutacje kontrolne — 4/4 wykrytych i cofniętych (logi
+`mutations-mp037/m{1..4}-red.log`, każdy: przed zielony, mutant czerwony
+z sygnaturą asercji, po przywróceniu zielony, SHA pliku przywrócone): ignorowany
+wynik `persistCandidate` (RED: „oczekiwano ok=false, jest: true”), mutacja pamięci
+przed zapisem kandydata (RED: „oferta wlasna nietknieta po odmowie”), zły
+znacznik konsumpcji HI (RED: „oferta skonsumowana przy sukcesie”), kandydat
+ze starą sesją bez nowych kluczy (RED: „zapis: nowe klucze sesji, nie stara
+sesja” — asercja dodana po pierwszym przebiegu mutacji, w którym ta mutacja
+przeszła niezauważona).
+
+Pokrycie instrumentowane (pomiar `coverage-mp037c`): Lua 73/73, linie 8469/8469
+(100%), funkcje 1028/1028, gałęzie 8607/8607 (100%), 35/35 plików kompletnych.
+Raport: `docs/POKRYCIE-CA5CB632-LUA.json` (nazwa = pierwsze 8 znaków SHA-256
+zawartości, kompletny pomiar pełny). Piny `tests/test_lua_coverage_mp01.py`:
+bez zmian (piny dotyczą `logic.lua`, niezmienionego; wire.lua nie ma pinów —
+zweryfikowane przez pełny przebieg testu pokrycia 24/24). Manifest
+`docs/PRODUKCJA-MP.json` — bajty i sha256 `wire.lua` zaktualizowane PRZED
+pomiarem (regex, bez round-tripu JSON).
+
+Niestabilność rozstrzygnięta faktami: dwa pierwsze przebiegi pomiaru
+(`coverage-mp037`, `coverage-mp037b`) odrzucił walidator z identycznym profilem
+— `audio/runtime.lua` 96/98 gałęzi (gałąź „brak lfs” w `ensureSupervisor`).
+Przyczyna: pierwotna preambuła nowego testu wołała `mudlet_stub.install()`, który
+ustawia globalne `_G.lfs` na cały proces runnera, przez co testy audio
+pokrywające gałąź „brak lfs” (proces lua5.1 bez wbudowanego lfs) trafiały
+wyłącznie na wariant true. Usunięcie stubu z preambuły (test ładuje wyłącznie
+krypto + `wire.lua`, zero globalnych skutków) przywróciło deterministyczne
+96→98/98 i pełny pomiar 100% × 3 metryki. Klasyfikacja: regresja środowiskowa
+wprowadzona przez plik partii, nie płatek — naprawiona w zakresie partii.
+
+Zakres zmian: 5 plików (`src/arkszept/wire.lua`, nowy
+`tests/lua/test_accept_persist.lua`, `docs/PRODUKCJA-MP.json` — bajty+SHA
+wire.lua, ten dokument, raport pokrycia). Nie utworzono wersji, tagu ani wydania.

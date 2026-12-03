@@ -1207,7 +1207,7 @@ local function newSession2(opts)
 
   -- Rotacja kluczy (re-pair): stary wysylkowy umiera natychmiast,
   -- stary odbiorczy trafia do grace; liczniki od zera (pkt. 5.4).
-  function m.rekey(kSend, kRecv)
+  function m.rekey(kSend, kRecv, persist)
     m.epoch = m.epoch + 1
     if onEpochChange then onEpochChange(m.epoch) end
     m.demoteRecvToGrace()
@@ -1215,13 +1215,13 @@ local function newSession2(opts)
     m.kRecv = kRecv
     m.nextSend = 0
     m.lastRecv = -1
-    m.persist()
+    if persist ~= false then m.persist() end
   end
 
   -- Kasowanie kluczy (UNPAIR / RESET_NOTIFY): stary odbiorczy w grace,
   -- zeby skrzyzowane ramki kontrolne doszly (pkt. 5.6). Wysylka juz
   -- niemozliwa — inwariant 5.5: ramke UNPAIR buduje sie PRZED retireKeys.
-  function m.retireKeys()
+  function m.retireKeys(persist)
     m.epoch = m.epoch + 1
     if onEpochChange then onEpochChange(m.epoch) end
     m.demoteRecvToGrace()
@@ -1229,7 +1229,7 @@ local function newSession2(opts)
     m.kRecv = nil
     m.nextSend = 0
     m.lastRecv = -1
-    m.persist()
+    if persist ~= false then m.persist() end
   end
 
   return m
@@ -1398,17 +1398,11 @@ local function newContactMachine2(opts)
         return { ok = false,
           reason = "pierwszenstwo strony LO — czekaj na akceptacje wlasnej oferty" }
       end
-      -- HI akceptuje skrzyzowana oferte pubem z wlasnej oferty
-      m.pending[#m.pending] = nil
+      -- HI akceptuje skrzyzowana oferte pubem z wlasnej oferty.
+      -- Dopiero poprawny derive i zapis kandydata wolno skonsumowac oferte.
       local keys = deriveSessionKeys2(own.priv, own.pub, m.incoming, crypt)
       local frame = buildPairAcceptFrame(own.pub, { unpack(m.incoming, 1, 8) }, m.caps)
-      m.session.rekey(keys.kSend, keys.kRecv)
-      m.fp8 = keys.fp8
-      m.state = "sparowany"
-      m.verified = false
-      m.incoming = nil
-      m.persist()
-      return { ok = true, frame = frame }
+      return m.commitAccept(frame, keys, true)
     end
     local kp = generateKeyPair()
     if bytesEq(kp.pub, m.incoming) then
@@ -1416,12 +1410,28 @@ local function newContactMachine2(opts)
     end
     local keys = deriveSessionKeys2(kp.priv, kp.pub, m.incoming, crypt)
     local frame = buildPairAcceptFrame(kp.pub, { unpack(m.incoming, 1, 8) }, m.caps)
-    m.session.rekey(keys.kSend, keys.kRecv)
+    return m.commitAccept(frame, keys, false)
+  end
+
+  -- Persist kandydata poprzedza rekey i konsumpcje oferty. Sukces nie moze
+  -- oznaczac sesji istniejacej wylacznie w RAM; odmowa zapisu zachowuje
+  -- oferte, stan i sesje, a operacje wolno ponowic (rp commitAccept).
+  function m.commitAccept(frame, keys, consumePending)
+    local candidate = m.snapshot()
+    if consumePending then candidate.pending[#candidate.pending] = nil end
+    candidate.state = "sparowany"
+    candidate.verified = false
+    candidate.incoming = nil
+    candidate.fp8 = keys.fp8
+    candidate.session = { kSend = keys.kSend, kRecv = keys.kRecv,
+      nextSend = 0, lastRecv = -1 }
+    if not m.persistCandidate(candidate) then return persistFailure() end
+    if consumePending then m.pending[#m.pending] = nil end
+    m.session.rekey(keys.kSend, keys.kRecv, false)
     m.fp8 = keys.fp8
     m.state = "sparowany"
     m.verified = false
     m.incoming = nil
-    m.persist()
     return { ok = true, frame = frame }
   end
 
@@ -1600,7 +1610,7 @@ local function newContactMachine2(opts)
     candidate.fp8 = nil
     candidate.session = { kSend = nil, kRecv = nil, nextSend = 0, lastRecv = -1 }
     if not m.persistCandidate(candidate) then return false end
-    m.session.retireKeys()
+    m.session.retireKeys(false)
     m.state = "niesparowany"
     m.verified = false
     m.pending = {}
