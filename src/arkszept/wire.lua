@@ -679,10 +679,17 @@ end
 -- Maksymalna liczba wpisow historii per kontakt (RAM-only).
 local HISTORY_CAP = 500
 
--- Klucz bufora reassembly: nadawca + msgId (izolacja buforow kontaktow
--- przy tym samym losowym msgId).
-local function bufferKey(sender, msgId)
-  return tostring(sender) .. ":" .. tostring(msgId)
+-- Klucz bufora reassembly: nadawca, opcjonalny wlasciciel, epoka i nosnik,
+-- a na koncu msgId (rp bufferKey, wire.js:210-217). Nadawca zostaje
+-- pierwszym polem limitu per kontakt. Bez kontekstu stary kontrakt
+-- "nadawca:msgId" (kompatybilnosc wywolan 2-argumentowych).
+local function bufferKey(sender, msgId, context)
+  if not context then
+    return tostring(sender) .. ":" .. tostring(msgId)
+  end
+  return tostring(sender) .. ":" .. tostring(context.owner) .. ":"
+    .. tostring(context.epoch) .. ":" .. tostring(context.bearer) .. ":"
+    .. tostring(msgId)
 end
 
 -- Push z capem: po przekroczeniu cap odrzuca najstarsze wpisy.
@@ -774,6 +781,20 @@ local function newReassembler(opts)
   function m.clear()
     for _, buf in pairs(buffers) do clearTimeoutFn(buf.timer) end
     buffers = {}
+  end
+
+  -- rp clearWhere (wire.js:189): usuwa tylko bufory spelniajace predykat
+  -- i gasi ich timery; zwraca liczbe usunietych.
+  function m.clearWhere(pred)
+    local removed = 0
+    for key, buf in pairs(buffers) do
+      if pred(key) then
+        clearTimeoutFn(buf.timer)
+        buffers[key] = nil
+        removed = removed + 1
+      end
+    end
+    return removed
   end
 
   function m.size()
@@ -1104,7 +1125,12 @@ local function newSession2(opts)
   local clearTimeoutFn = opts.clearTimeoutFn or function(id) end
   local crypt = opts.crypt or getDefaultCrypt()
   local graceMs = opts.graceMs or GRACE_MS
+  local onEpochChange = opts.onEpochChange -- uniewaznia zasoby starej epoki
   local grace = nil -- {kRecv, lastRecv, timerId, token}
+
+  -- Epoka sesji: 0 przy utworzeniu, +1 per rekey/retireKeys (rp Session2
+  -- epoch, wire.js): rozdziela bufory reassembly miedzy rotacjami kluczy.
+  m.epoch = 0
 
   function m.active() return m.kSend ~= nil end
 
@@ -1182,6 +1208,8 @@ local function newSession2(opts)
   -- Rotacja kluczy (re-pair): stary wysylkowy umiera natychmiast,
   -- stary odbiorczy trafia do grace; liczniki od zera (pkt. 5.4).
   function m.rekey(kSend, kRecv)
+    m.epoch = m.epoch + 1
+    if onEpochChange then onEpochChange(m.epoch) end
     m.demoteRecvToGrace()
     m.kSend = kSend
     m.kRecv = kRecv
@@ -1194,6 +1222,8 @@ local function newSession2(opts)
   -- zeby skrzyzowane ramki kontrolne doszly (pkt. 5.6). Wysylka juz
   -- niemozliwa — inwariant 5.5: ramke UNPAIR buduje sie PRZED retireKeys.
   function m.retireKeys()
+    m.epoch = m.epoch + 1
+    if onEpochChange then onEpochChange(m.epoch) end
     m.demoteRecvToGrace()
     m.kSend = nil
     m.kRecv = nil
@@ -1230,6 +1260,7 @@ local function newContactMachine2(opts)
   local setTimeoutFn = opts.setTimeoutFn or function(cb, ms) error("brak setTimeoutFn") end
   local clearTimeoutFn = opts.clearTimeoutFn or function(id) end
   local crypt = opts.crypt or getDefaultCrypt()
+  local onEpochChange = opts.onEpochChange -- przepuszczane do Session2
   local snap = opts.snapshot
   -- Norma 4.2.2 odrzuca atomowo snapshot z wieloma wlasnymi ofertami.
   -- Nie wolno odtwarzac sesji z czesciowo zaakceptowanego, niezgodnego stanu.
@@ -1261,6 +1292,7 @@ local function newContactMachine2(opts)
     setTimeoutFn = setTimeoutFn,
     clearTimeoutFn = clearTimeoutFn,
     crypt = crypt,
+    onEpochChange = onEpochChange,
   }
 
   function m.pendingCount() return #m.pending end

@@ -7186,3 +7186,51 @@ Doprecyzowanie: zdalny werdykt dla commita definicji wykazał, że strażnik
 dokumentacja pkt 9 definicji ułożona jednoliniowo, a strażnik przypiął nową
 definicję (piny: jedyny próg wydania, fuzzing różnicowy, mutacje kontrolne rdzenia).
 Zakres rozszerzony o ten jeden plik testowy.
+## §159 — MP-03/4: klucz bufora reassembly 1:1 z normą (2026-12-03)
+
+Partia MP-03/4. Wymóg MP-WIRE-001: klucz bufora obejmuje nadawcę, właściciela postaci,
+epokę, nośnik i msgId (klasy testowe: positive, negative, race, restart). Norma:
+`wire.js:210-217` (`bufferKey(sender, msgId, context)` — nadawca, opcjonalny właściciel,
+epoka i nośnik, msgId na końcu; bez kontekstu stary kontrakt) oraz wywołanie
+`arkszept_logic.js:1284-1287` (właściciel z kontaktu albo bieżącego kontekstu postaci,
+epoka z `machine.session.epoch`, fallback `"bez-kontaktu"`); unieważnianie:
+`onEpochChange` maszyny czyści bufory prefiksem `nazwa:generacja:` (index.ts:439,
+539-542), a `resetCharacterRuntime` czyści całe reassembly (index.ts:3884).
+
+Rozjazd: port składał bufory pod kluczem `nadawca:msgId` bez kontekstu — po zmianie epoki,
+postaci lub nośnika późne części tej samej losowej wartości msgId domykały obcą
+wiadomość, a bufory po rekey/retire/reset nie były unieważniane (późny timeout oddawał
+linie, które norma utrzymuje zgaszone). Poprawka 1:1: `wire.lua` — `bufferKey` z
+opcjonalnym kontekstem (właściciel, epoka, nośnik, msgId na końcu), `clearWhere` na
+Reasemblerze (predykat + gaszenie timerów + licznik usuniętych), licznik `epoch` w
+Session2 (+1 per rekey/retireKeys, hook `onEpochChange` przed demoteRecvToGrace,
+przepuszczany przez fabrykę maszyn); `wiring.lua` — pole `characterGeneration` kontaktu
+(runtime'owe, przeliczane przy addContact i revive, nie persistowane — jak `newContact`
+w `loadContacts`), kontekst klucza w `ingestIncomingLine` (lookup CI, epoka sesji albo
+`bez-kontaktu`), `clearReassemblyForContact` na hooku maszyny, czyszczenie reassembly przy
+sysExitEvent i sysUninstallPackage (odpowiednik `resetCharacterRuntime`).
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik `tests/lua/test_reassembly_epoch.lua`
+(14 grup: klucz positive/negative, wyścig epok, wyścig nośników, clearWhere, epoka sesji
+[1,2], późne części po zmianie epoki przez hook, czysta separacja kluczem bez hooka,
+zamknięcie buforów przy wyjściu i deinstalacji, revive/addContact właściciela, nadawca
+spoza kontaktów, strażnicy źródła) padający na starym kodzie lokalnie (pierwsze twierdzenie
+klucza kontekstowego; pozostałe grupy padały kolejno po implementacji warstw);
+GREEN = Lua 70/70, Node 74/74, Python 90 OK (1 pominięcie istniejące), higiena 0,
+XML 0, metadane 0, pakiet zdeterminizowany (podwójny build, sha256 `7edca919…`).
+
+Mutacje kontrolne rdzenia — 17/17 wykrytych i cofniętych (logi `coverage-100/
+reassembly-epoch-*-{before,red,after}.log`, wynik `reassembly-epoch-mutations-result.json`):
+wire.lua 9 (klucz: brak nośnika, ignorowanie kontekstu; clearWhere: brak gaszenia timera,
+brak kasowania buforu, licznik zerowy; epoka: brak przyrostu rekey, brak hooka rekey,
+brak hooka retire; maszyna: brak przepuszczenia hooka), wiring.lua 8 (wywołanie: brak
+kontekstu, epoka literalna; clearReassemblyForContact: no-op; właściciel: zawsze -1,
+brak w revive, nil w addContact; brak czyszczenia przy exit i uninstall).
+
+Pokrycie instrumentowane (jeden pomiar): Lua 70/70, linie 8376/8376 (100%), funkcje
+1016/1016, gałęzie 8501/8501 (100%), 35/35 plików; rdzeń bez zmian procentowych —
+`wire.lua` 1034/1034 linie, 139/139 funkcje, 775/775 gałęzie; `wiring.lua` 545/545,
+74/74, 685/685. Raport: `docs/POKRYCIE-2CF22529-LUA.json` (nazwa = pierwsze 8 znaków
+SHA-256 zawartości, kompletny pomiar pełny). Zakres zmian: 5 plików (wire.lua, wiring.lua,
+nowy test, manifest `docs/PRODUKCJA-MP.json` — bajty+SHA dwóch plików źródłowych, ten
+dokument). Nie utworzono wersji, tagu ani wydania.

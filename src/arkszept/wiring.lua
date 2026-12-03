@@ -85,9 +85,16 @@ local function initEntropy()
   keygen = wire.makeKeygen2{ randomBytes = systemRandomBytes, pool = entropyPool }
 end
 
+-- Bufor skladania multipart (lazy — ensureReassembly); deklaracja przed
+-- buildMachine, bo hook onEpochChange maszyny czysci ten rejestr.
+local reassembly = nil
+local clearReassemblyForContact -- forward (rp clearReassemblyForContact)
+
 -- Fabryka maszyny kontaktu (rp newContact): snapshot z persistu per
 -- kontakt, persist przy kazdej zmianie stanu, caps tej instalacji.
-local function buildMachine(contactName)
+-- contactRef: kontakt wlasciciela — hook onEpochChange (rp index.ts:439)
+-- uniewaznia jego bufory reassembly przy kazdej zmianie epoki sesji.
+local function buildMachine(contactName, contactRef)
   return wire.newContactMachine2{
     generateKeyPair = keygen,
     persist = function(snap)
@@ -105,6 +112,9 @@ local function buildMachine(contactName)
     end,
     snapshot = storage.loadMachineSnapshot(contactName),
     caps = M.currentCaps(),
+    onEpochChange = function()
+      clearReassemblyForContact(contactRef)
+    end,
   }
 end
 
@@ -114,7 +124,6 @@ end
 -- karmiony — transport kierowal wszystko jako plaintext. ---
 
 local REASSEMBLY_TIMEOUT_MS = 120000 -- rp index.ts:78
-local reassembly = nil
 local reasmSeq = 0
 
 -- Lookup case-insensitive (rp findContactCi, index.ts:2271) po kontaktach
@@ -538,6 +547,26 @@ local function ensureReassembly()
   }
 end
 
+-- rp clearReassemblyForContact (index.ts:539-542): uniewaznia bufory
+-- reassembly danego kontaktu (prefix "nazwa:generacja:", obie strony
+-- lower-case) i gasi ich timery; reassembly lazy — brak rejestru = no-op.
+clearReassemblyForContact = function(contact)
+  if not reassembly then return 0 end
+  local prefix = (tostring(contact.name) .. ":"
+    .. tostring(contact.characterGeneration) .. ":"):lower()
+  return reassembly.clearWhere(function(key)
+    return tostring(key):lower():sub(1, #prefix) == prefix
+  end)
+end
+
+-- Generacja postaci tego wiringu (rp captureCharacterContext()?.generation
+-- ?? -1): fallback -1 bez logiki z generacjami (fixture'y A/B).
+local function currentOwner()
+  local g = logic.characterGeneration and logic.characterGeneration()
+  if g == nil then return -1 end
+  return g
+end
+
 -- Wspolna sciezka odbioru linii ze szyfrogramem (szept + telepatia).
 -- Jawny szept: lustro do popupu tylko przy wylaczonym szyfrowaniu;
 -- zdeformowany marker: zjedzony na zawsze; pelny marker: fragment do
@@ -575,7 +604,16 @@ function M.ingestIncomingLine(sender, text, bearer)
       bearer = bearer or "szept",
     }
     ensureReassembly()
-    reassembly.ingest(wire.bufferKey(rec.sender, hdr.msgId),
+    -- klucz bufora 1:1 z norma (index.ts:1284-1287): nadawca, wlasciciel
+    -- postaci (z kontaktu albo biezacego kontekstu), epoka sesji
+    -- (licznik per rekey/retireKeys) albo "bez-kontaktu", nosnik,
+    -- a na koncu msgId — brak mieszania fragmentow miedzy epokami,
+    -- postaciami i nosnikami przy tym samym losowym msgId.
+    local contact = findContactCi(rec.sender)
+    local owner = contact and contact.characterGeneration or currentOwner()
+    local epoch = contact and contact.machine.session.epoch or "bez-kontaktu"
+    reassembly.ingest(wire.bufferKey(rec.sender, hdr.msgId,
+      { owner = owner, epoch = epoch, bearer = rec.bearer }),
       hdr.partIdx, hdr.partCount, hdr.fragment, rec)
     -- linia szyfrogramu znika z gry; po zlozeniu wpada notka do popupu,
     -- przy awarii reprint oryginalow (fail-open)
@@ -607,15 +645,19 @@ function M.addContact(name, genitive, dative)
     genitive = genitive or "",
     dative = dative or "",
     bearer = nil,
-    machine = buildMachine(name),
+    machine = nil, -- podpinane ponizej (hook onEpochChange zamyka sie na c)
     history = {},
     unseenCount = 0,
     scrollTop = -1,
     encryptOut = true,
     voiceMuted = false,
     desync = false,
+    -- rp newContact (index.ts:419): generacja postaci z chwili utworzenia;
+    -- pole runtime'owe — NIE persistowane (revive przelicza na swieze).
+    characterGeneration = currentOwner(),
   }
   M.contacts[#M.contacts + 1] = c
+  c.machine = buildMachine(name, c)
   storage.saveContacts(M.contacts)
   return c
 end
@@ -897,7 +939,10 @@ end
 -- --- Bootstrap: wczytaj kontakty, rozpina zdarzenia systemowe ---
 
 local function revive(c, savedMachine)
-  c.machine = buildMachine(c.name)
+  -- rp newContact w loadContacts (index.ts:496): kontakt odtwarzany
+  -- przez fabryke — generacja postaci swieza, nie z zapisu.
+  c.characterGeneration = currentOwner()
+  c.machine = buildMachine(c.name, c)
 end
 
 function M.bootstrap()
@@ -942,6 +987,8 @@ end
 -- controlEcho, noticedEchoes, sendErrors + nowa generacja postaci.
 local function onSysExitEvent()
   if logic.resetRuntime then logic.resetRuntime() end
+  -- rp resetCharacterRuntime (index.ts:3884): bufory reassembly tez gasna
+  if reassembly then reassembly.clear() end
   storage.saveContacts(M.contacts)
   stopAudio("exit")
 end
@@ -953,6 +1000,8 @@ local function onSysUninstallPackage(event, name)
   if name == "arkszept" then stopAudio("uninstall") end
   if name == "arkszept" and transport.teardown then
     if logic.resetRuntime then logic.resetRuntime() end
+    -- rp resetCharacterRuntime: bufory reassembly gasna tez przy reloadzie
+    if reassembly then reassembly.clear() end
     transport.teardown()
     local okH, host = pcall(require, "arkszept.host")
     if okH and host and host.teardown then host.teardown() end
