@@ -7586,3 +7586,47 @@ ten dokument, raport pokrycia). Nie utworzono wersji, tagu ani wydania.
 
 Następny krok za osobnym zielonym światłem: MP-03/10 wg planu
 `docs/PLAN-FALE.md` (kolejny punkt podparcia MP-03).
+
+## §165 — MP-03/10: walidacja zapisu maszyny przy odtwarzaniu po restarcie (2026-12-04)
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik
+`tests/lua/test_snapshot_restore.lua` (17 grup: odmowy per przyczyna
+schema/version/state/verified/pending/bytes/session/counter/caps/relation
+1:1 z normą, w tym nil pub, bajt −1 i tekstowy, klucz 0/33/tekstowy,
+dziura w pending, pending spoza tablicy, pusta tablica bajtów, lastRecv
+ułamek, peerCaps tekstowe; pozytywy: pełny sparowany, pusty niesparowany,
+migracja zapisu sprzed wersji; poziom maszyny: 8 wariantów uszkodzonego
+zapisu odtwarza się jako świeża maszyna, poprawny zapis odtwarza stan,
+migracja odtwarza oczekiwanie, dwie oferty odrzucane atomowo) padający
+na starym kodzie lokalnie (`red-mp0310-lua.log`: exit 1, 75/76, wyłącznie
+ten plik, pierwsza grupa — `attempt to call field 'parseMachineSnapshot2'
+(a nil value)`); GREEN = Lua 76/76, Node 74/74, Python 90 testów OK
+(1 istniejące pominięcie), higiena 0, XML 0, metadane 0, pakiet
+zdeterminizowany (podwójny build identyczny: sha256
+`d43d77c7152ac25c644a607240b37a4bb58d2838b2f43d84f644fc53ea397c24`).
+
+Mutacje kontrolne — 4/4 wykrytych i cofniętych na finalnych bajtach
+(po każdej: mutant czerwony, po przywróceniu zielony, SHA pliku
+przywrócone — `08b7a0c1631e46febb33f40099ce9570dab5a8f3f2201e66914523b
+4235ef589`): pominięcie relacji sparowanego (RED), pominięcie zakresu
+bajtów 0..255 (RED), potraktowanie obcej wersji jako migracji (RED),
+przywrócenie starego odtwarzania bez walidacji (RED).
+
+Pokrycie instrumentowane (pomiar `coverage-mp0310`): Lua 76/76, linie
+8584/8584 (100%), funkcje 1035/1035, gałęzie 8748/8748 (100%), 35/35 plików
+kompletnych. Raport: `docs/POKRYCIE-4F6E174F-LUA.json` (nazwa = pierwsze 8
+znaków SHA-256 zawartości, kompletny pomiar pełny, zwalidowany poleceniem
+`validate` — „raport poprawny"). Manifest `docs/PRODUKCJA-MP.json` —
+bajty i sha256 `wire.lua` (63380→68712, `32459f3491…`→`08b7a0c1631…`)
+zaktualizowane PRZED pomiarem (regex, bez round-tripu JSON).
+
+Zakres zmian: 7 plików (`src/arkszept/wire.lua` — port
+`parseMachineSnapshot2` z normy (rp wire.js:1865-1930) i walidacja
+snapshotu przy odtwarzaniu maszyny, eksport `MACHINE_SNAPSHOT_VERSION`,
+nowy `tests/lua/test_snapshot_restore.lua`, `tests/lua/test_host.lua`,
+`tests/lua/test_wire.lua` — fixture z kanonicznymi snapshotami zgodnymi
+ze schematem normy, `docs/PRODUKCJA-MP.json` — bajty+SHA wire.lua, ten
+dokument, raport pokrycia). Nie utworzono wersji, tagu ani wydania.
+
+Następny krok za osobnym zielonym światłem: MP-03/11 wg planu
+`docs/PLAN-FALE.md` (kolejny punkt podparcia MP-03).

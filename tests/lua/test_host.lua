@@ -480,10 +480,12 @@ local function t_restart_revives_machine()
 
   local c = wiring.addContact("Restart", "restartu", "restartowi")
   c.machine.state = "sparowany"
-  c.machine.fp8 = { 7, 6, 5, 4 }
+  c.machine.fp8 = { 7, 6, 5, 4, 3, 2, 1, 0 }
   c.machine.peerCaps = 0x25
   assert(c.machine.caps == 0x37, "F8: nowa maszyna dostaje pelne caps")
-  c.machine.session.rekey({ 1, 2, 3 }, { 4, 5, 6 })
+  local kSend, kRecv = {}, {}
+  for i = 1, 32 do kSend[i] = i kRecv[i] = 33 - i end
+  c.machine.session.rekey(kSend, kRecv)
   c.voiceMuted = true
   logic.appendHistory(c, { ts = 123, dir = "in", text = "historia przed restartem" })
   loaded.storage.saveTtlSec(c.name, 120)

@@ -1263,6 +1263,151 @@ end
 -- wstrzykiwane.
 local PENDING_OFFERS_CAP = 1
 
+-- --- Walidacja zapisu maszyny przy odtwarzaniu (rp parseMachineSnapshot2,
+-- wire.js:1865-1930): jedyny schemat odczytu persistu. Bez efektow
+-- ubocznych, nigdy nie zwraca czesci stanu; bajty w zapisu Lua to
+-- tablice liczb 0..255 (odpowiednik base64 z JS, dekodowanie w normie
+-- jest wstrzykiwane platformowo). Brak wersji = poprawny zapis sprzed
+-- v3 (migracja); kazda inna rozbieznosc = odmowa ze wskazaniem przyczyny.
+local MACHINE_SNAPSHOT_VERSION = 1
+
+local function snapshotInvalid(reason)
+  return { ok = false, reason = reason }
+end
+
+-- Dlugosc spojnej tablicy od indeksu 1 (dziury skracaja wynik).
+local function arrayLen(v)
+  local n = 0
+  while v[n + 1] ~= nil do n = n + 1 end
+  return n
+end
+
+local function countKeys(v)
+  local n = 0
+  for _ in pairs(v) do n = n + 1 end
+  return n
+end
+
+-- Bajty z zapisu: tablica dokladnie expectedLength liczb calkowitych
+-- 0..255, bez dziur i bez dodatkowych pol (rp decodeSnapshotField).
+-- Skan po pairs: liczba wpisow rowna zakresowi kluczy 1..expectedLength
+-- dowodzi ciaglosci, a rodzaj petli nie wymaga nieosiagalnego wyniku
+-- „zero" dla tabeli juz zweryfikowanej licznikiem.
+local function decodeSnapshotBytes(value, expectedLength, nullable)
+  if value == nil then
+    if nullable then return { ok = true, value = nil } end
+    return snapshotInvalid("bytes")
+  end
+  if type(value) ~= "table" then return snapshotInvalid("bytes") end
+  local n = 0
+  for k, b in pairs(value) do
+    if not isInteger(k) or k < 1 or k > expectedLength then
+      return snapshotInvalid("bytes")
+    end
+    if not isInteger(b) or b < 0 or b > 255 then
+      return snapshotInvalid("bytes")
+    end
+    n = n + 1
+  end
+  if n ~= expectedLength then return snapshotInvalid("bytes") end
+  return { ok = true, value = value }
+end
+
+local function parseMachineSnapshot2(value)
+  if type(value) ~= "table" or arrayLen(value) > 0 then
+    return snapshotInvalid("schema")
+  end
+  local version = value.version
+  if version ~= nil and version ~= MACHINE_SNAPSHOT_VERSION then
+    return snapshotInvalid("version")
+  end
+  local state = value.state
+  if state ~= "niesparowany" and state ~= "oczekuje" and state ~= "sparowany" then
+    return snapshotInvalid("state")
+  end
+  if type(value.verified) ~= "boolean" then return snapshotInvalid("schema") end
+  local pendingValue = value.pending
+  if type(pendingValue) ~= "table" or
+      countKeys(pendingValue) ~= arrayLen(pendingValue) or
+      arrayLen(pendingValue) > PENDING_OFFERS_CAP then
+    return snapshotInvalid("pending")
+  end
+  local pending = {}
+  for i = 1, arrayLen(pendingValue) do
+    local offer = pendingValue[i]
+    if type(offer) ~= "table" then return snapshotInvalid("pending") end
+    local pub = decodeSnapshotBytes(offer.pub, 32, false)
+    if not pub.ok then return snapshotInvalid("pending") end
+    local priv = decodeSnapshotBytes(offer.priv, 32, false)
+    if not priv.ok then return snapshotInvalid("pending") end
+    pending[#pending + 1] = { pub = pub.value, priv = priv.value }
+  end
+  local incoming = decodeSnapshotBytes(value.incoming, 32, true)
+  if not incoming.ok then return incoming end
+  local fp8 = decodeSnapshotBytes(value.fp8, 8, true)
+  if not fp8.ok then return fp8 end
+  local session = value.session
+  if type(session) ~= "table" or arrayLen(session) > 0 then
+    return snapshotInvalid("session")
+  end
+  local kSend = decodeSnapshotBytes(session.kSend, 32, true)
+  if not kSend.ok then return kSend end
+  local kRecv = decodeSnapshotBytes(session.kRecv, 32, true)
+  if not kRecv.ok then return kRecv end
+  local nextSend = session.nextSend
+  local lastRecv = session.lastRecv
+  if not isSafeInteger(nextSend) or nextSend < 0 then
+    return snapshotInvalid("counter")
+  end
+  if not isSafeInteger(lastRecv) or lastRecv < -1 then
+    return snapshotInvalid("counter")
+  end
+  if version ~= nil and value.peerCaps == nil then
+    return snapshotInvalid("schema")
+  end
+  local peerCaps = value.peerCaps
+  if peerCaps == nil then peerCaps = 0 end
+  if not isInteger(peerCaps) or peerCaps < 0 or peerCaps > 0x3f then
+    return snapshotInvalid("caps")
+  end
+  if state == "sparowany" then
+    if not kSend.value or not kRecv.value or not fp8.value then
+      return snapshotInvalid("relation")
+    end
+  else
+    if kSend.value or kRecv.value or fp8.value or value.verified then
+      return snapshotInvalid("relation")
+    end
+    if nextSend ~= 0 or lastRecv ~= -1 then
+      return snapshotInvalid("relation")
+    end
+    if state == "niesparowany" and #pending ~= 0 then
+      return snapshotInvalid("relation")
+    end
+    if state == "oczekuje" and #pending == 0 then
+      return snapshotInvalid("relation")
+    end
+  end
+  return {
+    ok = true,
+    migrated = version == nil,
+    snapshot = {
+      state = state,
+      verified = value.verified,
+      pending = pending,
+      incoming = incoming.value,
+      fp8 = fp8.value,
+      peerCaps = peerCaps,
+      session = {
+        kSend = kSend.value,
+        kRecv = kRecv.value,
+        nextSend = nextSend,
+        lastRecv = lastRecv,
+      },
+    },
+  }
+end
+
 local function bytesEq(a, b)
   if #a ~= #b then return false end
   for i = 1, #a do if a[i] ~= b[i] then return false end end
@@ -1283,11 +1428,14 @@ local function newContactMachine2(opts)
   local crypt = opts.crypt or getDefaultCrypt()
   local onEpochChange = opts.onEpochChange -- przepuszczane do Session2
   local snap = opts.snapshot
-  -- Norma 4.2.2 odrzuca atomowo snapshot z wieloma wlasnymi ofertami.
-  -- Nie wolno odtwarzac sesji z czesciowo zaakceptowanego, niezgodnego stanu.
-  if snap and type(snap.pending) == "table"
-      and #snap.pending > PENDING_OFFERS_CAP then
-    snap = nil
+  -- Norma 4.2.2 odrzuca atomowo snapshot z wieloma wlasnymi ofertami;
+  -- walidacja 1:1 z norma (rp parseMachineSnapshot2) odrzuca kazdy
+  -- uszkodzony lub niespojny zapis. Nie wolno odtwarzac sesji z
+  -- czesciowo zaakceptowanego, niezgodnego stanu — zamiast cichej
+  -- korekty start od swiezej maszyny.
+  if snap then
+    local parsed = parseMachineSnapshot2(snap)
+    snap = parsed.ok and parsed.snapshot or nil
   end
   local m = {}
   m.caps = opts.caps or 0
@@ -1821,6 +1969,8 @@ local EXPORT = {
   newSession2 = newSession2,
   MAX_SEND_COUNTER = MAX_SEND_COUNTER,
   newContactMachine2 = newContactMachine2,
+  MACHINE_SNAPSHOT_VERSION = MACHINE_SNAPSHOT_VERSION,
+  parseMachineSnapshot2 = parseMachineSnapshot2,
 }
 
 return EXPORT

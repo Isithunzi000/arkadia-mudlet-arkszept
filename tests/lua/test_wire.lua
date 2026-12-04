@@ -1480,23 +1480,47 @@ local function t_wire_session_and_contact_boundaries()
   local frame = W.buildMsgFrame(W.MAX_SKIP + 1, repeatBytes(16, 0))
   assert(s.open(frame).kind == "badtag", "grace egzekwuje MAX_SKIP")
 
-  local missingTimers = contact{snapshot = {pending = {}, session = {kRecv = {2}}}, crypt = crypt}
+  local missingTimers = contact{crypt = crypt}
+  missingTimers.session.kRecv = repeatBytes(32, 9)
+  missingTimers.session.lastRecv = 0
   expectError("brak setTimeoutFn", function() missingTimers.session.demoteRecvToGrace() end)
   callbacks = {}
-  local defaultClear = contact{snapshot = {pending = {}, session = {kRecv = {2}}},
-    setTimeout = timers, crypt = crypt}
+  local defaultClear = contact{setTimeout = timers, crypt = crypt}
+  defaultClear.session.kRecv = repeatBytes(32, 9)
+  defaultClear.session.lastRecv = 0
   defaultClear.session.demoteRecvToGrace()
   defaultClear.session.demoteRecvToGrace()
 
   local priv1, priv2, priv3 = repeatBytes(32, 1), repeatBytes(32, 2), repeatBytes(32, 3)
   local pub1, pub2, pub3 = W.x25519Base(priv1), W.x25519Base(priv2), W.x25519Base(priv3)
+  -- Snapshoty zgodne ze schematem odczytu zapisu (rp parseMachineSnapshot2):
+  -- sparowany wymaga kluczy i fp8, oczekuje jednej oferty, liczniki od zera.
+  local function snapPaired(extra)
+    local snap = {
+      state = "sparowany", verified = true, pending = {},
+      incoming = nil, fp8 = repeatBytes(8, 5), peerCaps = 0,
+      session = { kSend = repeatBytes(32, 1), kRecv = repeatBytes(32, 2),
+                  nextSend = 0, lastRecv = -1 },
+    }
+    if extra then for k, v in pairs(extra) do snap[k] = v end end
+    return snap
+  end
+  local function snapWaiting(extra)
+    local snap = {
+      state = "oczekuje", verified = false,
+      pending = {{ pub = pub1, priv = priv1 }},
+      incoming = nil, fp8 = nil,
+      session = { kSend = nil, kRecv = nil, nextSend = 0, lastRecv = -1 },
+    }
+    if extra then for k, v in pairs(extra) do snap[k] = v end end
+    return snap
+  end
   local invalid = contact{snapshot = {state = "sparowany", verified = true,
     incoming = pub1, pending = {{pub = pub1, priv = priv1}, {pub = pub2, priv = priv2}}},
     crypt = crypt}
   assert(invalid.state == "niesparowany" and invalid.incoming == nil and
     invalid.pendingCount() == 0, "snapshot z wieloma ofertami jest odrzucany atomowo")
-  local verified = contact{snapshot = {state = "sparowany", verified = true,
-    pending = {}}, crypt = crypt}
+  local verified = contact{snapshot = snapPaired(), crypt = crypt}
   assert(verified.verified == true, "snapshot zachowuje potwierdzenie SAS")
   assert(contact{persist = function() error("zapis") end, crypt = crypt}.persist() == false,
     "wyjatek zapisu jest sygnalem awarii")
@@ -1506,20 +1530,19 @@ local function t_wire_session_and_contact_boundaries()
   assert(not result.ok and failed.pendingCount() == 0 and failed.state == "niesparowany",
     "clickPair cofa oferte po bledzie zapisu")
 
-  local cancelled = contact{snapshot = {state = "sparowany",
+  local cancelled = contact{snapshot = snapPaired{
     pending = {{pub = pub1, priv = priv1}}}, crypt = crypt}
   assert(cancelled.cancelPairOffer().ok and cancelled.state == "sparowany",
     "anulowanie w stanie sparowanym nie zmienia stanu")
   local cancelFailed = contact{persist = function() return false end,
-    snapshot = {state = "oczekuje", pending = {{pub = pub1, priv = priv1}}}, crypt = crypt}
+    snapshot = snapWaiting(), crypt = crypt}
   result = cancelFailed.cancelPairOffer()
   assert(not result.ok and cancelFailed.pendingCount() == 1 and
     cancelFailed.state == "oczekuje", "anulowanie po bledzie zapisu przywraca oferte")
 
   local noOffer = contact{}
   assert(noOffer.clickAccept().reason == "brak oferty do akceptacji", "akceptacja bez oferty")
-  local selfPair = contact{snapshot = {state = "oczekuje", incoming = pub1,
-    pending = {{pub = pub1, priv = priv1}}}, crypt = crypt}
+  local selfPair = contact{snapshot = snapWaiting{incoming = pub1}, crypt = crypt}
   assert(selfPair.clickAccept().reason == "self-pair zakazany", "skrzyzowany self-pair")
 
   local accepted = contact{crypt = crypt}
@@ -1564,15 +1587,13 @@ local function t_wire_session_and_contact_boundaries()
   assert(inactiveUnpair.ok == false and inactiveUnpair.frame == nil,
     "UNPAIR bez aktywnej sesji nie tworzy ramki")
   local sealFailed = contact{persist = function() return false end,
-    snapshot = {state = "sparowany", pending = {}, session = {kSend = {1}, kRecv = {2}}},
-    crypt = crypt}
+    snapshot = snapPaired(), crypt = crypt}
   local sealFailure = sealFailed.clickUnpair()
   assert(sealFailure.ok == false and sealFailure.frame == nil and
     sealFailed.state == "sparowany" and sealFailed.session.active(),
     "blad przygotowania UNPAIR zachowuje klucze i parowanie")
 
-  local unpaired = contact{snapshot = {state = "sparowany", verified = true,
-    pending = {}, session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+  local unpaired = contact{snapshot = snapPaired(), crypt = crypt,
     setTimeout = timers, clearTimeout = function() end}
   local prepared = unpaired.clickUnpair()
   assert(prepared.ok and prepared.frame and unpaired.state == "sparowany" and
@@ -1587,8 +1608,7 @@ local function t_wire_session_and_contact_boundaries()
   local removeFailed = contact{persist = function()
     removeWrites = removeWrites + 1
     return removeWrites ~= 2
-  end, snapshot = {state = "sparowany", verified = true, pending = {},
-    session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+  end, snapshot = snapPaired(), crypt = crypt,
     setTimeout = timers, clearTimeout = function() end}
   assert(removeFailed.clickUnpair().ok, "fixture: ramka UNPAIR przygotowana")
   removed = removeFailed.removePairingLocally()
@@ -1597,15 +1617,13 @@ local function t_wire_session_and_contact_boundaries()
     "blad zapisu po wyslaniu nie pozostawia pozornego lokalnego sukcesu")
 
   local resetFailed = contact{persist = function() return false end,
-    snapshot = {state = "sparowany", verified = true, pending = {},
-      session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+    snapshot = snapPaired(), crypt = crypt,
     setTimeout = timers, clearTimeout = function() end}
   local resetFailure = resetFailed.clickResetNotify()
   assert(resetFailure.ok == false and resetFailure.frame == nil and
     resetFailed.state == "sparowany" and resetFailed.session.active(),
     "RESET_NOTIFY nie publikuje ramki po odmowie zapisu")
-  local resetOk = contact{snapshot = {state = "sparowany", verified = true,
-    pending = {}, session = {kSend = {1}, kRecv = {2}}}, crypt = crypt,
+  local resetOk = contact{snapshot = snapPaired(), crypt = crypt,
     setTimeout = timers, clearTimeout = function() end}
   local resetResult = resetOk.clickResetNotify()
   assert(resetResult.ok and resetResult.frame and resetResult.frame[1] == 4 and
