@@ -170,7 +170,12 @@ end
 local function t_composer()
   local got = {}
   local orig = logic.sendText
-  logic.sendText = function(c, text) got.c, got.text = c, text end
+  -- MP-04/1: werdykt musi byc jawny — nil znaczy "nie zaakceptowano"
+  -- i szkic zostaje w linii komend.
+  logic.sendText = function(c, text)
+    got.c, got.text = c, text
+    return { ok = true }
+  end
   local ok = stub.pressCmdLine("arkszeptPanel/composer/input", "czesc")
   logic.sendText = orig
   assert(ok, "akcja cmdline zarejestrowana")
@@ -244,8 +249,10 @@ local function t_menu()
   assert(ui.activeContact and ui.activeContact.name == "Kazik",
     "kontakt zostaje po Nie")
   -- confirm: Tak -> kontakt usuniety
-  stub.click("arkszeptPanel/top/menu")
-  host.repaint()
+  -- Menu z pierwszego potwierdzenia nadal otwarte (No zamyka tylko
+  -- pytanie) — kolejny klik top/menu ztoglowalby je na zamknięte,
+  -- a ukrytej pozycji nie klikniemy (wierny stub: hideWindow zdejmuje
+  -- widocznosc do showWindow).
   stub.click("arkszeptPanel/menu/delete-contact")
   host.repaint()
   stub.click("arkszeptPanel/menu/yes")

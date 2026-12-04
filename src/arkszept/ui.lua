@@ -2550,27 +2550,34 @@ end
 local sendMulticast -- forward: definicja ponizej (sendText ja wywoluje)
 
 local function sendText()
-  -- sciezka 1: przed wyslaniem przelicz wysokosc
+  -- MP-04/1 (UI-MUDLET#native-composer, ZASADY-TRANSPORTU §7): szkic
+  -- jest czyszczony dopiero po zaakceptowanej wysylce. Odmowa (ok=false),
+  -- wyjatek, wynik czesciowy i brak werdyktu zachowuja tekst; wyjatek
+  -- propaguje, ale pole zostaje nietkniete, bo czyszczenie nastepuje
+  -- wylacznie po ok=true. Drugi zwrot: accepted (kontrakt hosta).
   autoGrowTextarea()
   local out = textarea.text
-  textarea.text = ""
-  -- sciezka 2: po wyslaniu/czyszczeniu pole wraca do 1 linii
-  autoGrowTextarea()
   local lg = logic()
   local c = M.activeContact
+  local accepted = false
   -- U3 (UI-v3 pkt 7.2): jawny wybor "Wybrani" przy nosniku szept =
   -- multicast szeregowy; telepatia zawsze 1:1 (picker zablokowany)
   if lg and lg.sendMulticast and c and mcMode == "picked"
       and (c.bearer or "szept") == "szept" then
-    sendMulticast(out)
-    return out
+    local res = sendMulticast(out)
+    accepted = res ~= nil and res.ok == true
+  elseif lg and lg.sendText and c then
+    -- M5a: wysylka przez logike (A1 — pendingSends pod "nazwa:msgId",
+    -- echa kontrolne/wiadomosci rozstrzyga handleEcho)
+    local res = lg.sendText(c, out)
+    accepted = res ~= nil and res.ok == true
   end
-  -- M5a: wysylka przez logike (A1 — pendingSends pod "nazwa:msgId",
-  -- echa kontrolne/wiadomosci rozstrzyga handleEcho)
-  if lg and lg.sendText and c then
-    lg.sendText(c, out)
+  if accepted then
+    textarea.text = ""
+    -- po wyslaniu/czyszczeniu pole wraca do 1 linii
+    autoGrowTextarea()
   end
-  return out
+  return out, accepted
 end
 M.onComposerInput = onComposerInput
 M.sendText = sendText
@@ -2584,9 +2591,10 @@ function sendMulticast(text) -- forward z sendText (deklaracja wyzej)
   local names = {}
   for name in pairs(mcPicked) do names[#names + 1] = name end
   table.sort(names)
-  lg.sendMulticast(c, text, names)
+  local res = lg.sendMulticast(c, text, names)
   -- 1d: reczna wysylka nie zamyka pickera ani nie kasuje zaznaczenia;
-  -- czyszczenie pola wykonal juz sendText
+  -- czyszczenie pola wykonuje sendText po werdykcie ok
+  return res
 end
 M.sendMulticast = sendMulticast
 

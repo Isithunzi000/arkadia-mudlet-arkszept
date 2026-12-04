@@ -208,6 +208,11 @@ local function t_escape_layers(host)
   closeWithEscape("ttlMenuOpen")
   ui.toggleMenu()
   closeWithEscape("menuOpen")
+  ui.toggleMenu()
+  assert(ui.viewState().menuOpen == true, "menu otwarte dla testu zamykania")
+  ui.toggleMenu()
+  assert(ui.viewState().menuOpen == false,
+    "zamkniecie otwartego menu przyciskiem nie przechodzi przez guard formy")
 
   local handled = ui.onRootKeydown({ key = "A", ["repeat"] = false })
   assert(handled == false, "zwykly klawisz nie jest konsumowany przez Escape")

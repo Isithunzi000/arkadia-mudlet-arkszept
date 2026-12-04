@@ -329,7 +329,8 @@ local function t_enter_sends()
   freshBindEnv()
   -- izolacja od logiki wysylki: podmieniamy publiczne ui.sendText
   local sent = {}
-  ui.sendText = function() sent[#sent + 1] = true; return "out" end
+  -- MP-04/1: werdykt jawny — accepted=true czysci linie, nil/false zostawia szkic
+  ui.sendText = function() sent[#sent + 1] = true; return "out", true end
   assert(ui.loadEnterSends() == true, "domyslnie Enter wysyla (true)")
   -- prawdziwy kontakt przez wiring (paintComposer wymaga historii itd.);
   -- atrapa z freshBindEnv musi zejsc, bo host.open() maluje od razu

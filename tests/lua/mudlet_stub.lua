@@ -661,18 +661,27 @@ end
 -- --- M10b: interakcje z widgetami ---
 
 -- click: symulacja lewego kliku na labelu (callback + args).
+-- Wierne Mudletowi: ukryte okno nie dostaje zdarzen myszy (hideWindow
+-- zdejmuje widocznosc do showWindow; host odswietla label ensureLabel).
 function M.click(name)
   local c = state.widgets.clicks[name]
   if not c then return false end
+  local r = state.widgets.byName and state.widgets.byName[name]
+  if r and r.visible == false then return false end
   c.fn(unpack(c.args))
   return true
 end
 
 -- pressCmdLine: wpisz tekst i Enter (setCmdLineAction dostaje tekst).
+-- Wierne Mudletowi (TCommandLine): linia z akcją jest czyszczona po
+-- Enterze przy preferencji autoClear (Mirror tez czysci; host.lua readCmd
+-- dokumentuje ten kontrakt). Przy odmowie wysylki host przywraca szkic
+-- przez appendCmdLine, wiec stan pola po Enterze ma znaczenie.
 function M.pressCmdLine(name, text)
   state.widgets.cmdtext[name] = text
   local fn = state.widgets.cmdactions[name]
   if not fn then return false end
+  state.widgets.cmdtext[name] = ""
   fn(text)
   return true
 end

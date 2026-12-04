@@ -7668,3 +7668,67 @@ core nie zmienił bajtów; nowy pomiar zbędny.
 
 Bez wersji, tagu i wydania. Następny krok za osobnym zielonym światłem:
 MP-04 wg planu.
+
+## §167 — MP-04/1: natywny kompozytor zachowuje szkic do zaakceptowanej wysyłki (2026-12-05)
+
+Norma: MP-HOST-001 + ZASADY-TRANSPORTU §7 (szkic zachowany przy ok=false,
+wyjątku, wyniku częściowym i odpowiedzi spóźnionej; czyszczony dopiero po
+zaakceptowanej wysyłce) + UI-MUDLET (kompozytor natywny). Odniesienie
+1:1 do zachowania normy www: pole kompozera zachowuje wartość w każdym
+wypadku odmowy lub awarii.
+
+Zmiana (3 warstwy, każda z osobnym dowodem RED):
+1. `src/arkszept/ui.lua` — czyszczenie pola kompozera uzależnione od
+   werdyktu wysyłki (`ok == true`); przy ok=false, wyjątku, werdykcie
+   nil lub wyniku częściowym pole zachowuje szkic. Wielowysyłka zwraca
+   werdykt z modelu.
+2. `src/arkszept/host.lua` — natywne zatwierdzenie kompozera: po
+   niezaakceptowanej wysyłce szkic przywracany do linii komend przez
+   `appendCmdLine` (z tolerancją nil z `getCmdLine`); przy pustym szkicu
+   brak przywracania. Zapytanie wyszukiwania emoji trwałe w `formMirror`
+   (priorytet `readCmd`) — bez tego wyszukiwanie ginęło pod profilem
+   Mudleta z czyszczeniem linii po Enterze (fakt źródłowy Mudleta:
+   dla linii z akcją pole jest czyszczone przy preferencji autoClear;
+   dotychczasowe odczyty z widgetu przy każdym malowaniu). Poprawka
+   1:1 z zachowaniem normy www (pole zachowuje wartość).
+3. `tests/lua/mudlet_stub.lua` — wierność stubu podniesiona do
+   zweryfikowanej semantyki źródła Mudleta: `pressCmdLine` czyści pole
+   PRZED wywołaniem akcji; `click` odmawia klikania ukrytych widgetów.
+
+Dowody RED (lokalnie, nigdy przez CI): `red-mp041-lua.log` — 76
+przechodzi, 1 pada dokładnie na asercji szkicu kompozera
+(`test_composer_draft.lua:100`); `red-mp041-emoji.log` — 76/1 pada na
+asercji trwałości zapytania emoji (`test_host_zz_boundaries.lua:42`).
+GREEN: `green-mp041-full2.log` — 77/0.
+
+Mutacje kontrolne (5, wszystkie RED=TAK, przywrócenie=TAK, sha zweryfikowane):
+czyszczenie bezwarunkowe w ui; akceptacja dowolnego werdyktu w ui;
+czyszczenie bezwarunkowe w host; brak przywracania w host;
+usunięcie trwałości zapytania emoji.
+
+Bramki: higiena 0 (561 plików), XML 0 (×2), Lua 77/77, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany
+(`c7600a8952814d4f3606359b6a3bc14aa316422a1eb24802beb3f28c3d7a633f`,
+identyczny w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 77/77, linie 8597/8597 (100%), funkcje
+1035/1035 (100%), gałęzie 8774/8774 (100%), 35/35 plików kompletnych.
+Raport: pomiar `cov-mp041c` (`lua-report.json`, kompletny). Manifest
+`docs/PRODUKCJA-MP.json` — bajty i sha256 `host.lua`
+(90516→91657, sha `13c98815…`) oraz `ui.lua` (116220→116718, sha
+`01e5cd5e…`) zaktualizowane PRZED pomiarem. Test strukturalny
+`tests/test_lua_coverage_mp01.py` przenumerowany semantycznie (nowe
+numery linii miejsc rozgałęzień host.lua zweryfikowane przez
+instrumentację i dopasowanie wyników).
+
+Zakres zmian: 11 plików (`src/arkszept/ui.lua`, `src/arkszept/host.lua`,
+nowy `tests/lua/test_composer_draft.lua` — 12 przypadków szkicu,
+`tests/lua/mudlet_stub.lua`, `tests/lua/test_host.lua`,
+`tests/lua/test_host_zz_boundaries.lua`, `tests/lua/test_f4_kbd.lua`,
+`tests/lua/test_ui_composer_multicast.lua`,
+`tests/test_lua_coverage_mp01.py`, `docs/PRODUKCJA-MP.json`, ten dokument).
+Bez wersji, tagu i wydania.
+
+Następny krok za osobnym zielonym światłem: MP-04/2 wg planu
+`docs/PLAN-FALE.md` (licznik telepatii i blokada).

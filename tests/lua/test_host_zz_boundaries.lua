@@ -1015,6 +1015,8 @@ test("panel emoji obsluguje ostatnie, szukanie, siatke i wybor", function()
     local search = called(u, "onComposerEvent")[#called(u, "onComposerEvent")]
     eq(search.args[1], "emoji-search")
     eq(search.args[2].q, " smile ")
+    no(stub.click("arkszeptPanel/emoji/Symbole/0"),
+      "zapytanie przetrzymuje czyszczenie linii po Enterze: niedopasowana sekcja ukryta")
     yes(stub.click("arkszeptPanel/emoji/Twarze/0"))
     _G.appendCmdLine = nil
     yes(stub.pressCmdLine("arkszeptPanel/emoji/query", nil))

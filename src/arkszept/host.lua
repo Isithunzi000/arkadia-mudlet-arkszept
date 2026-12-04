@@ -968,10 +968,29 @@ local function readCmd(name)
 end
 
 local function submitComposer(text)
-  _G.composerText = text or readCmd(CMD_COMPOSER)
+  -- MP-04/1: linia komend jest czyszczona dopiero po zaakceptowanej
+  -- wysylce. Przy odmowie/wyjatku szkic zostaje: Mirror (i Mudlet przy
+  -- setCmdLineAction) zjada tekst linii przy Enterze, wiec puste pole
+  -- dostaje szkic z powrotem przez appendCmdLine.
+  local draft = text or readCmd(CMD_COMPOSER)
+  _G.composerText = draft
   ui.onComposerInput()
-  ui.sendText()
-  clearCmdLine(CMD_COMPOSER)
+  local sentOk, _, accepted = pcall(ui.sendText)
+  if not sentOk then accepted = false end
+  if accepted then
+    clearCmdLine(CMD_COMPOSER)
+  else
+    -- getCmdLine jest opcjonalne (natywnie nil — Mirror/Mudlet zjadaja
+    -- tekst linii przy Enterze); brak odczytu = puste pole = przywroc.
+    local lineNow = ""
+    if getCmdLine then
+      local okR, t = pcall(getCmdLine, CMD_COMPOSER)
+      if okR and type(t) == "string" then lineNow = t end
+    end
+    if lineNow == "" and draft ~= "" and appendCmdLine then
+      appendCmdLine(CMD_COMPOSER, draft)
+    end
+  end
   M.repaint()
 end
 
@@ -1704,6 +1723,11 @@ local function paintEmojiPanel(x0, y0, w, h)
   if not created[CMD_EMOJI_Q .. "/act"] then
     created[CMD_EMOJI_Q .. "/act"] = true
     setCmdLineAction(CMD_EMOJI_Q, function(text)
+      -- Mirror/Mudlet (autoClear) zjadaja pole po Enterze, wiec zapytanie
+      -- zapisujemy w formMirror (readCmd ma pierwszenstwo) — bez tego
+      -- szukanie ginęłoby pod profilem z czyszczeniem linii (1:1 z www:
+      -- pole zachowuje wartosc).
+      formMirror[CMD_EMOJI_Q] = type(text) == "string" and text or ""
       ui.onComposerEvent("emoji-search", { q = type(text) == "string" and text or "" })
       M.repaint()
     end)
