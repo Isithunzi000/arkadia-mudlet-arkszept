@@ -7519,3 +7519,70 @@ Następny krok za osobnym zielonym światłem: MP-03/9 — kontrakt persist dla
 kandydat przed mutacją, sprawdzany wynik, zwrot `{ok, reason}` zamiast boolean
 i milczenia; adapter `logic.lua` już przyjmuje oba kształty zwrotu
 `clearIncomingOffer` (zweryfikowane w kodzie).
+
+## §164 — MP-03/9: kontrakt persist dla kasowania oferty i weryfikacji SAS (2026-12-04)
+
+Zakres: `clearIncomingOffer` (norma `vendor/rp/wire.js:1826-1836`) i
+`markVerified` (norma `vendor/rp/wire.js:2373-2384`) — kandydat snapshotu
+persistowany PRZED mutacją pamięci, sprawdzany wynik zapisu, kanoniczne
+zwroty `{ok, reason}` zamiast boolean i milczenia.
+
+Audyt różnicowy: stary port zwracał `false`/`true` bez powodu, mutował
+pamięć przed zapisem, ignorował wynik persist i nie sprawdzał wyjątku
+magazynu. Norma: kandydat z `incoming = null` / `verified = true`
+persistowany przed mutacją, odmowa lub wyjątek zapisu = `persistFailure()`
+bez zmiany pamięci, zwrot `{ok=false, reason=...}`, ponowienie możliwe po
+naprawie magazynu. Wywołania zweryfikowane w kodzie: `logic.lua`
+`doRejectClick` przyjmuje oba kształty zwrotu `clearIncomingOffer`
+(boolean i tabela), `ui.lua` `confirmSas` ignoruje wynik `markVerified` —
+żadnych zmian w adapterach.
+
+Poprawka 1:1 z normą: `wire.lua` — `clearIncomingOffer`: strażnik
+`{ok=false, reason="brak oferty do odrzucenia"}` bez próby zapisu,
+kandydat z `incoming=nil` persistowany przed skasowaniem, odmowa/wyjątek =
+`persistFailure()` z ofertą nietkniętą, sukces = `{ok=true}`;
+`markVerified`: strażnik `{ok=false, reason="kontakt nie jest sparowany"}`
+bez próby zapisu, kandydat z `verified=true` persistowany przed ustawieniem
+flagi, odmowa/wyjątek = `persistFailure()` z flagą nietkniętą, sukces =
+`{ok=true}`. Stare testy z asercjami boolean (`test_reject.lua`,
+`test_wire.lua`) zaktualizowane do nowego kontraktu 1:1 z normą.
+
+Dowody RED→GREEN na finalnych bajtach: RED = nowy plik
+`tests/lua/test_verified_clear.lua` (10 grup: maszyna z podglądem stanu
+w trakcie persistu rozróżnia zapis-przed-mutacją od mutacji-przed-zapisem;
+brak oferty / brak parowania = `ok=false` z kanonicznym powodem i bez
+próby zapisu; odmowa zapisu zachowuje ofertę/flagę i parowanie; wyjątek
+zapisu = wynik, nie crash; kolejność kandydat-przed-mutacją udowodniona
+dla obu operacji; ponowienie po naprawie zapisu) padający na starym kodzie
+lokalnie (`red-mp039-lua.log`: exit 1, 74/75, wyłącznie ten plik,
+pierwsza grupa — `ok=false, jest: false`); GREEN = Lua 75/75, Node 74/74,
+Python 90 testów OK (1 istniejące pominięcie), higiena 0, XML 0, metadane 0,
+pakiet zdeterminizowany (podwójny build identyczny: sha256
+`2b6df8475ff510f2478b060a2ad320e02a0350cac47b0d388ec4d88508567973`).
+
+Mutacje kontrolne — 4/4 wykrytych i cofniętych na finalnych bajtach (po
+każdej: mutant czerwony z sygnaturą asercji, po przywróceniu zielony,
+SHA pliku przywrócone — `32459f3491589921cbbcb237cdb5a7d54f8861285fd61
+535e77a1ec2f67eacec`): mutacja-przed-zapisem w `clearIncomingOffer`
+(RED: 4 grupy — odmowa i wyjątek „oczekiwano ok=false, jest: true",
+kolejność i ponowienie), pominięcie powodu „brak oferty do odrzucenia"
+(RED: powód nil), mutacja-przed-zapisem w `markVerified` (RED: 4 grupy),
+podmiana powodu „kontakt nie jest sparowany" (RED: powód „nieparowany").
+
+Pokrycie instrumentowane (pomiar `coverage-mp039`): Lua 75/75, linie
+8501/8501 (100%), funkcje 1030/1030, gałęzie 8632/8632 (100%), 35/35 plików
+kompletnych. Raport: `docs/POKRYCIE-76246F64-LUA.json` (nazwa = pierwsze 8
+znaków SHA-256 zawartości, kompletny pomiar pełny, zwalidowany poleceniem
+`validate` — „raport poprawny"). Piny `tests/test_lua_coverage_mp01.py`
+bez zmian (brak przesunięcia pinowanych linii). Manifest
+`docs/PRODUKCJA-MP.json` — bajty i sha256 `wire.lua` (62981→63380,
+`4ed0510a…`→`32459f3491…`) zaktualizowane PRZED pomiarem (regex, bez
+round-tripu JSON); `logic.lua` nietknięty.
+
+Zakres zmian: 7 plików (`src/arkszept/wire.lua`, nowy
+`tests/lua/test_verified_clear.lua`, `tests/lua/test_reject.lua`,
+`tests/lua/test_wire.lua`, `docs/PRODUKCJA-MP.json` — bajty+SHA wire.lua,
+ten dokument, raport pokrycia). Nie utworzono wersji, tagu ani wydania.
+
+Następny krok za osobnym zielonym światłem: MP-03/10 wg planu
+`docs/PLAN-FALE.md` (kolejny punkt podparcia MP-03).

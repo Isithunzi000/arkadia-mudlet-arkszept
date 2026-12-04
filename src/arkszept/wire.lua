@@ -1539,10 +1539,14 @@ local function newContactMachine2(opts)
   -- wysylanej — ramke PAIR_REJECT wysyla osobno doRejectClick (rp
   -- clearIncomingOffer, wire.js:1826).
   function m.clearIncomingOffer()
-    if not m.incoming then return false end
+    if not m.incoming then
+      return { ok = false, reason = "brak oferty do odrzucenia" }
+    end
+    local candidate = m.snapshot()
+    candidate.incoming = nil
+    if not m.persistCandidate(candidate) then return persistFailure() end
     m.incoming = nil
-    m.persist()
-    return true
+    return { ok = true }
   end
 
   -- Klik "Usun parowanie" przygotowuje szyfrowana ramke, ale nie kasuje
@@ -1639,10 +1643,14 @@ local function newContactMachine2(opts)
   -- Klik potwierdzenia SAS ("Potwierdzam zgodność") po porownaniu
   -- odcisku poza gra.
   function m.markVerified()
-    if m.state == "sparowany" then
-      m.verified = true
-      m.persist()
+    if m.state ~= "sparowany" then
+      return { ok = false, reason = "kontakt nie jest sparowany" }
     end
+    local candidate = m.snapshot()
+    candidate.verified = true
+    if not m.persistCandidate(candidate) then return persistFailure() end
+    m.verified = true
+    return { ok = true }
   end
 
   -- Wspolne czyszczenie: najpierw atomowy zapis kandydata, dopiero potem

@@ -1553,10 +1553,11 @@ local function t_wire_session_and_contact_boundaries()
     pairFailed.state == "niesparowany", "rollback konczy oczekiwanie")
 
   local incoming = contact{crypt = crypt}
-  assert(incoming.clearIncomingOffer() == false, "brak oferty przychodzacej")
+  assert(incoming.clearIncomingOffer().ok == false,
+    "brak oferty przychodzacej")
   assert(incoming.rxOffer(pub1).canAccept and incoming.peerCaps == 0,
     "oferta bez caps przyjmuje zero")
-  assert(incoming.clearIncomingOffer() == true and incoming.incoming == nil,
+  assert(incoming.clearIncomingOffer().ok == true and incoming.incoming == nil,
     "czyszczenie oferty przychodzacej")
 
   local inactiveUnpair = contact{crypt = crypt}.clickUnpair()

@@ -190,9 +190,12 @@ local function t_clearincoming()
   local c = incomingOffer("Czeslaw", "czeslawa", "czeslawowi", 31)
   assert(type(c.machine.clearIncomingOffer) == "function",
     "clearIncomingOffer istnieje")
-  assert(c.machine:clearIncomingOffer() == true, "skasowano -> true")
+  local r1 = c.machine:clearIncomingOffer()
+  assert(type(r1) == "table" and r1.ok == true, "skasowano -> ok=true")
   assert(c.machine.incoming == nil, "oferta przychodzaca skasowana")
-  assert(c.machine:clearIncomingOffer() == false, "bez oferty -> false")
+  local r2 = c.machine:clearIncomingOffer()
+  assert(type(r2) == "table" and r2.ok == false
+    and r2.reason == "brak oferty do odrzucenia", "bez oferty -> ok=false z powodem")
 end
 
 -- ============ canAcceptOffer 1:1 z dg (index.ts:4023-4032) ============
