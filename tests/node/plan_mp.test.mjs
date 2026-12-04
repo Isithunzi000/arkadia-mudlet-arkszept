@@ -22,9 +22,10 @@ test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
 
 test("aktywny plan zawiera wyłącznie pozostałe, ciągłe etapy i mierzalny warunek konca", () => {
   const stages = [...plan.matchAll(/^### MP-(\d{2}) /gm)].map((match) => Number(match[1]));
-  assert.deepEqual(stages, [3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(stages, [4, 5, 6, 7, 8, 9]);
   assert.doesNotMatch(plan, /^### MP-00 /m);
   assert.doesNotMatch(plan, /^### MP-02 /m);
+  assert.doesNotMatch(plan, /^### MP-03 /m);
   assert.match(plan, /100% linii, funkcji i gałęzi/i);
   assert.match(plan, /per plik/i);
   assert.match(plan, /jest jedynym progiem gotowości do wydania/i);

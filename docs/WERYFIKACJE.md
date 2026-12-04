@@ -7630,3 +7630,41 @@ dokument, raport pokrycia). Nie utworzono wersji, tagu ani wydania.
 
 Następny krok za osobnym zielonym światłem: MP-03/11 wg planu
 `docs/PLAN-FALE.md` (kolejny punkt podparcia MP-03).
+
+## §166 — MP-03/11: zamknięcie etapu MP-03 — pełny parytet rdzenia wire z normą (2026-12-04)
+
+Audyt końcowy MP-03 (differential, port vs `vendor/rp/wire.js`, pin
+`224712458551342ee95ed2fa6de6e04e58c7459`): wszystkie operacje maszyny
+obecne i zweryfikowane 1:1 — clickPair, cancelPairOffer, rxOffer,
+clickAccept, commitAccept, rxAccept, rxReject, clickPairFailed,
+clearIncomingOffer, markVerified, clickUnpair, removePairingLocally,
+clickResetNotify, rxResetNotify, applyInner, teardown, parseMachineSnapshot2
+(MP-03/10). Jedyne odchyty względem normy, uzasadnione i udokumentowane:
+(1) asynchroniczne straże epoki po derive w clickAccept/rxAccept normy
+(`"oferta zmienila sie przed akceptacja"`, `epochCurrent` + identyczność
+referencyjna) są strukturalnie nieosiągalne w synchronicznym Lua — między
+derive a commit nie wykonuje się żaden kod, więc ich pominięcie zachowuje
+zachowanie 1:1; (2) persist niekontrolowany w rxOffer/rxAccept/rxReject —
+zgodnie z normą (notowanie oferty nie wolno blokować odpowiedzi na drut).
+Pominięcia nie wprowadzają niepokrywalnego kodu, więc nie naruszają progu
+100% linii/funkcji/gałęzi rdzenia.
+
+Dowody RED→GREEN strażnika etapów, obie strony: RED A = stary
+`tests/node/plan_mp.test.mjs` (etapy [3..9]) przeciwko planowi bez sekcji
+MP-03 → pad dokładnie na asercji etapów (pozostałe trzy asercje zielone);
+RED B = nowy strażnik (etapy [4..9] + zakaz `### MP-03 `) przeciwko
+staremu planu → pad dokładnie na asercji etapów; GREEN = nowy strażnik
+przeciwko nowemu planowi 4/4.
+
+Zmiana: usunięcie sekcji `### MP-03` z `docs/PLAN-FALE.md` (plan nie
+przenosi zakończonych etapów, zgodnie ze strażnikiem) oraz przepięcie
+`tests/node/plan_mp.test.mjs` na etapy [4, 5, 6, 7, 8, 9] z zakazem
+powrotu MP-03. Bramki: higiena 0, XML 0, Lua 76/76, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), metadane 0, pakiet zdeterminizowany
+(`d43d77c7152ac25c644a607240b37a4bb58d2838b2f43d84f644fc53ea397c24` —
+identyczny z MP-03/10, zmiana nie dotyka zawartości pakietu). Pokrycie
+Lua bez zmian względem MP-03/10 (100% × 3, 35/35) — żaden pinowany plik
+core nie zmienił bajtów; nowy pomiar zbędny.
+
+Bez wersji, tagu i wydania. Następny krok za osobnym zielonym światłem:
+MP-04 wg planu.

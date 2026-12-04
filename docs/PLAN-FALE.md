@@ -175,21 +175,6 @@ Poniższa lista jest punktem startowym testów, nie zastępuje macierzy wymagań
 
 ## 5. Etapy wykonania
 
-### MP-03 — kryptografia, parowanie, magazyn i składanie
-
-- Jedna własna oczekująca oferta na kontakt; zastąpienie jest jawną operacją i nie
-  może cicho usuwać starszej oferty przy błędzie zapisu.
-- UNPAIR dopiero po zaakceptowanej operacji zgodnie z normą; błąd seal, persist lub
-  transportu zachowuje bezpieczny stan i daje możliwość ponowienia.
-- Blokada uint32 bez zawinięcia; pełna walidacja TTL; zero cichych korekt wejścia.
-- Klucz składania: właściciel/postać, epoka, nośnik, nadawca, `msgId`; regresje dla
-  kolizji, restartu, późnych części i zmiany postaci.
-- Izolacja storage i sesji per postać albo bezpieczna reinicjalizacja przy zmianie
-  postaci, obejmująca kontakty, szkice, oferty, bufory, timery i podglądy.
-- Każdy wynik persist jest sprawdzany; błąd zapisu nie może być przedstawiony jako
-  trwały sukces.
-- Wynik: zgodność z normą kryptograficzną i brak utraty danych przy negatywach.
-
 ### MP-04 — natywny kompozytor, telepatia i warstwy
 
 - Szkic jest czyszczony dopiero po zaakceptowanej wysyłce. `ok=false`, wyjątek,
