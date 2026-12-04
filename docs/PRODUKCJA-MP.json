@@ -1,2077 +1,2077 @@
 {
-  "baseCommit": "d6e3c734f8681c4f855d922c6f39ba9505ab31ea",
-  "baseTree": "5badb874d7292ac236f8ef619602ac0b3da3caf6",
-  "files": [
-    {
-      "bytes": 5645,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/audio/loader.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "8900cb8b395203bc2717dd9359220c0ab825b1a0ef6981605b6a74607e0db7b5"
-    },
-    {
-      "bytes": 10039,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/audio/process.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f"
-    },
-    {
-      "bytes": 4975,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/audio/runtime.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "19164df1d473f9aaae22aa340f1a03907dc9760cdcd140c567a20a966d6f3f5f"
-    },
-    {
-      "bytes": 2459,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/base32.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "ad86e788e1d962f55df3b3c025cc8e202777144756f8b2f89ecd5696d3e37d2c"
-    },
-    {
-      "bytes": 321,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/bootstrap.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "76a2012ce7792a1eb675e6e93652f12a87e410c2ead7749e5735da574ba16974"
-    },
-    {
-      "bytes": 635,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/build.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "ce8cd1cc74069ceb380e58a492c99d33f80190fa502bc44f9053edc0bddfa32e"
-    },
-    {
-      "bytes": 1069,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/caps.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "192a1c8922a4a20d6406e11ffeb6badb3caecf782c5c0f3c44706b36532454c0"
-    },
-    {
-      "bytes": 8187,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/crypto_lua/aes_gcm.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "b3a2fa4446b3dd5504d1ce2949a67549018ea61b1b2cceccb8547c2e37711f68"
-    },
-    {
-      "bytes": 805,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/crypto_lua/hkdf.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "34dae0fb0278dd6e78775c6e504c28f93c90eec2e47d2cd9ec4e19f3f42d5fb6"
-    },
-    {
-      "bytes": 1347,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/crypto_lua/hmac.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "e5c733607f614558f0739e5cf7909a6ff1dd83717bb6e11d24bae90fbef82e7d"
-    },
-    {
-      "bytes": 4846,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/crypto_lua/sha256.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "4c3366aa33b6698afbb8a18ea70b4d0aaa3ea11849dfe53aadd6202c499b88f0"
-    },
-    {
-      "bytes": 1836,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Lua",
-      "path": "src/arkszept/crypto_lua/test.lua",
-      "platform": "mudlet",
-      "role": "development-test",
-      "sha256": "5650241a6c28e58a38c7c25d047aca330df8b0e3e147f4f684fafdca02fcc15f"
-    },
-    {
-      "bytes": 5839,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Lua",
-      "path": "src/arkszept/crypto_lua/test_crypto.lua",
-      "platform": "mudlet",
-      "role": "development-test",
-      "sha256": "5c78a1feaab49a70542f2d55c809dfce1578542c7fa8bbc3197d639684a83338"
-    },
-    {
-      "bytes": 3382,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/crypto_lua/x25519.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "5bc9fc50f527c9c8dbd7c93452be72ec807b248391ccf710719c2cb6034258b2"
-    },
-    {
-      "bytes": 4498,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/emoji.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "2bee974496109a0c76cc4593975aa80811ee063a8b9a727946c5bd299a3e5851"
-    },
-    {
-      "bytes": 2469,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/gmcp_objects.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
-    },
-    {
-      "bytes": 91657,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/host.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "13c98815dc7cab73bd9ff6141681f58a1598cee0f33384cc65cb9aaba270f1bc"
-    },
-    {
-      "bytes": 282,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/arrow-back-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "c68337974b780ddbff371c067d06a3603e931e6ed14b7d5f772c0e406ea7e926"
-    },
-    {
-      "bytes": 224,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/arrow-back-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "238589f7024c42dd4622e97a363d6cc125cc7fda2054e5a06deeda60e471de64"
-    },
-    {
-      "bytes": 334,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/arrow-back-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "67dbc9c49ca3ef380b66edd65f0cb1ffe5a5dfe947c7291fdd50a89097b65df3"
-    },
-    {
-      "bytes": 280,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/arrow-back-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4f471209475b674c81565cfb06c3b2cb853cb3f38e2599d95a7d281580e526aa"
-    },
-    {
-      "bytes": 275,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/arrow-back-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "da1566442d4b5d8c815e50af5509288dc0956eb68fbefc4896a0e4f059faf782"
-    },
-    {
-      "bytes": 331,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/arrow-back-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "0f198c0b5d7495ac69e629408adfed53ca0da87e1983c2cd4fab07f03be24424"
-    },
-    {
-      "bytes": 246,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/check-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "6af90e90dfdb924b48b8d1dd044aaa678bf1520105898c3dc02920a2fb4dced9"
-    },
-    {
-      "bytes": 235,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/check-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "662212e25306eae1097a7c8d2f6833f274ce0d850f7d294092d756441377aaf7"
-    },
-    {
-      "bytes": 341,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/check-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "8deb479c2f6c7e106f5f0ee581d97ecd33d93d40dcf71e92adb926f862c1915d"
-    },
-    {
-      "bytes": 243,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/check-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "9c13c14fe51fa5bfd1546d117fe0f3fe2447402075ce61acfcca8f1542e66f8a"
-    },
-    {
-      "bytes": 255,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/check-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "1a077d66c96ed04fc5dd397a2fede8407d8c9560bc2d744eca77d1fdd0305697"
-    },
-    {
-      "bytes": 337,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/check-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "b5992bcb3ca0a5b9551f0a52678d3870005155491784ab7812df75e51c0e1412"
-    },
-    {
-      "bytes": 548,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/clock-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "777e115060ae275735ecde05a49f5cb61567a8ea313164beb91a8a5b6a082e1a"
-    },
-    {
-      "bytes": 777,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/clock-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "fcbf493024862faee45be4ceaa33c132840d9ec8e4228b8337ccdca894347c74"
-    },
-    {
-      "bytes": 1029,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/clock-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "d356c4f92f54e78d580f7a7363d9f1b87429ba436e1411c110d1b26da2cdc184"
-    },
-    {
-      "bytes": 546,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/clock-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "306e07fb7754ce1596847873d1d68be3ac67664f16f0d699e7cc188ee70e59e2"
-    },
-    {
-      "bytes": 767,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/clock-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "1a6bc044b99eeb3152ef6acbb741f125fdcd70b16f3de4d0642a260148f82957"
-    },
-    {
-      "bytes": 1024,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/clock-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "2394daab6b473561078d2021d794d02ce645508f12deb23304d7bda228871fa5"
-    },
-    {
-      "bytes": 216,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/dots-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "9964e59cf1133396a1087b35b498e26eca208aa4a873f0ea9b5e36088fcbc573"
-    },
-    {
-      "bytes": 195,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/dots-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "26f1cdff7da4066c6646fbe1059e7e6c419ec9304e1d78163901c982469a3d0d"
-    },
-    {
-      "bytes": 457,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/dots-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "3b4e080d93dc324a4542e97d949aff6e04743587b74a2100849bc5bbe4a6f6d8"
-    },
-    {
-      "bytes": 226,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/dots-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4de6f5cba5fd609b3c2856ee4c4dedc225b5fead2fd4e211c804654990c6cff3"
-    },
-    {
-      "bytes": 189,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/dots-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "a4ac417e2c7ff535e1d72da072814e2630d95fddf34330c93c3785a0dc80b80e"
-    },
-    {
-      "bytes": 459,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/dots-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "f1cf6a972179635ead6d9287ea2429174261411b0d437320e7271bef4a74703e"
-    },
-    {
-      "bytes": 359,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/file-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "339d18e09b127380c115e858a5808fc3ee9337e5f3d9d960ab2d4181a0bfe037"
-    },
-    {
-      "bytes": 387,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/file-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "61457e76f461db7018210663c4568a66178f4a9ed10fe859ffb79aebabf0fe2a"
-    },
-    {
-      "bytes": 498,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/file-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "2affe36da09d3b4538fce5809dbe1833e9fc3b70080aa9e422765a5aaf28e81d"
-    },
-    {
-      "bytes": 349,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/file-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "0bf54f4cd876fdfc597b3ac108dbbaf473f6450bc27484f7f064ffe31195342b"
-    },
-    {
-      "bytes": 390,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/file-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "06c3b31ce85e2c9dc223cbc2157595d627efa42770403f99c68c2ac28c0062c5"
-    },
-    {
-      "bytes": 490,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/file-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "b3fb0f55a7836133078a694782dfdcf877093024fd04e1a69237e31ecca2301c"
-    },
-    {
-      "bytes": 496,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/gear-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "e73e1e585a96b44139d5a9a13ed580613657cbf47e459ab91697719f350c67d2"
-    },
-    {
-      "bytes": 613,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/gear-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "b5bb9767b8d0da985766a1c7a6d6918fa4f054b8b69d97a54bdd3ad8b5787038"
-    },
-    {
-      "bytes": 890,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/gear-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "c5bd513150bd667c1fe180301db54bef69c4ed7b2c370c83b2056f428977582b"
-    },
-    {
-      "bytes": 489,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/gear-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "d49b067fd40794e6bb98e82257a9879cef52a3e43edb7226722da40d11f7d277"
-    },
-    {
-      "bytes": 613,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/gear-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "3774c85f21bbfb2bcea39f050a7796c636a6c5316b99542488ae806edefb43a4"
-    },
-    {
-      "bytes": 881,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/gear-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "63b26d6cac76eab30e2fe933214f4e75a90a7c408a28f4d17986082655878879"
-    },
-    {
-      "bytes": 611,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/help-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "ec8a4ce9455585e78eda4895cd281e72ec4373e39ef76270a46a2b8a101da9a4"
-    },
-    {
-      "bytes": 885,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/help-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "dd73e6491e7a9f617eafb925954ff60f5f6e80cc8e779919d14f3d05a51a2aa3"
-    },
-    {
-      "bytes": 1182,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/help-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "06acdc7cc0d0d2ca9231747024d5682253b513ba33aec3fdcbcfa99a8ac62abb"
-    },
-    {
-      "bytes": 609,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/help-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "5090c8a7372ac1de548e02f75d30ff3a8269793519f8477b0d170cb9a5b858fd"
-    },
-    {
-      "bytes": 870,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/help-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "2e89a1a77763ac68ef9af016f6743b2c8d923d352cf7548c928e6d72771d1f5e"
-    },
-    {
-      "bytes": 1177,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/help-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "cca6aada5050896af3af3423d43f6572f737e62daf674ee5ccdd9b2156bae523"
-    },
-    {
-      "bytes": 434,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/image-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "6076d9c44d94138541d407253ff92cac97fe777c7965fa4a999c4f45be45416b"
-    },
-    {
-      "bytes": 577,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/image-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "af598a546bf6713f45671059d3e71410914b54e1fefedfb64b2fc23016d73b27"
-    },
-    {
-      "bytes": 785,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/image-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "406eb75f4525caa2790fef621d6de5a34d894539d1653a1a926e5a26c5c6bf11"
-    },
-    {
-      "bytes": 421,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/image-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4c59adc14a04630430c9ae002d92de999c358933fd104bf7fcdd25ca62288395"
-    },
-    {
-      "bytes": 571,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/image-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "73ff036b5550d4daec5d7388f1190e9580493bff090bbd8224ab5486a9d512d9"
-    },
-    {
-      "bytes": 799,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/image-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "59411c365f6882841fc1e180fa0146d73105a2db1be4f9f74f8c3a004eb86069"
-    },
-    {
-      "bytes": 415,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-closed-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "3708aa53c5979ef7215b75bfdb5aa8963ff18d401e3e00b87e914f765aa3bcbe"
-    },
-    {
-      "bytes": 501,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-closed-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4c38850989457f18a1a0521ca1acf677e934f3e792178a0b81376cb56b8f52ef"
-    },
-    {
-      "bytes": 711,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-closed-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "1942b90afe9e6d88e24e2a64555fded915d2dfd9c8c9316a1a8e83d50837abe5"
-    },
-    {
-      "bytes": 410,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-closed-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "c240fea7285df790b5d306bbbe922227211f305038c66b007dc64d071c96fb65"
-    },
-    {
-      "bytes": 490,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-closed-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "296cdaf51ee37f2959a4864c724dd1831ac9900f61b013368294c1a155a1db97"
-    },
-    {
-      "bytes": 706,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-closed-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "0364b70fae395b9a265ac6db7ca4676bc464147a9702649f45e16b43649d683c"
-    },
-    {
-      "bytes": 405,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-open-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "369c0aa4aca9fd4dc6b39f848eda20532fd4f18d2a18541af19d6ac6b42adad0"
-    },
-    {
-      "bytes": 502,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-open-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "d40b99f69ee5ee7ac5da3209a5e416d48192911b523761ad53ea938f376fb5f7"
-    },
-    {
-      "bytes": 712,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-open-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "48e97d4b833afb46e03d3aec0d3bfb8ef096b5f2be215c0869fc2333cb7b544a"
-    },
-    {
-      "bytes": 400,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-open-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "c00e22264a068de0045629abf89c4003abf82dadaa7dc3944a09553726d01e51"
-    },
-    {
-      "bytes": 495,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-open-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "55f447177a90549f59764bfb68df132d8e06d11a04f65c9840a2df1f10234516"
-    },
-    {
-      "bytes": 696,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-open-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "e2dae5a724f2d6681121ba19fb4ab76e724ec9988f798c39c2a80bd2d6700405"
-    },
-    {
-      "bytes": 479,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-slashed-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4bf6dc7f5d17c3315639d926ef41ea1c95596341724a8d01bcc3694309d4706d"
-    },
-    {
-      "bytes": 607,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-slashed-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "d27427f53bc49e09a40e62852c6bb4ee339b8a16858858e173f2dc4f023f68a8"
-    },
-    {
-      "bytes": 887,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-slashed-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "7cc2d074fb23964c00846bc9593416199a667e71236a3912931cc634ce8b7a87"
-    },
-    {
-      "bytes": 475,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-slashed-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "51ad324ba05ace8182c980caba660f20cc02dc029a43a830c7d54035c1d4eb43"
-    },
-    {
-      "bytes": 613,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-slashed-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "e027de5a8ca39236ae442ff41ddf1df55f962543730c696ea10aa512e5f0a9c7"
-    },
-    {
-      "bytes": 877,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/lock-slashed-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "1a46db482920cdeba12114263b0fff23813228b03e91b6e69a8fd2d86918490f"
-    },
-    {
-      "bytes": 456,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/mic-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4aca670d552cbcce84047f9941f20a69e047fb27bd12102ce4504769d9ba8a84"
-    },
-    {
-      "bytes": 602,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/mic-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "8ba09f3c9345c2871a3b0bda68eda78c0b4b81e2de9af4227bd4ec1ab5ea7844"
-    },
-    {
-      "bytes": 854,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/mic-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "14bdbab16ab0bf7cb3c6091a6fad80cc5c2f1c840f04ba1248e695336e557038"
-    },
-    {
-      "bytes": 461,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/mic-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "9035f26b526fea86dd99ce70ac7f8fd9681074d07af14c569bfd3bc276402934"
-    },
-    {
-      "bytes": 598,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/mic-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "22cfc8d1d9f7d4b15eec8f011429f5702e2ef048b994db5002fb9ed41319a2ca"
-    },
-    {
-      "bytes": 849,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/mic-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "43bb31c8a93a79279230eadca59ba0ecaadd1060260f1d5f0ec688ad82c51133"
-    },
-    {
-      "bytes": 227,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/plus-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "1018a58882caa5e926d0723a7712a95c0c033a76a07cf514500737ec82d0f561"
-    },
-    {
-      "bytes": 182,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/plus-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "df30760276e4975c1a4584c959d17a159fe91ee20a23ea95e194a294999395ba"
-    },
-    {
-      "bytes": 214,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/plus-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "295c8f6805023f92c7573044fb87d4d1017b821fdfdf82116332836e948dbbf1"
-    },
-    {
-      "bytes": 219,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/plus-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "db705b35a1fd965ce691136b813052508a4d2798e97f743b224e52b86a54ec3e"
-    },
-    {
-      "bytes": 185,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/plus-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "73b5feebfde43071561cd2fd9730cc1227211889a237e43a45f0aa2b1df70c29"
-    },
-    {
-      "bytes": 210,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/plus-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "fe1aaf39df6069ff937366100b14e43ec1c9e074e8786866ad54532af9ef5666"
-    },
-    {
-      "bytes": 522,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-check-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "257dc9fa261c8ce76c75ffe8846e64d0a1b01ca67fc9041ab5091fefd183e2dd"
-    },
-    {
-      "bytes": 680,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-check-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "d3358e4537dc8f9540dbef4d1dc0bdadfb1ca9bceb6552d5b8251fa529c1d655"
-    },
-    {
-      "bytes": 987,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-check-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "e32b41e48df7c5af077d3d3de9279d68c3f4b7a0e7b601ee0d939ef56bc78a4e"
-    },
-    {
-      "bytes": 518,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-check-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "417711e441a2e83ab4395a262f84a770299ef18941b4c2ca4b1bcf8cc4511b1a"
-    },
-    {
-      "bytes": 668,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-check-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "f86b4b9e64c39555cd3cac52441a954671f53b739a2d82c248b7873e8d462fad"
-    },
-    {
-      "bytes": 982,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-check-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "11e463c4fb421fd244180613837408b67739e564804f918ae37726bbde161d7a"
-    },
-    {
-      "bytes": 507,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-exclaim-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "5c30adb98ed7d102d879f013dfea1e06428455c59165683b8768894c308804b8"
-    },
-    {
-      "bytes": 635,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-exclaim-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "5e06f274c59f5772fce491e75cce622fb8e7cc39f83e075127745dc186b40829"
-    },
-    {
-      "bytes": 914,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-exclaim-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "0d1ac1eb60f63bb0c6e26404ab60b9bdbfd31163a78098d09cb4e21be79a5ea0"
-    },
-    {
-      "bytes": 500,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-exclaim-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "df05fc3f43f22ffe4e166c138c6acaf8aff1cbd9702dd72a6fd1fa50d4a54ce1"
-    },
-    {
-      "bytes": 639,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-exclaim-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "7d920c73d088e4cf9667e3a58604becf2b6a9f83a7a3c7ff1f4b7eb873c8ecc6"
-    },
-    {
-      "bytes": 917,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/shield-exclaim-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "f23e2de710990e4c8ccc63d62cac6d6ea2df4436354ac6436246d33a39f897bf"
-    },
-    {
-      "bytes": 588,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/smile-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "3014c53b8353b7a076a41421b9eff1356908ce92d3249117248128cbe3af8736"
-    },
-    {
-      "bytes": 857,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/smile-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "047b308116c5ed8a9b71faac3c16f4f58b6fce9c5f9330d370a5b71c006c546c"
-    },
-    {
-      "bytes": 1133,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/smile-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "5f77921f0c01cec8ed7962f249fed330a554bc0e7ca16134092ce8240edf0bf1"
-    },
-    {
-      "bytes": 570,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/smile-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "22880426787dd6c984ee35c9504781bf0c5f0c083e6fbe873627c356ab22cc3e"
-    },
-    {
-      "bytes": 850,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/smile-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "52388c5f4ab274a51b6d7cf21e9082efef8872b02bed0571ff6d410241ea9e6c"
-    },
-    {
-      "bytes": 1147,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/smile-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "c598c1e7c55eed920bc4e8b250271cbfff117efc951bf72f4e0fb165894c640c"
-    },
-    {
-      "bytes": 337,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "8ba69446f7abac63ffe494088c5a30eb0322834cb23907537c124410527d38a5"
-    },
-    {
-      "bytes": 502,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4dc04b074c03d29b0e323355b9d9a1faf8a1f49eadb5ce6d254f3553f7e98dd9"
-    },
-    {
-      "bytes": 607,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "ad17c09659599b830721aa043ee7862fe0cda91ba685326e428ac24d1e2d8eaa"
-    },
-    {
-      "bytes": 341,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "7b1cb2052aedcf4eeffa3aa0cd7274ee9afbaa9a08139f0288aa5ba22ad9240c"
-    },
-    {
-      "bytes": 484,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "86040b2b456882e6a45ac423851b9aa00dc649a72c3305f46cf4c8ca31026c34"
-    },
-    {
-      "bytes": 590,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "107385234008d327bbc26d90a2a044d327f38d71dadb4a438eda6b584a30cd92"
-    },
-    {
-      "bytes": 383,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-off-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "91ac97dcd25d0b7e1a22791e1cff31f50d9de0470e9d3775e39e37974bf87c48"
-    },
-    {
-      "bytes": 519,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-off-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "00c5d57d5c27782c23998ce9c988708e926511be6635b381e80805fb76621d83"
-    },
-    {
-      "bytes": 764,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-off-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "7cf405ea0546e3c089f6c0d4cc7884ccb42ec51a6d62abafdee816c7be478eb6"
-    },
-    {
-      "bytes": 377,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-off-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "fcb75f478c33b7491ad3379efa3d4f2c3cde29f5d6910f8757043fdc8df2b8cb"
-    },
-    {
-      "bytes": 538,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-off-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "267562bec149c8db0295fd370229b5597a7254786c24dce98af33d4fa685e097"
-    },
-    {
-      "bytes": 748,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/speaker-off-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "001be3107abdd7bbbb089335e73c05d6067fcccf34aacdf179e993b77f2dd497"
-    },
-    {
-      "bytes": 490,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/star-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "1992cb94381501601be8bcaaec7fe113d180939c9053819ee75495bc1c17caef"
-    },
-    {
-      "bytes": 771,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/star-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "7aaf69101a84b732c84498259e317802cf0537ec8d3c608399401235e009569d"
-    },
-    {
-      "bytes": 1057,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/star-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "f2ac5e2680b8a9a52ca5e2994fc08fc712fde362835174164ea117a7bebc5c2a"
-    },
-    {
-      "bytes": 488,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/star-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "610ded478492c06d7d113cef33aa470ebae6adfc8516984f6fb7e8468578d97b"
-    },
-    {
-      "bytes": 794,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/star-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "56a3af419b896668d61a193dc9fde590692f925ef028e4b6becae37d70453406"
-    },
-    {
-      "bytes": 1059,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/star-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "d1846023fd0865b2369f5ae19e4a68a4b103c915992c4f823020cc1ec0ea7c68"
-    },
-    {
-      "bytes": 425,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/telepathy-accent-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "e30e6b6acce7dc0addd6af050d37db144978953b4dba71ce8b1000f1bad2f091"
-    },
-    {
-      "bytes": 512,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/telepathy-accent-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "bb8eca7403fbf6fa6dea6063985569861da3d94b8e36bd7251c801b0c80134e5"
-    },
-    {
-      "bytes": 773,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/telepathy-accent-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "4a2f31f06e5236b94062f3d42046db4f93a2af5ad87958e515abbac3886f955b"
-    },
-    {
-      "bytes": 426,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/telepathy-dim-16.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "91cc5f39199562192d974ec8ebbb04936cd3bcee9f400035a93179220f563b8c"
-    },
-    {
-      "bytes": 513,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/telepathy-dim-24.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "145debb6ebb3d1aa72686489a68bea0d142cbdd014d4e1278888235fc7a3d55b"
-    },
-    {
-      "bytes": 765,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "PNG",
-      "path": "src/arkszept/icons/telepathy-dim-32.png",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "acff286c659a18bb8be27515611b2a7b3c1ee79598c061e2db5e6b8c23b7031c"
-    },
-    {
-      "bytes": 10392,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "checksums",
-      "path": "src/arkszept/icons.sha256",
-      "platform": "mudlet",
-      "role": "runtime-asset",
-      "sha256": "79caa5e4ee63da23cee1a4016b4a270851d009bf68209512dac78bab3fa303d7"
-    },
-    {
-      "bytes": 3314,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/ios.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "6971774f0072392a1008eb695acf2291a14c0ca9ef8aebfe7a3f5e6116b0d027"
-    },
-    {
-      "bytes": 8403,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/ios_io.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "98e78160849f57eec21e56c7d0d6985e3b6034b9618fd82ac1e0fdbd2763139b"
-    },
-    {
-      "bytes": 19407,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/ios_preview.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "0fb1b554e5b4ec4f720fc8cfa0e902c5caa502ec8c823c58468e655c5b82214a"
-    },
-    {
-      "bytes": 3112,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/ios_receiver.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
-    },
-    {
-      "bytes": 93459,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/logic.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "8ef995993b82c593ad753484d778adb5c1e1ca37feea8efa84445bcc989156c9"
-    },
-    {
-      "bytes": 10102,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/storage.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "4dcdc7551d57d4449fc26519a1b6462d6303f508b1dc1f701a5feee08841e6b8"
-    },
-    {
-      "bytes": 1426,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/timers.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "dc792419cb64ab70ccaf4f21481ec014a16b0c9fe758916f674389e16853f896"
-    },
-    {
-      "bytes": 11764,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/transport.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "08eab515971e9263a2b46f14d5cf79ee34797968e3660b36c84a67f1ec3f60b7"
-    },
-    {
-      "bytes": 116718,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/ui.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "01e5cd5e12b826d094a52308ca5d84973a21c907c186d9427e02fd27f1acd3b2"
-    },
-    {
-      "bytes": 8656,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/updater.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "f3b8adc82a9bcc6db7af9b0e685f3976c931ff2176136aacd094db26eb81e358"
-    },
-    {
-      "bytes": 3811,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/utf8.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "707611a848d9eef7227ae2b21504ee1b6371909fc542bf94a5fc1bf4140f71ee"
-    },
-    {
-      "bytes": 225,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/version.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "0438226f5ef8883613fdd3be4fd7a75c333c5ad01789196a098723dac56a17e4"
-    },
-    {
-      "bytes": 6586,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/vos.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "caf329e35a166f75e097911e0ac292b2eff4c0792752842ec28e31345f4f6804"
-    },
-    {
-      "bytes": 12771,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/vos_controller.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "bddc1034f1fb75b9f01da627ee6156fdd575287355d1c6855458323e8fb1cfc0"
-    },
-    {
-      "bytes": 15753,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/vos_io.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "6e195ec1a5338a319e4684e860a4001cba9795700d232ecb6fc26704884da375"
-    },
-    {
-      "bytes": 3278,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/vos_receiver.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "4f0a1a062095bc4822025e06d2bbdcc0a3ae4f6a51123093b6d8132dd684e2e7"
-    },
-    {
-      "bytes": 3519,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/wav.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "1abf8a36ec22c399a09e0a24f09dd774cf92f7c2ba7ecf695d2a750dc915693e"
-    },
-    {
-      "bytes": 8943,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/webm.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
-    },
-    {
-      "bytes": 68712,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/wire.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "08b7a0c1631e46febb33f40099ce9570dab5a8f3f2201e66914523b4235ef589"
-    },
-    {
-      "bytes": 43800,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Lua",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "src/arkszept/wiring.lua",
-      "platform": "mudlet",
-      "role": "runtime",
-      "sha256": "14675eafad69e5c46ecbeb4f958f8bdf3a61b3ee38a0925cb1eb733e59f1ea3b"
-    },
-    {
-      "bytes": 3098,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "text",
-      "path": "helper/ha0/CMakeLists.txt",
-      "platform": "cross-platform",
-      "role": "helper-build",
-      "sha256": "53f22ad8866f89a1cddde70f5473c6351f51012bca46e8ce7ab2586cb6bdd025"
-    },
-    {
-      "bytes": 52415,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "C++",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "helper/ha0/arkszept_audio.cpp",
-      "platform": "cross-platform",
-      "role": "helper-runtime",
-      "sha256": "35d3dc780ba3641afe2df07a99ce778d0d9b1b5751a6f235f83546673aa68be0"
-    },
-    {
-      "bytes": 1253,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "JSON",
-      "path": "helper/ha0/dependencies.json",
-      "platform": "cross-platform",
-      "role": "helper-build",
-      "sha256": "3641f7bcaa7b92566e6b1dbbb33432567a8d67c99edceab6bda6b2b8c29a1d61"
-    },
-    {
-      "bytes": 6873,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "helper/ha0/fetch_deps.py",
-      "platform": "cross-platform",
-      "role": "helper-build",
-      "sha256": "a0ca7257052d17205ccd91144fe53e1fe0f52096f38e3535de72b47cc3861e3e"
-    },
-    {
-      "bytes": 10141,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "C/C++ header",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "helper/ha0/platform_adapters.h",
-      "platform": "cross-platform",
-      "role": "helper-runtime",
-      "sha256": "75438c5da1b5facd72f48ac9fcc5e7f8404221a1186426dbecae07095eaebb79"
-    },
-    {
-      "bytes": 13169,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "C/C++ header",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "helper/ha0/platform_clipboard.h",
-      "platform": "cross-platform",
-      "role": "helper-runtime",
-      "sha256": "589ad7069cc0c900b772306f8c06dcac1f2e4075fe417855c70491de0be7a864"
-    },
-    {
-      "bytes": 2460,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "Objective-C++",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "helper/ha0/platform_macos.mm",
-      "platform": "macos",
-      "role": "helper-runtime",
-      "sha256": "d81212ec251ddd9370a2b65880944727c28a9a862555c32ff20049a71d1b65c2"
-    },
-    {
-      "bytes": 8888,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "C/C++ header",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "helper/ha0/production_playback.h",
-      "platform": "cross-platform",
-      "role": "helper-runtime",
-      "sha256": "ccecd3c538945d1d6796d438e1d755766d9af2d106b9481d29a1d0ea2092c742"
-    },
-    {
-      "bytes": 21911,
-      "coverageRequired": true,
-      "exclusionReason": null,
-      "language": "C/C++ header",
-      "metrics": [
-        "lines",
-        "functions",
-        "branches"
-      ],
-      "path": "helper/ha0/production_record.h",
-      "platform": "cross-platform",
-      "role": "helper-runtime",
-      "sha256": "ef951c9623b572978c818afc17c45eef797c027fa818ee9e28beff138bd3a7b1"
-    },
-    {
-      "bytes": 6438,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Python",
-      "path": "helper/ha0/test_fetch_deps.py",
-      "platform": "cross-platform",
-      "role": "development-test",
-      "sha256": "e2927fb026de37207f309b73e809eb7f1bc5ab07ff7963872843312268539bb4"
-    },
-    {
-      "bytes": 5506,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Python",
-      "path": "helper/ha0/test_fir.py",
-      "platform": "cross-platform",
-      "role": "development-test",
-      "sha256": "3dad4520c1fcccc68b0273f955db75adcb6d09ccb2cf0442e2ca060f6f4289ad"
-    },
-    {
-      "bytes": 8938,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Python",
-      "path": "helper/ha0/test_ha0.py",
-      "platform": "cross-platform",
-      "role": "development-test",
-      "sha256": "91385d135903646adbe4024e73f7369361cc93234e29d6c19dab92a6a5cb3ec7"
-    },
-    {
-      "bytes": 25826,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Python",
-      "path": "helper/ha0/test_production.py",
-      "platform": "cross-platform",
-      "role": "development-test",
-      "sha256": "8b88f490565120086e397fa7f777c986e63ba97a4d5acc4b16aeecb8b7783214"
-    },
-    {
-      "bytes": 650,
-      "coverageRequired": false,
-      "exclusionReason": "development-only test source; excluded from package",
-      "language": "Python",
-      "path": "helper/ha0/test_release_binary.py",
-      "platform": "cross-platform",
-      "role": "development-test",
-      "sha256": "10e3cde9375b0995ab7b6c313cc7b69a588d59a44c02a74df8406f82604c93c4"
-    },
-    {
-      "bytes": 6651,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/build_icons.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "f655ff618bd050bc93a60ef5379d50cbc995265b4c3e16b94096a736dd4d5f97"
-    },
-    {
-      "bytes": 18208,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/build_mpackage.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "7b61a1915a9f58d6ac8a13614961c5eebd8fc00c0108c0dfc35027a745df8965"
-    },
-    {
-      "bytes": 8450,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/build_xml.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "8d34b5c1188f9980329671326cbc5948113d7b81d847eb3e1c3c562952c24cb0"
-    },
-    {
-      "bytes": 8883,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/bundle_helper.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "db33946227d7eceecb59b66d54209970b0e59e9ea7d58d28d48bdaeb07b492c8"
-    },
-    {
-      "bytes": 4193,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/check_hygiene.py",
-      "platform": "build-host",
-      "role": "quality-tool",
-      "sha256": "70468456ff7dff6c7b0c931cc59d98f99abdaabf9c4537688acee3676fb133ba"
-    },
-    {
-      "bytes": 4192,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/check_metadata.py",
-      "platform": "build-host",
-      "role": "quality-tool",
-      "sha256": "88948b544ee55efa54ebb86efc14b3c6a8997eb6d8e223dbf8685024a23e5d73"
-    },
-    {
-      "bytes": 26554,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/coverage_batch.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "79444865bb8dedd10565153ddf6050fb90e6f321adfc63fcb4e633e382685b11"
-    },
-    {
-      "bytes": 114541,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/lua_coverage.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "0712ca91147823d647680972b123b919da4054044fcc1ce90513f27ec8816d32"
-    },
-    {
-      "bytes": 6309,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Lua",
-      "path": "scripts/lua_coverage_runtime.lua",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "2c6a55ed5d5365f8bbc8230f2d6d542d324acf62d86272222320ea38a98b1569"
-    },
-    {
-      "bytes": 10160,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/native_coverage.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "0032cea6926793a0bcfa52f7fc4fa539a6266400eb408c2d04dedb358ccec030"
-    },
-    {
-      "bytes": 17,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "text",
-      "path": "scripts/requirements-coverage.txt",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "5884132ae33af3c27e0945bc203cf2110bf8d530d4ecace9d967575f3981bef4"
-    },
-    {
-      "bytes": 1929,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/stamp_build_date.py",
-      "platform": "build-host",
-      "role": "build-tool",
-      "sha256": "56bd6b21de92a0cfce6a828cf9989a032ecc5724b0ee8455102f06c083bed739"
-    },
-    {
-      "bytes": 3416,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/sync_pin.py",
-      "platform": "build-host",
-      "role": "quality-tool",
-      "sha256": "416122bcdac4b62f6d2f8bcbc7450083b100df09b1fa21905aebc05dd2f3ee62"
-    },
-    {
-      "bytes": 1506,
-      "coverageRequired": false,
-      "exclusionReason": "not owned executable runtime source",
-      "language": "Python",
-      "path": "scripts/validate_xml.py",
-      "platform": "build-host",
-      "role": "quality-tool",
-      "sha256": "c03b58c3a2f82b017b406e95377d054acccbfef0e6892e9a1630c78ae725407e"
-    }
-  ],
-  "schemaVersion": 1,
-  "scopeRoots": [
-    "src",
-    "helper/ha0",
-    "scripts"
-  ]
+ "baseCommit": "d6e3c734f8681c4f855d922c6f39ba9505ab31ea",
+ "baseTree": "5badb874d7292ac236f8ef619602ac0b3da3caf6",
+ "files": [
+  {
+   "bytes": 5645,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/audio/loader.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "8900cb8b395203bc2717dd9359220c0ab825b1a0ef6981605b6a74607e0db7b5"
+  },
+  {
+   "bytes": 10039,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/audio/process.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f"
+  },
+  {
+   "bytes": 4975,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/audio/runtime.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "19164df1d473f9aaae22aa340f1a03907dc9760cdcd140c567a20a966d6f3f5f"
+  },
+  {
+   "bytes": 2459,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/base32.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "ad86e788e1d962f55df3b3c025cc8e202777144756f8b2f89ecd5696d3e37d2c"
+  },
+  {
+   "bytes": 321,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/bootstrap.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "76a2012ce7792a1eb675e6e93652f12a87e410c2ead7749e5735da574ba16974"
+  },
+  {
+   "bytes": 635,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/build.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "ce8cd1cc74069ceb380e58a492c99d33f80190fa502bc44f9053edc0bddfa32e"
+  },
+  {
+   "bytes": 1069,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/caps.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "192a1c8922a4a20d6406e11ffeb6badb3caecf782c5c0f3c44706b36532454c0"
+  },
+  {
+   "bytes": 8187,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/crypto_lua/aes_gcm.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "b3a2fa4446b3dd5504d1ce2949a67549018ea61b1b2cceccb8547c2e37711f68"
+  },
+  {
+   "bytes": 805,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/crypto_lua/hkdf.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "34dae0fb0278dd6e78775c6e504c28f93c90eec2e47d2cd9ec4e19f3f42d5fb6"
+  },
+  {
+   "bytes": 1347,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/crypto_lua/hmac.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "e5c733607f614558f0739e5cf7909a6ff1dd83717bb6e11d24bae90fbef82e7d"
+  },
+  {
+   "bytes": 4846,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/crypto_lua/sha256.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "4c3366aa33b6698afbb8a18ea70b4d0aaa3ea11849dfe53aadd6202c499b88f0"
+  },
+  {
+   "bytes": 1836,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Lua",
+   "path": "src/arkszept/crypto_lua/test.lua",
+   "platform": "mudlet",
+   "role": "development-test",
+   "sha256": "5650241a6c28e58a38c7c25d047aca330df8b0e3e147f4f684fafdca02fcc15f"
+  },
+  {
+   "bytes": 5839,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Lua",
+   "path": "src/arkszept/crypto_lua/test_crypto.lua",
+   "platform": "mudlet",
+   "role": "development-test",
+   "sha256": "5c78a1feaab49a70542f2d55c809dfce1578542c7fa8bbc3197d639684a83338"
+  },
+  {
+   "bytes": 3382,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/crypto_lua/x25519.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "5bc9fc50f527c9c8dbd7c93452be72ec807b248391ccf710719c2cb6034258b2"
+  },
+  {
+   "bytes": 4498,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/emoji.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "2bee974496109a0c76cc4593975aa80811ee063a8b9a727946c5bd299a3e5851"
+  },
+  {
+   "bytes": 2469,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/gmcp_objects.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
+  },
+  {
+   "bytes": 92968,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/host.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "11ed0e95c4c56790e3f38d5f5dc9bc17ba6144b74f688bc5b5f5c9cd16c8c1e6"
+  },
+  {
+   "bytes": 282,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/arrow-back-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "c68337974b780ddbff371c067d06a3603e931e6ed14b7d5f772c0e406ea7e926"
+  },
+  {
+   "bytes": 224,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/arrow-back-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "238589f7024c42dd4622e97a363d6cc125cc7fda2054e5a06deeda60e471de64"
+  },
+  {
+   "bytes": 334,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/arrow-back-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "67dbc9c49ca3ef380b66edd65f0cb1ffe5a5dfe947c7291fdd50a89097b65df3"
+  },
+  {
+   "bytes": 280,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/arrow-back-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4f471209475b674c81565cfb06c3b2cb853cb3f38e2599d95a7d281580e526aa"
+  },
+  {
+   "bytes": 275,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/arrow-back-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "da1566442d4b5d8c815e50af5509288dc0956eb68fbefc4896a0e4f059faf782"
+  },
+  {
+   "bytes": 331,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/arrow-back-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "0f198c0b5d7495ac69e629408adfed53ca0da87e1983c2cd4fab07f03be24424"
+  },
+  {
+   "bytes": 246,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/check-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "6af90e90dfdb924b48b8d1dd044aaa678bf1520105898c3dc02920a2fb4dced9"
+  },
+  {
+   "bytes": 235,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/check-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "662212e25306eae1097a7c8d2f6833f274ce0d850f7d294092d756441377aaf7"
+  },
+  {
+   "bytes": 341,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/check-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "8deb479c2f6c7e106f5f0ee581d97ecd33d93d40dcf71e92adb926f862c1915d"
+  },
+  {
+   "bytes": 243,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/check-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "9c13c14fe51fa5bfd1546d117fe0f3fe2447402075ce61acfcca8f1542e66f8a"
+  },
+  {
+   "bytes": 255,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/check-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "1a077d66c96ed04fc5dd397a2fede8407d8c9560bc2d744eca77d1fdd0305697"
+  },
+  {
+   "bytes": 337,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/check-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "b5992bcb3ca0a5b9551f0a52678d3870005155491784ab7812df75e51c0e1412"
+  },
+  {
+   "bytes": 548,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/clock-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "777e115060ae275735ecde05a49f5cb61567a8ea313164beb91a8a5b6a082e1a"
+  },
+  {
+   "bytes": 777,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/clock-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "fcbf493024862faee45be4ceaa33c132840d9ec8e4228b8337ccdca894347c74"
+  },
+  {
+   "bytes": 1029,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/clock-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "d356c4f92f54e78d580f7a7363d9f1b87429ba436e1411c110d1b26da2cdc184"
+  },
+  {
+   "bytes": 546,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/clock-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "306e07fb7754ce1596847873d1d68be3ac67664f16f0d699e7cc188ee70e59e2"
+  },
+  {
+   "bytes": 767,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/clock-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "1a6bc044b99eeb3152ef6acbb741f125fdcd70b16f3de4d0642a260148f82957"
+  },
+  {
+   "bytes": 1024,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/clock-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "2394daab6b473561078d2021d794d02ce645508f12deb23304d7bda228871fa5"
+  },
+  {
+   "bytes": 216,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/dots-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "9964e59cf1133396a1087b35b498e26eca208aa4a873f0ea9b5e36088fcbc573"
+  },
+  {
+   "bytes": 195,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/dots-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "26f1cdff7da4066c6646fbe1059e7e6c419ec9304e1d78163901c982469a3d0d"
+  },
+  {
+   "bytes": 457,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/dots-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "3b4e080d93dc324a4542e97d949aff6e04743587b74a2100849bc5bbe4a6f6d8"
+  },
+  {
+   "bytes": 226,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/dots-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4de6f5cba5fd609b3c2856ee4c4dedc225b5fead2fd4e211c804654990c6cff3"
+  },
+  {
+   "bytes": 189,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/dots-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "a4ac417e2c7ff535e1d72da072814e2630d95fddf34330c93c3785a0dc80b80e"
+  },
+  {
+   "bytes": 459,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/dots-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "f1cf6a972179635ead6d9287ea2429174261411b0d437320e7271bef4a74703e"
+  },
+  {
+   "bytes": 359,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/file-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "339d18e09b127380c115e858a5808fc3ee9337e5f3d9d960ab2d4181a0bfe037"
+  },
+  {
+   "bytes": 387,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/file-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "61457e76f461db7018210663c4568a66178f4a9ed10fe859ffb79aebabf0fe2a"
+  },
+  {
+   "bytes": 498,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/file-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "2affe36da09d3b4538fce5809dbe1833e9fc3b70080aa9e422765a5aaf28e81d"
+  },
+  {
+   "bytes": 349,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/file-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "0bf54f4cd876fdfc597b3ac108dbbaf473f6450bc27484f7f064ffe31195342b"
+  },
+  {
+   "bytes": 390,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/file-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "06c3b31ce85e2c9dc223cbc2157595d627efa42770403f99c68c2ac28c0062c5"
+  },
+  {
+   "bytes": 490,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/file-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "b3fb0f55a7836133078a694782dfdcf877093024fd04e1a69237e31ecca2301c"
+  },
+  {
+   "bytes": 496,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/gear-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "e73e1e585a96b44139d5a9a13ed580613657cbf47e459ab91697719f350c67d2"
+  },
+  {
+   "bytes": 613,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/gear-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "b5bb9767b8d0da985766a1c7a6d6918fa4f054b8b69d97a54bdd3ad8b5787038"
+  },
+  {
+   "bytes": 890,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/gear-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "c5bd513150bd667c1fe180301db54bef69c4ed7b2c370c83b2056f428977582b"
+  },
+  {
+   "bytes": 489,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/gear-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "d49b067fd40794e6bb98e82257a9879cef52a3e43edb7226722da40d11f7d277"
+  },
+  {
+   "bytes": 613,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/gear-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "3774c85f21bbfb2bcea39f050a7796c636a6c5316b99542488ae806edefb43a4"
+  },
+  {
+   "bytes": 881,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/gear-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "63b26d6cac76eab30e2fe933214f4e75a90a7c408a28f4d17986082655878879"
+  },
+  {
+   "bytes": 611,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/help-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "ec8a4ce9455585e78eda4895cd281e72ec4373e39ef76270a46a2b8a101da9a4"
+  },
+  {
+   "bytes": 885,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/help-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "dd73e6491e7a9f617eafb925954ff60f5f6e80cc8e779919d14f3d05a51a2aa3"
+  },
+  {
+   "bytes": 1182,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/help-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "06acdc7cc0d0d2ca9231747024d5682253b513ba33aec3fdcbcfa99a8ac62abb"
+  },
+  {
+   "bytes": 609,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/help-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "5090c8a7372ac1de548e02f75d30ff3a8269793519f8477b0d170cb9a5b858fd"
+  },
+  {
+   "bytes": 870,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/help-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "2e89a1a77763ac68ef9af016f6743b2c8d923d352cf7548c928e6d72771d1f5e"
+  },
+  {
+   "bytes": 1177,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/help-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "cca6aada5050896af3af3423d43f6572f737e62daf674ee5ccdd9b2156bae523"
+  },
+  {
+   "bytes": 434,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/image-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "6076d9c44d94138541d407253ff92cac97fe777c7965fa4a999c4f45be45416b"
+  },
+  {
+   "bytes": 577,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/image-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "af598a546bf6713f45671059d3e71410914b54e1fefedfb64b2fc23016d73b27"
+  },
+  {
+   "bytes": 785,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/image-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "406eb75f4525caa2790fef621d6de5a34d894539d1653a1a926e5a26c5c6bf11"
+  },
+  {
+   "bytes": 421,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/image-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4c59adc14a04630430c9ae002d92de999c358933fd104bf7fcdd25ca62288395"
+  },
+  {
+   "bytes": 571,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/image-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "73ff036b5550d4daec5d7388f1190e9580493bff090bbd8224ab5486a9d512d9"
+  },
+  {
+   "bytes": 799,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/image-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "59411c365f6882841fc1e180fa0146d73105a2db1be4f9f74f8c3a004eb86069"
+  },
+  {
+   "bytes": 415,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-closed-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "3708aa53c5979ef7215b75bfdb5aa8963ff18d401e3e00b87e914f765aa3bcbe"
+  },
+  {
+   "bytes": 501,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-closed-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4c38850989457f18a1a0521ca1acf677e934f3e792178a0b81376cb56b8f52ef"
+  },
+  {
+   "bytes": 711,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-closed-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "1942b90afe9e6d88e24e2a64555fded915d2dfd9c8c9316a1a8e83d50837abe5"
+  },
+  {
+   "bytes": 410,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-closed-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "c240fea7285df790b5d306bbbe922227211f305038c66b007dc64d071c96fb65"
+  },
+  {
+   "bytes": 490,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-closed-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "296cdaf51ee37f2959a4864c724dd1831ac9900f61b013368294c1a155a1db97"
+  },
+  {
+   "bytes": 706,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-closed-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "0364b70fae395b9a265ac6db7ca4676bc464147a9702649f45e16b43649d683c"
+  },
+  {
+   "bytes": 405,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-open-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "369c0aa4aca9fd4dc6b39f848eda20532fd4f18d2a18541af19d6ac6b42adad0"
+  },
+  {
+   "bytes": 502,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-open-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "d40b99f69ee5ee7ac5da3209a5e416d48192911b523761ad53ea938f376fb5f7"
+  },
+  {
+   "bytes": 712,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-open-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "48e97d4b833afb46e03d3aec0d3bfb8ef096b5f2be215c0869fc2333cb7b544a"
+  },
+  {
+   "bytes": 400,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-open-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "c00e22264a068de0045629abf89c4003abf82dadaa7dc3944a09553726d01e51"
+  },
+  {
+   "bytes": 495,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-open-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "55f447177a90549f59764bfb68df132d8e06d11a04f65c9840a2df1f10234516"
+  },
+  {
+   "bytes": 696,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-open-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "e2dae5a724f2d6681121ba19fb4ab76e724ec9988f798c39c2a80bd2d6700405"
+  },
+  {
+   "bytes": 479,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-slashed-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4bf6dc7f5d17c3315639d926ef41ea1c95596341724a8d01bcc3694309d4706d"
+  },
+  {
+   "bytes": 607,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-slashed-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "d27427f53bc49e09a40e62852c6bb4ee339b8a16858858e173f2dc4f023f68a8"
+  },
+  {
+   "bytes": 887,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-slashed-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "7cc2d074fb23964c00846bc9593416199a667e71236a3912931cc634ce8b7a87"
+  },
+  {
+   "bytes": 475,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-slashed-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "51ad324ba05ace8182c980caba660f20cc02dc029a43a830c7d54035c1d4eb43"
+  },
+  {
+   "bytes": 613,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-slashed-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "e027de5a8ca39236ae442ff41ddf1df55f962543730c696ea10aa512e5f0a9c7"
+  },
+  {
+   "bytes": 877,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/lock-slashed-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "1a46db482920cdeba12114263b0fff23813228b03e91b6e69a8fd2d86918490f"
+  },
+  {
+   "bytes": 456,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/mic-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4aca670d552cbcce84047f9941f20a69e047fb27bd12102ce4504769d9ba8a84"
+  },
+  {
+   "bytes": 602,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/mic-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "8ba09f3c9345c2871a3b0bda68eda78c0b4b81e2de9af4227bd4ec1ab5ea7844"
+  },
+  {
+   "bytes": 854,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/mic-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "14bdbab16ab0bf7cb3c6091a6fad80cc5c2f1c840f04ba1248e695336e557038"
+  },
+  {
+   "bytes": 461,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/mic-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "9035f26b526fea86dd99ce70ac7f8fd9681074d07af14c569bfd3bc276402934"
+  },
+  {
+   "bytes": 598,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/mic-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "22cfc8d1d9f7d4b15eec8f011429f5702e2ef048b994db5002fb9ed41319a2ca"
+  },
+  {
+   "bytes": 849,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/mic-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "43bb31c8a93a79279230eadca59ba0ecaadd1060260f1d5f0ec688ad82c51133"
+  },
+  {
+   "bytes": 227,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/plus-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "1018a58882caa5e926d0723a7712a95c0c033a76a07cf514500737ec82d0f561"
+  },
+  {
+   "bytes": 182,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/plus-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "df30760276e4975c1a4584c959d17a159fe91ee20a23ea95e194a294999395ba"
+  },
+  {
+   "bytes": 214,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/plus-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "295c8f6805023f92c7573044fb87d4d1017b821fdfdf82116332836e948dbbf1"
+  },
+  {
+   "bytes": 219,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/plus-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "db705b35a1fd965ce691136b813052508a4d2798e97f743b224e52b86a54ec3e"
+  },
+  {
+   "bytes": 185,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/plus-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "73b5feebfde43071561cd2fd9730cc1227211889a237e43a45f0aa2b1df70c29"
+  },
+  {
+   "bytes": 210,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/plus-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "fe1aaf39df6069ff937366100b14e43ec1c9e074e8786866ad54532af9ef5666"
+  },
+  {
+   "bytes": 522,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-check-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "257dc9fa261c8ce76c75ffe8846e64d0a1b01ca67fc9041ab5091fefd183e2dd"
+  },
+  {
+   "bytes": 680,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-check-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "d3358e4537dc8f9540dbef4d1dc0bdadfb1ca9bceb6552d5b8251fa529c1d655"
+  },
+  {
+   "bytes": 987,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-check-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "e32b41e48df7c5af077d3d3de9279d68c3f4b7a0e7b601ee0d939ef56bc78a4e"
+  },
+  {
+   "bytes": 518,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-check-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "417711e441a2e83ab4395a262f84a770299ef18941b4c2ca4b1bcf8cc4511b1a"
+  },
+  {
+   "bytes": 668,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-check-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "f86b4b9e64c39555cd3cac52441a954671f53b739a2d82c248b7873e8d462fad"
+  },
+  {
+   "bytes": 982,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-check-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "11e463c4fb421fd244180613837408b67739e564804f918ae37726bbde161d7a"
+  },
+  {
+   "bytes": 507,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-exclaim-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "5c30adb98ed7d102d879f013dfea1e06428455c59165683b8768894c308804b8"
+  },
+  {
+   "bytes": 635,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-exclaim-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "5e06f274c59f5772fce491e75cce622fb8e7cc39f83e075127745dc186b40829"
+  },
+  {
+   "bytes": 914,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-exclaim-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "0d1ac1eb60f63bb0c6e26404ab60b9bdbfd31163a78098d09cb4e21be79a5ea0"
+  },
+  {
+   "bytes": 500,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-exclaim-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "df05fc3f43f22ffe4e166c138c6acaf8aff1cbd9702dd72a6fd1fa50d4a54ce1"
+  },
+  {
+   "bytes": 639,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-exclaim-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "7d920c73d088e4cf9667e3a58604becf2b6a9f83a7a3c7ff1f4b7eb873c8ecc6"
+  },
+  {
+   "bytes": 917,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/shield-exclaim-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "f23e2de710990e4c8ccc63d62cac6d6ea2df4436354ac6436246d33a39f897bf"
+  },
+  {
+   "bytes": 588,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/smile-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "3014c53b8353b7a076a41421b9eff1356908ce92d3249117248128cbe3af8736"
+  },
+  {
+   "bytes": 857,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/smile-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "047b308116c5ed8a9b71faac3c16f4f58b6fce9c5f9330d370a5b71c006c546c"
+  },
+  {
+   "bytes": 1133,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/smile-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "5f77921f0c01cec8ed7962f249fed330a554bc0e7ca16134092ce8240edf0bf1"
+  },
+  {
+   "bytes": 570,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/smile-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "22880426787dd6c984ee35c9504781bf0c5f0c083e6fbe873627c356ab22cc3e"
+  },
+  {
+   "bytes": 850,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/smile-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "52388c5f4ab274a51b6d7cf21e9082efef8872b02bed0571ff6d410241ea9e6c"
+  },
+  {
+   "bytes": 1147,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/smile-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "c598c1e7c55eed920bc4e8b250271cbfff117efc951bf72f4e0fb165894c640c"
+  },
+  {
+   "bytes": 337,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "8ba69446f7abac63ffe494088c5a30eb0322834cb23907537c124410527d38a5"
+  },
+  {
+   "bytes": 502,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4dc04b074c03d29b0e323355b9d9a1faf8a1f49eadb5ce6d254f3553f7e98dd9"
+  },
+  {
+   "bytes": 607,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "ad17c09659599b830721aa043ee7862fe0cda91ba685326e428ac24d1e2d8eaa"
+  },
+  {
+   "bytes": 341,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "7b1cb2052aedcf4eeffa3aa0cd7274ee9afbaa9a08139f0288aa5ba22ad9240c"
+  },
+  {
+   "bytes": 484,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "86040b2b456882e6a45ac423851b9aa00dc649a72c3305f46cf4c8ca31026c34"
+  },
+  {
+   "bytes": 590,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "107385234008d327bbc26d90a2a044d327f38d71dadb4a438eda6b584a30cd92"
+  },
+  {
+   "bytes": 383,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-off-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "91ac97dcd25d0b7e1a22791e1cff31f50d9de0470e9d3775e39e37974bf87c48"
+  },
+  {
+   "bytes": 519,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-off-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "00c5d57d5c27782c23998ce9c988708e926511be6635b381e80805fb76621d83"
+  },
+  {
+   "bytes": 764,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-off-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "7cf405ea0546e3c089f6c0d4cc7884ccb42ec51a6d62abafdee816c7be478eb6"
+  },
+  {
+   "bytes": 377,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-off-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "fcb75f478c33b7491ad3379efa3d4f2c3cde29f5d6910f8757043fdc8df2b8cb"
+  },
+  {
+   "bytes": 538,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-off-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "267562bec149c8db0295fd370229b5597a7254786c24dce98af33d4fa685e097"
+  },
+  {
+   "bytes": 748,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/speaker-off-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "001be3107abdd7bbbb089335e73c05d6067fcccf34aacdf179e993b77f2dd497"
+  },
+  {
+   "bytes": 490,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/star-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "1992cb94381501601be8bcaaec7fe113d180939c9053819ee75495bc1c17caef"
+  },
+  {
+   "bytes": 771,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/star-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "7aaf69101a84b732c84498259e317802cf0537ec8d3c608399401235e009569d"
+  },
+  {
+   "bytes": 1057,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/star-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "f2ac5e2680b8a9a52ca5e2994fc08fc712fde362835174164ea117a7bebc5c2a"
+  },
+  {
+   "bytes": 488,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/star-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "610ded478492c06d7d113cef33aa470ebae6adfc8516984f6fb7e8468578d97b"
+  },
+  {
+   "bytes": 794,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/star-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "56a3af419b896668d61a193dc9fde590692f925ef028e4b6becae37d70453406"
+  },
+  {
+   "bytes": 1059,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/star-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "d1846023fd0865b2369f5ae19e4a68a4b103c915992c4f823020cc1ec0ea7c68"
+  },
+  {
+   "bytes": 425,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/telepathy-accent-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "e30e6b6acce7dc0addd6af050d37db144978953b4dba71ce8b1000f1bad2f091"
+  },
+  {
+   "bytes": 512,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/telepathy-accent-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "bb8eca7403fbf6fa6dea6063985569861da3d94b8e36bd7251c801b0c80134e5"
+  },
+  {
+   "bytes": 773,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/telepathy-accent-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "4a2f31f06e5236b94062f3d42046db4f93a2af5ad87958e515abbac3886f955b"
+  },
+  {
+   "bytes": 426,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/telepathy-dim-16.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "91cc5f39199562192d974ec8ebbb04936cd3bcee9f400035a93179220f563b8c"
+  },
+  {
+   "bytes": 513,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/telepathy-dim-24.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "145debb6ebb3d1aa72686489a68bea0d142cbdd014d4e1278888235fc7a3d55b"
+  },
+  {
+   "bytes": 765,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "PNG",
+   "path": "src/arkszept/icons/telepathy-dim-32.png",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "acff286c659a18bb8be27515611b2a7b3c1ee79598c061e2db5e6b8c23b7031c"
+  },
+  {
+   "bytes": 10392,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "checksums",
+   "path": "src/arkszept/icons.sha256",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "79caa5e4ee63da23cee1a4016b4a270851d009bf68209512dac78bab3fa303d7"
+  },
+  {
+   "bytes": 3314,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "6971774f0072392a1008eb695acf2291a14c0ca9ef8aebfe7a3f5e6116b0d027"
+  },
+  {
+   "bytes": 8403,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios_io.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "98e78160849f57eec21e56c7d0d6985e3b6034b9618fd82ac1e0fdbd2763139b"
+  },
+  {
+   "bytes": 19407,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios_preview.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "0fb1b554e5b4ec4f720fc8cfa0e902c5caa502ec8c823c58468e655c5b82214a"
+  },
+  {
+   "bytes": 3112,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios_receiver.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
+  },
+  {
+   "bytes": 95005,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/logic.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "9e2cf6d520058e8fbf6be0326c7f72f548716e45fa2bacf9f0d75e1d4f7f2a6e"
+  },
+  {
+   "bytes": 10102,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/storage.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "4dcdc7551d57d4449fc26519a1b6462d6303f508b1dc1f701a5feee08841e6b8"
+  },
+  {
+   "bytes": 1426,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/timers.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "dc792419cb64ab70ccaf4f21481ec014a16b0c9fe758916f674389e16853f896"
+  },
+  {
+   "bytes": 11764,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/transport.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "08eab515971e9263a2b46f14d5cf79ee34797968e3660b36c84a67f1ec3f60b7"
+  },
+  {
+   "bytes": 116718,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ui.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "01e5cd5e12b826d094a52308ca5d84973a21c907c186d9427e02fd27f1acd3b2"
+  },
+  {
+   "bytes": 8656,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/updater.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "f3b8adc82a9bcc6db7af9b0e685f3976c931ff2176136aacd094db26eb81e358"
+  },
+  {
+   "bytes": 3811,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/utf8.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "707611a848d9eef7227ae2b21504ee1b6371909fc542bf94a5fc1bf4140f71ee"
+  },
+  {
+   "bytes": 225,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/version.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "0438226f5ef8883613fdd3be4fd7a75c333c5ad01789196a098723dac56a17e4"
+  },
+  {
+   "bytes": 6586,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "caf329e35a166f75e097911e0ac292b2eff4c0792752842ec28e31345f4f6804"
+  },
+  {
+   "bytes": 12771,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos_controller.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "bddc1034f1fb75b9f01da627ee6156fdd575287355d1c6855458323e8fb1cfc0"
+  },
+  {
+   "bytes": 15753,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos_io.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "6e195ec1a5338a319e4684e860a4001cba9795700d232ecb6fc26704884da375"
+  },
+  {
+   "bytes": 3278,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos_receiver.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "4f0a1a062095bc4822025e06d2bbdcc0a3ae4f6a51123093b6d8132dd684e2e7"
+  },
+  {
+   "bytes": 3519,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/wav.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "1abf8a36ec22c399a09e0a24f09dd774cf92f7c2ba7ecf695d2a750dc915693e"
+  },
+  {
+   "bytes": 8943,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/webm.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
+  },
+  {
+   "bytes": 68712,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/wire.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "08b7a0c1631e46febb33f40099ce9570dab5a8f3f2201e66914523b4235ef589"
+  },
+  {
+   "bytes": 43800,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/wiring.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "14675eafad69e5c46ecbeb4f958f8bdf3a61b3ee38a0925cb1eb733e59f1ea3b"
+  },
+  {
+   "bytes": 3098,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "text",
+   "path": "helper/ha0/CMakeLists.txt",
+   "platform": "cross-platform",
+   "role": "helper-build",
+   "sha256": "53f22ad8866f89a1cddde70f5473c6351f51012bca46e8ce7ab2586cb6bdd025"
+  },
+  {
+   "bytes": 52415,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C++",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/arkszept_audio.cpp",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "35d3dc780ba3641afe2df07a99ce778d0d9b1b5751a6f235f83546673aa68be0"
+  },
+  {
+   "bytes": 1253,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "JSON",
+   "path": "helper/ha0/dependencies.json",
+   "platform": "cross-platform",
+   "role": "helper-build",
+   "sha256": "3641f7bcaa7b92566e6b1dbbb33432567a8d67c99edceab6bda6b2b8c29a1d61"
+  },
+  {
+   "bytes": 6873,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "helper/ha0/fetch_deps.py",
+   "platform": "cross-platform",
+   "role": "helper-build",
+   "sha256": "a0ca7257052d17205ccd91144fe53e1fe0f52096f38e3535de72b47cc3861e3e"
+  },
+  {
+   "bytes": 10141,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/platform_adapters.h",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "75438c5da1b5facd72f48ac9fcc5e7f8404221a1186426dbecae07095eaebb79"
+  },
+  {
+   "bytes": 13169,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/platform_clipboard.h",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "589ad7069cc0c900b772306f8c06dcac1f2e4075fe417855c70491de0be7a864"
+  },
+  {
+   "bytes": 2460,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Objective-C++",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/platform_macos.mm",
+   "platform": "macos",
+   "role": "helper-runtime",
+   "sha256": "d81212ec251ddd9370a2b65880944727c28a9a862555c32ff20049a71d1b65c2"
+  },
+  {
+   "bytes": 8888,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/production_playback.h",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "ccecd3c538945d1d6796d438e1d755766d9af2d106b9481d29a1d0ea2092c742"
+  },
+  {
+   "bytes": 21911,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/production_record.h",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "ef951c9623b572978c818afc17c45eef797c027fa818ee9e28beff138bd3a7b1"
+  },
+  {
+   "bytes": 6438,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_fetch_deps.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "e2927fb026de37207f309b73e809eb7f1bc5ab07ff7963872843312268539bb4"
+  },
+  {
+   "bytes": 5506,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_fir.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "3dad4520c1fcccc68b0273f955db75adcb6d09ccb2cf0442e2ca060f6f4289ad"
+  },
+  {
+   "bytes": 8938,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_ha0.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "91385d135903646adbe4024e73f7369361cc93234e29d6c19dab92a6a5cb3ec7"
+  },
+  {
+   "bytes": 25826,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_production.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "8b88f490565120086e397fa7f777c986e63ba97a4d5acc4b16aeecb8b7783214"
+  },
+  {
+   "bytes": 650,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_release_binary.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "10e3cde9375b0995ab7b6c313cc7b69a588d59a44c02a74df8406f82604c93c4"
+  },
+  {
+   "bytes": 6651,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/build_icons.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "f655ff618bd050bc93a60ef5379d50cbc995265b4c3e16b94096a736dd4d5f97"
+  },
+  {
+   "bytes": 18208,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/build_mpackage.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "7b61a1915a9f58d6ac8a13614961c5eebd8fc00c0108c0dfc35027a745df8965"
+  },
+  {
+   "bytes": 8450,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/build_xml.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "8d34b5c1188f9980329671326cbc5948113d7b81d847eb3e1c3c562952c24cb0"
+  },
+  {
+   "bytes": 8883,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/bundle_helper.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "db33946227d7eceecb59b66d54209970b0e59e9ea7d58d28d48bdaeb07b492c8"
+  },
+  {
+   "bytes": 4193,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/check_hygiene.py",
+   "platform": "build-host",
+   "role": "quality-tool",
+   "sha256": "70468456ff7dff6c7b0c931cc59d98f99abdaabf9c4537688acee3676fb133ba"
+  },
+  {
+   "bytes": 4192,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/check_metadata.py",
+   "platform": "build-host",
+   "role": "quality-tool",
+   "sha256": "88948b544ee55efa54ebb86efc14b3c6a8997eb6d8e223dbf8685024a23e5d73"
+  },
+  {
+   "bytes": 26554,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/coverage_batch.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "79444865bb8dedd10565153ddf6050fb90e6f321adfc63fcb4e633e382685b11"
+  },
+  {
+   "bytes": 114541,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/lua_coverage.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "0712ca91147823d647680972b123b919da4054044fcc1ce90513f27ec8816d32"
+  },
+  {
+   "bytes": 6309,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Lua",
+   "path": "scripts/lua_coverage_runtime.lua",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "2c6a55ed5d5365f8bbc8230f2d6d542d324acf62d86272222320ea38a98b1569"
+  },
+  {
+   "bytes": 10160,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/native_coverage.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "0032cea6926793a0bcfa52f7fc4fa539a6266400eb408c2d04dedb358ccec030"
+  },
+  {
+   "bytes": 17,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "text",
+   "path": "scripts/requirements-coverage.txt",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "5884132ae33af3c27e0945bc203cf2110bf8d530d4ecace9d967575f3981bef4"
+  },
+  {
+   "bytes": 1929,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/stamp_build_date.py",
+   "platform": "build-host",
+   "role": "build-tool",
+   "sha256": "56bd6b21de92a0cfce6a828cf9989a032ecc5724b0ee8455102f06c083bed739"
+  },
+  {
+   "bytes": 3416,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/sync_pin.py",
+   "platform": "build-host",
+   "role": "quality-tool",
+   "sha256": "416122bcdac4b62f6d2f8bcbc7450083b100df09b1fa21905aebc05dd2f3ee62"
+  },
+  {
+   "bytes": 1506,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "Python",
+   "path": "scripts/validate_xml.py",
+   "platform": "build-host",
+   "role": "quality-tool",
+   "sha256": "c03b58c3a2f82b017b406e95377d054acccbfef0e6892e9a1630c78ae725407e"
+  }
+ ],
+ "schemaVersion": 1,
+ "scopeRoots": [
+  "src",
+  "helper/ha0",
+  "scripts"
+ ]
 }

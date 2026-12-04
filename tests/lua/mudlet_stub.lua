@@ -412,6 +412,10 @@ function M.install()
   _G.getCommandLine = function(name)
     return W().cmdtext[name] or ""
   end
+  -- getCmdLine: to samo API co getCommandLine (odczyt linii komend
+  -- po nazwie; produkt uzywa getCmdLine — zweryfikowane w natywnym E2E
+  -- na Mudlecie 5.1.1, gdzie przycisk [Wyslij] odczytywal kompozer).
+  _G.getCmdLine = _G.getCommandLine
   _G.appendCmdLine = function(name, text)
     W().cmdtext[name] = (W().cmdtext[name] or "") .. tostring(text or "")
     logCall("appendCmdLine", name)

@@ -142,6 +142,11 @@ function M._resetIconCache() iconBaseCache = nil end
 
 local TOK = ui.ARKSZEPT_TOKENS
 
+-- MP-04/2 (MP-PARITY-057/139): kanoniczny tooltip overcapu — ten sam
+-- string co w logice (powod odmowy) i w liczniku modelu.
+local TELEPATHY_TOOLTIP =
+  "Za długie na telepatię — skróć albo przełącz nośnik na szept"
+
 local function qssLabel(fg, bg, extra)
   return "QLabel{ color: " .. fg .. "; background-color: " .. bg .. ";"
     .. " border: none; " .. (extra or "") .. " }"
@@ -1038,7 +1043,9 @@ local function paintComposer(x0, y, w)
   x = x + 94
   local bw = 26
   local sendW = 64
-  local cmdW = w - (x - x0) - bw * 2 - sendW - 16
+  -- MP-04/2: miejsce na natywny licznik linii telepatii (MP-HOST-002)
+  local counterW = 62
+  local cmdW = w - (x - x0) - counterW - bw * 2 - sendW - 20
   ensureCmdLine(zone, CMD_COMPOSER, x, y + 4, cmdW, 22,
     "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
     .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
@@ -1052,6 +1059,24 @@ local function paintComposer(x0, y, w)
     end)
   end
   x = x + cmdW + 4
+  -- Natywny licznik telepatii 1:1 z meta-wierszem modelu
+  -- (ui.renderComposerMeta zawsze zawiera licznik): bearer-agnostyczny,
+  -- estymata bezramkowa z bajtow szkicu — ta sama funkcja co w logice
+  -- (logic.estimateMsgLines = wire.estimateMsgLines). Stan bledu i
+  -- kanoniczny tooltip powyzej dwoch linii; blokada przed wysylka jest
+  -- w logice, wiec model i host maja identyczna regule.
+  local lg = logicMod()
+  local draftForEstimate = readCmd(CMD_COMPOSER)
+  local maxLines = lg and lg.TELEPATHY_MAX_LINES or 2
+  local estLines = lg and lg.estimateMsgLines
+    and lg.estimateMsgLines(#draftForEstimate, false) or 1
+  local overCap = estLines > maxLines
+  local counter = ensureLabel(zone, WIN .. "/comp/lines", x, y + 4,
+    counterW - 4, 22, "linie: " .. estLines .. "/" .. maxLines,
+    qssLabel(overCap and TOK.danger or TOK.accent, TOK.surface,
+      "font-size: 9px;"))
+  setLabelToolTip(counter, overCap and TELEPATHY_TOOLTIP or "")
+  x = x + counterW
   -- 4.0.9 pkt 2 (rp index.ts:3020-3029): emoji jedzie wylacznie po
   -- szyfrze — gate jak Wyslij (canSend = kontakt + (sparowany lub
   -- jawny tryb); busy nie istnieje w porcie — wysylki synchroniczne)

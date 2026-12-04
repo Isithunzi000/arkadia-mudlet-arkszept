@@ -7732,3 +7732,70 @@ Bez wersji, tagu i wydania.
 
 Następny krok za osobnym zielonym światłem: MP-04/2 wg planu
 `docs/PLAN-FALE.md` (licznik telepatii i blokada).
+
+## §168 — MP-04/2: natywny licznik telepatii i blokada ponad dwie linie (2026-12-05)
+
+Norma: MP-PARITY-054 (telepathyMaxLines=2) + 055 (sendDisabled=true) +
+056 (counterState="error") + 057/139 (kanoniczny tooltip "Za długie na
+telepatię — skróć albo przełącz nośnik na szept") + 058
+(protocolValidationRetained) + MP-HOST-002 (licznik i blokada działają
+przed wysyłką, nie tylko w modelu ui.lua) + PLAN-FALE.md MP-04 pkt 2
+(identyczna reguła w modelu i hoście) + ustalenie audytu nr 10. Licznik
+modelu: meta-wiersz kompozera zawsze zawiera estymatę
+(wire.estimateMsgLines), bearer-agnostycznie, bezramkowo z bajtów szkicu.
+
+Zmiana (jedno gardło reguły, dwie powierzchnie z konstrukcji):
+1. `src/arkszept/logic.lua` — wczesna blokada w `sendText` tuż za
+   `gateForms` (priorytet błędu formy zachowany, udowodniony testem):
+   dla nośnika telepatii estymata 1:1 z licznikiem modelu przekraczająca
+   2 linie zwraca odmowę z kanonicznym powodem. Ścieżka jawna liczy
+   bezramkowo (surowa komenda do gry, jak widoczny licznik), szyfrowana
+   z presetem TTL dolicza ramkę czasową (+4 bajty). Oba wyjścia
+   kodowania UTF-8 zachowane (walidacja protokołu nie opuszcza ścieżki).
+   Dołączone: stała kanonicznego komunikatu oraz re-eksport
+   `M.estimateMsgLines = wire.estimateMsgLines` pod natywny licznik.
+2. `src/arkszept/host.lua` — natywny licznik w kompozerze: etykieta
+   "linie: N/2" malowana zawsze (1:1 z meta-wierszem modelu), estymata
+   bezramkowa z bajtów szkicu; powyżej limitu styl TOKENS.danger i
+   kanoniczny tooltip. Blokada pozostaje w logice — host przez nią
+   przechodzi jak model, więc reguła jest identyczna w obu powierzchniach
+   z konstrukcji.
+3. `tests/lua/mudlet_stub.lua` — alias `getCmdLine` na `getCommandLine`
+   (wierność produkcyjnemu API Mudleta; źródło hosta czyta `getCmdLine`,
+   a E2E na Mudlecie 5.1.1 potwierdziło, że produkt je posiada).
+
+Dowody RED (lokalnie, nigdy przez CI): `red-mp042-lua.log` — 77
+przechodzi, 1 pada dokładnie na asercji overcapu (`test_telepathy_overcap.lua:129`).
+GREEN: `green-mp042-lua.log` 78/78.
+
+Mutacje kontrolne (6, wszystkie RED=TAK, przywrócenie=TAK, sha zweryfikowane):
+usunięcie blokady w logice; odwrócenie granicy (>= zamiast >); podniesienie
+limitu (+1); usunięcie składowej TTL w estymacie; usunięcie licznika w
+hoście; odwrócenie warunku stanu błędu licznika.
+
+Bramki: higiena 0 (562 pliki), XML 0 (×2), Lua 78/78, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany
+(`1c5ac8d68e24403065b5450d05b8ad0560b507312f9b1c569126ab98c9c1237f`,
+identyczny w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 78/78, linie 8617/8617 (100%), funkcje
+1035/1035 (100%), gałęzie 8806/8806 (100%), 35/35 plików kompletnych.
+Raport: pomiar `cov-mp042` (`lua-report.json`, kompletny). Manifest
+`docs/PRODUKCJA-MP.json` — bajty i sha256 `host.lua`
+(91657→92968, sha `11ed0e95…`) oraz `logic.lua` (93459→95005, sha
+`9e2cf6d5…`) zaktualizowane PRZED pomiarem. Test strukturalny
+`tests/test_lua_coverage_mp01.py` przenumerowany semantycznie (nowe
+numery linii miejsc rozgałęzień host.lua i logiki zweryfikowane przez
+instrumentację i dopasowanie wyników).
+
+Zakres zmian: 7 plików (`src/arkszept/logic.lua`, `src/arkszept/host.lua`,
+nowy `tests/lua/test_telepathy_overcap.lua` — 16 przypadków: 10 blokady
+w logice z mockiem transportu + 5 licznika natywnego + 1 kontakt bez
+flagi szyfrowania dla gałęzi skrótu estymaty, `tests/lua/mudlet_stub.lua`,
+`tests/test_lua_coverage_mp01.py`, `docs/PRODUKCJA-MP.json`, ten dokument).
+Bez wersji, tagu i wydania.
+
+Następny krok w ramach tego samego zielonego światła MP-04: MP-04/3 wg
+planu `docs/PLAN-FALE.md` (natywny Escape — jedna najwyższa warstwa i
+dźwięk przed zamknięciem).

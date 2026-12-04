@@ -18,6 +18,11 @@ end
 local NAME_RE = "^[A-Za-z]+$"
 local HISTORY_CAP = wire.HISTORY_CAP
 local TELEPATHY_MAX_LINES = 2 -- cap ramki telepatii (rp index.ts 1:1)
+-- MP-04/2 (MP-PARITY-057/139): kanoniczny komunikat overcapu z katalogu
+-- normy — identyczny string w liczniku modelu, liczniku natywnym
+-- (host.lua) i powodzie odmowy wysylki.
+local TELEPATHY_TOO_LONG =
+  "Za długie na telepatię — skróć albo przełącz nośnik na szept"
 
 -- rp gateForms (index.ts:1290-1300): komunikat z imieniem, lista brakujacych
 -- form i kontekstem akcji; skutki (wpis info/error + status) w gateForms.
@@ -35,6 +40,9 @@ end
 M.normalizeName = normalizeName
 M.MISSING_FORMS = MISSING_FORMS
 M.TELEPATHY_MAX_LINES = TELEPATHY_MAX_LINES
+-- Host (native licznik, MP-HOST-002) liczy te sama estymate co model:
+-- reeksport funkcji z wire zamiast drugiego wymagania.
+M.estimateMsgLines = wire.estimateMsgLines
 
 -- rp warstwa komunikatow UI (index.ts:2941-2957): surowe powody z wire
 -- nigdy wprost na ekran — mapa + fallback powod / "nieznany błąd".
@@ -1270,6 +1278,27 @@ function M.sendText(c, text)
   local bearer = c.bearer or "szept"
   local ok, gateErr = M.gateForms(c, bearer, "wysyłka wiadomości")
   if not ok then return { ok = false, reason = gateErr } end
+  -- MP-04/2 (MP-PARITY-054..058, MP-HOST-002): wczesna blokada telepatii
+  -- ponad dwiema liniami — jedno miejsce dla modelu i kompozera natywnego,
+  -- wiec regula jest identyczna w obu powierzchniach z konstrukcji.
+  -- protocolValidationRetained: walidacja zostaje w sciezce protokolu
+  -- (obie sciezki: jawna i szyfrowana), nie tylko w stanie przycisku UI.
+  if bearer == "telepatia" then
+    local body0 = require("arkszept.utf8").encode(m)
+    if not body0 then
+      return { ok = false, reason = "Błąd kodowania UTF-8" }
+    end
+    local ttl0 = M.loadTtlSec and M.loadTtlSec(c.name) or nil
+    -- estymata 1:1 z licznikiem modelu (wire.estimateMsgLines). Sciezka
+    -- jawna idzie surowa komenda do gry (bez ramki TTL), wiec liczy
+    -- bezramkowo — tak jak widoczny licznik; szyfrowana z presetem TTL
+    -- dolicza ramke czasowa (+4 bajty).
+    local timed0 = c.encryptOut ~= nil and c.encryptOut ~= false
+      and ttl0 ~= nil
+    if wire.estimateMsgLines(#body0, timed0) > TELEPATHY_MAX_LINES then
+      return { ok = false, reason = TELEPATHY_TOO_LONG }
+    end
+  end
   if not c.encryptOut then
     -- Jawna wiadomosc przez gre: bez markera i bez sledzenia echa.
     local utf8 = require("arkszept.utf8")
