@@ -939,33 +939,38 @@ pairTooltipOf = function(c)
   return "Sparuj"
 end
 
--- Podglad obrazu na zadanie (UI-D10): kanoniczny PNG z helpera IoS.
-local function closeImagePreview()
+-- Zoom obrazu (MP-04/4): overlay jest warstwa modelu ui — wierzcholek stosu
+-- Escape i pierwsza pozycja listy blokujacej bind glosowy. Host dostarcza
+-- adapter renderujacy natywna labelke (UI-D10); klik w overlay zamyka zoom
+-- w modelu, a adapter.close sprzata kanoniczna kopie. Overlay ma wlasna
+-- kopie kanonicznego PNG: TTL/ewiccja oryginalnego wpisu nie usuwa obrazu
+-- spod otwartego zoomu; kopia znika dopiero przy zamknieciu.
+local function zoomOverlayClose()
   hideZone("imgprev")
-  if imgPreviewPath then
-    local okS, storage = pcall(require, "arkszept.storage")
-    if okS and storage.removeImageFiles then storage.removeImageFiles({ path = imgPreviewPath }) end
-  end
+  -- Bez strażnika imgPreviewPath: model wywołuje close tylko przy
+  -- otwartym zoomie, a natywne otwarcie zawsze stawia imgPreviewPath;
+  -- storage.removeImageFiles z nil w polu path zwraca false bez efektów
+  -- (filtr type(path) == "string"), więc wywołanie bez ścieżki jest
+  -- bezpieczne i nie zostaje martwa gałąź niedająca się pokryć testem.
+  local okS, storage = pcall(require, "arkszept.storage")
+  if okS and storage.removeImageFiles then storage.removeImageFiles({ path = imgPreviewPath }) end
   imgPreviewPath = nil
 end
-M.closeImagePreview = closeImagePreview
 
--- Overlay ma wlasna kopie kanonicznego PNG. TTL/ewiccja oryginalnego wpisu
--- nie usuwa obrazu spod otwartego zoomu; kopia znika dopiero przy zamknieciu.
-function M.previewImage(h)
-  if not h or not h.image or not h.image.path then return end
-  closeImagePreview()
+local function zoomOverlayOpen(h)
   local okS, storage = pcall(require, "arkszept.storage")
   local overlayPath = okS and storage.saveImagePreview
     and storage.saveImagePreview("overlay", h.image.path) or nil
-  if not overlayPath then return end
+  if not overlayPath then return false end
   local zone = "imgprev"
   local w, hh = 160, 120
   local lbl = ensureLabel(zone, WIN .. "/imgprev/preview",
     winW - w - 12, winH - COMPOSER_H - STATUS_H - hh - 12, w, hh, "",
     qssLabel(TOK.text, TOK.bg, "border: 1px solid " .. TOK.border .. ";"))
-  setLabelToolTip(lbl, "Kliknij, aby zamknąć podgląd")
-  setLabelClickCallback(lbl, closeImagePreview)
+  -- Kanoniczny lancuch dostepnosci normy (aria-label "Podglad obrazu")
+  -- zastapiony natywnie tooltipem — UI-MUDLET.md: brak ARIA na labelach.
+  setLabelToolTip(lbl, "Podgląd obrazu — kliknij, aby zamknąć")
+  setLabelClickCallback(lbl, function() ui.closeZoom() end)
   local ok = setBackgroundImage(lbl, overlayPath)
   if ok ~= false and getLabelSizeHint and h.image.width and h.image.height then
     local gw, gh = getLabelSizeHint(lbl)
@@ -975,6 +980,20 @@ function M.previewImage(h)
     echo(lbl, " Podgląd niedostępny — plik: " .. tostring(overlayPath))
   end
   imgPreviewPath = overlayPath
+  return true
+end
+
+-- Podglad obrazu na zadanie (UI-D10) przez model: otwarcie zoomu
+-- (closeTransientLayers w modelu) i przemalowanie zamknietych warstw.
+function M.previewImage(h)
+  if not h or not h.image or not h.image.path then return end
+  if ui.openZoom and ui.openZoom(h) then
+    M.repaint()
+  end
+end
+
+M.closeImagePreview = function()
+  if ui.closeZoom then ui.closeZoom() end
 end
 
 -- =================== Malowanie: kompozer + status ===================
@@ -2190,7 +2209,7 @@ function M.close()
     return
   end
   captureHistoryScroll()
-  closeImagePreview()
+  M.closeImagePreview()
   openState = false
   if winCreated then hideWindow(WIN) end
 end
@@ -2428,6 +2447,9 @@ function M.attach()
   })
   ui.onRepaint = function() M.repaint() end
   ui.onImageSendStatus = function() M.repaint() end
+  -- MP-04/4: zoom obrazu jako warstwa modelu — host renderuje natywny
+  -- overlay (klik zamyka zoom w modelu).
+  ui.setZoomAdapter({ open = zoomOverlayOpen, close = zoomOverlayClose })
   local okT, transport = pcall(require, "arkszept.transport")
   if okT and transport and transport.handlers then
     transport.handlers.panel = function() ui.togglePopup() end
@@ -2463,7 +2485,7 @@ end
 
 -- A5: teardown przy uninstall paczki (wiring: sysUninstallPackage).
 function M.teardown()
-  closeImagePreview()
+  M.closeImagePreview()
   if escapeKeyId ~= nil and type(killKey) == "function" then
     pcall(killKey, escapeKeyId)
   end

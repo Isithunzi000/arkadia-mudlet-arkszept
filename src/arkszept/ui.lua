@@ -2237,6 +2237,58 @@ end
 M.setVoiceBindCapture = setVoiceBindCapture
 M.voiceBindCapture = voiceBindCapture
 
+-- =================== MP-04/4: zoom obrazu (warstwa) ===================
+-- Zoom jest wierzcholkiem stosu Escape i pierwsza pozycja listy
+-- blokujacej bind glosowy (www panel.js onDocKeydown, commit 22035f5d:
+-- zoomUrl || form-guard || pendingMenuConfirm || reactPickerFor ||
+-- delConfirmEntry). Otwarcie domyka warstwy przejsciowe 1:1 z normowym
+-- closeTransientLayers (panel.js 4204). Render overlaya wykonuje host
+-- przez adapter (natywna labelka, UI-D10); klik w overlay zamyka zoom
+-- w modelu, a adapter.close sprzata kanoniczna kopie pliku.
+-- Stan zoomu w jednym agregacie: main chunk ui.lua pracuje pod limitem
+-- 200 zmiennych lokalnych Lua 5.1 (luac -p na instrumencie) — osobne
+-- lokale zoomOpen/zoomAdapter/closeZoom przekroczylyby limit.
+local zoom = { open = false, adapter = nil }
+function M.setZoomAdapter(a)
+  if type(a) == "table" then zoom.adapter = a end
+end
+
+M.closeZoom = function()
+  if not zoom.open then return false end
+  zoom.open = false
+  if zoom.adapter and type(zoom.adapter.close) == "function" then
+    pcall(zoom.adapter.close)
+  end
+  return true
+end
+M.zoomOpen = function() return zoom.open end
+
+function M.openZoom(entry)
+  -- norma openZoom: closeTransientLayers przed otwarciem; kazda galaz
+  -- tylko zamyka/anuluje — nigdy nie zatwierdza akcji.
+  M.closeZoom()
+  if emojiOpen then
+    emojiOpen = false
+    emojiQuery = ""
+  end
+  closeMenu()
+  bearerMenuOpen = false
+  pickerOpen = false
+  reactPickerFor = nil
+  delConfirmEntry = nil
+  M.removeInlineGuard()
+  zoom.open = true
+  local ok = true
+  -- pcall laczy odmowe adaptera (false) i awarie (error) w jedna galaz:
+  -- kazdy skladnik and/or jest osiagalny z testu.
+  if zoom.adapter and type(zoom.adapter.open) == "function" then
+    local pOk, res = pcall(zoom.adapter.open, entry)
+    ok = pOk and res ~= false
+  end
+  if not ok then zoom.open = false end
+  return ok
+end
+
 -- F4/D6: "Enter wysyla" — globalny pref, domyslnie true (dg index.ts:
 -- 2011-2027 / www logic 1985-1997). Natywnie pole komend jest
 -- jednoliniowe: brak Ctrl/Shift+Enter i nowej linii (R3), wiec
@@ -2256,13 +2308,15 @@ M.loadEnterSends = loadEnterSends
 M.saveEnterSends = saveEnterSends
 
 -- F4/D4+D7: guard modalny dispatchu bindu (dg 2280-2304 / www 4062-4074).
--- Warstwy przejmujace klawiature: picker reakcji, confirm usuwania wpisu,
+-- Warstwy przejmujace klawiature: ZOOM obrazu (MP-04/4, www: zoomUrl —
+-- pierwsza pozycja listy), picker reakcji, confirm usuwania wpisu,
 -- tryb confirmDelete formularza, overlay sciezki obrazu IoS. Menu i emoji
 -- celowo NIE (niemodalne w normie). Guard niezapisanych zmian formularza
 -- (fala 6, inlineGuardShown) tez blokuje — dg 2295 / www 4050.
 -- Guard pol tekstowych (TEXTAREA/INPUT) jest nieosiagalny natywnie —
 -- brak API fokusu (R4/D7).
 function M.modalBlock()
+  if zoom.open then return true end
   if reactPickerFor ~= nil then return true end
   if delConfirmEntry ~= nil then return true end
   if inlineMode == "confirmDelete" then return true end
@@ -2465,7 +2519,8 @@ end
 -- adapter, gdy dostępny, a handler zwraca "handled" do keybinda).
 -- Kolejność 1:1 z normą (www panel.js onDocKeydown, commit 22035f5d):
 -- wierzch stosu, nie kolejność historyczna widoków; każda gałąź tylko
--- zamyka/anuluje — nigdy nie zatwierdza akcji. Zoom wchodzi w MP-04/4.
+-- zamyka/anuluje — nigdy nie zatwierdza akcji. Zoom (MP-04/4) jest
+-- wierzchołkiem stosu — www: zoomUrl przed emoji.
 local function onRootKeydown(ev)
   -- G2: przytrzymany klawisz nie powtarza akcji. Uwaga: ev.repeat z
   -- guarda M4 (tekstowo) to slowo kluczowe Lua — kod czyta ev["repeat"].
@@ -2477,6 +2532,10 @@ local function onRootKeydown(ev)
     return true
   end
   local c = M.activeContact
+  if zoom.open then
+    M.closeZoom()
+    return consume()
+  end
   if emojiOpen then
     emojiOpen = false
     emojiQuery = ""
@@ -2607,6 +2666,7 @@ function M.windowCloseOrder(afterBlocked)
   imgPathText = ""
   reactPickerFor = nil
   delConfirmEntry = nil
+  M.closeZoom()
   return true
 end
 

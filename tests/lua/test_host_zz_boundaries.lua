@@ -113,6 +113,24 @@ local function newUi()
   end
   function u.voiceBindCapture() return u.captureOn == true end
   function u.modalBlock() return u.modalBlocked == true end
+  -- MP-04/4: zoom jako warstwa modelu — mock routuje do adaptera z attach
+  function u.setZoomAdapter(a) u.zoomAdapter = a end
+  function u.openZoom(entry)
+    u.closeZoom()
+    if u.zoomAdapter and u.zoomAdapter.open then
+      local ok, res = pcall(u.zoomAdapter.open, entry)
+      if ok and res ~= false then u.zoomOpenState = true return true end
+    end
+    return false
+  end
+  function u.closeZoom()
+    if not u.zoomOpenState then return end
+    u.zoomOpenState = false
+    if u.zoomAdapter and u.zoomAdapter.close then
+      pcall(u.zoomAdapter.close)
+    end
+  end
+  function u.zoomOpen() return u.zoomOpenState == true end
   function u.vosPttDown(code)
     u.calls[#u.calls + 1] = { name = "vosPttDown", args = { code } }
     return u.pttStart == true
@@ -1972,6 +1990,13 @@ test("klawiatura domyka braki API i odrzucone rejestracje", function()
     eq(#called(u, "vosToggleRecording"), 1, "dispatch bez opcjonalnych strażników")
     u.loadVoiceBind = nil
     eq(host.applyVoiceBind(), false, "brak API odczytu bindu")
+    u.openZoom = nil
+    host.previewImage({ image = { path = "/tmp/brak-api.png" } })
+    eq(stub.state().widgets.byName["arkszeptPanel/imgprev/preview"], nil,
+      "brak API zoomu: podglad odpuszczony bez bledu")
+    u.closeZoom = nil
+    host.closeImagePreview()
+    yes(true, "brak API closeZoom: zamkniecie odpuszczone bez bledu")
 
     for _, mode in ipairs({ "error", "nil" }) do
       host, u = newHost()

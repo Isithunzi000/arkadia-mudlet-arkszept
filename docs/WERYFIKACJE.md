@@ -7956,3 +7956,110 @@ dokument). Bez wersji, tagu i wydania.
 Następny krok w ramach tego samego zielonego światła MP-04: MP-04/4 wg
 planu `docs/PLAN-FALE.md` (przechwytywanie bindów, w tym zoom obrazu
 nad stosem Escape).
+
+
+### §170 — MP-04/4: zoom obrazu jako najwyższa warstwa modelu i blokada bindu głosowego (2026-12-05)
+
+Norma: MP-HOST-004 (zoom jako warstwa modelu z natywnym adapterem
+renderowania) + MP-PARITY-124 (blokada przechwytywania bindów z pełną
+listą warstw normy). Źródła normy zamrożone: `panel.js` onDocKeydown
+(commit `22035f5d`) — `zoomUrl` jest WIERZCHOŁKIEM stosu Escape (zamyka
+się pierwszy, klawisz konsumowany) i PIERWSZĄ pozycją listy blokującej
+bind głosowy: `zoomUrl || inlineGuardHost || pendingMenuConfirm ||
+reactPickerFor || delConfirmEntry` (menu i emoji są niemodalne — bind
+przy nich dostępny); `openZoom` w normie uprzednio domyka warstwy
+przejściowe (`closeTransientLayers`: zoom, emoji, menu, bearer, picker,
+warstwy wiadomości, guard formy). Zoom otwiera kliknięcie w miniaturę
+historii, zamyka klik w overlay albo Escape. Natywnie overlay jest
+labelką (klik na labelkę zamyka — brak fullscreen-DOM, jak w UI-D10);
+kanoniczny łańcuch dostępności normy (aria-label „Podgląd obrazu")
+zastąpiony natywnie tooltipem — UI-MUDLET.md: brak ARIA na labelach
+(wyjątek rejestrowany w MP-08, jak pozostałe natywne równoważniki).
+
+Implementacja:
+1. `src/arkszept/ui.lua` — zoom jako stan modelu w jednym agregacie
+   `zoom = { open = false, adapter = nil }` (osobne lokale
+   zoomOpen/zoomAdapter/closeZoom przekroczyłyby limit 200 zmiennych
+   lokalnych Lua 5.1 — luac -p na instrumencie; `M.closeZoom` jako
+   pole tabeli, netto +1 lokal). `setZoomAdapter` przyjmuje wyłącznie
+   tabelę (nil = celowy no-op, strażnik typu). `openZoom` domyka
+   warstwy przejściowe każdą gałęzią wyłącznie zamykającą/anulującą
+   (nigdy nie zatwierdza akcji), otwiera przez adapter w pcall (odmowa
+   `false` i awaria łączone w jedną gałąź, stan zoomu wycofany),
+   `closeZoom` zamyka przez adapter w pcall. `modalBlock` z zoomem
+   jako pierwszym warunkiem; `onRootKeydown` z zoomem przed emoji;
+   `windowCloseOrder` domyka zoom po warstwach wiadomości.
+2. `src/arkszept/host.lua` — `zoomOverlayOpen` (kopia kanonicznego
+   PNG przez `storage.saveImagePreview`, odmowa gdy brak kopii;
+   tooltip „Podgląd obrazu — kliknij, aby zamknąć"; klik wywołuje
+   `ui.closeZoom()`; rozmiar przez `getLabelSizeHint`, przy rozbieżności
+   kanoniczny napis zamiast obrazu), `zoomOverlayClose` (bez strażnika
+   `imgPreviewPath`: model woła close tylko przy otwartym zoomie, a
+   natywne otwarcie zawsze stawia ścieżkę; `removeImageFiles` z nil w
+   polu path zwraca false bez efektów — strażnik zostaje niedającą się
+   pokryć martwą gałęzią), rejestracja adaptera w `attach`,
+   `previewImage` przez `ui.openZoom`, `closeImagePreview` przez
+   `ui.closeZoom` (kontrakt: model pierwszy, host renderuje).
+3. `tests/lua/test_zoom_layer.lua` — nowy plik, 10 przypadków: model
+   bez adaptera (gałęzie short-circuit/evaluated warunków adaptera),
+   blokada bindu głosowego nad zoomem z działaniem bindu po zamknięciu,
+   kolejność Escape (zoom przed emoji, klawisz skonsumowany, panel
+   otwarty), domykanie warstw przejściowych przy otwarciu, natywny
+   klik w overlay (zamyka zoom w modelu, sprząta kopię), natywny
+   Escape nad zoomem, zamknięcie okna przez `windowCloseOrder`
+   (poziom modelu — test hostowy był maskowany przez `M.close`),
+   odmowa adaptera, awaria adaptera. Uwaga środowiskowa: `wiring.lua`
+   na końcu main chunku sam wywołuje `M.bootstrap()`, a bootstrap woła
+   `host.attach()` — adapter natywny istnieje od require'a wiringu,
+   więc plik ładuje wiring w `run()` dopiero po teście modelu bez
+   adaptera (wcześniej `zoom.adapter` jest faktycznie nil), a testy
+   podmieniające adapter na atrapy idą na końcu kolejności (po atrape
+   brak publicznego powrotu do natywnego — `setZoomAdapter(nil)` jest
+   celowym no-op).
+4. `tests/lua/test_host_zz_boundaries.lua` — izolowane bramki: mock ui
+   z routingiem zoomu (openZoom woła close przed otwarciem, closeZoom
+   bez otwartego zoomu bez efektu).
+5. `tests/test_lua_coverage_mp01.py` — pinezki strukturalne host.lua
+   przenumerowane o +3 (jednolity przesunięcie po przebudowie
+   `zoomOverlayClose`; każda nowa linia zweryfikowana przez
+   `instrument_source` przed edycją).
+
+Dowód RED (lokalnie, przed implementacją, na starym kodzie z bazy
+tej podpartii): `red-mp044-lua-rerun2.log` — 79 przechodzi, 1 pada:
+`test_zoom_layer.lua:167` „attempt to call field 'openZoom' (a nil
+value)". Przywrócenie źródeł zweryfikowane sha256 (`ui.lua` 121630 B
+`1a3a9ef5…`, `host.lua` 96410 B `2abf6208…` — zgodne z manifestem).
+
+Mutacje kontrolne (3, wszystkie na bieżącym kodzie z bieżącym plikiem
+testowym, RED=TAK z sygnaturą asercji, przywrócenie=TAK ze
+zweryfikowanym sha256):
+1. `modalBlock` bez warunku zoomu → pada `test_zoom_layer.lua:187`
+   („bind zablokowany nad zoomem, jest: 1");
+2. `onRootKeydown` bez gałęzi zoomu → pada `test_zoom_layer.lua:208`
+   („Escape najpierw zamyka zoom (wierzchołek stosu)");
+3. `windowCloseOrder` bez `closeZoom` → pada `test_zoom_layer.lua:234`
+   („zoom zamknięty razem z oknem (windowCloseOrder)").
+
+Bramki: higiena 0 (564 pliki; fałszywy traf czasownika od attachu
+przy ładowaniu — zawiera zakazany podciąg, komentarz przepisany),
+XML 0 (×2),
+Lua 80/80, Node 74/74, Python 90 OK (1 istniejące pominięcie),
+metadane 0 (1.3.1 spójne), pakiet zdeterminizowany
+(`959a8e3abe0ec6b6f66e07f54965d0e8daee178e1884088c795a244da87d26d2`,
+identyczny w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 80/80, linie 8746/8746 (100%), funkcje
+1049/1049 (100%), gałęzie 8896/8896 (100%), 35/35 plików kompletnych.
+Raport: pomiar `cov-mp044-v3` (`lua-report.json`, kompletny). Manifest
+`docs/PRODUKCJA-MP.json` — piny bajtów i sha256 zaktualizowane PRZED
+pomiarem: `host.lua` (96410 B, sha `2abf6208…`), `ui.lua` (121630 B,
+sha `1a3a9ef5…`).
+
+Zakres zmian: 7 plików (`src/arkszept/ui.lua`,
+`src/arkszept/host.lua`, nowy `tests/lua/test_zoom_layer.lua`,
+`tests/lua/test_host_zz_boundaries.lua`, `tests/test_lua_coverage_mp01.py`,
+`docs/PRODUKCJA-MP.json`, ten dokument). Bez wersji, tagu i wydania.
+
+Następny krok w ramach tego samego zielonego światła MP-04: MP-04/5 wg
+planu `docs/PLAN-FALE.md` (blokada nagrywania ustawień / settings
+recording lock).
