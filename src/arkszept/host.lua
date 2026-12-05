@@ -314,6 +314,10 @@ M._layoutMode = layoutMode
 -- jak pairTooltipOf
 local logicMod
 
+-- readCmd uzywane w paintTopbar (chip licznika linii MP-04/2 czyta szkic
+-- kompozera); definicja nizej (sekcja kompozera) — forward jak logicMod
+local readCmd
+
 local function paintTopbar()
   local zone = "top"
   hideZone(zone) -- chipy warunkowe (dg): chowane, gdy bramka przestaje grac
@@ -353,6 +357,30 @@ local function paintTopbar()
       end)
       chipLeft = tx - 4
     end
+    -- MP-04/2 (MP-PARITY-054..057, MP-HOST-002): natywny licznik linii
+    -- telepatii w pasku stanu obok chipow nosnika/TTL. Model trzyma go
+    -- w wierszu meta kompozera (ui.renderComposerMeta zawsze zawiera
+    -- licznik), a w porcie meta jest inline, wiec wiersz kompozera nie
+    -- pomiescilby licznika przy waskich panelach — mierzalny kontrakt
+    -- natywnego E2E wymaga, zeby kompozer byl klikalny na calej
+    -- szerokosci. Estymata bezramkowa z bajtow szkicu — ta sama funkcja
+    -- co w logice (logic.estimateMsgLines = wire.estimateMsgLines);
+    -- stan bledu i kanoniczny tooltip powyzej dwoch linii. Blokada przed
+    -- wysylka jest w logice, wiec model i host maja identyczna regule.
+    local lgL = logicMod()
+    local draftL = readCmd(WIN .. "/composer/input")
+    local maxL = lgL and lgL.TELEPATHY_MAX_LINES or 2
+    local estL = lgL and lgL.estimateMsgLines
+      and lgL.estimateMsgLines(#draftL, false) or 1
+    local overL = estL > maxL
+    local linesW = 76
+    local lx = chipLeft - linesW
+    local linesChip = ensureLabel(zone, WIN .. "/top/lines", lx, 3,
+      linesW, 24, "linie: " .. estL .. "/" .. maxL,
+      qssButton(overL and TOK.danger or TOK.accent, TOK.bg)
+        .. " QLabel{ font-size: 11px; }")
+    setLabelToolTip(linesChip, overL and TELEPATHY_TOOLTIP or "")
+    chipLeft = lx - 4
     local back = ensureLabel(zone, WIN .. "/top/back", x, 3, 24, 24, nil,
       qssButton(TOK.text, TOK.bg))
     paintIcon(back, "arrow-back", "dim", 16,
@@ -960,7 +988,7 @@ local CMD_FORM_GEN = WIN .. "/form/gen"
 local CMD_FORM_DAT = WIN .. "/form/dat"
 local CMD_EMOJI_Q = WIN .. "/emoji/query"
 
-local function readCmd(name)
+function readCmd(name)
   -- Mirror ma pierwszenstwo: setCmdLineAction czysci pole po Enterze,
   -- wiec getCmdLine zwrociloby "" mimo wpisanej wartosci.
   local m = formMirror[name]
@@ -1043,9 +1071,7 @@ local function paintComposer(x0, y, w)
   x = x + 94
   local bw = 26
   local sendW = 64
-  -- MP-04/2: miejsce na natywny licznik linii telepatii (MP-HOST-002)
-  local counterW = 62
-  local cmdW = w - (x - x0) - counterW - bw * 2 - sendW - 20
+  local cmdW = w - (x - x0) - bw * 2 - sendW - 16
   ensureCmdLine(zone, CMD_COMPOSER, x, y + 4, cmdW, 22,
     "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
     .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
@@ -1059,24 +1085,6 @@ local function paintComposer(x0, y, w)
     end)
   end
   x = x + cmdW + 4
-  -- Natywny licznik telepatii 1:1 z meta-wierszem modelu
-  -- (ui.renderComposerMeta zawsze zawiera licznik): bearer-agnostyczny,
-  -- estymata bezramkowa z bajtow szkicu — ta sama funkcja co w logice
-  -- (logic.estimateMsgLines = wire.estimateMsgLines). Stan bledu i
-  -- kanoniczny tooltip powyzej dwoch linii; blokada przed wysylka jest
-  -- w logice, wiec model i host maja identyczna regule.
-  local lg = logicMod()
-  local draftForEstimate = readCmd(CMD_COMPOSER)
-  local maxLines = lg and lg.TELEPATHY_MAX_LINES or 2
-  local estLines = lg and lg.estimateMsgLines
-    and lg.estimateMsgLines(#draftForEstimate, false) or 1
-  local overCap = estLines > maxLines
-  local counter = ensureLabel(zone, WIN .. "/comp/lines", x, y + 4,
-    counterW - 4, 22, "linie: " .. estLines .. "/" .. maxLines,
-    qssLabel(overCap and TOK.danger or TOK.accent, TOK.surface,
-      "font-size: 9px;"))
-  setLabelToolTip(counter, overCap and TELEPATHY_TOOLTIP or "")
-  x = x + counterW
   -- 4.0.9 pkt 2 (rp index.ts:3020-3029): emoji jedzie wylacznie po
   -- szyfrze — gate jak Wyslij (canSend = kontakt + (sparowany lub
   -- jawny tryb); busy nie istnieje w porcie — wysylki synchroniczne)

@@ -7799,3 +7799,59 @@ Bez wersji, tagu i wydania.
 Następny krok w ramach tego samego zielonego światła MP-04: MP-04/3 wg
 planu `docs/PLAN-FALE.md` (natywny Escape — jedna najwyższa warstwa i
 dźwięk przed zamknięciem).
+
+### §168a — korekta geometryczna licznika po natywnym przebiegu CI (2026-12-05)
+
+Przebieg natywny Mudleta na CI dla commitu `89c811fe` wykrył regresję:
+timeout kliknięcia w pole komend (`expect_composer_text`). Przyczyna
+nie była przypadkowa, lecz deterministyczna i geometryczna: helper
+klika w pole komend przy x=269 (okno 1000×760, panel 450 px), a
+licznik inline w wierszu komend zawęził pole do 32 px (koniec pola
+x=252). Norma uzasadnia inne miejsce: port ma meta-wiersz w linii
+kompozera, natomiast w natywnym panelu wiersz komend nie mieści
+licznika przy wąskich panelach, a kliknięcie w pole komend jest
+kontraktem przebiegu natywnego.
+
+Korekta (jedno gardło semantyki, nowa pozycja):
+1. `src/arkszept/host.lua` — licznik przeniesiony do paska stanu panelu
+   jako odrabinka "linie: N/2" malowana obok wskaźnika TTL; formuła
+   szerokości komend bez zmian względem stanu sprzed tej podpartii.
+   Semantyka z normy zachowana w pełni: kolor TOKENS.accent w normie
+   (1:1 z klasą modelu), TOKENS.danger i kanoniczny tooltip wyłącznie
+   ponad limit; estymata bezramkowa 1:1 z blokadą logiki. Dołożone
+   wyłącznie: deklaracja wstępna `readCmd` (schemat logicMod) i blok
+   malowania odrabinki.
+2. `tests/lua/test_telepathy_overcap.lua` — pięć przypadków licznika
+   przenumerowanych pod pasek stanu (identyfikator strefy
+   `arkszeptPanel/top/lines`, asercja ukrycia razem ze strefą paska).
+3. `tests/test_lua_coverage_mp01.py` — pinezki strukturalne
+   przenumerowane z weryfikacją przez instrumentację i dopasowanie
+   wyników (kotwice unikalnych linii; mutacje aplikowane na nowym
+   źródle, nie na stanie bazowym).
+4. `docs/PRODUKCJA-MP.json` — piny bajtów i sha256 host.lua
+   (93387 B, sha `82215a96…`) zaktualizowane PRZED pomiarem.
+
+Dowody RED relokacji (lokalnie): `red2-mp042-lua.log` — 77
+przechodzi, 1 pada dokładnie na asercji nowej pozycji licznika
+(`test_telepathy_overcap.lua:282`). GREEN: `green3`/`retry1`/`retry2`
+— 78/78 (jeden niezależny, niestabilny przypadek puli entropii w
+pojedynczym przebiegu po przywróceniu mutacji — ponowiony dwukrotnie
+na 78/78; przyczyna znana z wcześniejszych fal, poza zakresem tej
+podpartii). Mutacje M5/M6 licznika i stanu błędu ponownie zweryfikowane
+przeciw nowej pozycji (`mut042b-M5`/`mut042b-M6`: RED=TAK,
+przywrócenie=TAK, sha zweryfikowane).
+
+Bramki po korekcie: higiena 0 (562 pliki), XML 0 (×2), Lua 78/78,
+Node 74/74 (w tym pin synchronizacji po zaktualizowanym
+PRODUKCJA-MP.json), Python 90 OK (1 istniejące pominięcie), metadane 0
+(1.3.1 spójne), pakiet zdeterminizowany
+(`e7cdc8e69955d5346fb7d7ea0a6fdebe5ada2b7fd99572fa2d1bdbbd77a69f2e`,
+identyczny w dwóch budowaniach).
+
+Pokrycie instrumentowane po korekcie: Lua 78/78, linie 8619/8619
+(100%), funkcje 1035/1035 (100%), gałęzie 8806/8806 (100%), 35/35
+plików kompletnych. Raport: pomiar `cov-mp042b` (`lua-report.json`,
+kompletny). Historyczny stan z części pierwszej (8617 linii, pakiet
+`1c5ac8d6…`) odnosi się do commitu `89c811fe` i został zastąpiony
+powyższym w tej samej podpartii — dwa commity, bez nadpisywania
+historii.

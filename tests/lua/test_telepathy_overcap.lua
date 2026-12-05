@@ -233,15 +233,17 @@ local function t_gate_forms_before_overcap()
 end
 
 
--- --- czesc B: natywny licznik w kompozerze hosta (MP-HOST-002) ---
--- Licznik malowany obok linii komend 1:1 z meta-wierszem modelu
--- (ui.renderComposerMeta zawsze zawiera licznik): bearer-agnostyczny,
--- estymata bezramkowa z bajtow szkicu, stan bledu i tooltip dopiero
--- powyzej dwoch linii. Blokada przed wysylka wynika z logiki
--- (czesc A) — host przez nia przechodzi jak model, wiec regula jest
--- identyczna w obu powierzchniach z konstrukcji.
+-- --- czesc B: natywny licznik w pasku stanu (MP-HOST-002) ---
+-- Licznik jako chip paska górnego obok nośnika/TTL: model trzyma go
+-- w wierszu meta kompozera (ui.renderComposerMeta zawsze zawiera licznik)
+-- i w porcie meta jest inline, wiec wiersz kompozera nie pomiescilby
+-- licznika przy waskich panelach — natywne E2E wymaga klikalnego
+-- kompozera na calej szerokosci. Estymata bezramkowa z bajtow szkicu,
+-- stan bledu i tooltip dopiero powyzej dwoch linii. Blokada przed
+-- wysylka wynika z logiki (czesc A) — host przez nia przechodzi jak
+-- model, wiec regula jest identyczna w obu powierzchniach z konstrukcji.
 local CMD_COMPOSER = "arkszeptPanel/composer/input"
-local LINES_LABEL = "arkszeptPanel/comp/lines"
+local LINES_LABEL = "arkszeptPanel/top/lines"
 local TOKENS = ui.ARKSZEPT_TOKENS
 
 local function openPanel(bearer)
@@ -328,7 +330,7 @@ local function t_host_counter_hidden_without_contact()
   ui.activeContact = nil
   host.repaint()
   assert(stub.state().widgets.byName[LINES_LABEL].visible == false,
-    "bez kontaktu: licznik ukryty razem ze strefa kompozera")
+    "bez kontaktu: licznik ukryty razem ze strefa paska stanu")
 end
 
 local function t_native_overcap_blocked_end_to_end()
