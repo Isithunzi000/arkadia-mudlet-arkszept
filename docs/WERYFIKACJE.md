@@ -7855,3 +7855,104 @@ kompletny). Historyczny stan z części pierwszej (8617 linii, pakiet
 `1c5ac8d6…`) odnosi się do commitu `89c811fe` i został zastąpiony
 powyższym w tej samej podpartii — dwa commity, bez nadpisywania
 historii.
+
+
+### §169 — MP-04/3: natywny Escape — jedna najwyższa warstwa i dźwięk przed zamknięciem (2026-12-05)
+
+Norma: MP-HOST-003 (kolejność zamykania warstw 1:1 z panelem www) +
+MP-PARITY-118 (konsumpcja klawisza po obsłużeniu, panel przemalowany).
+Źródła normy zamrożone: `panel.js` onDocKeydown (commit `22035f5d`),
+`logic.js` voiceAbort/finishVoice — audit różnicowy przed implementacją
+wskazał port w kolejności: emoji > menu > bearer > picker > warstwy
+wiadomości (picker reakcji / potwierdzenie usunięcia) > guard formy
+(Escape = Wróć) > iosEncoding (abort z powodem "user" + status
+"Przetwarzanie obrazu przerwane") > dekodowanie pliku VoS (abort +
+status "Przetwarzanie pliku audio przerwane") > podgląd IoS (cancel) >
+audio VoS (kodowanie w locie konsumuje klawisz i dokącza się 1:1 z
+finishVoice/vosStopping; nagrywanie i podgląd = abort, status
+"Nagrywanie przerwane" wyłącznie gdy trwało nagrywanie) > sas > help >
+ttl > settings > forma inline (brudno = guard, czysto = cancel).
+Zoom obrazu dochodzi w MP-04/4.
+
+Implementacja:
+1. `src/arkszept/ui.lua` — `onRootKeydown` napisany od nowa w kolejności
+   normy (pojedynczy stos, najwyższa warstwa wygrywa); `windowCloseOrder`
+   jako model zamknięcia okna (brudna forma blokuje guardem z odłożoną
+   akcją, dekodowanie pliku przerywane, nagrywanie domykane do podglądu
+   jak przy utracie fokusu, podglądy IoS/VoS zachowane, warstwy ulotne
+   zamknięte).
+2. `src/arkszept/host.lua` — binding Escape rejestrowany leniwie przy
+   pierwszym otwarciu panelu (przed pierwszym otwarciem brak warstw,
+   więc brak bindu jest równoważny przepuszczeniu klawisza do gry);
+   handler przechodzi przez `M.isOpen()`, konsumuje klawisz po obsłużeniu
+   i przemalowuje panel; `M.close` przechodzi przez `windowCloseOrder`
+   (zablokowane zamknięcie = brak skutku, akcja odłożona do guardu);
+   `teardown` zdejmuje binding. Restrukturyzacja pod pokrycie: gate ui
+   bez osiągalnych wyłącznie statycznie wyników, rejestracja w pcall z
+   jednym łańcuchem or (każdy składnik osiągalny z testu).
+3. `src/arkszept/vos_controller.lua` — flaga `processingFile`
+   rozróżniająca dekodowanie pliku od kodowania w locie (oba dzielą
+   `preparing`); ustawiana w `processFile`, czyszczona w `finish` i
+   `cancel`, zerowana przy starcie nagrywania.
+4. `tests/lua/test_escape_layers.lua` — nowy plik, 27 przypadków:
+   rejestracja (leniwa, dokładnie jeden bind), przepuszczenie przy
+   zamkniętym panelu i bez warstw, wierzchołki stosu (emoji nad menu,
+   menu nad bearer, picker nad warstwą wiadomości, potwierdzenie
+   usunięcia), guard formy nad iosEncoding (Escape = Wróć, potem abort),
+   kanoniczne statusy aborcie obrazu / pliku audio / nagrywania,
+   podgląd IoS, nagrywanie i podgląd VoS, kodowanie w locie
+   nietknięte, dekodowanie nad nagrywaniem (jeden abort czyści oba —
+   1:1 z voiceAbort), kolejność zamykania widoków, blokada zamknięcia
+   brudną formą z wznowieniem po odblokowaniu, czysta forma edycji,
+   zamknięcie bez kontrolerów, domyślna akcja zamknięcia, zachowanie
+   podglądów przy zamknięciu.
+5. `tests/lua/test_host_zz_boundaries.lua` — izolowane bramki: ui bez
+   `onRootKeydown`/`windowCloseOrder` (klawisz niekonsumowany, zamknięcie
+   normalne) i odporność rejestracji na awarie `tempKey` (rzuca / nil /
+   false — brak bindu, panel otwarty).
+6. `tests/lua/test_vos_integration.lua` — filtr bindów F5 (rejestracja
+   Escape nie zaburza liczenia), teardown zdejmuje oba bindy.
+7. `tests/lua/test_reactions.lua` — test źródłowy U8d dopasowany do
+   nowej struktury (`stopPropagation` w `consume()`).
+
+Dowód RED (lokalnie, przed implementacją): `red-mp043-lua.log` — 78
+przechodzi, 1 pada dokładnie na asercji rejestracji bindu Escape
+(`test_escape_layers.lua:133`: "dokładnie jedna rejestracja Escape, jest: 0").
+
+Mutacje kontrolne (3, wszystkie RED=TAK z sygnaturą asercji,
+przywrócenie=TAK, sha256 zweryfikowane po każdym kroku):
+1. binding Escape niezależny od stanu otwarcia → pada
+   `test_escape_layers.lua:144` ("zamknięty panel: warstwa nietknięta");
+2. brak czyszczenia stanu nagrywania przy aborcie dekodowania → pada
+   `test_escape_layers.lua:304` ("nagrywanie też czyszczone");
+3. guard pozostaje po Escape (bez `removeInlineGuard`) → padają
+   `test_escape_layers.lua:212` i `test_f6_guard.lua:362`.
+
+Bramki: higiena 0 (563 pliki), XML 0 (×2), Lua 79/79, Node 74/74 (w tym
+pin manifestu po zaktualizowanym PRODUKCJA-MP.json), Python 90 OK (1
+istniejące pominięcie), metadane 0 (1.3.1 spójne), pakiet
+zdeterminizowany (`03885466ca0684d99a573a8ed0133a5528c13478db2e7b047bd3ccdaeb9143c8`,
+identyczny w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 79/79, linie 8709/8709 (100%), funkcje
+1042/1042 (100%), gałęzie 8870/8870 (100%), 35/35 plików kompletnych.
+Raport: pomiar `cov-mp043b` (`lua-report.json`, kompletny). Manifest
+`docs/PRODUKCJA-MP.json` — piny bajtów i sha256 zaktualizowane PRZED
+pomiarem: `host.lua` (93387 → 95224 B, sha `b4900851…`), `ui.lua`
+(116718 → 119512 B, sha `86b99675…`), `vos_controller.lua`
+(12771 → 13191 B, sha `1b32f518…`). Test strukturalny
+`tests/test_lua_coverage_mp01.py` przenumerowany semantycznie (nowe
+numery linii miejsc rozgałęzień host.lua zweryfikowane przez
+instrumentację i dopasowanie wyników; kotwice bazowe z commita
+`ddbc1d6b`).
+
+Zakres zmian: 10 plików (`src/arkszept/ui.lua`,
+`src/arkszept/host.lua`, `src/arkszept/vos_controller.lua`, nowy
+`tests/lua/test_escape_layers.lua`, `tests/lua/test_host_zz_boundaries.lua`,
+`tests/lua/test_vos_integration.lua`, `tests/lua/test_reactions.lua`,
+`tests/test_lua_coverage_mp01.py`, `docs/PRODUKCJA-MP.json`, ten
+dokument). Bez wersji, tagu i wydania.
+
+Następny krok w ramach tego samego zielonego światła MP-04: MP-04/4 wg
+planu `docs/PLAN-FALE.md` (przechwytywanie bindów, w tym zoom obrazu
+nad stosem Escape).

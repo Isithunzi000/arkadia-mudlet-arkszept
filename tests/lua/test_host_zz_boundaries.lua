@@ -80,7 +80,14 @@ local function newUi()
     "vosToggleRecording", "vosSetCaption", "sendVosPreview", "cancelVosPreview",
     "closeMenu", "deleteActiveContact", "onBearerPick", "onTtlPresetClick",
     "onVoiceAutoplayChange", "setInlineValues", "discardInlineChanges",
+    "onRootKeydown",
   }) do record(name, true) end
+  -- MP-04/3: zamknięcie okna przechodzi przez model (host M.close)
+  function u.windowCloseOrder(afterBlocked)
+    u.calls[#u.calls + 1] = { name = "windowCloseOrder",
+      args = { afterBlocked } }
+    return true
+  end
   function u.closeSettingsView()
     u.calls[#u.calls + 1] = { name = "closeSettingsView", args = {} }
     u.view.settingsOpen = false
@@ -2078,6 +2085,57 @@ test("transport i cykl zycia maja wykonawcze wejscia przed otwarciem", function(
     host.close()
     host.teardown()
     no(host.isAttached(), "teardown przed utworzeniem okna")
+  end)
+end)
+
+-- MP-04/3: binding Escape nie konsumuje klawisza przy izolowanym ui bez
+-- interfejsu onRootKeydown, a zamknięcie omija brakujący windowCloseOrder.
+test("binding Escape z izolowanym ui bez interfejsow zamyka normalnie", function()
+  isolated(function()
+    local u = newUi()
+    u.onRootKeydown = nil
+    u.windowCloseOrder = nil
+    local host = newHost({ ui = u })
+    host.open()
+    yes(host.isOpen(), "panel otwarty")
+    local escRecs = 0
+    for _, rec in ipairs(stub.keys().registered) do
+      if rec.keycode == mudlet.key.Escape then escRecs = escRecs + 1 end
+    end
+    eq(escRecs, 1, "bind Escape zarejestrowany przy otwarciu")
+    local fired = stub.fireKey(mudlet.key.Escape, 0)
+    eq(fired, 1, "binding odpalony, ale handler zwraca false")
+    yes(host.isOpen(), "klawisz niekonsumowany bez interfejsu")
+    host.close()
+    no(host.isOpen(), "zamknięcie bez windowCloseOrder przechodzi")
+    no(#called(u, "windowCloseOrder") > 0,
+      "windowCloseOrder nie wywołany (brak interfejsu)")
+  end)
+end)
+
+-- MP-04/3: rejestracja Escape odporna na brak/odmowę tempKey — każdy
+-- składnik łańcucha or w ensureEscapeKey osiągalny z testu.
+test("rejestracja Escape odporna na awarie tempKey", function()
+  isolated(function()
+    local variants = {
+      { label = "tempKey rzuca", fn = function() error("brak tempKey") end },
+      { label = "tempKey zwraca nil", fn = function() return nil end },
+      { label = "tempKey zwraca false", fn = function() return false end },
+    }
+    for _, variant in ipairs(variants) do
+      local host = newHost()
+      local savedTempKey = tempKey
+      _G.tempKey = variant.fn
+      host.open()
+      _G.tempKey = savedTempKey
+      yes(host.isOpen(), variant.label .. ": panel otwarty")
+      local escRecs = 0
+      for _, rec in ipairs(stub.keys().registered) do
+        if rec.keycode == mudlet.key.Escape then escRecs = escRecs + 1 end
+      end
+      eq(escRecs, 0, variant.label .. ": brak bindu Escape")
+      host.teardown()
+    end
   end)
 end)
 

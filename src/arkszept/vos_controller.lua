@@ -58,7 +58,11 @@ function M.new(dependencies)
   local audio = assert(deps.io, "io wymagane")
   local directory = deps.directory or "."
   local nextPath = deps.nextPath or defaultNextPath(directory)
-  local controller = { recording = false, preparing = false, preview = nil }
+  -- MP-04/3: processingFile rozróżnia dekodowanie pliku (processFile) od
+  -- kończenia nagrania (finishRecording) — oba ustawiają preparing, a stos
+  -- Escape w modelu traktuje je odmiennie (abort+status vs dokończenie).
+  local controller = { recording = false, preparing = false, preview = nil,
+    processingFile = false }
   local generation = 0
 
   local function buildPreview(decoded, mode, sourceName, token, done, diet)
@@ -111,6 +115,7 @@ function M.new(dependencies)
     -- fala 2: plan diety z ui (bitrate + cap); cap jedzie do helpera jako
     -- twardy stop nagrywania (stopTimer w normie, --max-ms w porcie).
     self.dietPlan = options.dietPlan or nil
+    self.processingFile = false
     local audioOptions = {}
     for k, v in pairs(options) do audioOptions[k] = v end
     if self.dietPlan then audioOptions.maxMs = self.dietPlan.capMs end
@@ -140,6 +145,7 @@ function M.new(dependencies)
     if not self.recording then return nil, failure("NOT_RECORDING", "Nagrywanie nie jest aktywne") end
     self.recording = false
     self.preparing = true
+    self.processingFile = false
     local mode = self.recordingMode
     generation = generation + 1
     local token = generation
@@ -168,6 +174,7 @@ function M.new(dependencies)
     end
     self.dietPlan = dietPlan or nil
     self.preparing = true
+    self.processingFile = true
     generation = generation + 1
     local token = generation
     local finished = false
@@ -175,6 +182,7 @@ function M.new(dependencies)
       if finished or token ~= generation then return end
       finished = true
       self.preparing = false
+      self.processingFile = false
       if err then self.preview = nil end
       if done then done(preview, err) end
     end
@@ -280,6 +288,7 @@ function M.new(dependencies)
     self.recordingMode = nil
     self.preview = nil
     self.preparing = false
+    self.processingFile = false
     return true
   end
 

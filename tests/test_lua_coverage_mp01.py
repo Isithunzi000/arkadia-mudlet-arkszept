@@ -567,10 +567,10 @@ end
             (1704, "for", None, 0): ["taken"],
             (1783, "for", None, 0): ["taken"],
             (2095, "condition", None, 0): ["false"],
-            (2337, "for", None, 0): ["taken"],
-            (2338, "for", None, 0): ["taken"],
-            (2339, "for", None, 0): ["taken"],
-            (2351, "for", None, 0): ["taken"],
+            (2377, "for", None, 0): ["taken"],
+            (2378, "for", None, 0): ["taken"],
+            (2379, "for", None, 0): ["taken"],
+            (2391, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -628,7 +628,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2351, "for"), label)
+                    changed, 2391, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'

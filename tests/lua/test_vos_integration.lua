@@ -289,13 +289,19 @@ local function t_ptt_focus_and_teardown()
   -- ustawia F5 jawnie, jak uzytkownik po capture.
   savePrefs("arkszept.voice_bind", { code = "F5" })
   host.applyVoiceBind()
-  assert(#keyBindings == 1 and keyBindings[1].key == mudlet.key.F5
-    and keyBindings[1].modifier == 0, "jeden natywny bind F5")
+  -- MP-04/3: w rejestrze jest też globalny bind Escape (tempKey 27) —
+  -- scenariusz F5 filtruje po klawiszu, nie po liczbie wszystkich bindów.
+  local f5 = {}
+  for _, kb in ipairs(keyBindings) do
+    if kb.key == mudlet.key.F5 then f5[#f5 + 1] = kb end
+  end
+  assert(#f5 == 1 and f5[1].modifier == 0, "jeden natywny bind F5")
+  local f5bind = f5[1]
   local before = #audioFake.calls
-  keyBindings[1].fn()
+  f5bind.fn()
   assert(#audioFake.calls == before + 1, "keydown PTT uruchamia nagrywanie")
   complete(lastCall(), { session = argValue(lastCall().args, "--session") })
-  keyBindings[1].fn()
+  f5bind.fn()
   assert(#audioFake.calls == before + 1, "powtorzony keydown jest ignorowany")
   assert(ui.vosPttUp("F5"), "keyup konczy wlasciwy PTT")
   assert(lastCall().args[2] == "stop")
@@ -304,7 +310,7 @@ local function t_ptt_focus_and_teardown()
   assert(stub.click(WIN .. "/vos/cancel"))
   assert(ui.vosPttUp("F5") == false, "pozny keyup jest idempotentny")
 
-  keyBindings[1].fn()
+  f5bind.fn()
   complete(lastCall(), { session = argValue(lastCall().args, "--session") })
   stub.emitEvent("sysProfileFocusChangeEvent", "sysProfileFocusChangeEvent", false)
   assert(lastCall().args[2] == "stop"
@@ -314,7 +320,7 @@ local function t_ptt_focus_and_teardown()
   settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
 
-  keyBindings[1].fn()
+  f5bind.fn()
   complete(lastCall(), { session = argValue(lastCall().args, "--session") })
   stub.emitEvent("sysApplicationFocusChangeEvent", "sysApplicationFocusChangeEvent", false)
   assert(lastCall().args[2] == "stop"
@@ -325,8 +331,8 @@ local function t_ptt_focus_and_teardown()
   assert(stub.click(WIN .. "/vos/cancel"))
 
   host.teardown()
-  assert(#killedKeys == 1 and killedKeys[1] == keyBindings[1].id,
-    "teardown zdejmuje natywny binding")
+  assert(#killedKeys == 2 and killedKeys[2] == f5bind.id,
+    "teardown zdejmuje natywny binding F5 (poza bindem Escape)")
 end
 
 local function t_reload_exit_uninstall_invalidate_late_results()

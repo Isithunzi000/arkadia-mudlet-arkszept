@@ -2131,6 +2131,38 @@ function paintConv(x0, y0, w, h, vs)
   else hideZone("vos") end
 end
 
+-- =================== MP-04/3: natywny Escape (MP-HOST-003) ===================
+-- Jedno gardło stosu w modelu (ui.onRootKeydown); host jest cienkim
+-- adapterem tempKey(27) (VK Escape — konwencja stubu i Mudleta). Bind
+-- rejestrowany leniwie przy pierwszym otwarciu panelu: przed pierwszym
+-- otwarciem warstwy nie istnieją, więc brak bindu jest równoważny
+-- przepuszczeniu klawisza do gry. Po obsłużeniu klawisz konsumowany
+-- (return true — MP-PARITY-118), panel przemalowany.
+
+local escapeKeyId = nil
+
+local function onEscapeKey()
+  if not M.isOpen() then return false end
+  -- ui zawsze tabela po udanym loadzie (gate require wyżej), więc test
+  -- dotyczy wyłącznie obecności interfejsu (izolowane mocki ui w testach).
+  if type(ui.onRootKeydown) ~= "function" then return false end
+  local handled = ui.onRootKeydown({ key = "Escape" })
+  if handled then M.repaint() end
+  return handled == true
+end
+
+local function ensureEscapeKey()
+  if escapeKeyId ~= nil then return true end
+  -- pcall łączy brak środowiska (tempKey/mudlet) i odmowę rejestracji
+  -- w jedną gałąź: każdy składnik łańcucha or jest osiągalny z testu.
+  local ok, id = pcall(function()
+    return tempKey(0, mudlet.key.Escape, onEscapeKey)
+  end)
+  if not ok or id == nil or id == false then return false end
+  escapeKeyId = id
+  return true
+end
+
 -- =================== Cykl zycia ===================
 
 local openState = false
@@ -2145,10 +2177,18 @@ function M.open()
   ensureWindow()
   openState = true
   showWindow(WIN)
+  ensureEscapeKey()
   M.repaint()
 end
 
 function M.close()
+  -- MP-04/3: zamknięcie przechodzi przez model (windowCloseOrder) —
+  -- brudna forma blokuje zamknięcie guardem, nagrywanie domyka się
+  -- do podglądu, dekodowanie pliku jest przerywane, podglądy zostają.
+  if type(ui.windowCloseOrder) == "function"
+      and not ui.windowCloseOrder(function() M.close() end) then
+    return
+  end
   captureHistoryScroll()
   closeImagePreview()
   openState = false
@@ -2424,6 +2464,10 @@ end
 -- A5: teardown przy uninstall paczki (wiring: sysUninstallPackage).
 function M.teardown()
   closeImagePreview()
+  if escapeKeyId ~= nil and type(killKey) == "function" then
+    pcall(killKey, escapeKeyId)
+  end
+  escapeKeyId = nil
   if voiceBindKeyId ~= nil and type(killKey) == "function" then
     pcall(killKey, voiceBindKeyId)
   end

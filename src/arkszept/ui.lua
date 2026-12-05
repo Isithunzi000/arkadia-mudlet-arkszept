@@ -2460,59 +2460,154 @@ function M.sendVosPreview()
   return result
 end
 
--- U8d: Escape zamyka warstwy wewnetrzne (menu kontaktu, dropdown
--- nośnika) i stopuje propagacje — inaczej klient zje klawisz razem z
--- warstwa (adaptacja D6: brak DOM; stopPropagation przez adapter, gdy
--- dostepny, a handler zwraca "handled" do keybinda).
+-- U8d + MP-04/3: Escape zamyka dokładnie jedną najwyższą warstwę i
+-- stopuje propagację (adaptacja D6: brak DOM; stopPropagation przez
+-- adapter, gdy dostępny, a handler zwraca "handled" do keybinda).
+-- Kolejność 1:1 z normą (www panel.js onDocKeydown, commit 22035f5d):
+-- wierzch stosu, nie kolejność historyczna widoków; każda gałąź tylko
+-- zamyka/anuluje — nigdy nie zatwierdza akcji. Zoom wchodzi w MP-04/4.
 local function onRootKeydown(ev)
   -- G2: przytrzymany klawisz nie powtarza akcji. Uwaga: ev.repeat z
   -- guarda M4 (tekstowo) to slowo kluczowe Lua — kod czyta ev["repeat"].
   if ev["repeat"] then return end
-  if ev.key == "Escape" then
-    if menuOpen then
-      closeMenu()
-      if ev.stopPropagation then ev.stopPropagation() end
-      return true
+  local escape = ev.key == "Escape"
+  if not escape then return false end
+  local function consume()
+    if ev.stopPropagation then ev.stopPropagation() end
+    return true
+  end
+  local c = M.activeContact
+  if emojiOpen then
+    emojiOpen = false
+    emojiQuery = ""
+    return consume()
+  end
+  if menuOpen then
+    closeMenu()
+    return consume()
+  end
+  if bearerMenuOpen then
+    bearerMenuOpen = false
+    return consume()
+  end
+  if pickerOpen then
+    pickerOpen = false
+    return consume()
+  end
+  if reactPickerFor or delConfirmEntry then
+    -- warstwy wiadomości: picker reakcji / potwierdzenie usunięcia
+    reactPickerFor = nil
+    delConfirmEntry = nil
+    if c then renderHistory(c) end
+    return consume()
+  end
+  if inlineGuardShown then
+    -- F6/E3: guard widoczny -> Escape działa jak Wróć
+    M.removeInlineGuard()
+    return consume()
+  end
+  if iosController and iosController.encoding then
+    iosController:cancel("user")
+    setStatus("Przetwarzanie obrazu przerwane")
+    notify("ios")
+    return consume()
+  end
+  if vosController and vosController.processingFile then
+    -- dekodowanie pliku w locie: abort + kanoniczny status (1:1 voiceAbort);
+    -- voiceAbort czyści też stan nagrywania (jeden abort czyści oba).
+    vosRecording = false; vosPttKey = nil
+    vosController:cancel()
+    setStatus("Przetwarzanie pliku audio przerwane")
+    notify("vos")
+    return consume()
+  end
+  if iosController and iosController.preview then
+    M.cancelIosPreview()
+    return consume()
+  end
+  if vosController and (vosController.preview or vosRecording
+      or vosController.preparing) then
+    if not vosRecording and vosController.preparing then
+      -- kończenie nagrania w locie (encode): dokończenie nie jest
+      -- przerywane — 1:1 z finishVoice na vosStopping zwracającym
+      -- obietnicę zamykania; klawisz konsumowany, stan nietknięty.
+      return consume()
     end
-    if bearerMenuOpen then
-      bearerMenuOpen = false
-      if ev.stopPropagation then ev.stopPropagation() end
-      return true
+    -- nagrywanie lub podgląd: abort (1:1 z voiceAbort); status tylko
+    -- dla nagrywania (norma: wasRecording -> "Nagrywanie przerwane").
+    local wasRecording = vosRecording
+    vosRecording = false
+    vosPttKey = nil
+    vosController:cancel()
+    if wasRecording then setStatus("Nagrywanie przerwane") end
+    notify("vos")
+    return consume()
+  end
+  if sasViewOpen then
+    M.closeSasView()
+    return consume()
+  end
+  if helpOpen then
+    M.closeHelp()
+    return consume()
+  end
+  if ttlMenuOpen then
+    closeTtlView()
+    return consume()
+  end
+  if settingsOpen then
+    closeSettingsView()
+    return consume()
+  end
+  if inlineMode == "add" or inlineMode == "edit" then
+    -- F6/E3 (dg 2227 / www 1773/1823): brudno -> guard zamiast zamykania;
+    -- czysto -> cancelInline.
+    if M.inlineDirty() then
+      M.showInlineGuard(function() end)
+    else
+      M.cancelInline()
     end
-    if ttlMenuOpen then
-      ttlMenuOpen = false
-      if ev.stopPropagation then ev.stopPropagation() end
-      return true
-    end
-    if pickerOpen then
-      -- U8d: picker odbiorcow zamyka sie klawiszem (warstwa wewnetrzna)
-      pickerOpen = false
-      if ev.stopPropagation then ev.stopPropagation() end
-      return true
-    end
-    if emojiOpen then
-      -- U8d: panel emoji to warstwa wewnetrzna — bez stopPropagation
-      -- Escape zamknalby cale okno razem z panelem
-      emojiOpen = false
-      emojiQuery = ""
-      if ev.stopPropagation then ev.stopPropagation() end
-      return true
-    end
-    if inlineMode == "add" or inlineMode == "edit" then
-      -- F6/E3 (dg 2227 / www 1773/1823): brudno -> guard zamiast zamykania;
-      -- czysto -> cancelInline. Guard widoczny -> Escape dziala jak Wróć.
-      if inlineGuardShown then
-        M.removeInlineGuard()
-      elseif M.inlineDirty() then
-        M.showInlineGuard(function() end)
-      else
-        M.cancelInline()
-      end
-      if ev.stopPropagation then ev.stopPropagation() end
-      return true
-    end
+    return consume()
   end
   return false
+end
+
+-- MP-04/3: zamknięcie okna panelu (host M.close) przechodzi przez model.
+-- Brudna forma blokuje zamknięcie (guard z odłożoną próbą — po zapisie/
+-- odrzuceniu warstwa hosta zużywa guardAction i zamyka ponownie).
+-- Dekodowanie pliku przerywane, nagrywanie domyka się do podglądu
+-- (jak blur), podglądy IoS/VoS zostają zachowane (stan produktu),
+-- warstwy ulotne są zamykane. Zwraca true, gdy zamknięcie może iść dalej.
+function M.windowCloseOrder(afterBlocked)
+  if inlineMode == "add" or inlineMode == "edit" then
+    if M.inlineDirty() then
+      M.showInlineGuard(afterBlocked or function() end)
+      return false
+    end
+    M.cancelInline()
+  end
+  if vosController then
+    if vosController.processingFile then
+      vosController:cancel()
+      notify("vos")
+    elseif vosRecording then
+      finishVosRecording("close")
+    end
+  end
+  closeMenu()
+  bearerMenuOpen = false
+  pickerOpen = false
+  emojiOpen = false
+  emojiQuery = ""
+  ttlMenuOpen = false
+  M.closeHelp()
+  closeSettingsView()
+  sasViewOpen = false
+  imgPathOpen = false
+  imgPathText = ""
+  reactPickerFor = nil
+  delConfirmEntry = nil
+  return true
 end
 
 -- mysz zawsze przelacznikiem; tryb PTT (przytrzymaj) tylko z bindu.

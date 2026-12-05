@@ -123,7 +123,10 @@ local function t_u8d_emoji_escape()
     "handler klawiatury nie zna panelu emoji")
   local frag = string.sub(body, i, i + 300)
   assertIn("emojiOpen = false", frag, "Escape nie zamyka panelu emoji")
-  assertIn("stopPropagation", frag, "Escape na emoji nie stopuje propagacji")
+  -- MP-04/3: stopPropagation idzie przez wspólny consume() handlera
+  -- (gałąź zamyka jedną warstwę i konsumuje klawisz jak w normie).
+  assertIn("stopPropagation", body, "Escape nie stopuje propagacji")
+  assertIn("consume()", frag, "gałąź emoji konsumuje klawisz")
 end
 
 -- ============ C2: zdalne kasowanie nóg multicastu ============
