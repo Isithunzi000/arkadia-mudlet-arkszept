@@ -1749,8 +1749,10 @@ def instrument_source(rel, source, start_id=1):
 
     def flow_truthy_before(location):
         cached = flow_cache.get(id(location))
-        if cached is not None:
-            return cached
+        # id() bywa recyklingowane po zwolnieniu wezla AST; trzymamy
+        # referencje i sprawdzamy tozsamosc obiektu, zanim uzyjemy fakty.
+        if cached is not None and cached[0] is location:
+            return cached[1]
         owner = owner_function(location)
         facts = set(entry_truthy.get(id(owner), ()))
         aliases = {}
@@ -1870,7 +1872,7 @@ def instrument_source(rel, source, start_id=1):
                         invalidate_nested_writes(statement)
             elif name in ("If", "ElseIf", "While") and child is parent.body:
                 condition(parent.test, True)
-        flow_cache[id(location)] = facts
+        flow_cache[id(location)] = (location, facts)
         return facts
 
     def normalized_truthy_before(node, location):

@@ -1196,7 +1196,14 @@ end
 local function openSettingsView()
   -- F6/E3 (dg 5246): ustawienia nad brudna forma = guard.
   if M.guardDirtyForm(function() openSettingsView() end) then return end
+  -- W3e/W22 (dg 1449-1457, www updateControls): gearBtn.disabled podczas
+  -- nagrywania — otwarcie odmowione, nagrywanie nietknięte (norma
+  -- zabrania przerywania przez otwarcie; komentarz blokady w
+  -- SETTINGS_RECORDING_TEXT). Zwraca false przy odmowie (mierzalny
+  -- kontrakt testowy), true po otwarciu.
+  if M.isVosRecording() then return false end
   settingsOpen = true
+  return true
 end
 
 local function closeSettingsView()
@@ -1288,6 +1295,15 @@ local MENU_CONFIRM_TEXT = "Na pewno?"
 local CONFIRM_YES = '"Tak"'
 local CONFIRM_NO = '"Nie"'
 
+-- MP-04/5 (dg 2974/4208, www 3317/1371): kanoniczne komentarze blokady
+-- kontrolek ustawien podczas nagrywania siedza w UI_TEXTS (sekcja
+-- nizej) — forward deklaracji ponizej, bo renderContactMenu (nizej)
+-- cytuje UI_TEXTS przed definicja tabeli; host.paintMenu/paintTopbar
+-- biora eksporty M.* (jedno zrodlo lancucha dla MP-PARITY-138).
+-- Uwaga: limit 200 lokalnych chunku glownego Lua 5.1 — bez forward
+-- dodatkowe lokale tekstowe przekraczaja limit po instrumentacji.
+local UI_TEXTS -- forward: definicja tabeli w sekcji komunikatow nizej
+
 local MENU_ITEMS = {
   -- 4.0.12 (rp index.ts:4217-4233): "Ustawienia" na pierwszej pozycji
   -- menu rozmowy — w trybie 1-panel stopka listy z gearem znika i z
@@ -1340,14 +1356,32 @@ local function menuItemVisible(item, c)
 end
 M.menuItemVisible = menuItemVisible
 
+-- MP-04/5 (www renderMenu 1449-1457, W3e/W22): dostepnosc pozycji menu
+-- obok widocznosci. "Ustawienia" jest NIEPODLOGOWA podczas nagrywania —
+-- jedyna druga droga do openSettings obok gearBtn; bez tej blokady gate
+-- otwarcia bylby dziurawy (klik pozycji omijalby gearBtn). Pozostale
+-- pozycje: dostepnosc bezwarunkowa (blokady TTL siedza w gate otwarcia,
+-- wipe w tooltipie G1 jak dotychczas).
+local function menuItemEnabled(item, c)
+  if item.action == "settings" and M.isVosRecording() then return false end
+  return true
+end
+M.menuItemEnabled = menuItemEnabled
+
 local function renderContactMenu(c)
   local parts = { '<div class="arkszept-menu-host"><div class="arkszept-menu" role="menu">' }
   for _, item in ipairs(MENU_ITEMS) do
     if menuItemVisible(item, c) then
     local cls = "arkszept-menu-item"
     if item.confirm then cls = cls .. " arkszept-menu-danger" end
+    -- MP-04/5: pozycja wylaczona = klasa + kanoniczny komentarz blokady
+    -- (SETTINGS_RECORDING_TEXT) zamiast tooltipu roboczego.
+    local enabled = menuItemEnabled(item, c)
+    if not enabled then cls = cls .. " arkszept-menu-disabled" end
     local title = ""
-    if item.action == "wipe" and c and c.encryptOut == false then
+    if not enabled then
+      title = ' title="' .. UI_TEXTS.SETTINGS_RECORDING .. '"'
+    elseif item.action == "wipe" and c and c.encryptOut == false then
       -- U7a: WIPE = szyfrowana ramka — pozycja bramkowana z powodem
       title = ' title="Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"'
     elseif MENU_TOOLTIPS[item.action] then
@@ -1418,6 +1452,11 @@ local function openTtlView()
   if not c then return end
   -- F6/E3 (dg 4321 / www 1095): preset TTL nad brudna forma = guard.
   if M.guardDirtyForm(function() openTtlView() end) then return end
+  -- www updateControls (panel.js 22035f5d, 3706-3719): ttlBtn.disabled
+  -- podczas nagrywania — odmowa bez skutkow ubocznych (settingsOpen i
+  -- menu nietknięte, nagrywanie nieprzerywane); kanoniczny komentarz
+  -- blokady w TTL_TOOL_RECORDING_TEXT.
+  if M.isVosRecording() then return false end
   settingsOpen = false
   closeMenu()
   ttlMenuOpen = true
@@ -1425,6 +1464,7 @@ local function openTtlView()
   -- "Wylaczone" musza byc widoczne bez scrollowania (adaptacja rp
   -- scrollTop = 0 -> applyScrollTop(0))
   applyScrollTop(0)
+  return true
 end
 M.openTtlView = openTtlView
 
@@ -1516,7 +1556,7 @@ local TOOL_TTL_TIP_GATE =
 -- poniżej zamrażają brzmienia — podmiana na żywe powierzchnie wymaga
 -- logiki danej fali, nie jest wolna zmiana tekstu.
 -- ---------------------------------------------------------------------------
-local UI_TEXTS = {
+UI_TEXTS = {
   -- banery strefy rozmowy (dg index.ts:3953, 3356, 8186, 8247)
   VERIFY_BANNER = "Kod bezpieczeństwa do sprawdzenia — porównaj go z rozmówcą poza grą.", -- dg 3953
   CHAN_ENCRYPTED_TIP = "Wiadomość szyfrowana",           -- dg 3356; www 2648
@@ -1559,6 +1599,10 @@ local UI_TEXTS = {
   CONTACT_DELETE_CONFIRM = "Usunąć kontakt",            -- dg 5616; www 1544
 }
 M.UI_TEXTS = UI_TEXTS
+-- MP-04/5: eksporty kanonicznych komentarzy blokady dla host.paintMenu
+-- i host.paintTopbar (jedno zrodlo: UI_TEXTS).
+M.TTL_TOOL_RECORDING_TEXT = UI_TEXTS.TTL_TOOL_RECORDING
+M.SETTINGS_RECORDING_TEXT = UI_TEXTS.SETTINGS_RECORDING
 
 local function renderMicGate()
   -- bramka VoS (caps): obecnosc gate'u pilnowana, disabled runtime
@@ -2331,6 +2375,13 @@ local vosController = nil
 vosReceiver = nil
 local vosRecording = false
 local vosPttKey = nil
+
+-- MP-04/5: dostep do stanu nagrywania dla gate'ow otwarcia ustawien/TTL
+-- i host.paintMenu/paintTopbar; brak forward-lokala (limit 200 lokalnych
+-- chunku Lua 5.1 po instrumentacji) — gate'i cytaja M.isVosRecording.
+-- Setter nie jest potrzebny: stan plynie wylacznie przez
+-- startVosRecording/finishVosRecording.
+M.isVosRecording = function() return vosRecording end
 
 local function vosTargets()
   local c = M.activeContact

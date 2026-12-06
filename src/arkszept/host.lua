@@ -349,8 +349,16 @@ local function paintTopbar()
       local ttlChip = ensureLabel(zone, WIN .. "/top/ttl", tx, 3, ttlW, 24,
         "⏱ " .. ui.TTL_LABELS[ttlSec],
         qssButton(TOK.textDim, TOK.bg) .. " QLabel{ font-size: 11px; }")
-      setLabelToolTip(ttlChip, "Znikające wiadomości: "
-        .. ui.TTL_LABELS[ttlSec] .. " — kliknij, aby zmienić")
+      -- MP-04/5 (www updateControls 22035f5d, 3706-3719): natywny chip
+      -- TTL = odpowiednik ttlBtn — kanoniczny komentarz blokady podczas
+      -- nagrywania; klik i tak trafia w gate openTtlView (odmowa bez
+      -- przerwania nagrywania).
+      local ttlTip = "Znikające wiadomości: "
+        .. ui.TTL_LABELS[ttlSec] .. " — kliknij, aby zmienić"
+      if ui.isVosRecording and ui.isVosRecording() then
+        ttlTip = ui.TTL_TOOL_RECORDING_TEXT or ttlTip
+      end
+      setLabelToolTip(ttlChip, ttlTip)
       setLabelClickCallback(ttlChip, function()
         ui.openTtlView()
         M.repaint()
@@ -1394,8 +1402,15 @@ local function paintMenu(x0, y0, w, h)
       if y + rowH + 2 > y0 + h then break end
       local name = WIN .. "/menu/" .. item.action
       local danger = item.confirm == true
+      -- MP-04/5 (www renderMenu 1449-1457, W3e/W22): pozycja wylaczona
+      -- (dostepnosc z modelu — ui.menuItemEnabled) = przygaszony tekst,
+      -- kanoniczny komentarz blokady i BRAK callbacku (kontrolka martwa
+      -- jak disabled w DOM; semantyczny gate siedzi w openSettingsView).
+      local enabled = ui.menuItemEnabled == nil
+        or ui.menuItemEnabled(item, c)
       local btn = ensureLabel(zone, name, x0 + 8, y, w - 16, rowH, item.label,
-        qssButton(danger and TOK.danger or TOK.text, TOK.surface))
+        qssButton(danger and TOK.danger
+          or (enabled and TOK.text or TOK.textDim), TOK.surface))
       -- dg 4233-4289: tooltipy pozycji z modelu (ui.MENU_TOOLTIPS);
       -- wipe przy wylaczonym szyfrowaniu zostaje bramkowany (G1, port);
       -- pozycje spoza dg (pair/reset-notify/bearer/add) bez tooltipu
@@ -1403,7 +1418,15 @@ local function paintMenu(x0, y0, w, h)
       if item.action == "wipe" and c and c.encryptOut == false then
         tip = "Wymaga włączonego szyfrowania — włącz „Szyfruj szepty”"
       end
+      if not enabled then
+        tip = ui.SETTINGS_RECORDING_TEXT
+          or "Ustawienia — dostępne po zakończeniu nagrywania"
+      end
       if tip then setLabelToolTip(btn, tip) end
+      -- Callback zawsze podpiety: wylaczona pozycja dostaje no-op (Mudlet
+      -- nie ma API kasujacego callback — stary callback przezywalby
+      -- repaint i kontrolka bylaby zywa mimo wylaczenia).
+      if enabled then
       setLabelClickCallback(btn, function()
         if item.confirm then
           pendingConfirm = item.action
@@ -1413,6 +1436,9 @@ local function paintMenu(x0, y0, w, h)
         end
         M.repaint()
       end)
+      else
+      setLabelClickCallback(btn, function() end)
+      end
       y = y + pitch
     end
   end

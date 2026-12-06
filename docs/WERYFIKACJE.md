@@ -8063,3 +8063,107 @@ Zakres zmian: 7 plików (`src/arkszept/ui.lua`,
 Następny krok w ramach tego samego zielonego światła MP-04: MP-04/5 wg
 planu `docs/PLAN-FALE.md` (blokada nagrywania ustawień / settings
 recording lock).
+
+
+### §171 — MP-04/5: blokada ustawień podczas nagrywania i kanoniczny komunikat (2026-12-07)
+
+Norma: MP-HOST-009 (bramki `openSettingsView` / `openTtlView` odmawiają
+otwarcia podczas nagrywania, pozytywne/negatywne/natywne/wyścigowe) +
+MP-PARITY-138 (kanoniczne brzmienie „Dostępne po zakończeniu nagrywania" /
+„Ustawienia — dostępne po zakończeniu nagrywania") + norma `panel.js`
+22035f5d: `updateControls` L3706-3719 (`ttlBtn.disabled = !c || !encOn ||
+recNow`, `gearBtn.disabled = recNow`, tooltips kanoniczne) oraz
+`renderMenu` W3e/W22 L1449-1457 (pozycja ustawień w menu nieaktywna
+podczas nagrywania — jedyna druga droga do `openSettings` obok `gearBtn`,
+bez tej blokady bramka jest dziurawa). Norma NIE zamyka już otwartych
+widoków po starcie nagrywania i otwarcie NIE przerywa nagrywania
+(przed 4.0.11 dg przerywał przez voiceAbort — zablokowane).
+
+RED (lokalnie, przed implementacją, log `red-mp045-lua.log`):
+`tests/lua/test_recording_lock.lua:85` — otwarcie ustawień/TTL zwracało
+`nil` zamiast `false` i bramka nie istniała; gate 3 padł na pierwszym
+teście modelowym. Dopiero potem implementacja.
+
+Zmiany (model + natywna powierzchnia):
+1. `src/arkszept/ui.lua` — bramki `openSettingsView` / `openTtlView`
+   (`if M.isVosRecording() then return false end`, zwrot `true`/`false`),
+   predykat `menuItemEnabled` (pozycja `settings` wyłączona podczas
+   nagrywania; eksport `M.menuItemEnabled`), `renderContactMenu` z klasą
+   `arkszept-menu-disabled` i kanonicznym tooltipem, eksporty
+   `M.TTL_TOOL_RECORDING_TEXT` / `M.SETTINGS_RECORDING_TEXT` z tabeli
+   `UI_TEXTS`, getter `M.isVosRecording` (stan tylko przez
+   startVosRecording/finishVosRecording).
+2. `src/arkszept/host.lua` — chip TTL w `paintTopbar` (kanoniczny
+   tooltip podczas nagrywania + defensywny fallback gdy ui nie eksportuje
+   napisu), `paintMenu` (wyłączona pozycja dostaje stół `textDim`,
+   kanoniczny tooltip, callback ZAWSZE podpięty — no-op gdy wyłączona,
+   bo Mudlet nie ma API czyszczenia callbacków; stary callback przeżyłby
+   repaint).
+3. `tests/lua/test_recording_lock.lua` — nowy plik, 7 przypadków:
+   bramki modelowe ustawień/TTL (bez abortu nagrywania, powrót po
+   zatrzymaniu), pozycja menu w HTML modelowym, wyścig (otwarty widok
+   TTL przeżywa start i stop nagrywania, ustawienia nadal odmówione),
+   natywny chip TTL (trzy fazy: roboczy / kanoniczny / powrót), natywna
+   pozycja menu (no-op kliku, menu zostaje otwarte), fallbacki bez
+   eksportów kanonicznych napisów (wymuszone nil, trafienia gałęzi
+   „evaluated" w pokryciu).
+4. `tests/test_lua_coverage_mp01.py` — remap pinów strukturalnych
+   host.lua po przesunięciach z MP-04/4 (patrz niżej) + naprawa
+   przeterminowanych linii asercji mutacyjnych.
+5. `scripts/lua_coverage.py` — naprawa `flow_cache` (klucz `id()`
+   recyklingowany po zwolnieniu węzła AST; wpis trzyma teraz referencję
+   i weryfikuje tożsamość `cached[0] is location`).
+
+Mutacje kontrolne (5/5 wykryte RED, odtworzenie sha256 potwierdzone, log
+`mut045.log`): M1 gate otwarcia ustawień, M2 gate otwarcia TTL, M3
+`menuItemEnabled`, M4 tooltip chipa TTL, M5 wyłączenie pozycji w
+`paintMenu`.
+
+Bramki: higiena 0, XML build+walidacja 0, Lua 81/81, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany (identyczny sha256 w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 81/81, linie 8769/8769 (100%), funkcje
+1052/1052 (100%), gałęzie 8926/8926 (100%), 35/35 plików kompletnych.
+Raport: pomiar `cov-mp045b-summary` (`lua-report.json`, kompletny).
+Manifest `docs/PRODUKCJA-MP.json` — piny bajtów i sha256 zaktualizowane
+PRZED pomiarem: `ui.lua` (124387 B, sha `a0693580…`), `host.lua`
+(97669 B, sha `5e14ced1…`), `scripts/lua_coverage.py` (114725 B, sha
+`34d2a00c…`).
+
+Lekcje (wpisują dyscyplinę na kolejne podpartie):
+1. `wiring.lua:875` na bootstrapie podstawia `storage.loadTtlSec` pod
+   `logic.loadTtlSec` na tabeli obecnej w `package.loaded` — atrapy pól
+   na wrapperze logiki są bezwarunkowo nadpisywane; preset TTL w teście
+   zapisujemy realną ścieżką storage po załadowaniu wiringu.
+2. `host.logicMod()` czyta `pcall(require, "arkszept.logic")`
+   (rejestr `package.loaded`), a `ui.logic()` czyta `_G.arkszept.logic` —
+   atrapę trzeba podpiąć w OBU rejestrach.
+3. Mudlet nie ma API czyszczenia callbacków — wyłączona kontrolka dostaje
+   no-op zamiast braku callbacku (test asertuje skutek, nie brak).
+4. Twardy limit Lua 5.1: 200 lokalnych na główny chunk — instrumentowany
+   `ui.lua` przekroczył limit po MP-04/5; rozwiązanie: forward-deklaracja
+   `UI_TEXTS` bez `local` w miejscu definicji tabeli (ujednoznacznienie
+   przez wyższy zasięg), getter `M.isVosRecording` zamiast lokalnej
+   funkcji forward.
+5. Dyscyplina pinów: każda edycja host/ui PRZED pomiarem wymaga remapu
+   pinów strukturalnych z weryfikacją przez `instrument_source`; w tej
+   sesji wykryto niespójność z MP-04/4 (pin 656→664 + 15 kolejnych,
+   cztery piny pętli for ręcznie rozdzielone 2422/2423/2424/2436 po
+   kolizji remapu min-odległością, kolizja wartości 1120/1128 rozstrzygnięta
+   ręcznie) oraz przeterminowane linie asercji mutacyjnych (1053→1061,
+   1802→1828 dwukrotnie, 2410→2436, 1221→1229) — każda poprawka
+   potwierdzona empirycznie na zmutowanym źródle, nie arytmetycznie.
+6. Latentny błąd instrumentatora: `flow_cache` kluczowany `id()` węzła
+   AST — po zwolnieniu drzewa pierwszej próbki `id()` jest recyklingowany
+   i kolejna `instrument_source` w tym samym procesie dostaje cudzy fakt
+   przepływu; objaw zależny od wzorca alokacji, ujawniony dopiero po
+   zmianie rozmiaru host/ui. Naprawa: wpis `(location, facts)` +
+   weryfikacja tożsamości.
+7. Gałęzie defensywnego fallbacku (`X or literal` po stronie hosta)
+   są osiągalne tylko przy rozjedzie wersji modułów — pokrycie wymaga
+   testu wymuszającego nil eksportu (patrz
+   `t_native_missing_export_fallbacks`).
+
+MP-04 zamknięte w całości (MP-04/1..MP-04/5). Następny etap: MP-05 wg
+planu `docs/PLAN-FALE.md` — wymaga osobnego zielonego światła.
