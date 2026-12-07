@@ -222,7 +222,7 @@ local function t_status_single_line_ellipsis()
 end
 
 local function t_status_title_pelny_tekst()
-  local body = fnBody(SRC.ui, "setStatus")
+  local body = fnBody(SRC.ui, "M.setStatus")
   assert(string.find(body, "status%.title%s*=%s*text"),
     "setStatus bez title — uciety ellipsis bez tooltipu")
 end

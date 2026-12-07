@@ -711,7 +711,7 @@ end
 function M.confirmSas(c)
   if not c or not c.machine then return end
   if c.machine.markVerified then c.machine:markVerified() end
-  setStatus("Kontakt oznaczony jako zweryfikowany")
+  M.setStatus("Kontakt oznaczony jako zweryfikowany")
 end
 -- 2. naprawa szyfrowania (reset-notify) udana
 function M.markRepairOk(c)
@@ -870,8 +870,13 @@ local function activeRootHtml() return historyPane.html or "" end
 local OPEN_SCROLL_RETRIES = 30
 local OPEN_SCROLL_RETRY_DELAY_MS = 50
 
+local applyScrollForActive -- forward: przypisanie w bloku scrolla
+-- (lokal zamiast globalu: reload chunka nie moze podmieniac funkcji
+-- widzianych przez inne instancje modulu).
+
+do
 -- Cel scrolla zalezny od tresci (F-5b): wiadomosci = dol, empty = gora.
-function scrollHistoryToTarget()
+local function scrollHistoryToTarget()
   local empty = string.find(activeRootHtml(), "arkszept-empty", 1, true)
   local scrollTop
   if empty then
@@ -888,7 +893,7 @@ end
 
 -- Scheduler scrolla: dopoki scrollHeight == 0 (element poza DOM) czeka
 -- realnym czasem (nie wypala budzetu prob w jednym rAF — D9-1).
-function scheduleInitialScroll()
+local function scheduleInitialScroll()
   local attempts = 0
   local function run()
     attempts = attempts + 1
@@ -904,7 +909,7 @@ end
 
 -- Ponowne otwarcie okna tez scrolluje (defekt D8-1: createContent
 -- odpala sie tylko przy pierwszym otwarciu; re-open idzie z togglePopup).
-function togglePopup()
+local function togglePopup()
   if panel.isOpen() then
     panel.close()
   else
@@ -913,6 +918,7 @@ function togglePopup()
   end
 end
 M.togglePopup = togglePopup
+end -- do (pomocnicy scrolla)
 
 -- Puste hosty nie zostawiaja szczelin po gap/padding (F12; adaptacja
 -- :empty — QSS nie zna selektora, chowa kod).
@@ -920,12 +926,16 @@ local function hideIfEmpty(host)
   if host and host.empty then host.visible = false end
 end
 
-local bannerHost = { empty = true }
-local emptyHost = { empty = false }
-local menuHost = { empty = true }
-hideIfEmpty(bannerHost)
-hideIfEmpty(emptyHost)
-hideIfEmpty(menuHost)
+do
+  -- przykłady QSS :empty dla komponentów bez treści; do-scoping zwalnia
+  -- sloty lokalnych main chunka (limit 200 w Lua 5.1)
+  local bannerHost = { empty = true }
+  local emptyHost = { empty = false }
+  local menuHost = { empty = true }
+  hideIfEmpty(bannerHost)
+  hideIfEmpty(emptyHost)
+  hideIfEmpty(menuHost)
+end
 
 -- Kompozer: puste pole = 1 linia, autoGrow do 5 rem (F12).
 local ONE_REM = 16
@@ -970,11 +980,10 @@ M.status = status
 local bottomRow = {}
 local footer = {}
 
-function setStatus(text)
+function M.setStatus(text)
   status.text = text
   status.title = text -- ellipsis bez title = uciety tekst bez tooltipu
 end
-M.setStatus = setStatus
 
 -- M5a: logika echa (A1/A2) i timeouty pending wyswietlaja status
 -- w wierszu stopki — hooki podpinane leniwie (logic laduje sie przed
@@ -983,7 +992,7 @@ local function hookLogicStatus()
   local lg = logic()
   if not lg or lg._statusHooked then return end
   lg._statusHooked = true
-  lg.setStatus = function(text, kind) setStatus(text) end
+  lg.setStatus = function(text, kind) M.setStatus(text) end
   -- B2: leniwie (M.isConversationVisible zdefiniowane nizej w module)
   lg.isConversationVisible = function(c) return M.isConversationVisible(c) end
   -- dg isActiveContact (index.ts:1376): zgodnosc NAZWY z aktywna rozmowa
@@ -1252,7 +1261,7 @@ M.renderSettingsView = renderSettingsView
 
 local function onVoiceAutoplayChange(state)
   saveVoiceAutoplay(state == true)
-  setStatus(state == true and "Automatyczne odtwarzanie włączone"
+  M.setStatus(state == true and "Automatyczne odtwarzanie włączone"
     or "Automatyczne odtwarzanie wyłączone")
 end
 M.onVoiceAutoplayChange = onVoiceAutoplayChange
@@ -1279,7 +1288,7 @@ local MSG_CRYPTO_ON = "Szyfrowanie szeptów włączone"
 local function onEncryptCheckChange(c, state)
   if not c then return end
   c.encryptOut = state == true
-  setStatus(c.encryptOut and MSG_CRYPTO_ON
+  M.setStatus(c.encryptOut and MSG_CRYPTO_ON
     or "Szyfrowanie wyłączone — szepty wychodzą jawnie")
   local active = M.activeContact or c
   M.renderShield(active)
@@ -1509,13 +1518,13 @@ local function onTtlPresetClick(c, preset)
   local saved = storage.saveTtlSec(c.name, preset == 0 and nil or preset)
   if not saved then
     -- 1:1 normy (panel www): odmowa zapisu nie zmienia wyboru ani widoku
-    setStatus("Nie zapisano ustawienia znikających wiadomości — wybór pozostał bez zmian")
+    M.setStatus("Nie zapisano ustawienia znikających wiadomości — wybór pozostał bez zmian")
     return
   end
   if preset == 0 then
-    setStatus("Znikające wiadomości wyłączone")
+    M.setStatus("Znikające wiadomości wyłączone")
   else
-    setStatus("Znikające wiadomości: " .. TTL_LABELS[preset])
+    M.setStatus("Znikające wiadomości: " .. TTL_LABELS[preset])
   end
   renderTtlChip()
   renderHistory(c)
@@ -1708,7 +1717,7 @@ local function onBearerPick(opt)
   c.bearer = opt == "telepatia" and "telepatia" or "szept" -- sesyjny (W3a)
   bearerMenuOpen = false
   -- dg (index.ts:4160): status wyboru nosnika z imieniem kontaktu
-  setStatus("Nośnik dla " .. c.name .. ": " .. c.bearer)
+  M.setStatus("Nośnik dla " .. c.name .. ": " .. c.bearer)
 end
 M.onBearerPick = onBearerPick
 
@@ -1986,24 +1995,24 @@ end
 
 function M.iosProcessFile(path)
   local entryErr = iosEntryError()
-  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if entryErr then M.setStatus(entryErr); return nil, entryErr end
   local started, err = iosController:startFile(M.activeContact, path, function(_, processErr)
-    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    if processErr then M.setStatus(processErr.message or tostring(processErr)) end
     notify("ios")
   end)
-  if not started then setStatus(err and err.message or tostring(err or "Błąd obrazu")) end
+  if not started then M.setStatus(err and err.message or tostring(err or "Błąd obrazu")) end
   notify("ios")
   return started, err
 end
 
 function M.iosClipboard()
   local entryErr = iosEntryError()
-  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if entryErr then M.setStatus(entryErr); return nil, entryErr end
   local started, err = iosController:startClipboard(M.activeContact, function(_, processErr)
-    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    if processErr then M.setStatus(processErr.message or tostring(processErr)) end
     notify("ios")
   end)
-  if not started then setStatus(err and err.message or tostring(err or "Błąd schowka")) end
+  if not started then M.setStatus(err and err.message or tostring(err or "Błąd schowka")) end
   notify("ios")
   return started, err
 end
@@ -2011,7 +2020,7 @@ end
 function M.iosSetGray(value)
   if not iosController then return nil, "Brak kontrolera IoS" end
   local result, err = iosController:setGray(value == true, function(_, processErr)
-    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    if processErr then M.setStatus(processErr.message or tostring(processErr)) end
     notify("ios")
   end)
   notify("ios")
@@ -2021,7 +2030,7 @@ end
 function M.iosSetCaption(value)
   if not iosController then return nil, { message = "Brak kontrolera IoS" } end
   local result, err = iosController:setCaption(value, function(_, processErr)
-    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    if processErr then M.setStatus(processErr.message or tostring(processErr)) end
     notify("ios")
   end)
   notify("ios")
@@ -2037,7 +2046,7 @@ function M.sendIosPreview()
   else
     local message = result and result.reason or err and (err.message or tostring(err))
       or "Nie udało się wysłać obrazu"
-    setStatus(message)
+    M.setStatus(message)
   end
   notify("ios")
   return result, err
@@ -2443,7 +2452,7 @@ end
 
 local function startVosRecording(options)
   local entryErr = vosEntryError()
-  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if entryErr then M.setStatus(entryErr); return nil, entryErr end
   options = options or {}
   local _, mode = vosTargets()
   local callbackErr = nil
@@ -2455,12 +2464,12 @@ local function startVosRecording(options)
     callbackErr = startErr
     vosRecording = false
     vosPttKey = nil
-    setStatus(startErr.message or tostring(startErr))
+    M.setStatus(startErr.message or tostring(startErr))
     notify("vos")
   end)
   if callbackErr then return nil, callbackErr end
   if not session then
-    setStatus(err and err.message or tostring(err or "Nie udało się rozpocząć nagrywania"))
+    M.setStatus(err and err.message or tostring(err or "Nie udało się rozpocząć nagrywania"))
     return nil, err
   end
   vosRecording = true
@@ -2470,15 +2479,25 @@ end
 
 local function finishVosRecording(reason)
   if not vosRecording or not vosController then return false end
+  if vosController.starting then
+    -- MP-05/1: norma finishVoice na vosStarting — cichy abort pending
+    -- startu (PTT release/blur/Escape/zamkniecie); bez statusu, bez
+    -- preview; spoznione potwierdzenie startu nie rodzi nagrania.
+    vosRecording = false
+    vosPttKey = nil
+    vosController:cancel()
+    notify("vos")
+    return nil, "przerwane"
+  end
   -- Flaga schodzi przed wywolaniem adaptera: blur/keyup i pozne zdarzenia
   -- natywne sa idempotentne takze przy synchronicznym callbacku.
   vosRecording = false
   local started, err = vosController:finishRecording(reason or "stop", function(_, finishErr)
-    if finishErr then setStatus(finishErr.message or tostring(finishErr)) end
+    if finishErr then M.setStatus(finishErr.message or tostring(finishErr)) end
     notify("vos")
   end)
   if not started then
-    setStatus(err and err.message or tostring(err or "Nie udało się zakończyć nagrywania"))
+    M.setStatus(err and err.message or tostring(err or "Nie udało się zakończyć nagrywania"))
     notify("vos")
     return nil, err
   end
@@ -2513,15 +2532,15 @@ M.onWindowBlur = onWindowBlur
 
 function M.vosProcessFile(path)
   local entryErr = vosEntryError()
-  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if entryErr then M.setStatus(entryErr); return nil, entryErr end
   if type(path) ~= "string" or path == "" then return nil, "Wybierz plik audio" end
   local _, mode = vosTargets()
   local started, err = vosController:processFile(path, mode, function(_, processErr)
-    if processErr then setStatus(processErr.message or tostring(processErr)) end
+    if processErr then M.setStatus(processErr.message or tostring(processErr)) end
     notify("vos")
   end, currentVosDietPlan())
   if not started then
-    setStatus(err and err.message or tostring(err or "Nie udało się przetworzyć pliku"))
+    M.setStatus(err and err.message or tostring(err or "Nie udało się przetworzyć pliku"))
     return nil, err
   end
   notify("vos")
@@ -2545,7 +2564,7 @@ end
 function M.vosPreviewPlay(codecId)
   if not vosController or not vosController.preview then return nil, "Brak podglądu VoS" end
   local result, err = vosController:playVariant(codecId, function(_, playErr)
-    if playErr then setStatus(playErr.message or tostring(playErr)) end
+    if playErr then M.setStatus(playErr.message or tostring(playErr)) end
     notify("vos")
   end)
   return result, err
@@ -2553,7 +2572,7 @@ end
 
 function M.sendVosPreview()
   local entryErr = vosEntryError()
-  if entryErr then setStatus(entryErr); return nil, entryErr end
+  if entryErr then M.setStatus(entryErr); return nil, entryErr end
   if not vosController.preview then return nil, "Brak podglądu VoS" end
   local names = vosTargets()
   local lg = logic()
@@ -2618,7 +2637,7 @@ local function onRootKeydown(ev)
   end
   if iosController and iosController.encoding then
     iosController:cancel("user")
-    setStatus("Przetwarzanie obrazu przerwane")
+    M.setStatus("Przetwarzanie obrazu przerwane")
     notify("ios")
     return consume()
   end
@@ -2627,7 +2646,7 @@ local function onRootKeydown(ev)
     -- voiceAbort czyści też stan nagrywania (jeden abort czyści oba).
     vosRecording = false; vosPttKey = nil
     vosController:cancel()
-    setStatus("Przetwarzanie pliku audio przerwane")
+    M.setStatus("Przetwarzanie pliku audio przerwane")
     notify("vos")
     return consume()
   end
@@ -2637,6 +2656,15 @@ local function onRootKeydown(ev)
   end
   if vosController and (vosController.preview or vosRecording
       or vosController.preparing) then
+    if vosController.starting then
+      -- MP-05/1: pending start (1:1 www onDocKeydown -> finishVoiceFromUi
+      -- przy voicePending): cichy abort, bez komunikatu o przerwaniu.
+      vosRecording = false
+      vosPttKey = nil
+      vosController:cancel()
+      notify("vos")
+      return consume()
+    end
     if not vosRecording and vosController.preparing then
       -- kończenie nagrania w locie (encode): dokończenie nie jest
       -- przerywane — 1:1 z finishVoice na vosStopping zwracającym
@@ -2649,7 +2677,7 @@ local function onRootKeydown(ev)
     vosRecording = false
     vosPttKey = nil
     vosController:cancel()
-    if wasRecording then setStatus("Nagrywanie przerwane") end
+    if wasRecording then M.setStatus("Nagrywanie przerwane") end
     notify("vos")
     return consume()
   end
@@ -2834,11 +2862,11 @@ local function onShieldClick(c)
   local paired = m.state == "sparowany" and logic() ~= nil
     and logic().sessionActive(m.session)
   if paired and c.encryptOut == false then
-    setStatus("Szyfrowanie wyłączone — wiadomości wychodzą jawnie")
+    M.setStatus("Szyfrowanie wyłączone — wiadomości wychodzą jawnie")
     return
   end
   if not paired then
-    setStatus("Ta rozmowa nie jest jeszcze szyfrowana — kliknij Sparuj")
+    M.setStatus("Ta rozmowa nie jest jeszcze szyfrowana — kliknij Sparuj")
     return
   end
   settingsOpen = false
@@ -2968,6 +2996,7 @@ function M.viewState()
     mcAutoNote = mcAutoNote,
     vosRecording = vosRecording,
     vosPreparing = vosController and vosController.preparing == true or false,
+    vosStarting = vosController and vosController.starting == true or false,
     vosPreview = vosController and vosController.preview or nil,
     vosPttActive = vosPttKey ~= nil,
     vosCooldownLeft = (function()
@@ -3063,7 +3092,7 @@ function M.submitAddForm(rawName, rawGenitive, rawDative)
   if existing then
     M.cancelInline()
     M.switchTo(existing.name)
-    setStatus("Kontakt już jest na liście — przełączono na niego")
+    M.setStatus("Kontakt już jest na liście — przełączono na niego")
     return true, nil
   end
   local okW, wiring = pcall(require, "arkszept.wiring")
@@ -3074,7 +3103,7 @@ function M.submitAddForm(rawName, rawGenitive, rawDative)
     string.lower(dative))
   M.cancelInline()
   M.switchTo(c.name)
-  setStatus("")
+  M.setStatus("")
   return true, nil
 end
 
@@ -3096,7 +3125,7 @@ function M.submitEditForm(c, rawGenitive, rawDative)
     storage.saveContacts(M.contacts)
   end
   M.cancelInline()
-  setStatus("Zapisano formy kontaktu dla " .. c.name)
+  M.setStatus("Zapisano formy kontaktu dla " .. c.name)
   return true, nil
 end
 

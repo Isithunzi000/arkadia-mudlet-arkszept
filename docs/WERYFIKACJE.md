@@ -8167,3 +8167,111 @@ Lekcje (wpisują dyscyplinę na kolejne podpartie):
 
 MP-04 zamknięte w całości (MP-04/1..MP-04/5). Następny etap: MP-05 wg
 planu `docs/PLAN-FALE.md` — wymaga osobnego zielonego światła.
+
+
+### §172 — MP-05/1: pełny abort cyklu nagrania VoS (2026-12-07)
+
+Norma: MP-PARITY-084..089, 091, 094 + MP-HOST-008 + MP-HOST-003; kotwice
+`audioLifecycle` normy: oczekujący start (pttRelease / windowBlur /
+escape / windowClose) = cichy abort; status „przerwane" tylko dla
+`wasRecording`; `lateResultsFromPreviousGeneration` = ignorowane;
+`repeatedStopSignals` = pojedynczy efektywny stop.
+
+Zmiany (jeden commit):
+1. `src/arkszept/vos_io.lua` — publiczny `io:abort(reason)`: epoka + 1
+   (unieważnia spóźnione callbacki), domyślny powód `"abort"`, zrzut
+   `activeHandle` / sesji / rejestru nagrywania; stan `recording` domyka
+   fire-and-forget `record stop --reason <why>`, pozostałe stany przez
+   `handle:cancel(why)` w pcall. Guard epoki (`local mark = epoch`) we
+   wszystkich callbackach runnera. Naprawa przechwycenia uchwytu we
+   wszystkich 7 miejsc `runtime:run`: `local handle, err` zadeklarowane
+   OSOBNO, potem `handle, err = runtime:run(...)` — callback w ciele
+   instrukcji nie widzi deklarowanego lokalu (dotyczyło dekodowania,
+   enkodowania, odtwarzania, start/stop). Guard `if self.state ==
+   "<stan-oczekiwany>" then self.activeHandle = handle end` w 4
+   miejscach (`starting` / `stopping` / `processing` ×2): synchronicznie
+   zakończony run (helper odpowiada jeszcze w `run()`) nie zostawia
+   zakończonego uchwytu jako wiszącego `activeHandle`.
+2. `src/arkszept/vos_controller.lua` — flaga `starting` widoczna od
+   wywołania do potwierdzenia io; callbacki startu spięte tokenem
+   generacji; `finishRecording` w trakcie `starting` → `cancel()` +
+   zwrot `nil, ABORTED` zamiast `NOT_RECORDING`; `cancel()` czyści
+   flagi i wywołuje `audio:abort("cancel")` (guard
+   `type(audio.abort) == "function"`, pcall — usunięty niedosięgalny
+   skrót `audio and`); `playVariant` opakowane guardem tokena.
+3. `src/arkszept/ui.lua` — naprawa defektu niezadeklarowanych globali:
+   `setStatus` i czterej pomocnicy scrolla byli globalami, więc
+   ponowne wykonanie chunka (reload pakietu w Mudlec, izolowany require
+   w testach) rebindowało `_G` i wewnętrzne wywołania routowały stan
+   do obcej instancji modułu. Fix: pole `M.setStatus` (ok. 36
+   wewnętrznych wywołań), pomocnicy scrolla w bloku `do` z jednym
+   forward `applyScrollForActive`, tablice demo `bannerHost` /
+   `emptyHost` / `menuHost` w `do` (twardy limit Lua 5.1: 200 lokalnych
+   na chunk — instrumentowany `ui.lua` przekroczyłby limit). Warstwa
+   MP-05/1: `viewState.vosStarting`, ciche gałęzie dla oczekującego
+   startu (`finishVosRecording` / `onRootKeydown`), status „Nagrywanie
+   przerwane" tylko gdy `wasRecording`.
+4. `tests/lua/test_vos_abort.lua` — 22 przypadki: pending start, cichy
+   abort w `starting`, ignorowany późny start, odcinanie późnych wyników
+   dekodowania, stany abortu adaptera, higiena globali (reload chunka
+   nie rebindowa `_G`), domyślny powód abortu, zwolnienie uchwytu po
+   sukcesie dekodu/enkodu, ignorowany późny wynik enkodu po aborcie,
+   `playVariant` bez `done` i późny wynik po cancelu, powtarzane
+   stop-y = jeden efektywny finish, synchroniczna odpowiedź helpera bez
+   wiszącego uchwytu (start/stop/dekod/enkod), wywołania bez callbacku,
+   zdublowane zakończenie runu bezpieczne (dekod/enkod), wynik odsłuchu
+   bez `done` przy żywym tokenie.
+5. `tests/lua/test_ui_zz_branch_boundaries.lua`,
+   `tests/lua/test_ui_navigation_adapters.lua`,
+   `tests/lua/test_ui.lua` — podpięcia pod nową powierzchnię modułu
+   (pomocnicy scrolla przez `getUpvalue`, definicja `M.setStatus`).
+
+RED (lokalnie, przed implementacją): test higieny globali padał na
+starym kodzie (`setStatus: ponowne ladowanie nie moze rebindowac
+globalu`); test synchronicznej odpowiedzi helpera padał ze względu na
+wiszący `activeHandle` (`table ~= nil`). Uzupełniająco: defekt globali
+zdiagnozowany z feleru występującego TYLKO w pełnym zestawie („Escape
+przy aktywnym nagrywaniu" — zapis statusu szedł do obcej tabeli),
+warstwa po warstwie aż do porównania upvalue.
+
+Bramki: higiena 0, XML build+walidacja 0, Lua 82/82, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany (identyczny sha256 w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 82/82, linie 8830/8830 (100%), funkcje
+1056/1056 (100%), gałęzie 8972/8972 (100%), 35/35 plików kompletnych
+(pomiar `mp051d`, raport kompletny). Manifest odświeżony PRZED pomiarem
+(`vos_io.lua`; `ui.lua` i `vos_controller.lua` bez ruchu bajtów od
+poprzedniego odświeżenia).
+
+Lekcje (wpisują dyscyplinę na kolejne podpartie):
+1. Niezadeklarowana funkcja w module (`function nazwa()` bez `local`)
+   to global widziany przez WSZYSTKIE instancje modułu — reload chunka
+   podmienia `_G` i obca instancja przejmuje wewnętrzne wywołania;
+   objaw może występować tylko w pełnym zestawie, gdy inny plik robi
+   purge `package.loaded`. Każda nowa funkcja w module MUSI być polem
+   `M.` albo lokalem z forward-deklaracją.
+2. `local x = f(..., function() ... x ... end)` — callback NIE WIDZI
+   deklarowanego lokalu (zakres zaczyna się po instrukcji); poprawnie:
+   `local x` w osobnej linii, potem `x = f(...)`. Błąd dotyczył 7 miejsc.
+3. Gałąź `self.activeHandle == handle` przy synchronicznym zakończeniu
+   NIE daje odnogi false (callback działa w trakcie `run()`, `handle`
+   jest jeszcze nil → `nil == nil` daje true); odnoga false wymaga
+   zdublowanego/spóźnionego zakończenia. Semantykę testu pokrycia
+   ustala się empirycznie na zinstrumentowanym źródle, nie wnioskuje
+   arytmetycznie — mapowanie linii po edycjach zawodzi.
+4. Drugi powód guardu stanu przy przypisaniu `activeHandle`: samo
+   pokrycie gałęzi to za mało — bez guardu synchroniczny sukces
+   zostawiał zakończony uchwyt jako aktywny (abort kasowałby martwy
+   run; pcall łapał, ale stan był nieczysty).
+5. Skrypty pomocnicze czytają parametry ze stdin, nie z argv — podanie
+   komunikatu jako argumentu daje wiszące oczekiwanie na wejściu
+   (timeout). Sprawdzać interfejs przed wywołaniem.
+6. Przebieg pomiaru pokrycia wymaga kompletnego środowiska: PATH z
+   `lua5.1`+`luac5.1`, `LUA_BIN`, `PYTHONPATH` z `luaparser`, ścieżka
+   `node`; sandbox między turami kasuje `/tmp` (w tym binarki) —
+   odtwarzać przed każdym przebiegiem. Brak każdego z elementów daje
+   odmienną, mylącą odmowę startu.
+
+MP-05/1 zamknięte. Następny etap: MP-05/2 wg planu
+`docs/PLAN-FALE.md` — wymaga osobnego zatwierdzenia.

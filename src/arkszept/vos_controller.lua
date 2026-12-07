@@ -62,7 +62,7 @@ function M.new(dependencies)
   -- kończenia nagrania (finishRecording) — oba ustawiają preparing, a stos
   -- Escape w modelu traktuje je odmiennie (abort+status vs dokończenie).
   local controller = { recording = false, preparing = false, preview = nil,
-    processingFile = false }
+    processingFile = false, starting = false }
   local generation = 0
 
   local function buildPreview(decoded, mode, sourceName, token, done, diet)
@@ -124,8 +124,14 @@ function M.new(dependencies)
     local startError = nil
     self.recording = true
     self.recordingMode = options.mode or "solo"
+    -- MP-05/1: pending start (1:1 vosStarting) — widoczny dla modelu od
+    -- wywolania do potwierdzenia przez io; sygnaly PTT/blur/Escape/close
+    -- w tym oknie abortuja cicho zamiast domykac nagranie.
+    self.starting = true
     local session, err = audio:startRecording(audioOptions, function(_, callbackError)
-      if token ~= generation or not callbackError then return end
+      self.starting = false
+      if token ~= generation then return end
+      if not callbackError then return end
       startError = callbackError
       self.recording = false
       self.recordingMode = nil
@@ -136,6 +142,7 @@ function M.new(dependencies)
     if not session or startError then
       self.recording = false
       self.recordingMode = nil
+      self.starting = false
       return nil, startError or err
     end
     return session
@@ -143,6 +150,13 @@ function M.new(dependencies)
 
   function controller:finishRecording(reason, done)
     if not self.recording then return nil, failure("NOT_RECORDING", "Nagrywanie nie jest aktywne") end
+    if self.starting then
+      -- MP-05/1: norma finishVoice na vosStarting — cichy abort pending
+      -- startu (PTT release/blur/Escape/close), bez preview i bez
+      -- bledu NOT_RECORDING; spozniony sukces startu nie rodzi nagrania.
+      self:cancel()
+      return nil, failure("ABORTED", "przerwane")
+    end
     self.recording = false
     self.preparing = true
     self.processingFile = false
@@ -278,8 +292,15 @@ function M.new(dependencies)
 
   function controller:playVariant(codecId, done)
     if not self.preview then return nil, failure("NO_PREVIEW", "Brak podgladu VoS") end
+    local token = generation
     return audio:playVariant({ codecId = codecId, pcmPath = self.preview.pcmPath,
-      bitstreamPath = codecId == 6 and self.preview.dietPath or nil }, done)
+      bitstreamPath = codecId == 6 and self.preview.dietPath or nil },
+      function(data, err)
+        -- MP-05/1: spozniony wynik odsłuchu po cancelu nie wolno
+        -- wypuscic do UI (1:1 lateResultsFromPreviousGeneration=ignored).
+        if token ~= generation then return end
+        if done then done(data, err) end
+      end)
   end
 
   function controller:cancel()
@@ -289,6 +310,15 @@ function M.new(dependencies)
     self.preview = nil
     self.preparing = false
     self.processingFile = false
+    self.starting = false
+    -- MP-05/1: jeden abort obejmuje tez proces helpera (record start/
+    -- stop, dekodowanie, enkodowanie) — brak zombie i poznych wynikow.
+    -- audio nie moze byc nil (assert w konstruktorze); wyjatek braku
+    -- metody abort to galeaz false ponizej, bez niedosiegalnego
+    -- short-circuitu.
+    if type(audio.abort) == "function" then
+      pcall(function() audio:abort("cancel") end)
+    end
     return true
   end
 

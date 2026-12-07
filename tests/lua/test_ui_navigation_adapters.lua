@@ -279,25 +279,20 @@ local function t_contacts_and_history_adapter()
   ui.setHistoryAdapter({})
 end
 
-local function historyPaneModel()
-  assert(type(_G.scrollHistoryToTarget) == "function",
-    "fixture: produkt udostepnia cel przewijania")
-  local i = 1
-  while true do
-    local name, value = debug.getupvalue(_G.scrollHistoryToTarget, i)
+local function getUpvalue(fn, wanted)
+  for index = 1, 100 do
+    local name, value = debug.getupvalue(fn, index)
     if not name then break end
-    if name == "activeRootHtml" then
-      local j = 1
-      while true do
-        local nestedName, nestedValue = debug.getupvalue(value, j)
-        if not nestedName then break end
-        if nestedName == "historyPane" then return nestedValue end
-        j = j + 1
-      end
-    end
-    i = i + 1
+    if name == wanted then return value end
   end
-  error("fixture: brak modelu metryk historii")
+  error("fixture: brak upvalue " .. wanted)
+end
+
+local function historyPaneModel()
+  -- MP-05/1: scroll jest lokalny w module (nie global); model panelu
+  -- historii dostepny przez upvalue funkcji eksportowanych.
+  local scheduleInitialScroll = getUpvalue(ui.togglePopup, "scheduleInitialScroll")
+  return getUpvalue(getUpvalue(scheduleInitialScroll, "scrollHeight"), "historyPane")
 end
 
 local function t_no_contact_composer()

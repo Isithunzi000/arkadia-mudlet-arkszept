@@ -220,10 +220,12 @@ test("adaptery scrolla i budzet prob maja deterministyczne fallbacki", function(
   ui.markRead(c)
   eq(c.unseenCount, 0, "niepelny adapter nie blokuje markRead")
 
-  local applyScrollForActive = assert(_G.applyScrollForActive, "fixture: scroll aktywnego")
-  local scrollHistoryToTarget = assert(_G.scrollHistoryToTarget, "fixture: cel scrolla")
-  local activeRootHtml = getUpvalue(scrollHistoryToTarget, "activeRootHtml")
-  local pane = getUpvalue(activeRootHtml, "historyPane")
+  -- MP-05/1: funkcje scrolla sa lokalne w module (nie global); fixture
+  -- dochodzi do nich przez upvalue funkcji eksportowanych (1:1 z poprzednim
+  -- zachowaniem, bez globalnego _G).
+  local applyScrollForActive = getUpvalue(ui.closeSasView, "applyScrollForActive")
+  local scheduleForPane = getUpvalue(ui.togglePopup, "scheduleInitialScroll")
+  local pane = getUpvalue(getUpvalue(scheduleForPane, "scrollHeight"), "historyPane")
   local oldHeight, oldHtml, oldTop = pane.scrollHeight, pane.html, pane.scrollTop
   pane.scrollHeight, pane.html = nil, nil
   applyScrollForActive()
@@ -235,7 +237,7 @@ test("adaptery scrolla i budzet prob maja deterministyczne fallbacki", function(
   applyScrollForActive()
   eq(pane.scrollTop, 75, "wiadomosci przewijane na dol")
 
-  local scheduleInitialScroll = assert(_G.scheduleInitialScroll, "fixture: scheduler scrolla")
+  local scheduleInitialScroll = getUpvalue(ui.togglePopup, "scheduleInitialScroll")
   pane.scrollHeight = 0
   local scheduled, callback = 0, nil
   withGlobal("tempTimer", function(_, fn)

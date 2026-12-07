@@ -44,7 +44,11 @@ function M.new(dependencies)
     if path then os.remove(path) end
     return true
   end
-  local io = { state = "idle", session = nil, error = nil, recording = nil }
+  -- MP-05/1: epoch uniewaznia spoznione callbacki po io:abort (1:1
+  -- vosGeneration w normie); activeHandle to biezacy run helpera.
+  local epoch = 0
+  local io = { state = "idle", session = nil, error = nil, recording = nil,
+    activeHandle = nil }
 
   function io:startRecording(options, callback)
     options = type(options) == "table" and options or {}
@@ -74,9 +78,11 @@ function M.new(dependencies)
     -- synchronicznie (atomowy wynik jest juz gotowy).
     self.session = session
     self.recording = { session = session, mode = mode }
-    local handle, err = runtime:run(args, {
+    local handle, err
+    handle, err = runtime:run(args, {
       operation = "record.start", session = session, timeout = 8,
     }, function(result, callbackError)
+      if self.activeHandle == handle then self.activeHandle = nil end
       if self.session ~= session then return end
       if result and result.data then
         self.state = "recording"
@@ -96,6 +102,10 @@ function M.new(dependencies)
       self.error = err or failure("RECORD_START", "Nie udalo sie uruchomic nagrywania")
       return nil, self.error
     end
+    -- MP-05/1: runner moze odpowiedziec synchronicznie (cache, blyskawiczny
+    -- helper) — callback zdazy juz ustawic stan przed tym przypisaniem;
+    -- uchwyt zakonczonego runu nie moze zostac jako wiszacy activeHandle.
+    if self.state == "starting" then self.activeHandle = handle end
     return session
   end
 
@@ -105,11 +115,13 @@ function M.new(dependencies)
     end
     local session = self.session
     self.state = "stopping"
-    local handle, err = runtime:run({
+    local handle, err
+    handle, err = runtime:run({
       "record", "stop", "--session", session, "--dir", directory,
       "--reason", tostring(reason or "stop"),
     }, { operation = "record.stop", session = session, timeout = 8 },
     function(result, callbackError)
+      if self.activeHandle == handle then self.activeHandle = nil end
       if self.session ~= session then return end
       self.state = "idle"
       self.recording = nil
@@ -127,6 +139,36 @@ function M.new(dependencies)
       self.error = err or failure("RECORD_STOP", "Nie udalo sie zatrzymac nagrywania")
       return nil, self.error
     end
+    -- MP-05/1: porownaj startRecording — synchroniczne zakonczenie nie
+    -- zostawia zakonczonego uchwytu jako activeHandle.
+    if self.state == "stopping" then self.activeHandle = handle end
+    return true
+  end
+
+  -- MP-05/1: jeden publiczny abort cyklu nagrania (1:1 voiceAbort):
+  -- uniewaznia spoznione callbacki (epoch + martwa sesja), zabija biezacy
+  -- run helpera, a rejestrator nagrywajacy domyka przez record stop z
+  -- powodem aboru — wynik tego stopu jest ignorowany. Bez zabitych
+  -- procesow-zombie i bez poznych zmian stanu.
+  function io:abort(reason)
+    epoch = epoch + 1
+    local why = tostring(reason or "abort")
+    local handle = self.activeHandle
+    self.activeHandle = nil
+    local session = self.session
+    self.session = nil
+    self.recording = nil
+    if self.state == "recording" and session then
+      runtime:run({
+        "record", "stop", "--session", session, "--dir", directory,
+        "--reason", why,
+      }, { operation = "record.stop", session = session, timeout = 8 },
+      function() end)
+    elseif handle and type(handle.cancel) == "function" then
+      pcall(function() handle:cancel(why) end)
+    end
+    self.state = "idle"
+    self.error = nil
     return true
   end
 
@@ -139,12 +181,16 @@ function M.new(dependencies)
     end
     local session = nextSession()
     local output = directory .. "/" .. session .. "-decoded.wav"
+    local mark = epoch
     self.state, self.error = "processing", nil
-    local handle, err = runtime:run({
+    local handle, err
+    handle, err = runtime:run({
       "audio", "decode", "--input", tostring(path), "--output", output,
       "--sample-rate", "8000", "--channels", "1",
     }, { operation = "audio.decode", session = session, timeout = 30 },
     function(result, callbackError)
+      if mark ~= epoch then return end
+      if self.activeHandle == handle then self.activeHandle = nil end
       self.state = "idle"
       if result and result.data then
         if callback then callback(result.data, nil) end
@@ -158,6 +204,10 @@ function M.new(dependencies)
       self.error = err or failure("DECODE_FAILED", "Nie udalo sie zdekodowac audio")
       return nil, self.error
     end
+    -- MP-05/1: synchroniczne zakonczenie (wynik gotowy w run) ustawia
+    -- stan na idle jeszcze przed tym punktem — wtedy uchwyt jest juz
+    -- martwy i nie wolno go rejestrowac jako aktywny.
+    if self.state == "processing" then self.activeHandle = handle end
     return true
   end
 
@@ -184,10 +234,14 @@ function M.new(dependencies)
     end
     args[#args + 1] = "--input"; args[#args + 1] = tostring(options.input)
     args[#args + 1] = "--output"; args[#args + 1] = output
+    local mark = epoch
     self.state, self.error = "processing", nil
-    local handle, err = runtime:run(args, {
+    local handle, err
+    handle, err = runtime:run(args, {
       operation = "audio.encode", session = session, timeout = 30,
     }, function(result, callbackError)
+      if mark ~= epoch then return end
+      if self.activeHandle == handle then self.activeHandle = nil end
       self.state = "idle"
       if result and result.data then
         if callback then callback(result.data, nil) end
@@ -201,6 +255,9 @@ function M.new(dependencies)
       self.error = err or failure("ENCODE_FAILED", "Nie udalo sie zakodowac audio")
       return nil, self.error
     end
+    -- MP-05/1: porownaj decodeFile — guard przed wiszacym uchwytem
+    -- przy synchronicznej odpowiedzi runnera.
+    if self.state == "processing" then self.activeHandle = handle end
     return true
   end
 
@@ -248,7 +305,8 @@ function M.new(dependencies)
       end
       args[#args + 1] = "--input"; args[#args + 1] = bitstreamPath
       args[#args + 1] = "--output"; args[#args + 1] = output
-      local handle, err = runtime:run(args, {
+      local handle, err
+      handle, err = runtime:run(args, {
         operation = "audio.decode", session = session, timeout = 30,
       }, function(result, callbackError)
         if result and result.data then play(result.data.output) else
@@ -265,7 +323,8 @@ function M.new(dependencies)
     end
     args[#args + 1] = "--input"; args[#args + 1] = tostring(options.pcmPath)
     args[#args + 1] = "--output"; args[#args + 1] = output
-    local handle, err = runtime:run(args, {
+    local handle, err
+    handle, err = runtime:run(args, {
       operation = "audio.encode", session = session, timeout = 30,
     }, function(result, callbackError)
       if result and result.data then decode(result.data.output) else
@@ -360,7 +419,8 @@ function M.new(dependencies)
     end
     args[#args + 1] = "--input"; args[#args + 1] = input
     args[#args + 1] = "--output"; args[#args + 1] = output
-    local handle, err = runtime:run(args, {
+    local handle, err
+    handle, err = runtime:run(args, {
       operation = "audio.decode", session = session, timeout = 30,
     }, function(result, callbackError)
       remove(input); input = nil
