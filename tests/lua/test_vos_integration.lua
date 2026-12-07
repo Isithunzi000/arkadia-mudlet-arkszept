@@ -200,8 +200,11 @@ local function t_native_mic_preview_and_explicit_actions()
   host.repaint()
   assert(ui.viewState().vosRecording == true, "wskaznik nagrywania w viewState")
   local status = stub.echoesOf(WIN .. "/vos/status")
-  assert(status[#status] and string.find(status[#status], "Nagrywanie", 1, true),
-    "natywny wskaznik nagrywania")
+  -- MP-HOST-005: kropka + czas m:ss bez etykiety (norma: www recBar).
+  assert(status[#status] and string.match(status[#status], "^● %d+:%d%d$"),
+    "natywny wskaznik nagrywania: " .. tostring(status[#status]))
+  assert(not string.find(status[#status], "Nagrywanie", 1, true),
+    "wskaznik bez dodatkowej etykiety")
   assert(sendCalls == 0, "nagrywanie nie wysyla automatycznie")
 
   stopAndConfirmMic()

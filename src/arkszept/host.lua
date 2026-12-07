@@ -1185,15 +1185,19 @@ local function paintVos(x0, y, w, vs)
   local micW = w >= 300 and 94 or 78
   local audioW = w >= 300 and 90 or 72
   local x = x0 + 4
+  -- MP-HOST-006: etykieta PTT z aktualnego bindu (formatVoiceBind 1:1
+  -- z normy; "brak" przy braku zapisu), nie sztywne F5.
+  local voiceBindLabel = ui.formatVoiceBind(ui.loadVoiceBind())
   local mic = ensureLabel(zone, WIN .. "/comp/mic", x, y + 3, micW, 24,
     vs.vosRecording and "■ Stop"
-      or (ui.loadVoicePtt() and "PTT F5" or "🎙 Mikrofon"),
+      or (ui.loadVoicePtt() and ("PTT " .. voiceBindLabel) or "🎙 Mikrofon"),
     qssButton(vs.vosRecording and TOK.danger
       or (blocked and TOK.textDim or TOK.text), TOK.surface))
   setLabelToolTip(mic, blocked
     and ("Poczekaj " .. cooldown .. " s przed kolejną wiadomością głosową")
     or (ui.loadVoicePtt()
-      and "Mysz przełącza nagrywanie; F5 działa jako push-to-talk"
+      and ("Mysz przełącza nagrywanie; " .. voiceBindLabel
+        .. " działa jako push-to-talk")
       or "Rozpocznij lub zakończ nagrywanie mikrofonem"))
   setLabelClickCallback(mic, function()
     ui.vosToggleRecording()
@@ -1226,8 +1230,10 @@ local function paintVos(x0, y, w, vs)
   end
   local statusText = "VoS: podgląd przed wysyłką"
   if vs.vosRecording then
+    -- MP-HOST-005: kropka + czas m:ss bez dodatkowej etykiety (norma:
+    -- www panel recBar = rec-dot + rec-time; UI-D11: tempTimer 250 ms).
     local elapsed = math.max(0, os.time() - (vosRecordingSince or os.time()))
-    statusText = string.format("● Nagrywanie %d:%02d",
+    statusText = string.format("● %d:%02d",
       math.floor(elapsed / 60), elapsed % 60)
   elseif vs.vosPreparing then
     statusText = "Przygotowywanie podglądu…"

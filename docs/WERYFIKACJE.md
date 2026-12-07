@@ -8275,3 +8275,83 @@ Lekcje (wpisują dyscyplinę na kolejne podpartie):
 
 MP-05/1 zamknięte. Następny etap: MP-05/2 wg planu
 `docs/PLAN-FALE.md` — wymaga osobnego zatwierdzenia.
+
+### §173 — MP-05/2: wskaźnik nagrywania ●+czas i etykieta bindu PTT (2026-12-07)
+
+Zakres: MP-HOST-005 (natywny wskaźnik ma czerwoną kropkę i czas bez
+dodatkowej etykiety; UI-MUDLET.md#native-recording / UI-D11) i
+MP-HOST-006 (natywny przycisk PTT pokazuje aktualny bind, nie sztywne
+F5; UI-MUDLET.md#native-bind-label). Norma (www panel, pin 22035f5d):
+recBar = span.rec-dot + span.rec-time z tekstem "m:ss" (odliczanie
+co 500 ms), bez żadnej etykiety; bind przez formatVoiceBind(
+logic.getVoiceBind()) z "brak" przy braku zapisu (openSettings:
+"Aktualny: " + formatVoiceBind(...)).
+
+Zmiany:
+1. `src/arkszept/host.lua` — blok mikrofonu (paintVos): etykieta
+   `PTT F5` zastąpiona przez `"PTT " .. ui.formatVoiceBind(
+   ui.loadVoiceBind())`; tooltip "…F5 działa jako push-to-talk"
+   zastąpiony przez "...{bind} działa jako push-to-talk"; oba czytają
+   jeden lokal `voiceBindLabel` liczony przed ensureLabel.
+2. `src/arkszept/host.lua` — wskaźnik: `string.format("● Nagrywanie
+   %d:%02d", …)` zastąpione przez `string.format("● %d:%02d", …)`
+   (kropka + czas m:ss, bez etykiety; kolor TOK.danger = czerwona
+   kropka bez zmian, odświeżanie tempTimerem 250 ms z UI-D11 bez
+   zmian).
+3. `tests/lua/test_host_vos_bind.lua` (nowy) — 3 grupy: (a) MP-HOST-006
+   positive/negative: etykieta i tooltip z bieżącego bindu (CTRL+G, F5
+   tylko przy zapisanym F5, Digit5 → "PTT 5" bez podłańcucha F5,
+   nil → "PTT brak" jak w normie, tryb przełącznika bez zmian);
+   (b) MP-HOST-005 positive/native: status spoczynkowy, wzorzec
+   `^● %d+:%02d$`, brak słowa "Nagrywanie", tooltip = tekst wskaźnika,
+   brak duplikacji timera, odświeżenie przez runTimers zachowuje
+   format, powrót statusu po zakończeniu; (c) negatywna
+   strukturalna: źródło host.lua bez literalu "PTT F5", bez tooltipu
+   ze sztywnym F5 i bez "● Nagrywanie".
+4. `tests/lua/test_vos_integration.lua` — asercja wskaźnika
+   zaktualizowana ze starego kontraktu ("Nagrywanie" w tekście) na
+   normowy wzorzec `^● %d+:%d%d$` + negacja etykiety.
+5. `tests/test_lua_coverage_mp01.py` — pinezki inwariantów
+   strukturalnych host.lua przenumerowane o +6 linii (1229→1235,
+   1481→1487, 1749→1755, 1828→1834, 2140→2146, 2422-2424→2428-2430,
+   2436→2442) — przesunięcie wywołane wstawkami MP-05/2.
+6. `docs/PRODUKCJA-MP.json` — manifest: host.lua bytes 97669→98044,
+   sha256 odświeżone.
+
+RED (lokalnie, przed implementacją): nowy plik testowy padał na
+`PTT F5 ~= PTT CTRL+G` (etykieta) — dokładnie na naruszeniu
+MP-HOST-006; po poprawkach fixture (tekst labela przez echo →
+`stub.echoesOf`, repaint przed odczytem statusu spoczynkowego) oraz
+wzorca Lua (`%d+:%d%d`, nie składnia string.format `%02d` — wzorzec
+Lua nie zna `%02d`, błąd "invalid capture index"). Pełny zestaw w
+stanie RED: 80/3. Kaskada: stara asercja w test_vos_integration +
+globalny stan po failu zanieczyścił test_vos_send — oba zielone po
+aktualizacji asercji do kontraktu normowego.
+
+Bramki: higiena 0, XML build+walidacja 0, Lua 83/83, Node 74/74,
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany (identyczny sha256 w dwóch budowaniach).
+
+Pokrycie instrumentowane: Lua 83/83, linie 8831/8831 (100%), funkcje
+1056/1056 (100%), gałęzie 8972/8972 (100%), 35/35 plików kompletnych
+(pomiar mp052, rc=0, raport kompletny). Manifest odświeżony PRZED
+pomiarem (host.lua); nowy plik testowy nie wymaga wpisu (zakres
+manifestu to src/ + helper/ + scripts/).
+
+Lekcje:
+1. Stub widgetów zapisuje tekst labela przez echo do rejestru
+   `echoesOf(name)` — rekord byName nie niesie pola text. Odczyt
+   bieżącej treści = ostatni wpis echoes.
+2. Testy inwariantów strukturalnych pokrycia pina numery linii —
+   każda edycja przesuwająca kod w pliku wym remapowania pinezek
+   (ustalać nowe numery empirycznie z instrumentacji, nie arytmetycznie).
+3. Manifest PRODUKCJA-MP.json pinuje bytes+sha256 zakresu — po każdej
+   zmianie bajtów w src/ odświeżać PRZED pomiarem (Node mp00 pada inaczej).
+4. Wzorzec Lua ≠ string.format: `"%02d"` w string.match to błąd
+   "invalid capture index"; dwucyfrowe minuty to `%d%d`.
+5. Pomiar pokrycia w tle wymaga kompletnego PATH w tym samym
+   wywołaniu co nohup — świeży shell traci eksporty z poprzedniego
+   wywołania (odmowa "brak lua5.1 w PATH" bez startu).
+
+MP-05/2 zamknięte. Następny etap: MP-05/3 wg planu
+`docs/PLAN-FALE.md` — wymaga osobnego zatwierdzenia.
