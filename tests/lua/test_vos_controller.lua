@@ -31,8 +31,10 @@ local function fixture()
   f.files["/profil/vos/record.wav"] = wav.encode(speech(1000), 8000)
   f.files["/profil/vos/decoded.wav"] = wav.encode(speech(1000), 8000)
   f.io = { state = "idle" }
-  function f.io:startRecording(options)
+  function f.io:startRecording(options, callback)
     self.state = "recording"; self.recordingOptions = options
+    -- MP-05/1: adapter zawsze potwierdza start callbackiem (1:1 runtime)
+    if callback then callback({ data = { session = "rec-1" } }, nil) end
     return "rec-1"
   end
   function f.io:stopRecording(reason, callback)

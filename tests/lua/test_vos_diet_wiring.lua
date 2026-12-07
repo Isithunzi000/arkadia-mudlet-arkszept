@@ -29,8 +29,10 @@ end
 local function fixture()
   local f = { files = {}, calls = {} }
   f.io = { state = "idle" }
-  function f.io:startRecording(options)
+  function f.io:startRecording(options, callback)
     self.state = "recording"; self.recordingOptions = options
+    -- MP-05/1: adapter zawsze potwierdza start callbackiem (1:1 runtime)
+    if callback then callback({ data = { session = "rec-1" } }, nil) end
     return "rec-1"
   end
   function f.io:stopRecording(reason, callback)
