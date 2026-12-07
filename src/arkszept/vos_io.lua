@@ -122,7 +122,13 @@ function M.new(dependencies)
     }, { operation = "record.stop", session = session, timeout = 8 },
     function(result, callbackError)
       if self.activeHandle == handle then self.activeHandle = nil end
-      if self.session ~= session then return end
+      if self.session ~= session then
+        -- MP-05/3: pozny wynik stopu z nieaktywnej sesji — helper zdazył
+        -- utworzyć plik; RAM-only wymaga jego sprzątnięcia.
+        local lateOutput = result and result.data and result.data.output
+        if lateOutput then pcall(removeFile, lateOutput) end
+        return
+      end
       self.state = "idle"
       self.recording = nil
       self.session = nil
@@ -163,10 +169,20 @@ function M.new(dependencies)
         "record", "stop", "--session", session, "--dir", directory,
         "--reason", why,
       }, { operation = "record.stop", session = session, timeout = 8 },
-      function() end)
+      function(result)
+        -- MP-05/3: wynik aboru jest ignorowany przez model, ale plik
+        -- helpera ma zniknąć razem z cyklem (RAM-only).
+        local stopOutput = result and result.data and result.data.output
+        if stopOutput then pcall(removeFile, stopOutput) end
+      end)
     elseif handle and type(handle.cancel) == "function" then
       pcall(function() handle:cancel(why) end)
     end
+    -- MP-05/3: odsłuch podglądu w toku — run helpera zabity powyżej, a jego
+    -- pliki pośrednie sprząta zarejestrowany sweep (RAM-only).
+    local sweep = self.playVariantSweep
+    self.playVariantSweep = nil
+    if sweep then pcall(sweep) end
     self.state = "idle"
     self.error = nil
     return true
@@ -189,7 +205,12 @@ function M.new(dependencies)
       "--sample-rate", "8000", "--channels", "1",
     }, { operation = "audio.decode", session = session, timeout = 30 },
     function(result, callbackError)
-      if mark ~= epoch then return end
+      if mark ~= epoch then
+        -- MP-05/3: pozny wynik dekodu po aborcie — plik helpera sprzątany.
+        local lateOutput = result and result.data and result.data.output
+        if lateOutput then pcall(removeFile, lateOutput) end
+        return
+      end
       if self.activeHandle == handle then self.activeHandle = nil end
       self.state = "idle"
       if result and result.data then
@@ -240,7 +261,12 @@ function M.new(dependencies)
     handle, err = runtime:run(args, {
       operation = "audio.encode", session = session, timeout = 30,
     }, function(result, callbackError)
-      if mark ~= epoch then return end
+      if mark ~= epoch then
+        -- MP-05/3: pozny wynik enkodu po aborcie — plik helpera sprzątany.
+        local lateOutput = result and result.data and result.data.output
+        if lateOutput then pcall(removeFile, lateOutput) end
+        return
+      end
       if self.activeHandle == handle then self.activeHandle = nil end
       self.state = "idle"
       if result and result.data then
@@ -275,58 +301,91 @@ function M.new(dependencies)
     end
     self.state, self.error = "processing", nil
     local session = nextSession()
+    local mark = epoch
     local finished = false
+    -- MP-05/3: pośrednie ścieżki odsłuchu (bitstream roboczy + wav dekodera)
+    -- są deterministyczne; usunięcie nieistniejącego pliku to no-op, więc
+    -- sprzątanie nie potrzebuje rejestru — finish usuwa obie po zakończeniu,
+    -- a abort przez playVariantSweep (1:1 RAM-only z normy).
+    local bitstreamWork = directory .. "/" .. session .. "-" .. codec.name
+      .. "." .. codec.extension
+    local previewWork = directory .. "/" .. session .. "-" .. codec.name
+      .. "-preview.wav"
+    local function sweepIntermediates()
+      pcall(removeFile, bitstreamWork)
+      pcall(removeFile, previewWork)
+    end
     local function finish(data, err)
       if finished then return end
       finished = true
+      self.playVariantSweep = nil
       self.state = "idle"
       if err then self.error = err end
+      sweepIntermediates()
       if callback then callback(data, err) end
     end
+    self.playVariantSweep = sweepIntermediates
     local function play(wavPath)
-      local handle, runErr = runtime:run({
+      local handle, runErr
+      handle, runErr = runtime:run({
         "audio", "play", "--session", session .. "-play", "--input", wavPath,
         "--dir", directory,
       }, { operation = "audio.play", session = session .. "-play", timeout = 40 },
       function(result, err)
+        if self.activeHandle == handle then self.activeHandle = nil end
+        -- MP-05/3: wynik po aborcie nie wznawia pipeline ani nie dublije
+        -- powiadomienia (1:1 z uniewaznieniem sesji w normie).
+        if mark ~= epoch then return end
         if result and result.data then finish(result.data, nil) else
           finish(nil, err or failure("PLAYBACK_FAILED", "Blad odtwarzania podgladu"))
         end
       end)
       if not handle then
         finish(nil, runErr or failure("PLAYBACK_FAILED", "Blad odtwarzania podgladu"))
+      elseif self.state == "processing" then
+        -- MP-05/3: rejestracja jak w pozostałych operacjach — abort musi
+        -- zabić także odtwarzanie; guard przed synchronicznym zakończeniem.
+        self.activeHandle = handle
       end
     end
     local function decode(bitstreamPath)
-      local output = directory .. "/" .. session .. "-" .. codec.name .. "-preview.wav"
       local args = { "audio", "decode", "--codec", codec.name }
       if codec.container then
         args[#args + 1] = "--container"; args[#args + 1] = codec.container
       end
       args[#args + 1] = "--input"; args[#args + 1] = bitstreamPath
-      args[#args + 1] = "--output"; args[#args + 1] = output
+      args[#args + 1] = "--output"; args[#args + 1] = previewWork
       local handle, err
       handle, err = runtime:run(args, {
         operation = "audio.decode", session = session, timeout = 30,
       }, function(result, callbackError)
+        if self.activeHandle == handle then self.activeHandle = nil end
+        -- MP-05/3: wynik po aborcie nie odpala zombi-odtwarzania.
+        if mark ~= epoch then return end
         if result and result.data then play(result.data.output) else
           finish(nil, callbackError or failure("DECODE_FAILED", "Blad dekodowania podgladu"))
         end
       end)
-      if not handle then finish(nil, err or failure("DECODE_FAILED", "Blad dekodowania podgladu")) end
+      if not handle then
+        finish(nil, err or failure("DECODE_FAILED", "Blad dekodowania podgladu"))
+      elseif self.state == "processing" then
+        self.activeHandle = handle
+      end
     end
     if options.bitstreamPath then decode(options.bitstreamPath); return true end
-    local output = directory .. "/" .. session .. "-" .. codec.name .. "." .. codec.extension
     local args = { "audio", "encode", "--codec", codec.name }
     if codec.container then
       args[#args + 1] = "--container"; args[#args + 1] = codec.container
     end
     args[#args + 1] = "--input"; args[#args + 1] = tostring(options.pcmPath)
-    args[#args + 1] = "--output"; args[#args + 1] = output
+    args[#args + 1] = "--output"; args[#args + 1] = bitstreamWork
     local handle, err
     handle, err = runtime:run(args, {
       operation = "audio.encode", session = session, timeout = 30,
     }, function(result, callbackError)
+      if self.activeHandle == handle then self.activeHandle = nil end
+      -- MP-05/3: wynik po aborcie nie odpala zombi-dekodu.
+      if mark ~= epoch then return end
       if result and result.data then decode(result.data.output) else
         finish(nil, callbackError or failure("ENCODE_FAILED", "Blad kodowania podgladu"))
       end
@@ -334,6 +393,8 @@ function M.new(dependencies)
     if not handle then
       finish(nil, err or failure("ENCODE_FAILED", "Blad kodowania podgladu"))
       return nil, self.error
+    elseif self.state == "processing" then
+      self.activeHandle = handle
     end
     return true
   end

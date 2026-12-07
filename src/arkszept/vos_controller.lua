@@ -58,12 +58,34 @@ function M.new(dependencies)
   local audio = assert(deps.io, "io wymagane")
   local directory = deps.directory or "."
   local nextPath = deps.nextPath or defaultNextPath(directory)
+  -- MP-05/3: RAM-only — pliki robocze cyklu (output helpera po odczycie,
+  -- pcm podglądu, kandydat diety, bity wariantów) istnieją tylko w trakcie
+  -- cyklu. Norma www trzyma media wyłącznie w pamięci (vosPreview = {pcm,
+  -- diet, ...}); port na helperze z plikami osiąga ten sam efekt: cancel()
+  -- sprząta wszystko naraz (1:1 porzucenia vosPreview w normie).
+  local removeFile = deps.removeFile or function(path)
+    if path then os.remove(path) end
+    return true
+  end
   -- MP-04/3: processingFile rozróżnia dekodowanie pliku (processFile) od
   -- kończenia nagrania (finishRecording) — oba ustawiają preparing, a stos
   -- Escape w modelu traktuje je odmiennie (abort+status vs dokończenie).
   local controller = { recording = false, preparing = false, preview = nil,
     processingFile = false, starting = false }
   local generation = 0
+  -- MP-05/3: rejestr plików roboczych bieżącego cyklu; dedykowane ścieżki
+  -- (późny wynik enkodu) sprzątają się w miejscu powstania.
+  local tracked = {}
+  local function track(path)
+    if type(path) == "string" then tracked[#tracked + 1] = path end
+  end
+  local function discardTracked()
+    for i = #tracked, 1, -1 do
+      local path = tracked[i]
+      tracked[i] = nil
+      pcall(removeFile, path)
+    end
+  end
 
   local function buildPreview(decoded, mode, sourceName, token, done, diet)
     if token ~= generation then return end
@@ -79,6 +101,7 @@ function M.new(dependencies)
         diet and diet.capMs or nil)
       local pcmPath = nextPath()
       wav.write(pcmPath, capped.pcm, decoded.sampleRate, deps.wavOptions)
+      track(pcmPath)
       return {
         pcm = capped.pcm, durationMs = math.min(
           math.floor(#capped.pcm / decoded.sampleRate * 1000 + 0.5), capMs),
@@ -100,8 +123,17 @@ function M.new(dependencies)
     if diet then encOptions.bitrateBps = diet.bitrateBps end
     local started = audio:encode(encOptions,
       function(data)
-        if token ~= generation then return end
-        if data and data.output then preview.dietPath = data.output end
+        if token ~= generation then
+          -- MP-05/3: spóźniony wynik enkodu z poprzedniej generacji —
+          -- helper zdążył utworzyć plik; RAM-only wymaga jego sprzątnięcia.
+          local lateOutput = data and data.output
+          if lateOutput then pcall(removeFile, lateOutput) end
+          return
+        end
+        if data and data.output then
+          preview.dietPath = data.output
+          track(data.output)
+        end
         done(preview, nil)
       end)
     if not started and token == generation then done(preview, nil) end
@@ -174,7 +206,11 @@ function M.new(dependencies)
     local started, err = audio:stopRecording(reason, function(data, stopErr)
       if token ~= generation then return end
       if stopErr then finish(nil, stopErr); return end
-      local ok, decoded = pcall(wav.read, data.output, deps.wavOptions)
+      local output = data and data.output or nil
+      local ok, decoded = pcall(wav.read, output, deps.wavOptions)
+      -- MP-05/3: output helpera jest konsumowany przez podgląd — po odczycie
+      -- (udanym lub nie) plik znika (RAM-only).
+      pcall(removeFile, output)
       if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
       buildPreview(decoded, mode, nil, token, finish, self.dietPlan)
     end)
@@ -204,7 +240,11 @@ function M.new(dependencies)
     local started, err = audio:decodeFile(path, function(data, decodeErr)
       if token ~= generation then return end
       if decodeErr then finish(nil, decodeErr); return end
-      local ok, decoded = pcall(wav.read, data.output, deps.wavOptions)
+      local output = data and data.output or nil
+      local ok, decoded = pcall(wav.read, output, deps.wavOptions)
+      -- MP-05/3: tak jak w finishRecording — output helpera konsumuje
+      -- podgląd i nie przetrwa cyklu (RAM-only).
+      pcall(removeFile, output)
       if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
       buildPreview(decoded, mode == "multi" and "multi" or "solo",
         "z pliku: " .. name, token, finish, self.dietPlan)
@@ -282,6 +322,9 @@ function M.new(dependencies)
         if token ~= generation then return end
         if encodeErr then finish(nil, encodeErr); return end
         bits[variant.codecId] = data
+        -- MP-05/3: bity wariantu są czytane do pamięci przy wysyłce;
+        -- plik roboczy sprząta cancel() razem z resztą cyklu (RAM-only).
+        if data and data.output then track(data.output) end
         advance()
       end)
       if not started and not called then finish(nil, err) end
@@ -311,6 +354,9 @@ function M.new(dependencies)
     self.preparing = false
     self.processingFile = false
     self.starting = false
+    -- MP-05/3: porzucenie podglądu (1:1 vosPreview=nil w normie) sprząta
+    -- wszystkie pliki robocze cyklu — po cancelu zostaje zero plików.
+    discardTracked()
     -- MP-05/1: jeden abort obejmuje tez proces helpera (record start/
     -- stop, dekodowanie, enkodowanie) — brak zombie i poznych wynikow.
     -- audio nie moze byc nil (assert w konstruktorze); wyjatek braku

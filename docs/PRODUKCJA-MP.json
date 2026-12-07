@@ -1653,7 +1653,7 @@
       "sha256": "caf329e35a166f75e097911e0ac292b2eff4c0792752842ec28e31345f4f6804"
     },
     {
-      "bytes": 14562,
+      "bytes": 16628,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1665,10 +1665,10 @@
       "path": "src/arkszept/vos_controller.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "7eb81b6116792b6616d64f1a8f7d4629af03f3732c5696080ab3ec49c9dc43a4"
+      "sha256": "88680efa6ad4529d7c5178ea0fa13b3672d0571f1870670da955376cf541edc5"
     },
     {
-      "bytes": 18410,
+      "bytes": 21305,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1680,7 +1680,7 @@
       "path": "src/arkszept/vos_io.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "566b8c4d96a6feb60ce62f7bc0aa288e30fdbb210446a5e692fb9e695a70bbd8"
+      "sha256": "025d2b8658a0d539afa94e3026b3aa8b3745ceda84f20a74d5a336be52c70610"
     },
     {
       "bytes": 3278,

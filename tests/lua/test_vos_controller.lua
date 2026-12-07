@@ -151,6 +151,34 @@ test("wysylka koduje najwyzej dwa warianty szeregowo i uzywa gotowego diet", fun
   eq(ok, nil); eq(err.code, "TOO_MANY_VARIANTS")
 end)
 
+test("finishRecording i processFile zniesie wynik bez danych", function()
+  local f = fixture(); local got = {}
+  f.files["/profil/vos/record.wav"] = wav.encode(speech(500), 8000)
+  f.io.stopRecording = function(_, reason, callback) callback(nil, nil); return true end
+  f.controller:startRecording({ mode = "solo" })
+  eq(f.controller:finishRecording("stop", function(p, e) got.p, got.e = p, e end), true)
+  eq(got.e and got.e.code, "PCM_FAILED", "pusty wynik stopu = czysty blad PCM")
+  f.io.decodeFile = function(_, path, callback) callback(nil, nil); return true end
+  eq(f.controller:processFile("a.wav", "solo", function(p, e) got.p2, got.e2 = p, e end), true)
+  eq(got.e2 and got.e2.code, "PCM_FAILED", "pusty wynik dekodu = czysty blad PCM")
+end)
+
+test("encodeVariants znie puste i nietypowe wyniki helpera", function()
+  local f = fixture()
+  f.controller.preview = { pcmPath = "/profil/vos/p.wav", caption = "" }
+  local got = {}; local cb
+  f.io.encode = function(_, options, callback) cb = callback; return true end
+  eq(f.controller:encodeVariants({ { codecId = 0 } }, function(bits, err)
+    got.bits, got.err = bits, err
+  end), true)
+  cb(nil, nil)                -- pusty wynik: bity bez outputu
+  eq(got.err, nil); assert(got.bits); eq(got.bits[0], nil)
+  cb({ output = 42 }, nil)    -- nietypowy output trafia do bajtow, nie rejestru
+  eq(got.bits[0].output, 42)
+  cb({}, nil)                 -- wynik bez outputu
+  eq(next(got.bits[0]) ~= nil, false)
+end)
+
 test("anulowanie uniewaznia pozny decode i pozne kodowanie wysylki", function()
   local f = fixture()
   f.files["/profil/vos/decoded.wav"] = wav.encode(speech(1000), 8000)
@@ -309,6 +337,18 @@ test("kandydat Opus obsluguje odmowe startu pusty wynik i pozny callback", funct
 
   f = fixture(); got = { calls = 0 }; local late
   f.io.encode = function(_, options, callback) late = callback; return true end
+  -- MP-05/3: RAM-only — spóźniony wynik ze starej generacji sprząta plik
+  -- helpera; model nadal nie dostaje callbacku done ani podgladu.
+  local removedLate = nil
+  f.controller = controllerModule.new({
+    io = f.io, directory = "/profil/vos",
+    nextPath = function() return "/profil/vos/late-pcm.wav" end,
+    removeFile = function(path) removedLate = path; return true end,
+    wavOptions = {
+      readFile = function(path) return f.files[path] end,
+      writeFile = function(path, data) f.files[path] = data end,
+    },
+  })
   f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end)
   assert(f.controller:cancel())
   local outputReads = 0
@@ -317,7 +357,11 @@ test("kandydat Opus obsluguje odmowe startu pusty wynik i pozny callback", funct
     return "/profil/vos/late.diet"
   end })
   late(lateData, nil)
-  eq(got.calls, 0); eq(outputReads, 0); eq(f.controller.preview, nil)
+  eq(got.calls, 0); eq(outputReads, 1)
+  eq(removedLate, "/profil/vos/late.diet", "spozniony plik helpera sprzatany")
+  late(nil, nil)              -- pusty spozniony wynik
+  late({}, nil)               -- spozniony wynik bez outputu
+  eq(got.calls, 0); eq(f.controller.preview, nil)
 end)
 
 test("startRecording odrzuca kazdy stan zajety i stosuje domyslne opcje", function()

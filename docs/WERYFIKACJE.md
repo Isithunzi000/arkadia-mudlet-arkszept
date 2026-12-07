@@ -8355,3 +8355,65 @@ Lekcje:
 
 MP-05/2 zamknięte. Następny etap: MP-05/3 wg planu
 `docs/PLAN-FALE.md` — wymaga osobnego zatwierdzenia.
+
+### §174 — MP-05/3: RAM-only sprzątanie plików roboczych cyklu nagrania i odsłuchu (2026-12-08)
+
+Zakres: parytet czystości cyklu mediów z normą (www trzyma vosPreview
+wyłącznie w pamięci; port na helperze plikowym ma zostawiać zero plików
+roboczych po każdym cyklu: nagranie, podgląd, enkodowanie wariantów,
+odsłuch, późne wyniki helpera po anulowaniu). Wymagania z
+docs/WYMAGANIA-MP.json pozostają otwarte do MP-08 (celowy stan planu).
+
+Zmiany:
+1. `src/arkszept/vos_controller.lua` — zależność removeFile (domyślnie
+   os.remove), rejestr tracked + discardTracked w cancel (1:1 z
+   vosPreview=nil w normie), ścieżka pojedynczego odczytu
+   `result and result.data and result.data.output` w gałęziach późnych
+   wyników, sprzątanie pliku nagrania po odczycie PCM, rejestracja
+   wyjść wariantów przy dojrzewaniu encodeVariants.
+2. `src/arkszept/vos_io.lua` — sprzątanie późnych plików helpera w
+   gałęziach drop warstwy io (stopRecording, decodeFile, encode), sweep
+   pośrednich ścieżek odsłuchu przez playVariantSweep wywoływany z
+   abort, deterministyczne ścieżki pośrednie (bitstream roboczy + wav
+   dekodera) usuwane bezwarunkowo po zakończeniu, guard `mark ~= epoch`
+   w callbackach trzech etapów playVariant — późny wynik po aborcie nie
+   wznawia pipeline (zombi-dekod/odtwarzanie) ani nie dublije
+   powiadomienia UI.
+3. Testy: test_vos_ramonly rozbudowane do 16 grup (m.in. późny enkod
+   po aborcie nie odpala dekodu, późny sukces dekodu nie odpala
+   odtwarzania, licznik powiadomień UI po aborcie, odsłuch w pełni
+   synchroniczny), test_vos_controller (gałęzie pustych/nietypowych
+   wyników helpera przez fałszywą warstwę io), test_vos_integration
+   (materializacja świeżych plików helpera przed każdym stop/dekod).
+
+Dowód RED lokalny (przed implementacją guarda): 83/84, pierwsza nowa
+asercja pada — "UI nie dostaje ponownego powiadomienia po aborcie:
+1 ~= 0" (przy okazji wykazane relaunche zombi-pipeline dla późnego
+sukcesu enkodu/dekodu po aborcie).
+
+Bramki: higiena 0, XML build+walidacja 0, Lua 84/84 (RAMONLY 16
+grup), Node 74/74, Python 90 OK (1 istniejące pominięcie), metadane 0
+(1.3.1 spójne), pakiet zdeterminizowany (identyczny sha256 w dwóch
+budowaniach). Manifest odświeżony PRZED pomiarem (vos_io.lua).
+
+Pokrycie instrumentowane: Lua 84/84, linie 8886/8886 (100%), funkcje
+1060/1060 (100%), gałęzie 9040/9040 (100%), 35/35 plików kompletnych
+(pomiar mp053c, rc=0, walidacja zestawu ok: 262 fixture'y, 3 pliki
+trafień).
+
+Lekcje:
+1. Późny wynik sukcesu po aborcie w callbacku etapu playVariant
+   relaunchował kolejny etap (nowy run helpera + nowe pliki pośrednie
+   po sweep) — guard epoki w callbacku, nie tylko anulowanie uchwytu.
+2. Warstwa io z epoch/swallow mapuje `{}` na błąd operacji przed
+   kontrolerem; gałęzie `data=nil` po stronie kontrolera pokrywać
+   fałszywą warstwą io w teście jednostkowym.
+3. Wzorzec pojedynczego odczytu pola `output` — testy liczą odczyty
+   przez metatablicę __index; warunki w stylu `a and a.b and a.b.c`
+   używać raz, wynik zapamiętać.
+4. Środowisko /tmp nie jest trwałe między sesjami — po przerwie
+   odtwarzać dowiązania lua5.1/luac5.1 przed bramkami (błąd "not
+   found", nie wpływ na repo).
+
+MP-05/3 zamknięte. Następny etap: MP-05/4 wg planu
+`docs/PLAN-FALE.md` — wymaga osobnego zatwierdzenia.

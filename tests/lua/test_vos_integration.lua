@@ -28,7 +28,15 @@ package.preload["arkszept.audio.runtime"] = function()
       local call = { args = args, options = runOptions, callback = callback,
         runtime = self }
       audioFake.calls[#audioFake.calls + 1] = call
-      return { call = call }
+      -- MP-05/3: uchwyt z cancel — adapter moze zabic biezacy run helpera
+      -- (np. abort w trakcie odsłuchu); zapisujemy wywolania do asercji.
+      local handle = { call = call, cancelled = false, cancelReason = nil }
+      function handle:cancel(reason)
+        self.cancelled = true
+        self.cancelReason = reason
+      end
+      call.handle = handle
+      return handle
     end
     function runtime:stopAll(reason)
       audioFake.stops[#audioFake.stops + 1] = reason
@@ -269,6 +277,9 @@ local function t_file_dialog_drop_and_cooldown()
   stub.emitEvent("sysDropEvent", "sysDropEvent", input, "audio", 1, 2, "main")
   assert(#audioFake.calls == before + 1 and lastCall().args[2] == "decode",
     "sysDropEvent uzywa tego samego pipeline")
+  -- MP-05/3: output dekodu jest konsumowany przez cykl (RAM-only), wiec
+  -- helper drugiego przebiegu materializuje swiecy plik wyjsciowy.
+  makeVoiceWav(input)
   complete(lastCall(), { output = input })
   settlePreviewEncode()
   assert(wiring.vosController.preview ~= nil)
@@ -308,6 +319,9 @@ local function t_ptt_focus_and_teardown()
   assert(#audioFake.calls == before + 1, "powtorzony keydown jest ignorowany")
   assert(ui.vosPttUp("F5"), "keyup konczy wlasciwy PTT")
   assert(lastCall().args[2] == "stop")
+  -- MP-05/3: output stopu materializuje helper cyklu (RAM-only nie zostawia
+  -- plikow z poprzednich cykli do ponownego uzycia).
+  makeVoiceWav(VOS_DIR .. "/recorded.wav")
   complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
   settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
@@ -319,6 +333,7 @@ local function t_ptt_focus_and_teardown()
   assert(lastCall().args[2] == "stop"
     and argValue(lastCall().args, "--reason") == "blur",
     "utrata fokusu zatrzymuje nagrywanie z powodem blur")
+  makeVoiceWav(VOS_DIR .. "/recorded.wav")
   complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
   settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
@@ -329,6 +344,7 @@ local function t_ptt_focus_and_teardown()
   assert(lastCall().args[2] == "stop"
     and argValue(lastCall().args, "--reason") == "blur",
     "utrata fokusu aplikacji zatrzymuje nagrywanie z powodem blur")
+  makeVoiceWav(VOS_DIR .. "/recorded.wav")
   complete(lastCall(), { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
   settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
@@ -363,6 +379,8 @@ local function t_reload_exit_uninstall_invalidate_late_results()
   assert(exitController.recording == false and exitController.preparing == false,
     "exit czysci stan kontrolera")
   complete(lateStop, { output = VOS_DIR .. "/recorded.wav", samples = 24000 })
+  -- MP-05/3: pozny wynik stopu po aborcie jest uniewazniony; gdyby helper
+  -- zdazyl utworzyc plik, warstwa io sprzata go sama.
   settlePreviewEncode()
   assert(exitController.preview == nil and ui.viewState().vosPreview == nil,
     "pozny WAV po exit nie odtwarza podgladu")
@@ -406,6 +424,66 @@ local function t_received_voice_replay_and_ram_lifecycle()
   savePrefs("arkszept.voice_autoplay", nil)
 end
 
+-- --- MP-05/3: RAM-only — pliki robocze cyklu nie przetrwają zakończenia ---
+local function fileExists(path)
+  local f = io.open(path, "rb")
+  if f then f:close() return true end
+  return false
+end
+
+local function t_ramonly_temp_files_discarded()
+  openConversation()
+  savePrefs("arkszept.voice_ptt", false)
+
+  -- cykl 1: nagranie -> stop -> podglad -> odsłuch -> anuluj
+  startAndConfirmMic()
+  local recorded = VOS_DIR .. "/recorded.wav"
+  stopAndConfirmMic()
+  local preview = wiring.vosController.preview
+  assert(preview and preview.pcmPath and preview.dietPath,
+    "podglad z plikami pcm i diet")
+  assert(not fileExists(recorded),
+    "output nagrania usuniety po zbudowaniu podgladu (RAM-only)")
+  assert(fileExists(preview.pcmPath) and fileExists(preview.dietPath),
+    "pliki podgladu istnieja w trakcie zycia podgladu")
+
+  local beforePlay = #audioFake.calls
+  assert(stub.click(WIN .. "/vos/play"), "klik odsluchu")
+  assert(#audioFake.calls == beforePlay + 1, "odsłuch dekoduje wariant")
+  complete(lastCall(), { output = VOS_DIR .. "/preview-play.wav" })
+  assert(lastCall().args[2] == "play", "odsłuch odtwarza zdekodowany WAV")
+  complete(lastCall(), { finished = true })
+  assert(not fileExists(VOS_DIR .. "/preview-play.wav"),
+    "zdekodowany plik odsłuchu usuniety po zakończeniu (RAM-only)")
+
+  assert(stub.click(WIN .. "/vos/cancel"), "anulowanie podgladu")
+  assert(not fileExists(preview.pcmPath),
+    "pcm podgladu usuniety po anulowaniu (RAM-only)")
+  assert(not fileExists(preview.dietPath),
+    "diet podgladu usuniety po anulowaniu (RAM-only)")
+
+  -- cykl 2: abort w trakcie odsłuchu zabija run helpera
+  startAndConfirmMic()
+  stopAndConfirmMic()
+  local preview2 = wiring.vosController.preview
+  assert(preview2 and preview2.dietPath, "drugi podglad z diet")
+  beforePlay = #audioFake.calls
+  assert(stub.click(WIN .. "/vos/play"), "klik odsluchu (cykl 2)")
+  assert(#audioFake.calls == beforePlay + 1, "dekodowanie wariantu (cykl 2)")
+  local playDecode = lastCall()
+  complete(playDecode, { output = VOS_DIR .. "/preview-play2.wav" })
+  local playRun = lastCall()
+  assert(playRun.args[2] == "play", "odtwarzanie (cykl 2)")
+  assert(stub.click(WIN .. "/vos/cancel"), "anulowanie w trakcie odsłuchu")
+  assert(playRun.handle.cancelled,
+    "abort w trakcie odsłuchu zabija run helpera (brak zombie)")
+  assert(not fileExists(preview2.pcmPath)
+    and not fileExists(preview2.dietPath),
+    "pliki cyklu 2 usuniete po anulowaniu (RAM-only)")
+  assert(not fileExists(VOS_DIR .. "/preview-play2.wav"),
+    "zdekodowany plik odsłuchu usuniety po aborcie (RAM-only)")
+end
+
 return function()
   t_wiring_directory_and_binary_read()
   t_native_mic_preview_and_explicit_actions()
@@ -413,5 +491,6 @@ return function()
   t_ptt_focus_and_teardown()
   t_reload_exit_uninstall_invalidate_late_results()
   t_received_voice_replay_and_ram_lifecycle()
-  print("VOS INTEGRATION OK: 6 grup")
+  t_ramonly_temp_files_discarded()
+  print("VOS INTEGRATION OK: 7 grup")
 end
