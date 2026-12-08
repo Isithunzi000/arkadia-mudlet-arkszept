@@ -2431,6 +2431,16 @@ local function vosEntryError()
   return nil
 end
 
+-- MP-05/4: kanoniczny tooltip blokady czasowej 1:1 z normy (cdTxt
+-- w norm-panel.js): sekundy zaokrąglone w górę, format m:ss.
+function M.vosCooldownTip(leftMs)
+  local ms = tonumber(leftMs) or 0
+  if ms < 0 then ms = 0 end
+  local sec = math.ceil(ms / 1000)
+  return UI_TEXTS.VOS_COOLDOWN_PREFIX .. " "
+    .. math.floor(sec / 60) .. ":" .. string.format("%02d", sec % 60)
+end
+
 function M.setVosController(controller)
   vosController = controller
   vosRecording = false

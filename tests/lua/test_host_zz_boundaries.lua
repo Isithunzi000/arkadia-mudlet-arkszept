@@ -94,6 +94,12 @@ local function newUi()
     return true
   end
   function u.viewState() return u.view end
+  -- MP-05/4: tooltip cooldownu pochodzi z modelu UI (kanoniczny tekst
+  -- normy); fixture zwraca rozpoznawalny wzorzec z surowymi milisekundami.
+  function u.vosCooldownTip(leftMs)
+    u.calls[#u.calls + 1] = { name = "vosCooldownTip", args = { leftMs } }
+    return "CDTIP:" .. tostring(leftMs)
+  end
   function u.renderShield(c) return c.shieldIcon or "lock-open", c.shieldTip or "tarcza" end
   function u.renderBanner(c) return c.banner end
   function u.contactPreview(c) return c.preview or "" end
@@ -1715,6 +1721,25 @@ test("VoS domyka waski uklad, puste wyniki i bezczynny timer", function()
     host.repaint()
     stub.runTimers()
     yes(#stub.state().widgets.timers > 0, "sam cooldown podtrzymuje odswiezanie")
+  end)
+end)
+
+test("tooltip cooldownu mic i pliku uzywa kanonicznego tekstu z modelu UI", function()
+  isolated(function()
+    local host, u = openedHost({})
+    local c = { name = "Alfa", history = {}, machine = {} }
+    u.activeContact, u.contacts = c, { c }
+    u.view.vosCooldownLeft = 65000
+    host.repaint()
+    local tooltips = stub.state().widgets.tooltips
+    eq(tooltips["arkszeptPanel/comp/mic"], "CDTIP:65000",
+      "tooltip mic z modelu UI i surowymi milisekundami")
+    eq(tooltips["arkszeptPanel/comp/audio"], "CDTIP:65000",
+      "tooltip pliku z modelu UI i surowymi milisekundami")
+    u.view.vosCooldownLeft = 0
+    host.repaint()
+    eq(called(u, "vosCooldownTip")[1].args[1], 65000,
+      "model dostaje surowe milisekundy")
   end)
 end)
 

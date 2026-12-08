@@ -2042,19 +2042,62 @@ test("cooldowny i etykieta glosu obsluguja brak preferencji i hookow", function(
   end)
   eq(seen[1].raw, nil); eq(seen[2].raw, "raw")
 
-  f.logic.onVosCooldownChanged = nil
-  withGlobal("savePrefs", nil, function() f.logic.vosCooldownStart("mic") end)
+  -- MP-05/4: kontrakt zapisu cooldownu 1:1 z normy (logic.js vosCooldownStart
+  -- 22035f5d): klucz SRC najpierw, TS po nim; awaria SRC = TS wcale;
+  -- wynik bool z informacją o powodzeniu.
+  local changed = 0
+  f.logic.onVosCooldownChanged = function() changed = changed + 1; error("IGNORED") end
+  withGlobal("savePrefs", nil, function()
+    no(f.logic.vosCooldownStart("mic"), "brak savePrefs zwraca false")
+  end)
   local saved = {}
   f.logic.nowMs = function() return 200 end
-  f.logic.onVosCooldownChanged = function() error("IGNORED") end
   withGlobal("savePrefs", function(key, value)
     saved[#saved + 1] = { key = key, value = value }
-    if #saved == 1 then error("IGNORED") end
+    return true
   end, function()
-    f.logic.vosCooldownStart("file")
-    f.logic.vosCooldownStart("mic")
+    yes(f.logic.vosCooldownStart("file"), "pelny zapis zwraca true")
   end)
-  eq(saved[1].value, "200"); eq(saved[2].value, "file"); eq(saved[4].value, "mic")
+  eq(saved[1].key, f.logic.VOS_COOLDOWN_SRC_LS_KEY)
+  eq(saved[1].value, "file")
+  eq(saved[2].key, f.logic.VOS_COOLDOWN_LS_KEY)
+  eq(saved[2].value, "200")
+
+  saved = {}
+  withGlobal("savePrefs", function(key, value)
+    if key == f.logic.VOS_COOLDOWN_SRC_LS_KEY then return false end
+    saved[#saved + 1] = { key = key, value = value }
+    return true
+  end, function()
+    no(f.logic.vosCooldownStart("mic"), "awaria SRC zwraca false")
+  end)
+  eq(#saved, 0, "awaria SRC nie zapisuje TS")
+
+  saved = {}
+  withGlobal("savePrefs", function(key, value)
+    saved[#saved + 1] = { key = key, value = value }
+    if key == f.logic.VOS_COOLDOWN_LS_KEY then return false end
+    return true
+  end, function()
+    no(f.logic.vosCooldownStart("mic"), "awaria TS zwraca false")
+  end)
+  eq(saved[1].key, f.logic.VOS_COOLDOWN_SRC_LS_KEY, "SRC probowany przed TS")
+  eq(#saved, 2, "oba klucze probowane przy awarii TS")
+
+  withGlobal("savePrefs", function() error("IGNORED") end, function()
+    no(f.logic.vosCooldownStart("mic"), "wyjatek zapisu zwraca false")
+  end)
+  saved = {}
+  withGlobal("savePrefs", function(key, value)
+    saved[#saved + 1] = { key = key, value = value }
+    if key == f.logic.VOS_COOLDOWN_LS_KEY then error("IGNORED") end
+    return true
+  end, function()
+    no(f.logic.vosCooldownStart("mic"), "wyjatek TS po udanym SRC zwraca false")
+  end)
+  eq(saved[1].key, f.logic.VOS_COOLDOWN_SRC_LS_KEY, "SRC zapisany przed awaria TS")
+  eq(#saved, 2, "oba klucze probowane przy wyjatku TS")
+  eq(changed, 6, "hook zmiany wywolany przy kazdej probie, odporny na blad")
   eq(f.logic.voiceLabelText(nil, nil), "wiadomość głosowa (0,0 s)")
   eq(f.logic.voiceLabelText(1250, ""), "wiadomość głosowa (1,2 s)")
   eq(f.logic.voiceLabelText(2000, "opis"), "wiadomość głosowa (2,0 s) — opis")

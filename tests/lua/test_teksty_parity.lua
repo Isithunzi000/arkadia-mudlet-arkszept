@@ -166,6 +166,7 @@ local MOD_LOGIC = {
   "Nie wysłano wyczyszczenia do",
   "Nie wysłano — rozmówca niedostępny (offline?)",
   "Nie wysłano — sprawdź formy kontaktu (menu ⋮ → Edytuj kontakt) i czy rozmówca jest w grze",
+  "Nie zapisano blokady czasowej wiadomości głosowej — przed kolejną wysyłką odczekaj 120 sekund",
   "Nie wysłano — telepatia nie działa (przełącz nośnik na szept)",
   "Nieprawidłowe formy",
   "Nieprawidłowe imię",

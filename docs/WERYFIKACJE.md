@@ -8417,3 +8417,69 @@ Lekcje:
 
 MP-05/3 zamknięte. Następny etap: MP-05/4 wg planu
 `docs/PLAN-FALE.md` — wymaga osobnego zatwierdzenia.
+
+### §175 — MP-05/4: cooldown 120 s, kolejka odtwarzania i kanoniczne komunikaty blokady (2026-12-08)
+
+Zakres: weryfikacja różnicowa cyklu wysyłki i odbioru VoS z normą
+(logic.js 22035f5d: vosQueue/vosPump/vosEnqueue, vosCooldownStart,
+część kanoniczna nieudanego zapisu blokady, cdTxt w norm-panel.js)
+plus testy wyścigów: cooldown raz na wysyłkę po pierwszej udanej nodze,
+brak cooldownu przy całkowitej porażce, start przy częściowym wyniku,
+ręczny odtwarzanie z pominięciem limitu i wyciszenia, purge kontaktu
+przy WIPE z ochroną przed późnym callbackiem. Wymagania z
+docs/WYMAGANIA-MP.json pozostają otwarte do MP-08 (celowy stan planu).
+
+Wykryte i naprawione rozbieżności z normą:
+1. `vosCooldownStart` zapisywał TS przed SRC i milczał o awarii zapisu
+   — norma zapisuje SRC najpierw (awaria SRC = TS wcale) i dokleja
+   kanoniczną część "Nie zapisano blokady czasowej wiadomości głosowej
+   — przed kolejną wysyłką odczekaj 120 sekund" do podsumowania wysyłki.
+2. Tooltip blokady w natywnym hoście miał tekst własny ("Poczekaj N s
+   ...") zamiast kanonicznego "Kolejna wiadomość głosowa za m:ss"
+   (cdTxt z norm-panel.js; sekundy zaokrąglane w górę).
+
+Zmiany:
+1. `src/arkszept/logic.lua` — vosCooldownStart przepisany na kontrakt
+   normy (SRC najpierw, wynik bool, hook w pcall), sendVosPreview
+   śledzi cooldownSaveFailed i dokleja część kanoniczną do statusu.
+2. `src/arkszept/ui.lua` — M.vosCooldownTip(leftMs) formatujący
+   kanoniczny tekst m:ss (ujemne i nil traktowane jak 0).
+3. `src/arkszept/host.lua` — tooltipy mic i pliku z modelu UI przez
+   ui.vosCooldownTip; martwy konstrukcyjnie fallback `or 0` usunięty
+   (blocked == true gwarantuje dodatni numer vosCooldownLeft).
+4. Testy: test_logic_zz_boundaries (kontrakt zapisu: kolejność SRC/TS,
+   awarie SRC/TS, wyjątek TS po udanym SRC, hook odporny na błąd —
+   6 wywołań), test_vos_send (nieudany zapis cooldownu dokleja
+   kanoniczny komunikat, rodzaj statusu error, TS nie zapisany),
+   test_ui_vos (format m:ss: 1:05/1:00/0:01/0:00/nil/ujemne),
+   test_host_zz_boundaries (tooltipy mic i pliku z modelu UI z
+   surowymi milisekundami), test_teksty_parity (dopełnienie katalogu
+   literalu normy).
+
+Dowód RED lokalny (przed implementacją): 79/84, 5 nowych asercji
+pada — kontrakt zapisu cooldownu, tooltip hosta, brak vosCooldownTip,
+brak literalu kanonicznego, rodzaj statusu przy awarii zapisu.
+
+Bramki: higiena 0 (568 plików), XML build+walidacja 0, Lua 84/84,
+Node 74/74, Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1
+spójne), pakiet zdeterminizowany. Manifest odświeżony PRZED pomiarem
+(logic.lua, ui.lua, host.lua).
+
+Pokrycie instrumentowane: Lua 84/84, linie 8901/8901 (100%), funkcje
+1063/1063 (100%), gałęzie 9054/9054 (100%), 35/35 plików kompletnych
+(pomiar mp054b, rc=0, walidacja zestawu ok: 262 fixture'y, 3 pliki
+trafień).
+
+Lekcje:
+1. Gałąź `a or 0` przy `blocked` wyliczanym z tej samej wartości jest
+   martwa konstrukcyjnie — instrumentacja ją wykazuje; fallbacki
+   zapisywać tylko tam, gdzie nil jest realnie możliwy.
+2. Short-circuit `A and B` wymaga testu z awarią B przy udanym A —
+   sam test z awarią A nie pokrywa gałęzi short-circuit.
+3. /tmp w środowisku jest czyszczone także W TRAKCIE sesji — bramki
+   Node potrafią paść z "brak binarki Lua 5.1" mimo wcześniejszego
+   ls OK; odtwarzać dowiązania przed każdą grupą bramek.
+
+MP-05/4 zamknięte. Następny etap: MP-05/5 (pipeline IoS i audyt
+negatywów) wg planu `docs/PLAN-FALE.md` — wymaga osobnego
+zatwierdzenia.

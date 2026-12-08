@@ -49,7 +49,7 @@ local function fixture(names)
   logic.onPendingTimeout = function() end
   logic.readFileBytes = function(path) return f.paths[path] end
   _G.loadPrefs = function(key) return f.prefs[key] end
-  _G.savePrefs = function(key, value) f.prefs[key] = value end
+  _G.savePrefs = function(key, value) f.prefs[key] = value; return true end
   _G.tempTimer = function(_, fn) f.timers[#f.timers + 1] = fn; return #f.timers end
   _G.killTimer = function() end
   local transport = require("arkszept.transport")
@@ -149,6 +149,21 @@ test("aktywny cooldown blokuje mic i file przed kodowaniem", function()
   eq(result.ok, false); eq(f.controller.encodeCalls, 0); eq(#f.frames, 0)
   assert(result.reason:find("120 s", 1, true) or result.reason:find("Cooldown", 1, true)
     or result.reason:find("odczekaj", 1, true))
+end)
+
+test("nieudany zapis cooldownu dolacza kanoniczny komunikat normy do statusu", function()
+  local f = fixture({ "A" })
+  _G.savePrefs = function(key, value)
+    if key == logic.VOS_COOLDOWN_SRC_LS_KEY then return false end
+    f.prefs[key] = value; return true
+  end
+  local result = logic.sendVosPreview(f.host, f.controller, { "A" })
+  eq(result.ok, true)
+  eq(f.statuses[#f.statuses].kind, "error")
+  assert(f.statuses[#f.statuses].text:find(
+    "Nie zapisano blokady czasowej wiadomości głosowej — przed kolejną wysyłką odczekaj 120 sekund",
+    1, true), "brak kanonicznego komunikatu o niezapisanej blokadzie")
+  eq(f.prefs[logic.VOS_COOLDOWN_LS_KEY], nil, "awaria SRC nie zapisuje TS")
 end)
 
 test("solo telepatia uzywa dwoch linii i zrodla file w cooldownie", function()

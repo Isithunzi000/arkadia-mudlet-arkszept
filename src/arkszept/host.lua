@@ -1193,8 +1193,10 @@ local function paintVos(x0, y, w, vs)
       or (ui.loadVoicePtt() and ("PTT " .. voiceBindLabel) or "🎙 Mikrofon"),
     qssButton(vs.vosRecording and TOK.danger
       or (blocked and TOK.textDim or TOK.text), TOK.surface))
+  -- blocked == true gwarantuje dodatni numer vosCooldownLeft (guard
+  -- wylicza blocked z tej samej wartosci), wiec tu nie ma fallbacku.
   setLabelToolTip(mic, blocked
-    and ("Poczekaj " .. cooldown .. " s przed kolejną wiadomością głosową")
+    and ui.vosCooldownTip(vs.vosCooldownLeft)
     or (ui.loadVoicePtt()
       and ("Mysz przełącza nagrywanie; " .. voiceBindLabel
         .. " działa jako push-to-talk")
@@ -1208,7 +1210,7 @@ local function paintVos(x0, y, w, vs)
     audioW, 24, "Plik audio",
     qssButton(blocked and TOK.textDim or TOK.text, TOK.surface))
   setLabelToolTip(audio, blocked
-    and ("Poczekaj " .. cooldown .. " s przed kolejną wiadomością głosową")
+    and ui.vosCooldownTip(vs.vosCooldownLeft)
     or "Wybierz plik audio do obowiązkowego podglądu")
   setLabelClickCallback(audio, function()
     if (ui.viewState().vosCooldownLeft or 0) > 0 then

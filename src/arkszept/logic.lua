@@ -1723,12 +1723,26 @@ function M.vosCooldownLeft()
   return ios.cooldownRemaining(M.nowMs(), raw)
 end
 
+-- Start dopiero PO pierwszej udanej nodze wysylki (spec 16.3 V6). Zapis
+-- 1:1 z normy (logic.js vosCooldownStart): klucz SRC najpierw, TS po nim —
+-- awaria SRC nie zapisuje TS; wynik bool niesie informacje o powodzeniu.
 function M.vosCooldownStart(source)
+  local src = source == "file" and "file" or "mic"
+  local saved = false
   if type(savePrefs) == "function" then
-    pcall(savePrefs, M.VOS_COOLDOWN_LS_KEY, tostring(M.nowMs()))
-    pcall(savePrefs, M.VOS_COOLDOWN_SRC_LS_KEY, source == "file" and "file" or "mic")
+    local okSrc, resSrc = pcall(function()
+      return savePrefs(M.VOS_COOLDOWN_SRC_LS_KEY, src)
+    end)
+    saved = okSrc and resSrc == true
+    if saved then
+      local okTs, resTs = pcall(function()
+        return savePrefs(M.VOS_COOLDOWN_LS_KEY, tostring(M.nowMs()))
+      end)
+      saved = okTs and resTs == true
+    end
   end
   if M.onVosCooldownChanged then pcall(M.onVosCooldownChanged) end
+  return saved
 end
 
 function M.voiceLabelText(durationMs, caption)
@@ -1848,12 +1862,14 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
     controller:cancel()
     if M.onVosPreviewChanged then pcall(M.onVosPreviewChanged, nil) end
     immediate = { ok = true, entry = entry }
-    local failed, cooldownStarted, index = {}, false, 0
+    local failed, cooldownStarted, cooldownSaveFailed, index = {}, false, false, 0
     local advance
     local function finishLeg(item)
       if not cooldownStarted and item.leg.status ~= "nie-wyslano" then
         cooldownStarted = true
-        M.vosCooldownStart(source)
+        -- V6 1:1 z normy: nieudany zapis blokady dolacza kanoniczny
+        -- komunikat do podsumowania wysylki.
+        if not M.vosCooldownStart(source) then cooldownSaveFailed = true end
       end
       advance()
     end
@@ -1878,6 +1894,11 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
         if #failed > 0 then
           parts[#parts + 1] = (hasPartial and "Niepełny wynik: " or "Nie wysłano do ")
             .. mcReasonList(failed)
+        end
+        -- V6 1:1 z normy: nieudany zapis blokady czasowej dolacza
+        -- kanoniczny komunikat do podsumowania wysylki.
+        if cooldownSaveFailed then
+          parts[#parts + 1] = "Nie zapisano blokady czasowej wiadomości głosowej — przed kolejną wysyłką odczekaj 120 sekund"
         end
         M.setStatus(table.concat(parts, " · "), #parts > 0 and "error" or "info")
         local result = { ok = #failed == 0, entry = entry, skipped = plan.skipped, failed = failed }
