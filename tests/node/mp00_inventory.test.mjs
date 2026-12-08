@@ -51,8 +51,8 @@ test("MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz",
 test("MP00: kazde wymaganie ma identyfikator, zrodlo, klase i status", () => {
   const matrix = readJson(DOC("WYMAGANIA-MP.json"));
   assert.equal(matrix.schemaVersion, 1);
-  assert.equal(matrix.norm.wwwCommit, "22035f5da6dbf7b20893a30ffcddf76d66f41d42");
-  assert.equal(matrix.norm.dargothCommit, "0e9633767e86ec373dd817a87a19046a5f80e6e8");
+  assert.equal(matrix.norm.wwwCommit, "93b1fd0dea0267ce1e3d27dc547b88f308764d89");
+  assert.equal(matrix.norm.dargothCommit, "0deb174dc78e79ce6fc55443bfe8488e80aefef5");
   const ids = new Set();
   const sourceFiles = new Set();
   const statuses = new Set(["open", "in-progress", "verified", "physical-open"]);

@@ -119,8 +119,8 @@ test('F3/F4: zamkniecia HA1 i HA2 maja komplet dowodow', () => {
   assert.match(plan, /- \[x\] HA1 spec \+ repo \+ macierz CI helpera \(F3; zamkniecie: 2026-10-25;[\s\S]*?WERYFIKACJE §56\)/);
   assert.match(plan, /- \[x\] HA2 integracja paczki \(zielone światło ownera; zamknięcie F4E:[\s\S]*?WERYFIKACJE §64\)/);
   assert.match(verification, /## §64 — FALA 4D\/4E: integracja pluginu i zamkniecie HA2/);
-  for (const evidence of ['6a83ae5eb11cd7223d7579406269a680587500da',
-                          'cb8547c962cf774a0c31bbbe17693eaf3ae20cc3',
+  for (const evidence of ['d4a056cdb96ebeafa273080bb199c516e98254ba',
+                          '96c0cb86a60fe2e7bf8f39a95db2a315c60e1f0a',
                           '40245688242', '40245688358', 'caps `0x12`']) {
     assert.ok(verification.includes(evidence), `brak dowodu F4: ${evidence}`);
   }

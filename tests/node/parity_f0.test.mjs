@@ -16,7 +16,7 @@ test("F0: macierz i kontrakt helpera są przypięte do ground truth i planu", ()
   const plan = read("PLAN.md");
   const readme = read("README.md");
   for (const doc of [matrix, plan]) {
-    assert.match(doc, /6050cd8a2c1e26746c532155aaa241a5205ddb35/);
+    assert.match(doc, /77b465da58a3cf46b5848f57b4d0f55b7e686d04/);
   }
   assert.match(plan, /PARYTET-F0\.md/);
   assert.match(plan, /HELPER-AUDIO\.md/);

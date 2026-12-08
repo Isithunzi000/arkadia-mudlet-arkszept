@@ -1,5 +1,5 @@
 -- Testy M12c-4 — statyczny strażnik tekstów i metadanych dg 4.0.15.
--- Ground truth: arkadia-dargoth-arkszept @ 6050cd8a2c1e26746c532155aaa241a5205ddb35.
+-- Ground truth: arkadia-dargoth-arkszept @ 77b465da58a3cf46b5848f57b4d0f55b7e686d04.
 -- Sprawdza obie powierzchnie UI (model ui.lua i natywny host.lua), opis
 -- katalogowy paczki/README oraz zakaz powrotu wycofanych brzmień.
 -- Runner: tests/lua/run.lua.

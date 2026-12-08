@@ -6,7 +6,7 @@ Wydanie 1.2.0 zawiera zielone automatyczne dowody portu, ale fizyczne F9B pozost
 otwarte, więc nie jest jeszcze deklaracją końcowego, sprzętowo zweryfikowanego 1:1.
 
 Ground truth: `Isithunzi000/arkadia-dargoth-arkszept` v4.0.15, commit
-`6050cd8a2c1e26746c532155aaa241a5205ddb35`. Podstawa audytu: `index.ts`,
+`77b465da58a3cf46b5848f57b4d0f55b7e686d04`. Podstawa audytu: `index.ts`,
 `vos.js`, `ios.js`, `webm.js`, `docs/ARKSZEPT-v1.md`, testy jednostkowe
 silnika i scenariusze WWW z `Isithunzi000/arkadia-dargoth-testy`.
 Kontrakt natywnego procesu i IO: `docs/HELPER-AUDIO.md`.

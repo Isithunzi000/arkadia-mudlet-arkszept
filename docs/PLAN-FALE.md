@@ -44,10 +44,10 @@ Normą zachowania są najnowsze wydania WWW i Dargoth, nie dawna macierz F0:
 
 | Repozytorium | Wersja | Commit | Drzewo |
 |---|---:|---|---|
-| `Isithunzi000/www-arkadia_arkszept` | 1.7.2 | `22035f5da6dbf7b20893a30ffcddf76d66f41d42` | `de00e748fcc60f425bd7065216adff9f80dda01e` |
-| `Isithunzi000/arkadia-dargoth-arkszept` | 4.2.2 | `0e9633767e86ec373dd817a87a19046a5f80e6e8` | `d8e9d58f4c1adea62ceed7bab8e06f26f454fa40` |
+| `Isithunzi000/www-arkadia_arkszept` | 1.7.2 | `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `de00e748fcc60f425bd7065216adff9f80dda01e` |
+| `Isithunzi000/arkadia-dargoth-arkszept` | 4.2.2 | `0deb174dc78e79ce6fc55443bfe8488e80aefef5` | `d8e9d58f4c1adea62ceed7bab8e06f26f454fa40` |
 | `Isithunzi000/arkadia-dargoth-testy` | norma testowa | `a5c73f326c8dd823ab6cfc4202e93b83bfe04244` | `11e8229c93c52e2ddfae5e925827a97f11e30a68` |
-| `Isithunzi000/arkadia-mudlet-arkszept` | 1.3.1, baza prac | `d6e3c734f8681c4f855d922c6f39ba9505ab31ea` | `5badb874d7292ac236f8ef619602ac0b3da3caf6` |
+| `Isithunzi000/arkadia-mudlet-arkszept` | 1.3.1, baza prac | `e63059245658e7525c34d10c635a751b0a601873` | `5badb874d7292ac236f8ef619602ac0b3da3caf6` |
 
 Wszystkie cztery commity bazowe mają zielone kontrole przypisane do ich pełnych
 SHA. Kontakt kanoniczny to `docs/PARITY-v1.json` z normy WWW, uzupełniony o

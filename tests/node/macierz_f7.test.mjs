@@ -110,10 +110,10 @@ test("macierz F7: każda pozycja ma kolumnę www i klasyfikację paritetu", () =
 test("macierz F7 pozostaje historyczna i nie zastępuje aktualnej normy", () => {
   const plan = readFileSync(join(ROOT, "docs", "PLAN-FALE.md"), "utf-8");
   const matrix = readDoc();
-  assert.match(matrix, /6050cd8a2c1e26746c532155aaa241a5205ddb35/);
+  assert.match(matrix, /77b465da58a3cf46b5848f57b4d0f55b7e686d04/);
   assert.match(plan, /PARYTET-F0\.md[^\n]*dokumentem historycznym/i);
-  assert.ok(plan.includes("22035f5da6dbf7b20893a30ffcddf76d66f41d42"));
-  assert.ok(plan.includes("0e9633767e86ec373dd817a87a19046a5f80e6e8"));
+  assert.ok(plan.includes("93b1fd0dea0267ce1e3d27dc547b88f308764d89"));
+  assert.ok(plan.includes("0deb174dc78e79ce6fc55443bfe8488e80aefef5"));
 });
 
 test("aktywny plan nie zawiera zakończonych wpisów F7 i F8", () => {

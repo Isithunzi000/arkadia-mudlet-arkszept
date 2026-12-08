@@ -8,10 +8,10 @@ aby późniejsza zmiana źródła nie mogła pozostać niezauważona.
 
 | Znaczenie | Repozytorium i commit | Ścieżka | Git blob SHA-1 | SHA-256 |
 |---|---|---|---|---|
-| Kontrakt produktu | `Isithunzi000/www-arkadia_arkszept` `22035f5da6dbf7b20893a30ffcddf76d66f41d42` | `docs/PARITY-v1.json` | `1dec06958c794bc0ad1d0e3ec8750de6717ff523` | `ca8918a735b9b2f0daf6cb6f76e980af34730596cbc088bb4ccb118fb0a75560` |
-| Zasady transportu | `Isithunzi000/www-arkadia_arkszept` `22035f5da6dbf7b20893a30ffcddf76d66f41d42` | `docs/ZASADY-TRANSPORTU.md` | `3273d37ca8244b73dbd33e2240e339d228967ee8` | `8ff7ad1e555ecb3a0c382cb6d649512f5ce18bb2da72ffbcafa2023ae2893fb2` |
-| Protokół drutu | `Isithunzi000/www-arkadia_arkszept` `22035f5da6dbf7b20893a30ffcddf76d66f41d42` | `docs/WIRE-v2.md` | `39953e7d51225637979b045c8af9ee0af2dcbfc0` | `1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b` |
-| Implementacja Dargoth | `Isithunzi000/arkadia-dargoth-arkszept` `0e9633767e86ec373dd817a87a19046a5f80e6e8` | `wire.js` | weryfikowana w drzewie normy | zachowanie objęte testami trzech produktów |
+| Kontrakt produktu | `Isithunzi000/www-arkadia_arkszept` `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `docs/PARITY-v1.json` | `1dec06958c794bc0ad1d0e3ec8750de6717ff523` | `ca8918a735b9b2f0daf6cb6f76e980af34730596cbc088bb4ccb118fb0a75560` |
+| Zasady transportu | `Isithunzi000/www-arkadia_arkszept` `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `docs/ZASADY-TRANSPORTU.md` | `3273d37ca8244b73dbd33e2240e339d228967ee8` | `8ff7ad1e555ecb3a0c382cb6d649512f5ce18bb2da72ffbcafa2023ae2893fb2` |
+| Protokół drutu | `Isithunzi000/www-arkadia_arkszept` `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `docs/WIRE-v2.md` | `39953e7d51225637979b045c8af9ee0af2dcbfc0` | `1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b` |
+| Implementacja Dargoth | `Isithunzi000/arkadia-dargoth-arkszept` `0deb174dc78e79ce6fc55443bfe8488e80aefef5` | `wire.js` | weryfikowana w drzewie normy | zachowanie objęte testami trzech produktów |
 
 Lokalne `docs/PARITY-v1.json` i `docs/ZASADY-TRANSPORTU.md` są bajtowymi kopiami
 źródeł z tabeli. Pełny `WIRE-v2.md` pozostaje w repo normy; poniżej zapisano jedynie

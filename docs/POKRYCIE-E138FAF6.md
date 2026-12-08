@@ -1,6 +1,6 @@
 # Pokrycie kodu dla źródeł `e138faf6`
 
-Data pomiaru: 2026-11-24. Źródłem jest `main` `e138faf6e9c521f0af5cb9bb01a7cc4303158713`. 
+Data pomiaru: 2026-11-24. Źródłem jest `main` `6bc1ac0db862eb20bad6d4b7fab89d0b5c2c6a40`. 
 SHA-256 wszystkich mierzonych plików produktu odpowiada `docs/PRODUKCJA-MP.json`. 
 Historyczne raporty MP-01 pozostają bez zmian i nie są traktowane jako aktualny pomiar.
 

@@ -4,7 +4,7 @@ Wersja dokumentu: 1.0 (2026-10-04). To **dokument historyczny**: zachowuje
 pierwotne fale M0–M10 i założenia projektowe, ale nie opisuje aktualnego stanu
 wydania ani kolejności prac po 1.1.1. Wiążącym audytem ground truth
 `arkadia-dargoth-arkszept` v4.0.15 @
-`6050cd8a2c1e26746c532155aaa241a5205ddb35` jest od FALI 0 dokument
+`77b465da58a3cf46b5848f57b4d0f55b7e686d04` jest od FALI 0 dokument
 `docs/PARYTET-F0.md`; kontrakt procesów i multimediów zamraża
 `docs/HELPER-AUDIO.md`. Bieżące fale F1–F10 oraz kryteria ukończenia pochodzą
 z tych dwóch dokumentów. Historyczne analizy platform pozostają w
@@ -891,7 +891,7 @@ ffmpeg) — dopuszczalna w HA1 jako spike, jeśli B utknie.
     powtórzonego keydown, blur/fokusu oraz żywej Arkadii z drugim klientem
     według `docs/F9B-PROTOKOL.md`; bez odhaczenia przed ich otrzymaniem.
   - [x] F10 wersja, paczka i GitHub Release 1.2.0 — opublikowane 2026-10-27:
-    commit `6121672ca865b8d439782fea34d27b20a4fd0eb5`, tag `v1.2.0`,
+    commit `e9b20154e9d70aeede6ae5306e866371c8049b3c`, tag `v1.2.0`,
     zielone CI oraz Release workflow, pełne notatki i dwa assety potwierdzone
     bajtowo przez readback. Pełne lokalne bramki i formalny natywny przebieg
     zakończyły się RC=0. Wydanie nie zamyka fizycznego F9B; WERYFIKACJE §72.

@@ -10,10 +10,10 @@ const plan = readFileSync(planPath, "utf8");
 
 test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
   for (const sha of [
-    "22035f5da6dbf7b20893a30ffcddf76d66f41d42",
-    "0e9633767e86ec373dd817a87a19046a5f80e6e8",
+    "93b1fd0dea0267ce1e3d27dc547b88f308764d89",
+    "0deb174dc78e79ce6fc55443bfe8488e80aefef5",
     "a5c73f326c8dd823ab6cfc4202e93b83bfe04244",
-    "d6e3c734f8681c4f855d922c6f39ba9505ab31ea",
+    "e63059245658e7525c34d10c635a751b0a601873",
   ]) assert.ok(plan.includes(sha), `brak pelnego SHA ${sha}`);
   assert.match(plan, /WWW[^\n]*1\.7\.2/i);
   assert.match(plan, /Dargoth[^\n]*4\.2\.2/i);
