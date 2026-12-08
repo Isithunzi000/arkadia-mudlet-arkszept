@@ -2186,17 +2186,19 @@ end
 
 -- F-7: cooldown dopiero za pierwszym pomyslnym fragmentem (echo serwera
 -- = serwer przyjal). Wywolywany z pending.onDone wysylki obrazu.
+-- MP-05/5 D-A: zwraca wynik zapisu (1:1 storageSetAsync normy) — nieudany
+-- zapis dolacza kanoniczna czesc do podsumowania wysylki obrazu.
 function M.iosCooldownStart()
+  local saved = false
   local okI, ios = pcall(require, "arkszept.ios")
   if okI and type(savePrefs) == "function" then
-    pcall(savePrefs, ios.IOS_COOLDOWN_LS_KEY, tostring(M.nowMs()))
+    local okSave, resSave = pcall(function()
+      return savePrefs(ios.IOS_COOLDOWN_LS_KEY, tostring(M.nowMs()))
+    end)
+    saved = okSave and resSave == true
   end
   if M.onIosCooldownChanged then pcall(M.onIosCooldownChanged) end
-end
-
-local function fmtCooldown(ms)
-  local s = math.ceil(ms / 1000)
-  return math.floor(s / 60) .. ":" .. string.format("%02d", s % 60)
+  return saved
 end
 
 -- Wysylka obrazu 1:1 (IoS zakazany multicast — decyzja ownera v1.4).
@@ -2210,7 +2212,6 @@ function M.sendImage(c, img)
     return { ok = false,
       reason = "Obrazy wymagają szyfrowania — włącz „Szyfruj szepty”" }
   end
-  -- session.active to CLOSURE (wire.lua:928) — odczyt przez helper
   if not c.machine or not sessionActive(c.machine.session) then
     return { ok = false, reason = "Brak parowania — kliknij Sparuj" }
   end
@@ -2221,30 +2222,39 @@ function M.sendImage(c, img)
   end
   local left = M.iosCooldownLeft()
   if left > 0 then
-    return { ok = false, reason = "Kolejny obraz za " .. fmtCooldown(left) }
+    -- MP-05/5 D-B 1:1 z normy: powierzchnia = reason (M.setStatus to stub).
+    return { ok = false,
+      reason = "Kolejny obraz możesz wysłać po zakończeniu odliczania" }
   end
   local utf8 = require("arkszept.utf8")
   local ios = require("arkszept.ios")
   local capBytes = utf8.encode(tostring(img.caption or "")) or {}
   if #capBytes > ios.IMAGE_CAPTION_MAX_BYTES then
-    return { ok = false, reason = "Podpis za długi — maksymalnie 100 bajtów" }
+    -- MP-05/5 D-C 1:1 z normy: powod "podpis za długi" (rp L7037).
+    return { ok = false, reason = "podpis za długi" }
   end
   local bytes = img.bytes or {}
   if #bytes == 0 then
     return { ok = false, reason = "Pusty plik obrazu" }
   end
-  -- I1: budzet = ramka 25 B + naglowek IMAGE 8 B + caption + bajty;
-  -- 1f: telepatia dozwolona, ale drabinka capuje do TELEPATHY_MAX_LINES
   local frameLen = 25 + 8 + #capBytes + #bytes
+  -- MP-05/5 D-D 1:1 z normy: assertImageWireFit daje dynamiczny limit
+  -- linii; pelne warianty literalne — parity katalogu wymaga pelnych tekstow.
+  local function lineLimitReason(lineCap)
+    if lineCap == TELEPATHY_MAX_LINES then
+      return "Obraz z podpisem przekracza limit " .. lineCap
+        .. " linii na telepatię — zmniejsz obraz lub usuń podpis"
+    end
+    return "Obraz z podpisem przekracza limit " .. lineCap
+      .. " linii — zmniejsz obraz lub usuń podpis"
+  end
   if not ios.imageFits(frameLen) then
-    return { ok = false,
-      reason = "Obraz jest za duży — nie mieści się w limicie 6 linii" }
+    return { ok = false, reason = lineLimitReason(ios.IMAGE_MAX_LINES) }
   end
   local bearer = c.bearer or "szept"
   if bearer == "telepatia"
     and ios.imageLines(frameLen) > TELEPATHY_MAX_LINES then
-    return { ok = false,
-      reason = "Przez telepatię obraz mieści się maksymalnie w 2 liniach" }
+    return { ok = false, reason = lineLimitReason(TELEPATHY_MAX_LINES) }
   end
   local ttlSec = M.loadTtlSec and M.loadTtlSec(c.name) or nil
   local innerOk, inner = pcall(wire.buildImageInner, {
@@ -2284,13 +2294,41 @@ function M.sendImage(c, img)
     entry.expiresAt = nil
   end
   persistContacts()
-  if leg.status ~= "nie-wyslano" then M.iosCooldownStart() end
-  if leg.status ~= "wyslano" then
-    local prefix = leg.status == "wyslano-czesciowo" and "Niepełny wynik: " or "Nie wysłano do "
-    M.setStatus(prefix .. c.name .. " ("
+  -- MP-05/5 D-A 1:1 z normy (sendImage rp): zapis blokady dopiero za
+  -- pierwszym pomyslnym fragmentem; nieudany zapis dolacza kanoniczna
+  -- czesc do podsumowania czesciowego albo zglasza status bledu przy
+  -- sukcesie — wynik wysylki pozostaje bez zmian.
+  local cooldownSaved = true
+  if leg.status ~= "nie-wyslano" then
+    cooldownSaved = M.iosCooldownStart()
+  end
+  if leg.status == "nie-wyslano" then
+    M.setStatus("Nie wysłano do " .. c.name .. " ("
       .. humanizeSealReason(leg.reason or "nie wysłano") .. ")", "error")
     return { ok = false, entry = entry, reason = leg.reason or "nie wysłano",
       failed = { { name = c.name, reason = leg.reason or "nie wysłano" } } }
+  end
+  if leg.status == "wyslano-czesciowo" then
+    local parts = { "Niepełny wynik: " .. c.name .. " ("
+      .. humanizeSealReason(leg.reason or "nie wysłano") .. ")" }
+    if not cooldownSaved then
+      parts[#parts + 1] = "Nie zapisano blokady czasowej obrazu — przed kolejną wysyłką odczekaj 120 sekund"
+    end
+    M.setStatus(table.concat(parts, " · "), "error")
+    return { ok = false, entry = entry, reason = leg.reason or "nie wysłano",
+      failed = { { name = c.name, reason = leg.reason or "nie wysłano" } } }
+  end
+  if leg.status ~= "wyslano" then
+    -- Flaga failed transportu zostawia noge pending (stan sztuczny,
+    -- poza kontraktem sendMulticastLeg): stary kontrakt portu —
+    -- status domyslnego powodu i odmowa wyniku.
+    M.setStatus("Nie wysłano do " .. c.name .. " ("
+      .. humanizeSealReason(leg.reason or "nie wysłano") .. ")", "error")
+    return { ok = false, entry = entry, reason = leg.reason or "nie wysłano",
+      failed = { { name = c.name, reason = leg.reason or "nie wysłano" } } }
+  end
+  if not cooldownSaved then
+    M.setStatus("Nie zapisano blokady czasowej obrazu — przed kolejną wysyłką odczekaj 120 sekund", "error")
   end
   return { ok = true, entry = entry, failed = {} }
 end

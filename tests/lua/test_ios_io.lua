@@ -454,6 +454,80 @@ test("clipboard i cancel maja sciezki bez obslugi i bez procesu", function()
   eq(f.io:cancel(), true)
 end)
 
+test("decode odrzuca pusty plik wejsciowy kanonicznym kodem normy", function()
+  -- MP-05/5 D1: walidacja wejscia 1:1 z norma (ios.js
+  -- validateImageInputBytes) — pusty plik nie startuje procesu helpera.
+  local f = fixture(nil, { fileSize = function() return 0 end })
+  local fired = false
+  local ok, err = f.io:decode({ input = "/pusty.png" }, function()
+    fired = true
+  end)
+  eq(ok, nil); eq(err.code, "IOS_INPUT_EMPTY")
+  eq(fired, false, "callback nie jest wywolywany przy odmowie wejscia")
+  eq(#f.calls, 0, "pusty plik nie uruchamia helpera")
+end)
+
+test("decode odrzuca plik ponad 32 MiB kanonicznym kodem normy", function()
+  -- MP-05/5 D1: przekroczenie 32 MiB (IMAGE_INPUT_MAX_BYTES) odmawia
+  -- przed uruchomieniem procesu; granica 32 MiB dokladnie przechodzi.
+  local f = fixture(nil, { fileSize = function() return 33554433 end })
+  local ok, err = f.io:decode({ input = "/duzy.png" })
+  eq(ok, nil); eq(err.code, "IOS_INPUT_TOO_LARGE")
+  eq(#f.calls, 0)
+  local edge = fixture(nil, { fileSize = function() return 33554432 end })
+  assert(edge.io:decode({ input = "/granica.png" }))
+  eq(#edge.calls, 1, "dokladnie 32 MiB przechodzi do dekodowania")
+  local small = fixture(nil, { fileSize = function() return 1 end })
+  assert(small.io:decode({ input = "/minimalny.png" }))
+  eq(#small.calls, 1)
+end)
+
+test("decode bez mozliwosci stat pomija walidacje rozmiaru", function()
+  -- MP-05/5 D1: stat niemozliwy (fileSize zwraca nil) = brak wiedzy
+  -- o rozmiarze; fail-open, dekoder rozstrzyga sam (guard realny).
+  local f = fixture(nil, { fileSize = function() return nil end })
+  assert(f.io:decode({ input = "/nieznany.png" }))
+  eq(#f.calls, 1)
+  local noDep = fixture()
+  assert(noDep.io:decode({ input = "/bez-dep.png" }))
+  eq(#noDep.calls, 1)
+end)
+
+test("decode z pustymi bajtami odrzuca bez zapisu pliku tymczasowego", function()
+  -- MP-05/5 D1: sciezka bajtowa (schowek/zrodlo RAM) waliduje dlugosc
+  -- znana z tabeli, bez materializacji pliku wejsciowego.
+  local f = fixture()
+  local ok, err = f.io:decode({ bytes = {} })
+  eq(ok, nil); eq(err.code, "IOS_INPUT_EMPTY")
+  eq(#f.writes, 0, "puste wejscie nie zapisuje pliku tymczasowego")
+end)
+
+test("decode z domyslnym pomiarem rozmiaru uzywa seek na pliku", function()
+  -- MP-05/5 D1: bez dep fileSize adapter sam mierzy seek("end");
+  -- prawdziwy plik tymczasowy = sciezka istnieje, wiec pomiar wraca
+  -- liczbe, a 0 bajtow odmawia kanonicznym kodem przed startem helpera.
+  local tmp = os.tmpname()
+  local handle = assert(io.open(tmp, "wb")); handle:write("123456"); handle:close()
+  local f = fixture()
+  assert(f.io:decode({ input = tmp }))
+  eq(#f.calls, 1, "znany rozmiar przechodzi do dekodowania")
+  local empty = os.tmpname()
+  local h2 = assert(io.open(empty, "wb")); h2:close()
+  local f2 = fixture()
+  local ok, err = f2.io:decode({ input = empty })
+  eq(ok, nil); eq(err.code, "IOS_INPUT_EMPTY")
+  eq(#f2.calls, 0, "pusty plik na dysku nie uruchamia helpera")
+  os.remove(tmp); os.remove(empty)
+end)
+
+test("decode ze stat rzucajacym wyjatkiem pomija walidacje rozmiaru", function()
+  -- MP-05/5 D1: pcall(fileSize) = false (np. uprawnienia katalogu)
+  -- traktujemy jak brak wiedzy: fail-open, helper rozstrzyga sam.
+  local f = fixture(nil, { fileSize = function() error("stat niedostepny") end })
+  assert(f.io:decode({ input = "/niedostepny.png" }))
+  eq(#f.calls, 1, "wyjatek stat nie blokuje dekodowania")
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS ios-io/" .. t.name) end
   print("IOS IO OK: " .. #tests .. " grup")

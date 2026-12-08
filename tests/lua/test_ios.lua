@@ -278,16 +278,33 @@ local function t_i4_gates_cooldown_i_budzet()
   -- cooldown aktywny (60 s zostalo) = odmowa
   prefs[ios.IOS_COOLDOWN_LS_KEY] = tostring(lg.nowMs() - 60000)
   local r = lg.sendImage(c, SMALL_IMG)
-  assert(not r.ok and string.find(r.reason, "Kolejny obraz za", 1, true),
-    "gate: cooldown odmawia z odliczaniem")
+  assert(not r.ok and string.find(r.reason,
+    "Kolejny obraz możesz wysłać po zakończeniu odliczania", 1, true),
+    "gate: cooldown odmawia kanonicznym tekstem normy")
   prefs[ios.IOS_COOLDOWN_LS_KEY] = nil
   -- budzet I1: bajty ponad 6 linii = odmowa (as-is, bez konwersji)
   local big = { format = 1, width = 10, height = 10, caption = "",
                 bytes = {} }
   for i = 1, ios.imageBudgetBytes(6) + 1 do big.bytes[i] = 7 end
   r = lg.sendImage(c, big)
-  assert(not r.ok and string.find(r.reason, "za du", 1, true),
-    "gate: ponad budzet 6 linii odrzuca")
+  assert(not r.ok and string.find(r.reason, "przekracza limit 6 linii", 1, true),
+    "gate: ponad budzet 6 linii odrzuca kanonicznym tekstem normy")
+end
+
+local function t_i4_gates_telepatia_linie()
+  local lg = loadLogic()
+  local ios = require("arkszept.ios")
+  local c = mkContact("Peer", 2)
+  c.bearer = "telepatia"
+  -- obraz mieszczacy sie w 6 liniach szeptu, ale ponad cap 2 linii
+  -- telepatii — dynamiczny limit normy z wyroznikiem telepatii.
+  local wide = { format = 1, width = 10, height = 10, caption = "",
+                 bytes = {} }
+  for i = 1, ios.imageBudgetBytes(2) + 1 do wide.bytes[i] = 7 end
+  local r = lg.sendImage(c, wide)
+  assert(not r.ok and string.find(r.reason,
+    "przekracza limit 2 linii na telepatię", 1, true),
+    "gate: cap telepatii odrzuca dynamicznym tekstem normy")
 end
 
 local function t_i4_wysylka_transport_cooldown()
@@ -429,6 +446,7 @@ return function()
   t_i3_regresje_wiring()
   t_i4_gates_szyfrowanie_caps()
   t_i4_gates_cooldown_i_budzet()
+  t_i4_gates_telepatia_linie()
   t_i4_wysylka_transport_cooldown()
   t_i5_odbior_entry_i_hook()
   t_i5_odbior_cap_linii()

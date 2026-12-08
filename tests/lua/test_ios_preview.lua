@@ -711,6 +711,213 @@ test("callbacki finalu rozrozniaja stara generacje i obce work", function()
   eq(p4.lastError, nil); eq(p4.preview, nil)
 end)
 
+test("dekod zbyt duzej powierzchni konczy pipeline kanonicznym tekstem normy", function()
+  -- MP-05/5 D2: w*h > 16 Mpx (IMAGE_SOURCE_MAX_PIXELS) — jeden kanoniczny
+  -- tekst normy dla kodu PIXELS_TOO_LARGE, pipeline pada przed enkodem.
+  local p, io = manualFixture()
+  local ok, err = p:startFile(contact(2), "/tmp/szeroki.png")
+  assert(ok)
+  io.decodeRequests[1].callback({ output = "/tmp/duzo-pikseli.png",
+    width = 4096, height = 4097 })
+  eq(p.status, "error")
+  eq(err, nil, "odmowa nastepuje asynchronicznie przez onDone")
+  eq(p.lastError.code, "IOS_PIXELS_TOO_LARGE")
+  eq(p.lastError.message, "Obraz ma zbyt duże wymiary — maksymalnie 16 Mpx")
+  eq(#io.encodeRequests, 0, "drabinka nie startuje dla przekroczonych wymiarow")
+end)
+
+test("wymiar ponad 16384 px konczy pipeline tym samym tekstem co powierzchnia", function()
+  -- MP-05/5 D2: pojedynczy wymiar > 16384 (IMAGE_SOURCE_MAX_DIM) daje kod
+  -- DIMENSIONS_TOO_LARGE; iosLimitStatus normy mapuje oba kody jednakowo.
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/waski.png"))
+  io.decodeRequests[1].callback({ output = "/tmp/dlugi.png",
+    width = 16385, height = 1 })
+  eq(p.status, "error")
+  eq(p.lastError.code, "IOS_DIMENSIONS_TOO_LARGE")
+  eq(p.lastError.message, "Obraz ma zbyt duże wymiary — maksymalnie 16 Mpx")
+  eq(#io.encodeRequests, 0)
+end)
+
+test("niewazne wymiary po dekodzie dostaja tekst nieobslugiwanego formatu", function()
+  -- MP-05/5 D2: wymiary < 1 (DIMENSIONS_INVALID) — iosLimitStatus normy
+  -- nie zna tego kodu, wiec obowiazuje fallback DECODE_UNSUPPORTED.
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/zerowy.png"))
+  io.decodeRequests[1].callback({ output = "/tmp/zerowy.png", width = 0, height = 10 })
+  eq(p.status, "error")
+  eq(p.lastError.code, "IOS_DIMENSIONS_INVALID")
+  eq(p.lastError.message, "Format nieobsługiwany — nie da się zdekodować obrazu")
+end)
+
+test("timeout dekodowania mapuje na kanoniczny tekst limitu czasu normy", function()
+  -- MP-05/5 D3: kod TIMEOUT runtime helpera odpowiada IOS_RUNG_TIMEOUT
+  -- normy (withIosTimeout rzuca jeden kod dla dekodu i rungu): tekst 1:1
+  -- z iosLimitStatus normy, kod bledu zachowany.
+  local p, io = manualFixture()
+  local done = 0
+  assert(p:startFile(contact(2), "/tmp/wolny.png", function(got, err)
+    eq(got, nil); eq(err.code, "TIMEOUT"); done = done + 1
+  end))
+  io.decodeRequests[1].callback(nil, { code = "TIMEOUT",
+    message = "Przekroczono limit czasu helpera" })
+  eq(done, 1); eq(p.status, "error")
+  eq(p.lastError.message, "Przetwarzanie obrazu trwało zbyt długo — wybierz mniejszy obraz")
+  eq(#io.encodeRequests, 0)
+end)
+
+test("timeout rungu drabinki mapuje na ten sam tekst limitu czasu", function()
+  -- MP-05/5 D3: rung przekraczajacy limit czasu konczy cala operacje
+  -- (norma: nie wolno uruchamiac kolejnego enkodu rownolegle).
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/wolny-rung.png"))
+  decodeSource(io)
+  io.encodeRequests[1].callback(nil, { code = "TIMEOUT",
+    message = "Przekroczono limit czasu helpera" })
+  eq(p.status, "error")
+  eq(p.lastError.code, "TIMEOUT")
+  eq(p.lastError.message, "Przetwarzanie obrazu trwało zbyt długo — wybierz mniejszy obraz")
+end)
+
+test("nieznany blad enkodu rungu pokazuje kanoniczny tekst kompresji normy", function()
+  -- MP-05/5 D3: drabinka normy lapie kazdy inny blad enkodu na tekst
+  -- COMPRESS_ERROR (iosLimitStatus daje null, fallback "Błąd kompresji obrazu").
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/enkod.png"))
+  decodeSource(io)
+  io.encodeRequests[1].callback(nil, { code = "KODEK", message = "awaria" })
+  eq(p.status, "error")
+  eq(p.lastError.code, "KODEK")
+  eq(p.lastError.message, "Błąd kompresji obrazu")
+end)
+
+test("nieznany blad dekodu pokazuje tekst nieobslugiwanego formatu normy", function()
+  -- MP-05/5 D3: dekod normy lapie kazdy inny blad na DECODE_UNSUPPORTED
+  -- (iosLimitStatus daje null, fallback formatu); kod zachowany.
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/obcy.png"))
+  io.decodeRequests[1].callback(nil, { code = "DECODE_FAILED",
+    message = "animacja niedozwolona" })
+  eq(p.status, "error")
+  eq(p.lastError.code, "DECODE_FAILED")
+  eq(p.lastError.message, "Format nieobsługiwany — nie da się zdekodować obrazu")
+end)
+
+test("odmowy wejscia adaptera mapuja kody limitow i brak kodeka", function()
+  -- MP-05/5 D1: synchroniczne odmowy io:decode (walidacja wejscia,
+  -- brak wsparcia kodeka) dostaja kanoniczne teksty uzytkownika normy;
+  -- inne odmowy przechodza bez zmiany tresci.
+  local p1, io1 = manualFixture()
+  io1.decodeOk = false
+  io1.decodeError = { code = "IOS_INPUT_EMPTY", message = "wejscie puste" }
+  local ok, err = p1:startFile(contact(2), "/tmp/pusty.png")
+  eq(ok, nil); eq(err.code, "IOS_INPUT_EMPTY")
+  eq(err.message, "Plik obrazu jest pusty")
+  local p2, io2 = manualFixture()
+  io2.decodeOk = false
+  io2.decodeError = { code = "IOS_INPUT_TOO_LARGE", message = "za duzy" }
+  ok, err = p2:startFile(contact(2), "/tmp/duzy.png")
+  eq(ok, nil); eq(err.code, "IOS_INPUT_TOO_LARGE")
+  eq(err.message, "Obraz jest za duży — maksymalny rozmiar pliku to 32 MiB")
+  local p3, io3 = manualFixture()
+  io3.decodeOk = false
+  io3.decodeError = { code = "DECODE_UNAVAILABLE", message = "brak kodeka" }
+  ok, err = p3:startFile(contact(2), "/tmp/bez-kodeka.png")
+  eq(ok, nil); eq(err.code, "DECODE_UNAVAILABLE")
+  eq(err.message, "Obrazy niedostępne — brak adaptera obrazowego")
+  local p4, io4 = manualFixture()
+  io4.decodeOk = false
+  io4.decodeError = { code = "DECODE_START", message = "start odmowny" }
+  ok, err = p4:startFile(contact(2), "/tmp/odmowa.png")
+  eq(ok, nil); eq(err.code, "DECODE_START")
+  eq(err.message, "start odmowny", "nieznany kod przechodzi bez mapowania")
+end)
+
+test("timeout miniaturki finalu mapuje na kanoniczny tekst limitu czasu", function()
+  -- MP-05/5 D3: drugi decode (podglad po kompresji) tez mapuje kody
+  -- limitow; nieznane bledy zachowuja swoja tresc.
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/thumb.png"))
+  decodeSource(io)
+  io.encodeRequests[1].callback(wire("/tmp/thumb-wire", 1000, 640, 480))
+  io.decodeRequests[2].callback(nil, { code = "TIMEOUT",
+    message = "Przekroczono limit czasu helpera" })
+  eq(p.status, "error")
+  eq(p.lastError.code, "TIMEOUT")
+  eq(p.lastError.message, "Przetwarzanie obrazu trwało zbyt długo — wybierz mniejszy obraz")
+  local p2, io2 = manualFixture()
+  assert(p2:startFile(contact(2), "/tmp/thumb2.png"))
+  decodeSource(io2)
+  io2.encodeRequests[1].callback(wire("/tmp/thumb2-wire", 1000, 640, 480))
+  io2.decodeRequests[2].callback(nil, { code = "NO_PREVIEW", message = "brak" })
+  eq(p2.status, "error")
+  eq(p2.lastError.code, "NO_PREVIEW")
+  eq(p2.lastError.message, "brak", "nieznany kod miniaturki zachowuje tresc")
+end)
+
+test("kody wymiarow z drabinki i miniaturki mapuja na wspolny tekst limitu", function()
+  -- MP-05/5 D3: iosLimitStatus normy mapuje IOS_DIMENSIONS_TOO_LARGE
+  -- i IOS_PIXELS_TOO_LARGE na jeden kanoniczny tekst 16 Mpx; mapper
+  -- dostaje te kody z helpera, wiec podglad rozpoznaje je w kazdym
+  -- punkcie bledu (drabinka enkodu i miniaturka po kompresji).
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/dim.png"))
+  decodeSource(io)
+  io.encodeRequests[1].callback(nil, { code = "IOS_DIMENSIONS_TOO_LARGE",
+    message = "za duzy wymiar" })
+  eq(p.status, "error")
+  eq(p.lastError.code, "IOS_DIMENSIONS_TOO_LARGE")
+  eq(p.lastError.message, previewModule.IOS_TEXTS.LIMIT_DIMENSIONS)
+  local p2, io2 = manualFixture()
+  assert(p2:startFile(contact(2), "/tmp/pix.png"))
+  decodeSource(io2)
+  io2.encodeRequests[1].callback(wire("/tmp/pix-wire", 1000, 640, 480))
+  io2.decodeRequests[2].callback(nil, { code = "IOS_PIXELS_TOO_LARGE",
+    message = "za duzo pikseli" })
+  eq(p2.status, "error")
+  eq(p2.lastError.code, "IOS_PIXELS_TOO_LARGE")
+  eq(p2.lastError.message, previewModule.IOS_TEXTS.LIMIT_DIMENSIONS)
+end)
+
+test("niewazne wymiary zrodla odrzuca kanonicznym fallbackiem formatu", function()
+  -- MP-05/5 D2: validateDecodedImage normy (ios.js): wymiar spoza
+  -- liczby calkowitej daje ten sam kod i tekst co brak wymiarow.
+  local p, io = manualFixture()
+  assert(p:startFile(contact(2), "/tmp/nan.png"))
+  io.decodeRequests[1].callback({ output = "/tmp/nan-src.png", width = "abc", height = 10 })
+  eq(p.status, "error")
+  eq(p.lastError.code, "IOS_DIMENSIONS_INVALID")
+  eq(p.lastError.message, previewModule.IOS_TEXTS.DECODE_UNSUPPORTED)
+  local p2, io2 = manualFixture()
+  assert(p2:startFile(contact(2), "/tmp/nan2.png"))
+  io2.decodeRequests[1].callback({ output = "/tmp/nan2-src.png", width = 640, height = "x" })
+  eq(p2.status, "error")
+  eq(p2.lastError.code, "IOS_DIMENSIONS_INVALID")
+end)
+
+test("synchroniczna odmowa dekodu bez obiektu bledu przechodzi surowo", function()
+  -- MP-05/5: wejscie odrzucone synchronicznie z err=nil (1:1 ze
+  -- starym kontraktem portu): finishError ustawia status, lastError
+  -- zostaje nil; brak podgladu = zadne odpychanie RETRY.
+  local p, io = manualFixture()
+  io.decodeOk = false; io.decodeError = nil
+  local ok, err = p:startFile(contact(2), "/tmp/refused.png")
+  eq(ok, nil); eq(err, nil)
+  eq(p.status, "error")
+  eq(p.lastError, nil)
+  eq(#io.decodeRequests, 1)
+
+  -- MP-05/5: blad asynchroniczny bez kodu tez przechodzi surowo (stary
+  -- kontrakt portu): finishError dostaje pusty obiekt, wiec lastError
+  -- nie dostaje sztucznego kodu DECODE_FAILED.
+  local p2, io2 = manualFixture()
+  assert(p2:startFile(contact(2), "/tmp/raw-err.png"))
+  io2.decodeRequests[1].callback(nil, {})
+  eq(p2.status, "error")
+  eq(type(p2.lastError), "table")
+  eq(p2.lastError.code, nil, "surowy blad bez kodu nie jest opakowywany")
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS ios-preview/" .. t.name) end
   print("IOS PREVIEW OK: " .. #tests .. " grup")

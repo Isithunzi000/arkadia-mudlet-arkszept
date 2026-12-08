@@ -8,6 +8,11 @@ local M = {}
 
 M.IMAGE_MAX_DIM = 1024 -- I3
 M.IMAGE_CAPTION_MAX_BYTES = 100 -- pkt. 15.2
+-- MP-05/5: limity zrodla 1:1 z ios.js normy (IMAGE_INPUT_MAX_BYTES,
+-- IMAGE_SOURCE_MAX_DIM, IMAGE_SOURCE_MAX_PIXELS).
+M.IMAGE_INPUT_MAX_BYTES = 32 * 1024 * 1024 -- pusty / ponad 32 MiB = odmowa
+M.IMAGE_SOURCE_MAX_DIM = 16384
+M.IMAGE_SOURCE_MAX_PIXELS = 16 * 1024 * 1024
 M.IMAGE_MAX_LINES = 6 -- I1: twardy cap linii na obraz
 M.IOS_COOLDOWN_MS = 120000 -- I2: 120 s miedzy obrazami (globalnie)
 M.IOS_COOLDOWN_LS_KEY = "arkszept.v3.ios.cooldown" -- pkt. 12

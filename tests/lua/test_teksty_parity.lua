@@ -138,6 +138,11 @@ local MOD_IOS_PREVIEW = {
   "· jakość",
   "· skala szarości",
   "— zmniejsz obraz lub usuń podpis",
+  -- MP-05/5: negatywy limitow i timeoutu 1:1 z iosLimitStatus normy
+  "Plik obrazu jest pusty",
+  "Obraz jest za duży — maksymalny rozmiar pliku to 32 MiB",
+  "Obraz ma zbyt duże wymiary — maksymalnie 16 Mpx",
+  "Przetwarzanie obrazu trwało zbyt długo — wybierz mniejszy obraz",
 }
 
 local MOD_LOGIC = {
@@ -233,6 +238,12 @@ local MOD_LOGIC = {
   "— porównaj kod bezpieczeństwa (weryfikacja skasowana)",
   "— spróbuj ponownie",
   "— spróbuj ponownie (Sparuj)",
+  -- MP-05/5: kanoniczne negatywy IoS z normy (iosLimitStatus, sendImage)
+  "Kolejny obraz możesz wysłać po zakończeniu odliczania",
+  "Obraz z podpisem przekracza limit ",
+  "linii na telepatię — zmniejsz obraz lub usuń podpis",
+  "podpis za długi",
+  "Nie zapisano blokady czasowej obrazu — przed kolejną wysyłką odczekaj 120 sekund",
 }
 
 local MOD_TRANSPORT = {

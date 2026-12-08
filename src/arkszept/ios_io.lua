@@ -44,6 +44,16 @@ function M.new(dependencies)
   end)()
   local writeFile = deps.writeFile or defaultWrite
   local readFile = deps.readFile or defaultRead
+  -- MP-05/5 D1: rozmiar wejscia 1:1 z validateImageInputBytes normy.
+  -- Domyslnie pomiar seek("end"); nil = brak wiedzy (fail-open, dekoder
+  -- rozstrzyga sam), liczba = rozmiar w bajtach.
+  local fileSize = deps.fileSize or function(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local pos = f:seek("end")
+    f:close()
+    return pos
+  end
   local removeFile = deps.removeFile or function(path)
     if path then os.remove(path) end
     return true
@@ -142,7 +152,11 @@ function M.new(dependencies)
     end
     local input = options.input
     local temporary = {}
+    -- MP-05/5 D1: walidacja wejscia przed uruchomieniem procesu (kody
+    -- 1:1 z ios.js normy; kanoniczne teksty uzytkownika mapuje kontroler).
+    local inputSize = nil
     if not input and type(options.bytes) == "table" then
+      inputSize = #options.bytes
       input = function(session) return directory .. "/" .. session .. "-input.bin" end
       local originalInput = input
       input = function(session)
@@ -158,6 +172,18 @@ function M.new(dependencies)
     end
     if type(input) ~= "string" and type(input) ~= "function" then
       return nil, failure("INVALID_DATA", "Brak wejscia do dekodowania obrazu")
+    end
+    if type(input) == "string" then
+      local okSize, measured = pcall(fileSize, input)
+      inputSize = okSize and tonumber(measured) or nil
+    end
+    if inputSize ~= nil then
+      if inputSize == 0 then
+        return nil, failure("IOS_INPUT_EMPTY", "wejscie IoS puste")
+      end
+      if inputSize > ios.IMAGE_INPUT_MAX_BYTES then
+        return nil, failure("IOS_INPUT_TOO_LARGE", "wejscie IoS ponad 32 MiB")
+      end
     end
     local output = function(session) return directory .. "/" .. session .. "-decoded.png" end
     local callOk, result, err = pcall(begin, {

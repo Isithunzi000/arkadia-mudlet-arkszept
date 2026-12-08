@@ -2359,7 +2359,8 @@ test("sendImage domyka wszystkie odmowy przed szyfrowaniem", function()
   result = f.logic.sendImage(c, smallImage()); eq(result.ok, false)
   c = contact(); c.machine.peerCaps = 2
   f.logic.iosCooldownLeft = function() return 61000 end
-  result = f.logic.sendImage(c, smallImage()); contains(result.reason, "1:01")
+  result = f.logic.sendImage(c, smallImage())
+  contains(result.reason, "Kolejny obraz możesz wysłać po zakończeniu odliczania")
   f.logic.iosCooldownLeft = function() return 0 end
 
   withImageDeps(f, { encode = function()
@@ -2367,7 +2368,7 @@ test("sendImage domyka wszystkie odmowy przed szyfrowaniem", function()
   end }, nil, nil, function()
     result = f.logic.sendImage(c, smallImage())
   end)
-  contains(result.reason, "Podpis za długi")
+  contains(result.reason, "podpis za długi")
   c = contact(); c.machine.peerCaps = 2; f.logic.iosCooldownLeft = function() return 0 end
   withImageDeps(f, nil, nil, nil, function()
     result = f.logic.sendImage(c, { format = 1, width = 1, height = 1, bytes = nil })
@@ -2379,7 +2380,7 @@ test("sendImage domyka wszystkie odmowy przed szyfrowaniem", function()
   eq(result.ok, false)
   local ios = imageIosStub(); ios.imageFits = function() return false end
   withImageDeps(f, nil, ios, nil, function() result = f.logic.sendImage(c, smallImage()) end)
-  contains(result.reason, "za duży")
+  contains(result.reason, "przekracza limit 6 linii")
   ios = imageIosStub(); ios.imageLines = function() return 3 end
   c.bearer = "telepatia"
   withImageDeps(f, nil, ios, nil, function() result = f.logic.sendImage(c, smallImage()) end)
@@ -2433,7 +2434,7 @@ test("sendImage rozstrzyga transport TTL i cooldown bez echa", function()
   f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
   local pending = upvalue(f.logic.handleEcho, "pendingSends")
   local cooldowns = 0
-  f.logic.iosCooldownStart = function() cooldowns = cooldowns + 1 end
+  f.logic.iosCooldownStart = function() cooldowns = cooldowns + 1; return true end
   local callback
   local result
   withGlobal("tempTimer", function(_, fn) callback = fn; return 61 end, function()
@@ -2497,6 +2498,107 @@ test("sendImage rozstrzyga transport TTL i cooldown bez echa", function()
   eq(cooldowns, 5)
   f.onSend = nil
   for key in pairs(pending) do pending[key] = nil end
+end)
+
+test("sendImage dolacza kanoniczna czesc o niezapisanej blokadzie czasowej", function()
+  -- MP-05/5 D-A 1:1 z normy: iosCooldownStart zwraca wynik zapisu;
+  -- przy wyslano-czesciowo czesc kanoniczna dolacza sie do podsumowania
+  -- (join " · "), przy wyslano ze zgloszona awaria = status bledu,
+  -- a wynik wysylki pozostaje sukcesem.
+  local f = fixture()
+  local c = contact(); c.machine.peerCaps = 2
+  f.logic.iosCooldownLeft = function() return 0 end
+  f.logic.loadTtlSec = nil
+  f.logic.msgIdOfFrame = function() return "MSG" end
+  f.sendResult = { ok = false, status = "wyslano-czesciowo",
+    sentLines = 1, totalLines = 2, reason = "przerwano" }
+  f.logic.iosCooldownStart = function() return false end
+  local statuses = #f.statuses
+  local result
+  withGlobal("tempTimer", function() return 71 end, function()
+    withGlobal("killTimer", function() end, function()
+      withImageDeps(f, nil, nil, nil, function()
+        result = f.logic.sendImage(c, smallImage())
+      end)
+    end)
+  end)
+  eq(result.ok, false)
+  eq(#f.statuses, statuses + 1)
+  local text = f.statuses[#f.statuses].text
+  contains(text, "Niepełny wynik: Alfa (")
+  contains(text, "Nie zapisano blokady czasowej obrazu")
+  contains(text, "przed kolejną wysyłką odczekaj 120 sekund")
+  assert(string.find(text, " · ", 1, true), "czesci kanoniczne laczy separator normy")
+
+  -- sukces z awaria zapisu: status bledu kanoniczny, wynik = sukces
+  f.sendResult = { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
+  statuses = #f.statuses
+  withGlobal("tempTimer", function() return 72 end, function()
+    withImageDeps(f, nil, nil, nil, function()
+      result = f.logic.sendImage(c, smallImage())
+    end)
+  end)
+  eq(result.ok, true)
+  eq(#f.statuses, statuses + 1)
+  text = f.statuses[#f.statuses].text
+  contains(text, "Nie zapisano blokady czasowej obrazu")
+  eq(f.statuses[#f.statuses].kind, "error")
+
+  -- zapis udany: brak czesci kanonicznej, brak dodatkowego statusu
+  f.logic.iosCooldownStart = function() return true end
+  statuses = #f.statuses
+  withGlobal("tempTimer", function() return 73 end, function()
+    withImageDeps(f, nil, nil, nil, function()
+      result = f.logic.sendImage(c, smallImage())
+    end)
+  end)
+  eq(result.ok, true)
+  eq(#f.statuses, statuses, "udany zapis nie dodaje statusu")
+
+  -- MP-05/5: ogon sendImage — fallback powodu "nie wysłano" przy nogu
+  -- bez powodu (stan poza kontraktem sendMulticastLeg: flaga ok z
+  -- falszywym statusem bledu) i brak fallbacku przy pending z powodem
+  -- (status pending z helpera przechodzi przez humanizeSealReason).
+  f.logic.iosCooldownStart = function() return true end
+  f.sendResult = { ok = true, status = "nie-wyslano" }
+  statuses = #f.statuses
+  withGlobal("tempTimer", function() return 74 end, function()
+    withGlobal("killTimer", function() end, function()
+      withImageDeps(f, nil, nil, nil, function()
+        result = f.logic.sendImage(c, smallImage())
+      end)
+    end)
+  end)
+  eq(result.ok, false)
+  eq(result.reason, "nie wysłano")
+  eq(result.failed[1].reason, "nie wysłano")
+  contains(f.statuses[#f.statuses].text, "Nie wysłano do Alfa (nie wysłano)")
+
+  f.sendResult = { ok = true, status = "wyslano-czesciowo", sentLines = 1, totalLines = 2 }
+  statuses = #f.statuses
+  withGlobal("tempTimer", function() return 75 end, function()
+    withGlobal("killTimer", function() end, function()
+      withImageDeps(f, nil, nil, nil, function()
+        result = f.logic.sendImage(c, smallImage())
+      end)
+    end)
+  end)
+  eq(result.ok, false)
+  eq(result.reason, "nie wysłano")
+  contains(f.statuses[#f.statuses].text, "Niepełny wynik: Alfa (nie wysłano)")
+
+  f.sendResult = { ok = false, status = "pending", reason = "urwana noga" }
+  statuses = #f.statuses
+  withGlobal("tempTimer", function() return 76 end, function()
+    withGlobal("killTimer", function() end, function()
+      withImageDeps(f, nil, nil, nil, function()
+        result = f.logic.sendImage(c, smallImage())
+      end)
+    end)
+  end)
+  eq(result.ok, false)
+  eq(result.reason, "urwana noga")
+  contains(f.statuses[#f.statuses].text, "Nie wysłano do Alfa (urwana noga)")
 end)
 
 test("handleImage zachowuje odbior bez hooka i pusty podpis", function()

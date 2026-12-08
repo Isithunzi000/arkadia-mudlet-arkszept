@@ -46,6 +46,12 @@ local IOS_TEXTS = {
   QUALITY_MARK = "· jakość",                            -- ios_state.js:154
   GRAY_MARK = "· skala szarości",                       -- ios_state.js:151
   SHRINK_HINT = "— zmniejsz obraz lub usuń podpis",     -- dg 7776; www 2819
+  -- MP-05/5: negatywy limitow i timeoutu 1:1 z iosLimitStatus normy
+  -- (logic.js 3102-3111) oraz fallbackami imageProcessFile.
+  LIMIT_INPUT_EMPTY = "Plik obrazu jest pusty",           -- ios.js INPUT_EMPTY
+  LIMIT_INPUT_TOO_LARGE = "Obraz jest za duży — maksymalny rozmiar pliku to 32 MiB",
+  LIMIT_DIMENSIONS = "Obraz ma zbyt duże wymiary — maksymalnie 16 Mpx",
+  LIMIT_RUNG_TIMEOUT = "Przetwarzanie obrazu trwało zbyt długo — wybierz mniejszy obraz",
 }
 M.IOS_TEXTS = IOS_TEXTS
 
@@ -53,6 +59,33 @@ local MULTICAST_NOTE = "IoS jest zawsze 1-do-1; picker multicastu jest ignorowan
 
 local function failure(code, message)
   return { code = code, message = message, retryable = false }
+end
+
+-- MP-05/5 D3: kod TIMEOUT runtime helpera odpowiada IOS_RUNG_TIMEOUT normy
+-- (withIosTimeout rzuca jeden kod dla dekodu 15 s i kazdego rungu 30 s).
+-- Znane kody limitow dostaja kanoniczne teksty uzytkownika; nieznane
+-- zwracaja nil i obowiazuje fallback sciezki (DECODE_UNSUPPORTED albo
+-- COMPRESS_ERROR), 1:1 z imageProcessFile normy.
+local function iosLimitText(err)
+  local code = err and err.code
+  if code == "TIMEOUT" then return IOS_TEXTS.LIMIT_RUNG_TIMEOUT end
+  if code == "IOS_INPUT_EMPTY" then return IOS_TEXTS.LIMIT_INPUT_EMPTY end
+  if code == "IOS_INPUT_TOO_LARGE" then return IOS_TEXTS.LIMIT_INPUT_TOO_LARGE end
+  if code == "IOS_DIMENSIONS_TOO_LARGE" or code == "IOS_PIXELS_TOO_LARGE" then
+    return IOS_TEXTS.LIMIT_DIMENSIONS
+  end
+  return nil
+end
+
+-- MP-05/5 D1: synchroniczne odmowy wejscia adaptera (DECODE_UNAVAILABLE =
+-- brak wsparcia kodekow w helperze, odpowiednik no-adaptera normy).
+local function decodeEntryFailure(err)
+  local text = iosLimitText(err)
+  if text then return failure(err.code, text) end
+  if err and err.code == "DECODE_UNAVAILABLE" then
+    return failure("DECODE_UNAVAILABLE", IOS_TEXTS.NO_ADAPTER)
+  end
+  return err
 end
 
 local function copyBytes(bytes)
@@ -129,7 +162,40 @@ function M.new(dependencies)
   local function decoded(generation, data, err)
     if generation ~= controller._generation then return end
     if not data then
-      finishError(generation, err or failure("DECODE_FAILED", "Nie udalo sie zdekodowac obrazu"))
+      -- MP-05/5 D3: kody limitow (np. TIMEOUT dekodu) dostaja kanoniczny
+      -- tekst; kazdy inny blad dekodu = fallback formatu 1:1 z normy.
+      local text = iosLimitText(err)
+      if text then
+        finishError(generation, failure(err.code, text))
+      elseif err and err.code then
+        finishError(generation, failure(err.code, IOS_TEXTS.DECODE_UNSUPPORTED))
+      else
+        -- Blad bez kodu przechodzi surowo (1:1 ze starym kontraktem):
+        -- finishError decyduje o kodzie i tekscie wg stanu podgladu.
+        finishError(generation, err or failure("DECODE_FAILED",
+          IOS_TEXTS.DECODE_UNSUPPORTED))
+      end
+      return
+    end
+    -- MP-05/5 D2: wymiary zdekodowanego zrodla 1:1 z validateDecodedImage
+    -- normy (ios.js): niewazne wymiary = fallback formatu; pojedynczy
+    -- wymiar > 16384 albo powierzchnia > 16 Mpx = jeden kanoniczny tekst
+    -- (iosLimitStatus normy mapuje DIMENSIONS i PIXELS identycznie).
+    local w = tonumber(data.width) or 0
+    local h = tonumber(data.height) or 0
+    if w < 1 or h < 1 then
+      finishError(generation,
+        failure("IOS_DIMENSIONS_INVALID", IOS_TEXTS.DECODE_UNSUPPORTED))
+      return
+    end
+    if w > ios.IMAGE_SOURCE_MAX_DIM or h > ios.IMAGE_SOURCE_MAX_DIM then
+      finishError(generation,
+        failure("IOS_DIMENSIONS_TOO_LARGE", IOS_TEXTS.LIMIT_DIMENSIONS))
+      return
+    end
+    if w * h > ios.IMAGE_SOURCE_MAX_PIXELS then
+      finishError(generation,
+        failure("IOS_PIXELS_TOO_LARGE", IOS_TEXTS.LIMIT_DIMENSIONS))
       return
     end
     local work = controller.work
@@ -210,7 +276,19 @@ function M.new(dependencies)
       local ok, runError = io:encode(options, function(data, err)
         if generation ~= controller._generation or controller.work ~= work then return end
         if not data or type(data.bytes) ~= "table" then
-          finishError(generation, err or failure("ENCODE_FAILED", "Nie udalo sie zakodowac obrazu"))
+          -- MP-05/5 D3: timeout rungu = kanoniczny tekst limitu czasu;
+          -- kazdy inny blad enkodu = fallback kompresji 1:1 z normy.
+          local text = iosLimitText(err)
+          if text then
+            finishError(generation, failure(err.code, text))
+          elseif err and err.code then
+            finishError(generation, failure(err.code, IOS_TEXTS.COMPRESS_ERROR))
+          else
+            -- Blad bez kodu przechodzi surowo (1:1 ze starym kontraktem):
+            -- finishError decyduje o kodzie i tekscie wg stanu podgladu.
+            finishError(generation, err or failure("ENCODE_FAILED",
+              IOS_TEXTS.COMPRESS_ERROR))
+          end
           return
         end
         if not fits(work, #data.bytes) then attempt(); return end
@@ -221,8 +299,10 @@ function M.new(dependencies)
         local decodeOk, decodeStartError = io:decode({ input = encoded.output }, function(decodedPreview, previewError)
           if generation ~= controller._generation or controller.work ~= work then return end
           if not decodedPreview or not decodedPreview.output then
-            finishError(generation, previewError or failure("DECODE_FAILED",
-              "Nie udalo sie przygotowac podgladu po kompresji"))
+            local text = iosLimitText(previewError)
+            finishError(generation, text and failure(previewError.code, text)
+              or previewError or failure("DECODE_FAILED",
+                "Nie udalo sie przygotowac podgladu po kompresji"))
             return
           end
           controller.preview = {
@@ -281,7 +361,7 @@ function M.new(dependencies)
       local ok, err = io:decode({ input = path }, function(data, decodeError)
         decoded(generation, data, decodeError)
       end)
-      if not ok then finishError(generation, err) end
+      if not ok then finishError(generation, decodeEntryFailure(err)) end
     end)
   end
 
@@ -298,7 +378,7 @@ function M.new(dependencies)
         local decodeOk, decodeError = io:decode({ input = data.output }, function(decodedData, err)
           decoded(generation, decodedData, err)
         end)
-        if not decodeOk then finishError(generation, decodeError) end
+        if not decodeOk then finishError(generation, decodeEntryFailure(decodeError)) end
       end)
       if not ok then finishError(generation, err) end
     end)

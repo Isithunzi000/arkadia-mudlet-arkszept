@@ -8483,3 +8483,87 @@ Lekcje:
 MP-05/4 zamknięte. Następny etap: MP-05/5 (pipeline IoS i audyt
 negatywów) wg planu `docs/PLAN-FALE.md` — wymaga osobnego
 zatwierdzenia.
+
+### §176 — MP-05/5: pipeline IoS — jeden przepływ dekodowania, negatywy limitów i 100% pokrycia (2026-12-08)
+
+Zakres: parytet pipeline'u IoS z planu `docs/PLAN-FALE.md` — jeden
+pipeline dekodowania, re-enkodowania, podglądu i wysyłki oraz wszystkie
+negatywy formatów, limitów i prowizorek. Kotwice normy: ios.js @22035f5d
+(validateImageInputBytes, validateDecodedImage, iosLimitStatus,
+imageProcessFile), logika błędów podglądu (blok RETRY_DROP / RETRY_KEEP
+_LAST), sendImage rp (zapis blokady dopiero za pierwszym pomyślnym
+fragmentem). Wymagania w docs/WYMAGANIA-MP.json pozostają otwarte do
+MP-08 (celowy stan planu).
+
+Zmiany:
+1. `src/arkszept/ios.lua` — stałe i walidatory limitów wejścia 1:1 z
+   normą (32 MiB, wymiary źródła, 16 Mpx).
+2. `src/arkszept/ios_io.lua` — D1: walidacja wejścia przed startem
+   helpera (puste / ponad 32 MiB / nieznany rozmiar fail-open), domyślny
+   pomiar rozmiaru seek("end") z fail-open przy braku pliku i przy
+   wyjątku pcall.
+3. `src/arkszept/ios_preview.lua` — D2: wymiary zdekodowanego źródła
+   walidowane jak validateDecodedImage normy (nie-liczbowy wymiar =
+   IOS_DIMENSIONS_INVALID, jeden wymiar > 16384 albo powierzchnia
+   > 16 Mpx = jeden kanoniczny tekst). D3: kody limitów (TIMEOUT,
+   IOS_INPUT_*, IOS_DIMENSIONS_TOO_LARGE, IOS_PIXELS_TOO_LARGE) mapowane
+   na kanoniczne teksty iosLimitStatus w każdym punkcie błędu; błąd bez
+   kodu przechodzi surowo (1:1 ze starym kontraktem portu) — finishError
+   decyduje o kodzie i tekście wg stanu podglądu (RETRY_DROP przy
+   prowizorce, RETRY_KEEP_LAST przy gotowym finalu, status error bez
+   podglądu). Restrukturyzacja trzech gałęzi błędów na if/elseif/else.
+4. `src/arkszept/logic.lua` — D-A: ogon sendImage 1:1 z normą (zapis
+   blokady dopiero za pierwszym pomyślnym fragmentem, kanoniczna część
+   o niezapisanej blokadzie przy częściowym wyniku, status błędu przy
+   sukcesie; wynik wysyłki bez zmian).
+5. Testy: test_ios_io (domyślny pomiar seek na prawdziwym pliku
+   tymczasowym, pusty plik na dysku odmówiony przed helperem, stat
+   rzucający wyjątek = fail-open), test_ios_preview (kody wymiarów z
+   drabinki i miniaturki na wspólny tekst limitu, nie-liczbowe wymiary
+   źródła, synchroniczna odmowa bez obiektu błędu, surowy błąd
+   asynchroniczny bez kodu), test_logic_zz_boundaries (ogon sendImage:
+   fallback powodu przy nodze bez powodu dla nie-wysłano i częściowego
+   wyniku, pending z powodem przez humanizeSealReason — stany
+   sztuczne, poza kontraktem sendMulticastLeg, z komentarzem).
+
+Rozbieżności normy świadomie zachowane:
+1. Timeouty portu helpera 45 s / 90 s vs norma 15 s / 30 s (kontrakt
+   portu, wcześniejsza decyzja parytetu).
+2. Noga pending przy fladze failed transportu: norma traktuje pending
+   jako sukces w toku (norm-ok:true), port odmawia wyniku (port-ok:
+   false) — kontrakt portu utrzymany.
+
+Dowód RED lokalny (drzewo @38420495): 77/84 plików testowych, 7 plików
+pada — test_ios (cooldown IoS), test_ios_io (walidacja wejścia),
+test_ios_preview (mapowania limitów i surowe błędy), test_logic_zz_
+boundaries (ogon sendImage), test_teksty_parity (9 brakujących
+literalów), test_ui_composer_dispatch, test_ui_history_events.
+
+Bramki (po ostatniej edycji, lokalnie): higiena 0 (568 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74, Python 90 OK (1 istniejące
+pominięcie), metadane 0 (1.3.1 spójne), pakiet zdeterminizowany.
+Manifest odświeżony PRZED pomiarem (ios_io.lua, ios_preview.lua).
+
+Pokrycie instrumentowane (pomiar cov-mp055c, rc=0): Lua 84/84,
+linie 8971/8971 (100%), funkcje 1067/1067 (100%), gałęzie 9138/9138
+(100%), 35/35 plików kompletnych, 262 fixture'y, 3 pliki trafień,
+SAS 1/0.
+
+Lekcje:
+1. Opakowywanie błędów w failure() zawsze, nawet bez kodu, niszczy
+   surowy kontrakt przepustowości finishError — gałęzie evaluated
+   `err.code or "ENCODE_FAILED"` stają nieosiągalne; restore przez
+   if/elseif/else z surową przepustowością w else.
+2. Gałęzie fallbacku w ogonie sendImage wymagają stanów poza
+   kontraktem sendMulticastLeg (ok z fałszywym statusem) — fixture
+   sendResult je dopuszcza; testy oznaczone komentarzem o stanie
+   sztucznym, bez zmiany kontraktu produkcyjnego.
+3. Odczyt pliku z chorego mountu potrafi zwrócić None bez wyjątku —
+   pętla odczytu musi odrzucać None; sha256 po odczycie weryfikuje
+   zapis manifestu przed pomiarem.
+4. Pomiar pokrycia dłuższy niż limit pojedynczego wywołania — uruchamiać
+   w tle z plikiem rc i odpytywać stan, nigdy z timeoutem jako jedynego
+   mechanizmu.
+
+MP-05/5 zamknięte. Następny etap: MP-05/6 wg planu `docs/PLAN-FALE.md`
+— wymaga osobnego zatwierdzenia.

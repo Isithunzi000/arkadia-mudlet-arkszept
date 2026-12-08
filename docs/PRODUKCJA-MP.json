@@ -1458,7 +1458,7 @@
       "sha256": "79caa5e4ee63da23cee1a4016b4a270851d009bf68209512dac78bab3fa303d7"
     },
     {
-      "bytes": 3314,
+      "bytes": 3586,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1470,10 +1470,10 @@
       "path": "src/arkszept/ios.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "6971774f0072392a1008eb695acf2291a14c0ca9ef8aebfe7a3f5e6116b0d027"
+      "sha256": "fe202ae655c3805033a3f99ab5e4f47094d0fa074dc7541a5069c388d21855b8"
     },
     {
-      "bytes": 8403,
+      "bytes": 9423,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1485,10 +1485,10 @@
       "path": "src/arkszept/ios_io.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "98e78160849f57eec21e56c7d0d6985e3b6034b9618fd82ac1e0fdbd2763139b"
+      "sha256": "c9cc03d2be45b5f906999211086e6891ebfb1373ea691a1f74db7d32b31c4b5d"
     },
     {
-      "bytes": 19407,
+      "bytes": 23207,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1500,7 +1500,7 @@
       "path": "src/arkszept/ios_preview.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "0fb1b554e5b4ec4f720fc8cfa0e902c5caa502ec8c823c58468e655c5b82214a"
+      "sha256": "5cdc47a3896df0e276f8fba96df35c1e57dfdcdea2760bc56d7cbb50869abbad"
     },
     {
       "bytes": 3112,
@@ -1518,7 +1518,7 @@
       "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
     },
     {
-      "bytes": 95985,
+      "bytes": 97916,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1530,7 +1530,7 @@
       "path": "src/arkszept/logic.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "eb2669f821d8f2b9c3fcdfe3b22ef58665a97315ef1c284c8f5eec05435d5696"
+      "sha256": "5379ea788cf57d551723e35869f158a3ddabce2dc72bbababda2f9adaf4ac370"
     },
     {
       "bytes": 10102,
