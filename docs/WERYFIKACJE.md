@@ -8567,3 +8567,45 @@ Lekcje:
 
 MP-05/5 zamknięte. Następny etap: MP-05/6 wg planu `docs/PLAN-FALE.md`
 — wymaga osobnego zatwierdzenia.
+
+### §177 — naprawa przypiętych identyfikatorów dowodów F4 po przepisaniu historii (2026-12-09)
+
+Zakres: naprawa czerwonego CI na gałęzi main po sesji porządkowej, która
+przepisała historię repo. Commit `499d3f74` (remap pinned commit ids)
+zaktualizował przypięte hashe w dokumentach prawidłowo, ale w teście
+`tests/node/helper_f3.test.mjs` podmienił hashe w złą stronę: poprawne
+nowe identyfikatory `6a83ae5e…` i `cb8547c9…` (zgodne z dokumentem §64
+i ze zielonym stanem komponentu `102de375`) zastąpił starymi
+`d4a056cd…` i `96c0cb86…` (identyfikatorami sprzed przepisania historii,
+występującymi poza tym wpisem wyłącznie w tej podmienionej liście —
+inne przypięcia, m.in. norma `77b465da…` w parity_f0 i manifest
+artefaktów helpera, wskazują repozytoria i obiekty nienaruszone
+przez to przepisanie). Efekt: przebieg Tests na
+`499d3f74` — 73/74, jedyny padnięty test F3/F4 (asercja „brak dowodu
+F4"). Żaden plik `src/` nie był dotknięty.
+
+Zmiany:
+1. `tests/node/helper_f3.test.mjs` — przywrócenie w liście dowodów F4
+   identyfikatorów `6a83ae5eb11cd7223d7579406269a680587500da` i
+   `cb8547c962cf774a0c31bbbe17693eaf3ae20cc3` zgodnych z treścią §64.
+2. Ten wpis dziennika.
+
+Dowód RED lokalny (drzewo @499d3f74 bez poprawki): bramka Node 73/74,
+pada wyłącznie F3/F4 — identyczny wynik jak przebieg CI.
+
+Bramki (po ostatniej edycji, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74, Python 90 OK (1 istniejące
+pominięcie), metadane 0 (1.3.1 spójne), pakiet zdeterminizowany.
+
+Pokrycie: bez zmian w `src/` — pomiar niepowtarzany, wynik 100% × 3
+z §176 (MP-05/5) pozostaje w mocy. Bez mutacji kontrolnych (naprawa
+stałych, nie logiki; RED wykazany na pierwotnym drzewie).
+
+Lekcje:
+1. Masowa podmiana identyfikatorów po przepisaniu historii wymaga
+   weryfikacji kierunku na próbce przed uruchomieniem na całości —
+   błąd kierunku w jednym pliku z niespójnością test↔dokument wykrywa
+   dopiero przebieg testowy.
+2. Test porównujący dwa artefakty (dokument vs stałe w teście) pada na
+   końcu zestawu — warto uruchamiać go jako pierwszy przy poprawkach
+   księgowych.
