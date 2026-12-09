@@ -2271,6 +2271,134 @@ test("pill „nowe poniżej” wg normy 1c: strzałka bez licznika po odsunięci
   end)
 end)
 
+-- MP-06/2: pozycja scrolla 1:1 z norma (rp atBottomFn L3253-3255 —
+-- próg 48 px tlumaczony na jednostki natywne przez wysokosc wiersza
+-- z geometrii konsoli; onHistoryScrollFn L3322-3331 — zejscie na dol
+-- zeruje nieprzeczytane na granicy repaint, bo minikonsole nie ma
+-- zdarzen scrolla, guard modala jak rp L3323; applyScrollForActive
+-- L3276-3278 — przywrocona pozycja wyzej nowego dna domyka sie do
+-- dolu i trwale zapisuje -1; W28-B2/W31.7 — powrot z modala nie gubi
+-- recznej pozycji, w porcie strukturalnie: overlay nie podmienia
+-- minikonsoli).
+test("MP-06/2: scroll 48px, zero unseen na dole i powrót z modala", function()
+  isolated(function()
+    local host, u = openedHost({ logic = richLogic() })
+    local c = { name = "Alfa", history = {}, machine = {}, unseenCount = 0 }
+    u.activeContact = c
+    local top, rows = 0, 100
+    local stubLines = 1000
+    _G.getScroll = function() return top end
+    _G.getLineCount = function() return stubLines end
+    _G.getRowCount = function() return rows end
+    _G.scrollTo = function(_, target)
+      if target then
+        top = math.min(target, math.max(0, stubLines - rows))
+      end
+      return true
+    end
+    _G.enableScrollBar = function() return true end
+    host.repaint()
+
+    -- (a) próg 48 px: jeden drobny wiersz ponizej dna (~4 px) to dol
+    top = 899 -- maxTop = 900
+    eq(host.historyViewState().atBottom, true,
+      "48px: odleglosc jednego wiersza ponizej progu liczy sie jako dol")
+
+    -- (b) powyzej progu: jeden pelny wiersz wysokosci konsoli (>48 px)
+    rows = 1
+    top = 998 -- maxTop = 999
+    eq(host.historyViewState().atBottom, false,
+      "48px: odleglosc jednego wiersza konsoli (>48px) NIE jest dolem")
+    rows = 100
+    top = 0
+
+    -- (c) zejscie na dol zeruje nieprzeczytane na granicy repaint
+    c.unseenCount = 3
+    top = 900
+    host.repaint()
+    eq(c.unseenCount, 0,
+      "repaint przy dole zeruje nieprzeczytane (rp onHistoryScrollFn)")
+
+    -- (d) guard modala: modal zastepujacy historie blokuje zerowanie
+    c.unseenCount = 2
+    top = 900
+    u.view.settingsOpen = true
+    host.repaint()
+    eq(c.unseenCount, 2, "modal blokuje zerowanie (rp guard L3323)")
+    u.view.settingsOpen = false
+    host.repaint()
+    eq(c.unseenCount, 0,
+      "po zamknieciu modala zerowanie na dole znow dziala")
+
+    -- (e) przywrocona pozycja wyzej nowego dna: domkniecie + zerowanie.
+    -- Pierwszy odczyt liczby linii (capture) widzi szeroka historie,
+    -- odczyt po przywroceniu juz waska — stub symuluje spadek maxTop
+    -- w trakcie przemalowania.
+    local lineReads = 0
+    _G.getLineCount = function()
+      lineReads = lineReads + 1
+      if lineReads == 1 then return 1000 end
+      stubLines = 500
+      return 500
+    end
+    top = 700
+    c.scrollTop = nil
+    c.unseenCount = 4
+    host.repaint()
+    eq(c.scrollTop, -1,
+      "przywrocenie ponad dno domyka sie i trwa jako -1 (rp L3276-3277)")
+    eq(c.unseenCount, 0,
+      "przywrocone zejscie na dol zeruje licznik (rp L3278)")
+    _G.getLineCount = function() return stubLines end
+
+    -- (f) powrot z modala nie gubi recznej pozycji (W28-B2/W31.7)
+    stubLines = 1000
+    rows = 100
+    top = 300
+    c.scrollTop = nil
+    c.unseenCount = 0
+    host.repaint()
+    eq(c.scrollTop, 300, "pozycja poza dolem zapisana przed modalami")
+    u.view.settingsOpen = true
+    host.repaint()
+    eq(c.scrollTop, 300, "podczas modala pozycja kontaktu zostaje")
+    eq(top, 300, "overlay nie przewija minikonsoli")
+    u.view.settingsOpen = false
+    host.repaint()
+    eq(top, 300, "powrot z modala nie przewija na dol")
+    eq(c.scrollTop, 300, "powrot z modala przywraca reczna pozycje")
+
+    -- (g) zamkniecie przy dole zeruje licznik bez repaint (capture w
+    -- M.close) — observowalne dopiero bez przemalowania historii
+    c.unseenCount = 5
+    top = 900
+    host.close()
+    eq(c.unseenCount, 0,
+      "zamkniecie przy dole zeruje licznik (capture w M.close)")
+
+    -- (h) defensywne wejscie viewState: nil albo wynik nil daje pusty
+    -- stan, ktory niczego nie blokuje — zerowanie na dole dziala dalej.
+    -- Wywolanie przez M.close, bo repaint czyta viewState() jawnie.
+    stubLines = 1000
+    _G.getLineCount = function() return stubLines end
+    rows = 100
+    top = 900
+    u.viewState = function() return nil end
+    c.unseenCount = 6
+    host.close()
+    eq(c.unseenCount, 0,
+      "viewState zwracajace nil: pusty stan nie blokuje zerowania")
+    u.viewState = function() return u.view end
+    host.open()
+    u.viewState = nil
+    c.unseenCount = 7
+    host.close()
+    eq(c.unseenCount, 0,
+      "brak viewState: pusty stan nie blokuje zerowania")
+    u.viewState = function() return u.view end
+  end)
+end)
+
 test("martwy identyfikator dawnego PTT zostal usuniety strukturalnie", function()
   local file = assert(io.open(HOST_SOURCE, "rb"))
   local source = file:read("*a")

@@ -846,6 +846,7 @@ end
 
 local HISTORY_CONSOLE = WIN .. "/hist/console"
 local historyContact = nil
+local historyGeomH = nil
 
 local function nativeHistoryMetrics()
   if not created[HISTORY_CONSOLE] or type(getScroll) ~= "function"
@@ -860,12 +861,20 @@ local function nativeHistoryMetrics()
     return nil
   end
   local maxTop = math.max(0, lines - rows)
+  -- MP-06/2 (rp atBottomFn L3253-3255): prog 48 px tlumaczony na
+  -- jednostki natywne — wysokosc wiersza z ostatniego malowania
+  -- konsoli (historyGeomH). Bez geometrii albo bez wierszy zostaje
+  -- dokladny dol (0 px), jak przed zmiana.
+  local atBottom = top >= maxTop
+  if not atBottom and historyGeomH and rows > 0 then
+    atBottom = (maxTop - top) * (historyGeomH / rows) <= 48
+  end
   return {
     scrollTop = top,
     lineCount = lines,
     rowCount = rows,
     maxScrollTop = maxTop,
-    atBottom = top >= maxTop,
+    atBottom = atBottom,
   }
 end
 
@@ -892,11 +901,28 @@ end
 -- Przed kazdym repaintem zapamietujemy pozycje kontaktu, ktory jest jeszcze
 -- w minikonsoli. Dzieki temu overlay, zmiana kontaktu i nowa wiadomosc nie
 -- gubia miejsca czytania. Wartosc -1 oznacza dokladnie dol rozmowy.
+-- MP-06/2 (rp historyModalOpenFn L3300-3305 + guard onHistoryScrollFn
+-- L3323): zerowanie licznika przy dole tylko gdy strefa historii jest
+-- widoczna — modal albo podglad (vos/ios) blokuje, jak w normie.
+local function scrollBottomZeroingBlocked()
+  local vs = ui.viewState and ui.viewState() or {}
+  return (vs.settingsOpen or vs.helpOpen or vs.ttlMenuOpen
+      or vs.sasViewOpen or vs.inlineMode ~= nil or false)
+    or vs.vosPreview ~= nil or vs.iosPreview ~= nil
+end
+
 local function captureHistoryScroll()
   local c = historyContact
   local metrics = nativeHistoryMetrics()
   if not c or not metrics then return end
   c.scrollTop = metrics.atBottom and -1 or metrics.scrollTop
+  -- MP-06/2 (rp onHistoryScrollFn L3322-3331): zejscie na dol zeruje
+  -- nieprzeczytane. Minikonsole nie ma zdarzen scrolla — granica
+  -- obserwacji to repaint i zamkniecie okna (capture).
+  if metrics.atBottom and (c.unseenCount or 0) > 0
+      and not scrollBottomZeroingBlocked() then
+    c.unseenCount = 0
+  end
 end
 
 local function restoreHistoryScroll(c, cons)
@@ -913,6 +939,7 @@ local function paintHistory(c, x0, y0, w, h)
   local zone = "hist"
   hideZone(zone)
   local cons = ensureConsole(zone, HISTORY_CONSOLE, x0, y0, w, h)
+  historyGeomH = h
   if type(enableScrollBar) == "function" then enableScrollBar(cons) end
   clearWindow(cons)
   local n = #c.history
@@ -943,6 +970,21 @@ local function paintHistory(c, x0, y0, w, h)
   end
   historyContact = c
   restoreHistoryScroll(c, cons)
+  -- MP-06/2 (rp applyScrollForActive L3276-3278): pozycja przywrocona
+  -- powyzej nowego dna domyka sie do dolu i trwale zapisuje -1;
+  -- zejscie na dol po przywroceniu zeruje nieprzeczytane. paintHistory
+  -- maluje tylko bez modala; podglady blokuja zerowanie jak w capture.
+  local after = nativeHistoryMetrics()
+  if after then
+    if after.atBottom then
+      c.scrollTop = -1
+      if (c.unseenCount or 0) > 0 and not scrollBottomZeroingBlocked() then
+        c.unseenCount = 0
+      end
+    else
+      c.scrollTop = after.scrollTop
+    end
+  end
 end
 
 pairTooltipOf = function(c)

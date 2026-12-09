@@ -8679,3 +8679,94 @@ Lekcje:
    osobno `0` i osobno `nil` w fixture.
 2. Pomiar pokrycia wymaga `PATH` z lua5.1 — start bez niego kończy się
    natychmiastowym błędem przed jakimkolwiek testem.
+
+### §179 — MP-06/2: pozycja scrolla 1:1 z normą — próg 48 px, zerowanie nieprzeczytanych na dole, powrót z modala (2026-12-10)
+
+Zakres: parytet kontraktu scrolla historii (rp `arkszept_panel.js`:
+`atBottomFn` L3253-3255, `onHistoryScrollFn` L3322-3331,
+`applyScrollForActive` L3276-3278, decyzje L2844-2857 przed czyszczeniem
+DOM, W28-B2/W31.7 dla powrotu z modala).
+
+Norma: bycie na dole liczone z tolerancją 48 px; każdy scroll przy dole
+zeruje `unseenCount` (guard `historyModalOpenFn` — L3323); przywrócenie
+pozycji po przemalowaniu domyka się do doła i zeruje licznik gdy wciąż
+na dole; przełączenie kontaktu i powrót z modala przywracają zapamiętaną
+pozycję (decyzja `stickToBottom`/`prevScroll` przed czyszczeniem).
+
+Stan przed: port uznawał wyłącznie dokładny dół (`top >= maxTop`,
+0 wierszy tolerancji), nie zerował `unseenCount` na granicy obserwacji
+(repaint/zamknięcie okna), brak domykania przywróconej pozycji do doła
+i zerowania przy przywróceniu na dole. Powrót z modala i przełączenie
+kontaktu były już strukturalnie zgodne (overlay nie zastępuje
+minikonsoli; capture+restore na repaint) — potwierdzone audytem, bez
+zmian kodu, zamknięte testem (f).
+
+Zmiany:
+1. `src/arkszept/host.lua` — `nativeHistoryMetrics`: próg 48 px normy
+   tłumaczony na jednostki natywne przez `historyGeomH` (wysokość
+   konsoli z ostatniego malowania) / `getRowCount`; bez geometrii albo
+   bez wierszy zostaje dokładny dół, jak przed zmianą.
+2. `src/arkszept/host.lua` — `scrollBottomZeroingBlocked` (guard na
+   `settingsOpen`/`helpOpen`/`ttlMenuOpen`/`sasViewOpen`/`inlineMode`/
+   `vosPreview`/`iosPreview`, defensywnie `ui.viewState and … or {}`).
+3. `src/arkszept/host.lua` — `captureHistoryScroll` zeruje
+   `unseenCount` przy dole, gdy guard nie blokuje (bramka obserwacji:
+   repaint i `M.close` — minikonsola nie ma zdarzeń scrolla).
+4. `src/arkszept/host.lua` — `paintHistory` zapisuje `historyGeomH` po
+   `ensureConsole` i po `restoreHistoryScroll` domyka przywróconą
+   pozycję (`scrollTop = -1`) z zerowaniem przy dole, albo trwałe
+   zapisuje `after.scrollTop` (clamp re-persist, rp L3276-3278).
+5. `tests/lua/test_host_zz_boundaries.lua` — grupa 45. w pliku (a–h):
+   próg 48 px (a–b), zerowanie na repaint (c), guard modala (d),
+   domknięcie przy przywróceniu przy spadku `maxTop` w trakcie
+   przemalowania (e), brak ingerencji modala w ręczną pozycję (f),
+   zerowanie przez `M.close` bez repaint (g), defensywne wejścia
+   `viewState` nil / wynik nil (h).
+6. `tests/test_lua_coverage_mp01.py` — remap pinów strukturalnych +42
+   (jednolita wstawka w host.lua przed wszystkimi pinami); zweryfikowane
+   empirycznie konstrukcjami sed na nowych liniach.
+7. `docs/PRODUKCJA-MP.json` — odświeżenie pinu host.lua (99056 → 100848
+   bajtów, sha256 → `8792dcc4…`) PRZED pomiarem.
+
+Dowód RED lokalny (drzewo bazy bez implementacji, bramka Lua): pada
+asercja „48px: odleglosc jednego wiersza ponizej progu liczy sie jako
+dol: false ~= true” — `SUMMARY lua: 83 passed, 1 failed`.
+
+Mutacje kontrolne (każda przywrócona i zweryfikowana sha256):
+M1 — usunięcie tłumaczenia 48 px → RED na (a); M2 — wyciszenie zerowania
+w `captureHistoryScroll` → RED na (g) „zamkniecie przy dole zeruje
+licznik (capture w M.close): 5 ~= 0” (scalone zerowanie w paintHistory
+zaciemniało mutację na ścieżce repaint — dlatego (g) przez `M.close`);
+M3 — wyciszenie zapisu `after.scrollTop` → RED na starszym teście
+„dol historii jest zapamietywany jako -1: 5 ~= -1”; M4 — wyciszenie
+zerowania w capture przy rozszerzonym teście (h) → RED na (g).
+
+Bramki (po ostatniej edycji, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74, Python 90 OK (1 istniejące
+pominięcie; mutacje kontrolne w zestawie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany (2× ten sam sha).
+
+Adaptacje zgodne z protokołem MP-06: próg 48 px tłumaczony na jednostki
+natywne (`historyGeomH / rows`), nie kopiowany pikselowo — minikonsola
+nie zna pikseli scrolla; bramka obserwacji scrolla to repaint i
+zamknięcie okna (zamiast zdarzeń DOM normy); powrót z modala bez kodu
+(overlay nie zastępuje minikonsoli — równoważność strukturalna W28-B2).
+
+Pokrycie: 100% × 3 (linie/funkcje/gałęzie) dla 35/35 plików zakresu,
+`complete: true`, lua 84/84 bez porażek, fixture 262, hitFiles 3;
+raport `/tmp/cov-mp062b`, sha raportu
+`9248e2bfc52917db72cb1a0776ce29de4eb1f54161c723ecadbfec531c3f258a`.
+Pierwszy przebieg pomiaru wykazał 34/35 i 2 niepokryte gałęzie
+(`ui.viewState and … or {}` — stub zawsze definiował `viewState`) —
+domknięte przypadkiem (h), drugi przebieg czysty.
+
+Lekcje:
+1. Dwa miejsca zerowania tej samej wartości zaciemniają mutacje — każdy
+   observowalny efekt wymaga testu izolującego (tu: `M.close` bez
+   repaint).
+2. Flaga `complete` per plik w raporcie nie opisuje pełności pokrycia
+   (fałszywie „False” przy 100% i pustych brakach) — autorytatywne są
+   metryki zbiorcze i komunikat narzędzia (35/35).
+3. Stub testowy definiujący zawsze funkcję chronioną `and`/`or` nie
+   domyka gałęzi short-circuit — pomiar pokrycia wykrywa to, bramka
+   testów nie.
