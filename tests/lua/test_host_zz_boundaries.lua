@@ -1972,7 +1972,8 @@ test("historia i metryki domykaja puste kontakty oraz bledne API", function()
     u.activeContact = nil
     eq(host.historyViewState().newBelow, false, "przewinieta historia bez kontaktu")
     u.activeContact = c
-    eq(host.historyViewState().newBelow, false, "brak licznika nieprzeczytanych")
+    eq(host.historyViewState().newBelow, true,
+      "odsuniecie od dolu bez licznika: pasek widoczny (norma 1c)")
     _G.getScroll = function() error("brak pozycji") end
     eq(host.historyViewState().lineCount, 0, "blad getScroll uniewaznia metryki")
 
@@ -2186,6 +2187,87 @@ test("rejestracja Escape odporna na awarie tempKey", function()
       eq(escRecs, 0, variant.label .. ": brak bindu Escape")
       host.teardown()
     end
+  end)
+end)
+
+-- MP-06/1: pill „nowe poniżej" wg normy 1c (rp renderNewBelowFn
+-- L3310-3317): widoczny też po zwykłym odsunięciu od dołu bez
+-- nieprzeczytanych (wtedy sama strzalka, bez licznika); modale historii
+-- w tym podglad glosowki i obrazu (rp historyModalOpenFn L3300-3305)
+-- chowaja pill; klik = dol + zerowanie + spojny repaint
+-- (rp onHistoryScrollFn L3747-3761).
+test("pill „nowe poniżej” wg normy 1c: strzałka bez licznika po odsunięciu od dołu", function()
+  isolated(function()
+    local host, u = openedHost({ logic = richLogic() })
+    local c = { name = "Alfa", history = { { dir = "in", text = "wpis" } },
+      machine = {}, unseenCount = 3 }
+    u.activeContact = c
+    local top = 2
+    _G.getScroll = function() return top end
+    _G.getLineCount = function() return 10 end
+    _G.getRowCount = function() return 5 end
+    _G.scrollTo = function() return true end
+    _G.enableScrollBar = function() return true end
+    local function pillText()
+      local echoes = stub.echoesOf("arkszeptPanel/hist/newbelow")
+      return echoes[#echoes]
+    end
+    local function pillVisible()
+      local w = stub.state().widgets.byName["arkszeptPanel/hist/newbelow"]
+      return w ~= nil and w.visible ~= false
+    end
+    host.repaint()
+    eq(pillText(), "v nowe poniżej 3", "nieprzeczytane: pelny tekst z licznikiem")
+
+    c.unseenCount = 0
+    host.repaint()
+    eq(pillText(), "v nowe poniżej",
+      "1c: odsuniecie od dolu bez nieprzeczytanych — sama strzalka")
+    c.unseenCount = nil
+    host.repaint()
+    eq(pillText(), "v nowe poniżej",
+      "1c: brak licznika (nil) — sama strzalka")
+    eq(host.historyViewState().newBelow, true,
+      "metryki 1c: widocznosc takze bez nieprzeczytanych")
+
+    top = 5
+    host.repaint()
+    no(pillVisible(), "na dole bez nieprzeczytanych: brak paska")
+    eq(host.historyViewState().newBelow, false,
+      "na dole: metryki wylaczaja pasek")
+
+    top = 2
+    c.unseenCount = 2
+    host.repaint()
+    eq(pillText(), "v nowe poniżej 2", "pelny tekst przed podgladem")
+    u.view.vosPreview = { duration = 1 }
+    host.repaint()
+    no(pillVisible(), "podglad glosowki: pasek schowany (norma modal)")
+    u.view.vosPreview = nil
+    u.view.iosPreview = { provisional = false }
+    host.repaint()
+    no(pillVisible(), "podglad obrazu: pasek schowany (norma modal)")
+    u.view.iosPreview = nil
+    host.repaint()
+    eq(pillText(), "v nowe poniżej 2", "po zamknieciu podgladu pasek wraca")
+
+    -- mock markRead odzwierciedla semantyke modelu (rp: scroll na dol
+    -- przez adapter + zerowanie licznika); sam record() nie zeruje.
+    function u.markRead(contact)
+      u.calls[#u.calls + 1] = { name = "markRead", args = { contact } }
+      if contact then contact.unseenCount = 0 end
+      return true
+    end
+    c.unseenCount = 4
+    top = 1
+    host.repaint()
+    yes(stub.click("arkszeptPanel/hist/newbelow"), "klik paska")
+    eq(called(u, "markRead")[#called(u, "markRead")].args[1], c,
+      "klik przechodzi przez model markRead")
+    eq(c.unseenCount, 0, "klik zeruje nieprzeczytane")
+    top = 5
+    host.repaint()
+    no(pillVisible(), "po kliku i zejsciu na dol: brak paska")
   end)
 end)
 

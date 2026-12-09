@@ -8609,3 +8609,73 @@ Lekcje:
 2. Test porównujący dwa artefakty (dokument vs stałe w teście) pada na
    końcu zestawu — warto uruchamiać go jako pierwszy przy poprawkach
    księgowych.
+
+### §178 — MP-06/1: pill „nowe poniżej” wg normy 1c — strzałka bez licznika po odsunięciu od dołu (2026-12-09)
+
+Zakres: parytet `renderNewBelowFn` (rp `arkszept_panel.js` L3310-3317,
+norma 1c) z gatingiem `historyModalOpenFn` (L3300-3305) dla widoku
+historii.
+
+Norma: `show = !!c && !historyModalOpenFn() && (unseenCount > 0 ||
+!atBottomFn(hist))`; licznik widoczny tylko gdy `unseen > 0` (inaczej
+sama strzałka); klik = `hist.scrollTop = hist.scrollHeight` +
+`onHistoryScrollFn` (zerowanie unseen + repaint pill i listy,
+L3334-3337 oraz L3747-3761).
+
+Stan przed: port malował chip wyłącznie przy `unseen > 0` (B2), raz
+namalowany chip nigdy nie był chowany (po przeczytaniu zostawał ze
+starym licznikiem), brak bramki na podglądy głosówki/obrazu;
+`historyViewState().newBelow` wymagało `unseen > 0`.
+
+Zmiany:
+1. `src/arkszept/host.lua` — `historyViewState`: `newBelow = c ~= nil
+   and ((c.unseenCount or 0) > 0 or not metrics.atBottom)`.
+2. `src/arkszept/host.lua` — `paintConv`: chip malowany gdy `unseen > 0`
+   lub brak na dole (metryki nil traktowane jako dół, zgodnie z
+   równoważnością fallbacku); tekst „v nowe poniżej” bez licznika dla
+   `unseen == 0/nil`; jawne chowanie chipa gdy warunek przestaje grać;
+   bramka `vs.vosPreview || vs.iosPreview` zgodna z
+   `historyModalOpenFn` (modal zastępujący historię nadal przez
+   `overlay ~= nil`).
+3. `tests/lua/test_host_zz_boundaries.lua` — flip asercji „brak licznika
+   nieprzeczytanych” → widoczność przy odsunięciu od dołu (norma 1c);
+   nowa grupa 44. w pliku: pełny tekst z licznikiem, sama strzałka dla
+   `unseen = 0` i `unseen = nil`, brak paska na dole, chowanie przy
+   podglądach głosówki i obrazu, powrót po zamknięciu podglądu, klik →
+   `markRead` + zerowanie + brak paska po zejściu na dół.
+4. `tests/test_lua_coverage_mp01.py` — remap pinów strukturalnych
+   host.lua: +4 za wstawką w `historyViewState`, +18 łącznie za
+   wstawką w `paintConv`; zweryfikowane empirycznie względem drzewa
+   bazy `faac30dc`.
+5. `docs/PRODUKCJA-MP.json` — odświeżenie pinu host.lua (98113 → 99056
+   bajtów, sha256 → `99c7a4c0…`) PRZED pomiarem.
+
+Dowód RED lokalny (drzewo bazy bez implementacji, bramka Lua):
+pada asercja „1c: odsuniecie od dolu bez nieprzeczytanych — sama
+strzalka” (stary chip z licznikiem „3” zostaje namalowany zamiast
+strzałki — dodatkowo wykazuje defekt niechowania chipa); przy
+wyciszonej nowej grupie pada flip „pasek widoczny (norma 1c)”:
+`false ~= true`.
+
+Bramki (po ostatniej edycji, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74, Python 90 OK (1 istniejące
+pominięcie; mutacje kontrolne w zestawie), metadane 0 (1.3.1 spójne),
+pakiet zdeterminizowany.
+
+Adaptacje zgodne z protokołem MP-06: próg `atBottom` — natywny
+`top >= maxTop` zamiast 48 px normy (pełne uzasadnienie w MP-06/2);
+metryki `newBelow` bez gatingu modalowego — gating realizuje malowanie
+(overlay + podglądy), zgodnie z rolą metryk jako opisu stanu konsoli.
+
+Pokrycie: 100% × 3 (linie/funkcje/gałęzie) dla 35/35 plików zakresu,
+`complete: true`, lua 84/84 bez porażek, fixture 262, hitFiles 3,
+SAS 1/1; raport `/tmp/cov-mp061b`, sha raportu
+`32982eb7308892a91851b79b855dde773e43411cbbe71d4b8f69e0e5ef1ccc53`.
+
+Lekcje:
+1. Pierwszy przebieg pomiaru wykazał nieodkrytą gałąź `(c.unseenCount
+   or 0)` dla `unseenCount = nil` przy żywych metrykach — wartość 0
+   jest prawdziwa w Lua i zwiera `or`, więc przypadek strzałki wymaga
+   osobno `0` i osobno `nil` w fixture.
+2. Pomiar pokrycia wymaga `PATH` z lua5.1 — start bez niego kończy się
+   natychmiastowym błędem przed jakimkolwiek testem.

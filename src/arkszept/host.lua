@@ -880,8 +880,12 @@ function M.historyViewState()
       newBelow = (c and c.unseenCount or 0) > 0 }
   end
   metrics.contact = c
-  metrics.newBelow = not metrics.atBottom and c ~= nil
-    and (c.unseenCount or 0) > 0
+  -- MP-06/1 (rp renderNewBelowFn L3310-3317, norma 1c): pill widoczny
+  -- takze po zwyklym odsunieciu od dolu bez nieprzeczytanych — wtedy
+  -- sama strzalka. Gating na modalach realizuje malowanie (overlay +
+  -- podglady), metryki opisuja stan konsoli.
+  metrics.newBelow = c ~= nil
+    and ((c.unseenCount or 0) > 0 or not metrics.atBottom)
   return metrics
 end
 
@@ -2157,19 +2161,33 @@ function paintConv(x0, y0, w, h, vs)
   local compH = COMPOSER_H + vosH + iosH
   if overlay == nil then
     paintHistory(c, x0 + 4, y0 + 2, w - 8, h - compH - 4)
-    -- B2 (rp renderNewBelow, index.ts:3644-3649): chip "v nowe ponizej
-    -- [N]" dla aktywnej rozmowy z nieprzeczytanymi; modal zastepujacy
-    -- historie chowa chip (malowany tylko w sciezce bez overlayu).
-    if (c.unseenCount or 0) > 0 then
+    -- B2 + 1c (rp renderNewBelowFn L3310-3317): chip "v nowe ponizej
+    -- [N]" dla aktywnej rozmowy; widoczny przy nieprzeczytanych albo po
+    -- zwyklym odsunieciu od dolu (wtedy sama strzalka bez licznika);
+    -- modal zastepujacy historie oraz podglad glosowki/obrazu
+    -- (rp historyModalOpenFn L3300-3305) chowaja chip.
+    local newBelowMetrics = nativeHistoryMetrics()
+    local newBelowAtBottom = (not newBelowMetrics) or newBelowMetrics.atBottom
+    local newBelowPreview = vs.vosPreview or vs.iosPreview
+    if not newBelowPreview
+        and ((c.unseenCount or 0) > 0 or not newBelowAtBottom) then
+      local newBelowText = "v nowe poniżej"
+      if (c.unseenCount or 0) > 0 then
+        newBelowText = newBelowText .. " " .. tostring(c.unseenCount)
+      end
       local chip = ensureLabel("hist", WIN .. "/hist/newbelow",
         x0 + w - 150, y0 + h - compH - 30, 140, 22,
-        "v nowe poniżej " .. tostring(c.unseenCount),
+        newBelowText,
         qssButton(TOK.bg, TOK.accent))
       setLabelToolTip(chip, "Przewiń na dół i oznacz jako przeczytane")
       setLabelClickCallback(chip, function()
         ui.markRead(c)
         M.repaint()
       end)
+    else
+      -- Raz namalowany chip musi zniknac, gdy warunek przestaje grac
+      -- (zejscie na dol, zerowanie licznika, podglad) — 1c.
+      hideWindow(WIN .. "/hist/newbelow")
     end
   else
     hideZone("hist")
