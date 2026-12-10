@@ -9148,7 +9148,8 @@ importów wyłącznie z www @93b1fd0d, więc `vendor/www/` zawiera 8 plików
 (arkszept_logic, wire, vos, webm, ios, storage, character_context,
 ios_state; 312 339 B), każdy z pinem sha256. `vendor/rp/` nietknięty.
 
-RED (lokalnie, na bazie 5e064f56; log `/mnt/agents/work/red-mp071-node.log`):
+RED (lokalnie, na bazie 5e064f56; log `red-mp071-node.log`, plik roboczy
+sesji poza repo):
 9 testów padało — strażnicy pinów www ×4 (sync_pin.test.mjs, w tym 2 mutacje
 kontrolne), inwentarz www ×1, docs_audit ×1, sanity harnessu ×1, protokół
 drivera ×2. Po implementacji: Node 83/83 (74 bazowe + 9 nowych).
