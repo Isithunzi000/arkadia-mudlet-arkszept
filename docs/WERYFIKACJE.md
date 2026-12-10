@@ -9130,3 +9130,61 @@ Lekcje:
 3. Binarki testów Pythona wywołują `lua5.1`/`luac5.1` z PATH — sama
    binarka `lua` nie wystarczy (12 błędów startowych bez dowolnego
    testu, lekcja §178 pkt 2 analogiczna).
+
+
+### §184 — MP-07/1: fundament różnicowy — vendor/www, strażnicy pinów, driver procesowy Lua, harness Node, sanity www↔www z pustym rozjazdem (2026-12-11)
+
+Zakres: fundament narzędziowy złotego testu MP-07 (PLAN-FALE MP-07).
+Rdzeń portu (`src/`, `helper/ha0/`) NIETKNIĘTY — pokrycie bez zmian.
+
+**Ustalenie audytowe przy wdrażaniu (odchylenie od planu sesji, rozstrzygnięte
+dowodem bajtowym):** plan zakładał vendor z 4 plikami (logic + storage +
+character_context + ios_state) i reuse `vendor/rp/{wire,vos,webm,ios}.js`.
+Porównanie sha256 wykazało, że `webm.js` i `emoji.js` są identyczne między
+lineacjami, ale `wire.js`, `vos.js` i `ios.js` różnią się bajtowo
+(dg 4.2.2 vs www 1.7.2: wodospad entropii w rp keygen, brak diety Opus w vos,
+inna macierz limitów ios). Zamrożony silnik referencyjny musi być domknięciem
+importów wyłącznie z www @93b1fd0d, więc `vendor/www/` zawiera 8 plików
+(arkszept_logic, wire, vos, webm, ios, storage, character_context,
+ios_state; 312 339 B), każdy z pinem sha256. `vendor/rp/` nietknięty.
+
+RED (lokalnie, na bazie 5e064f56; log `/mnt/agents/work/red-mp071-node.log`):
+9 testów padało — strażnicy pinów www ×4 (sync_pin.test.mjs, w tym 2 mutacje
+kontrolne), inwentarz www ×1, docs_audit ×1, sanity harnessu ×1, protokół
+drivera ×2. Po implementacji: Node 83/83 (74 bazowe + 9 nowych).
+
+Dodane pliki: `vendor/www/` (8 plików + PIN), `tests/lua/diff_driver.lua`
+(driver procesowy: 21 modułów produktu pod mudlet_stub, protokół linii
+stdin/stdout, RNG seedowany per strona, zegar sterowany EPOCH, fail-fast
+na nieznaną komendę), `tests/node/lib/diff_harness.mjs` (fabryka instancji
+normy z deterministycznym RNG mulberry32 i sztywnym zegarem, transkrypt
+SEND/PRINT/EVENT/STORE/TIMER/RNG/CLOCK z maskowaniem pól czasowych),
+`tests/node/diff_sanity.test.mjs` (scenariusz parowanie+szept www↔www:
+sparowane obustronnie, dwa runy z tymi samymi seedami dają bajtowo
+identyczne transkrypty 43/30 linii, złote ramki na drucie pinujące bajty
+protokołu), `tests/node/diff_driver.test.mjs` (negocjacja protokołu).
+Zmienione: `scripts/sync_pin.py` (obsługa wielu vendorów: rp+www domyślnie,
+per-vendor, dowolny katalog z PIN dla mutacji), `THIRD-PARTY-NOTICES.md`
+(wpisy www), `tests/node/{sync_pin,mp00_inventory,docs_audit}.test.mjs`,
+`tests/test_publication.py` (vendor/www poza paczką),
+`docs/PRODUKCJA-MP.json` (pin sync_pin.py odświeżony PRZED pomiarem).
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (538 plików = 525 + 13 nowych),
+XML build+walidacja 0, Lua 84/84, Node 83/83, Python 90 OK (1 istniejące
+pominięcie), metadane 0 (1.3.1 spójne), pin synchronizacji OK, pakiet
+zdeterminizowany (vendor/www poza paczką, 241 wpisów).
+
+Pokrycie: 100% × 3 bez zmian (funkcje 1076/1076, gałęzie 9298/9298,
+35/35 plików zakresu), `complete: true`, lua 84/84, fixture 262,
+hitFiles 3, SAS 1/1; raport `/tmp/cov-mp071`,
+rawReportSha256 `f4f01a4985664de648ee73034db60ce7173c2b3199803dade3cd86058aeaf212`.
+
+Lekcje:
+1. Zamrożony silnik normy = domknięcie importów z JEDNEJ lineacji;
+   moduły o tej samej nazwie z innej lineacji (rp vs www) NIE są wymienne
+   nawet przy identycznym API — porównywać bajtowo przed reuse.
+2. Złote ramki z sztywnym RNG w teście sanity pinują cały łańcuch
+   (vendor → harness → WebCrypto), nie tylko semantykę: każdy przyszły
+   dryf pokaże się jako różnica hex, nie jako cichy rozjazd.
+3. Pomiar pokrycia pod instrumentacją trwa ~11 min (CPU-bound, stan R);
+   odpytywanie logu co ~2 min daje twarde dowody żywotności.

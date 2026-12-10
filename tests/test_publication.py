@@ -153,6 +153,8 @@ class TestThirdPartyNotices(unittest.TestCase):
                              f"paczka zawiera binaria WASM: {n}")
         self.assertNotIn("vendor/rp", "\n".join(names),
                          "piny testowe ground truth w paczce")
+        self.assertNotIn("vendor/www", "\n".join(names),
+                         "silnik normy w paczce")
 
 
 class TestReleaseAssetsContract(unittest.TestCase):

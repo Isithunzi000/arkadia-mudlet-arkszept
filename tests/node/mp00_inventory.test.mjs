@@ -38,6 +38,36 @@ test("MP00: lokalne kopie normy maja zamrozone sumy SHA-256", () => {
     "8ff7ad1e555ecb3a0c382cb6d649512f5ce18bb2da72ffbcafa2023ae2893fb2");
 });
 
+// MP-07/1: silnik referencyjny złotego testu — pełne domknięcie importów
+// arkszept_logic.js z www @93b1fd0d (8 plików; wire/vos/ios NIE są wymienne
+// z vendor/rp, bo lineacja dg 4.2.2 różni się bajtowo od www 1.7.2).
+const VENDOR_WWW_SHA256 = {
+  "arkszept_logic.js": "89c97b3058295fddd1e2a46602551a49eccd699e10a853dda69451101834a936",
+  "wire.js": "a1e621ec31c4ae01432e1edf104d77e56ea62e8467cdc687af71b57c431e8a2b",
+  "vos.js": "36b9784c1023bffa990aab402ae1da71a310fdd31d2b279a2f9a761d0fbacea5",
+  "webm.js": "d32c0ed346d62d8816bf7be7f49b8f4c65862987276b0d8a54bbb989b88436f4",
+  "ios.js": "0ddd69125d8b8facf78dcb010f82ee79ef6b13326a48be0fae674a402209ff05",
+  "storage.js": "181c5344c06cad16552887aba54a07b3342f4bf07cbc157a8afd08dd1c6bb09a",
+  "character_context.js": "d1167a53b07790f6e59ad36f6496860a163ebb8b11fbb17bf78176cf2343e4ab",
+  "ios_state.js": "26be88b71cac76baa398926ed8dd774f376c0fcb176346cb3945085d4feff099",
+};
+
+test("MP00: vendor/www zawiera dokladnie silnik normy z zamrozonymi sumami", () => {
+  const dir = join(ROOT, "vendor", "www");
+  assert.ok(existsSync(dir), "katalog vendor/www istnieje");
+  const actual = {};
+  for (const name of readdirSync(dir)) {
+    if (name === "PIN") continue;
+    actual[name] = sha256(readFileSync(join(dir, name)));
+  }
+  assert.deepEqual(actual, VENDOR_WWW_SHA256);
+  const pin = readFileSync(join(dir, "PIN"), "utf-8");
+  for (const name of Object.keys(VENDOR_WWW_SHA256)) {
+    assert.ok(pin.includes(VENDOR_WWW_SHA256[name]),
+      "PIN www zawiera sumę " + name);
+  }
+});
+
 test("MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz", () => {
   const canonical = readJson(DOC("PARITY-v1.json"));
   const matrix = readJson(DOC("WYMAGANIA-MP.json"));

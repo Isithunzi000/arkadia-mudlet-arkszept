@@ -28,6 +28,9 @@ test("docs_audit: THIRD-PARTY-NOTICES.md z wpisem per zależność vendora", () 
   const notices = readDoc("THIRD-PARTY-NOTICES.md");
   assert.match(notices, /vendor\/rp/, "wpis o pinach vendor/rp");
   assert.match(notices, /arkadia-dargoth-arkszept/, "repo źródłowe pinów");
+  assert.match(notices, /vendor\/www/, "wpis o pinach vendor/www");
+  assert.match(notices, /www-arkadia_arkszept/, "repo źródłowe silnika normy");
+  assert.match(notices, /93b1fd0d/, "commit źródłowy normy www");
   // wzmianka o helperze audio planowana w HA2
   assert.match(notices, /HA2/, "harmonogram wpisów audio (HA2)");
 });

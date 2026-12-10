@@ -2048,14 +2048,14 @@
       "sha256": "56bd6b21de92a0cfce6a828cf9989a032ecc5724b0ee8455102f06c083bed739"
     },
     {
-      "bytes": 3416,
+      "bytes": 5510,
       "coverageRequired": false,
       "exclusionReason": "not owned executable runtime source",
       "language": "Python",
       "path": "scripts/sync_pin.py",
       "platform": "build-host",
       "role": "quality-tool",
-      "sha256": "416122bcdac4b62f6d2f8bcbc7450083b100df09b1fa21905aebc05dd2f3ee62"
+      "sha256": "71421d6fe67ed36c725f02c4c72649f8c80db3a5e7bc823514185225f973b713"
     },
     {
       "bytes": 1506,

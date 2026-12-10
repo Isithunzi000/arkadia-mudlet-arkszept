@@ -13,6 +13,13 @@ zapewnia `third-party-manifest.json`.
 - `vendor/rp/` zawiera piny testowe modułów JS repozytorium
   `arkadia-dargoth-arkszept` (ground truth protokołu, to samo autorstwo) —
   służy wyłącznie strażnikom parzystości i nie trafia do paczki.
+- `vendor/www/` zawiera testowy snapshot silnika normy WWW repozytorium
+  `www-arkadia_arkszept` @ 93b1fd0dea0267ce1e3d27dc547b88f308764d89
+  (8 plików: pełne domknięcie importów `arkszept_logic.js`; to samo
+  autorstwo) — silnik referencyjny złotego testu różnicowego MP-07;
+  służy wyłącznie testom różnicowym i nie trafia do paczki. Moduły
+  wire/vos/ios różnią się bajtowo od `vendor/rp/` (lineacja dg 4.2.2
+  vs www 1.7.2) i nie są wymienne.
 - Codec2 1.2.0, commit `310777b1c6f1af0bc7c72f5b32f80f6fd9136962` —
   LGPL-2.1; statycznie linkowany. Oryginalne archiwum źródła jest w
   `third-party/sources/codec2.tar.gz`, licencja w `codec2-COPYING`.
