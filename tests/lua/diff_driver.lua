@@ -20,6 +20,9 @@
 --       OP pair|accept|reject <nazwa>   (karmienie puli entropii + klik)
 --       OP text <nazwa> <tekst...>      (logic.sendText)
 --       OP line <pelna linia gry>       (stub.feedLine: echo/szept/telepatia)
+--       OP bearer <nazwa> <szept|telepatia>  (nosnik kontaktu, RAM-only)
+--       OP mc <host> <c1,c2,...> <tekst>     (logic.sendMulticast)
+--       OP react <nazwa> <emojiIdx>          (ostatni wpis in z licznikiem)
 --       OP restart                      (wiring.bootstrap — revival z persistu)
 --       OP state <nazwa>  -> STATE <stan> <fp8 hex|-> <SAS|->
 --       OP history <nazwa> -> HISTORY <json wpisow (ts/payload bez ts)>
@@ -210,6 +213,15 @@ local function jsonStr(s)
   return "\"" .. s .. "\""
 end
 
+local function reactionsJson(list)
+  local rs = {}
+  for _, r in ipairs(list or {}) do
+    rs[#rs + 1] = "{\"emoji\":" .. tostring(r.emoji)
+      .. ",\"from\":" .. jsonStr(r.from) .. "}"
+  end
+  return "[" .. table.concat(rs, ",") .. "]"
+end
+
 local function historyJson(c)
   local items = {}
   for _, e in ipairs(c.history or {}) do
@@ -219,8 +231,31 @@ local function historyJson(c)
     if e.channel ~= nil then f[#f + 1] = "\"channel\":" .. jsonStr(e.channel) end
     if e.text ~= nil then f[#f + 1] = "\"text\":" .. jsonStr(e.text) end
     if e.counter ~= nil then f[#f + 1] = "\"counter\":" .. tostring(e.counter) end
+    if e.bearer ~= nil then f[#f + 1] = "\"bearer\":" .. jsonStr(e.bearer) end
     if e.plain then f[#f + 1] = "\"plain\":true" end
     if e.status ~= nil then f[#f + 1] = "\"status\":" .. jsonStr(e.status) end
+    if e.reactions and #e.reactions > 0 then
+      f[#f + 1] = "\"reactions\":" .. reactionsJson(e.reactions)
+    end
+    if e.recipients then
+      local ls = {}
+      for _, l in ipairs(e.recipients) do
+        local lf = {}
+        lf[#lf + 1] = "\"name\":" .. jsonStr(l.name)
+        lf[#lf + 1] = "\"status\":" .. jsonStr(l.status or "pending")
+        if l.reason ~= nil then
+          lf[#lf + 1] = "\"reason\":" .. jsonStr(l.reason)
+        end
+        if l.counter ~= nil then
+          lf[#lf + 1] = "\"counter\":" .. tostring(l.counter)
+        end
+        if l.reactions and #l.reactions > 0 then
+          lf[#lf + 1] = "\"reactions\":" .. reactionsJson(l.reactions)
+        end
+        ls[#ls + 1] = "{" .. table.concat(lf, ",") .. "}"
+      end
+      f[#f + 1] = "\"recipients\":[" .. table.concat(ls, ",") .. "]"
+    end
     items[#items + 1] = "{" .. table.concat(f, ",") .. "}"
   end
   return "[" .. table.concat(items, ",") .. "]"
@@ -257,6 +292,46 @@ local function op(sub, args)
   if sub == "line" then
     if args == "" then error("line: oczekiwano pelnej linii gry") end
     stub.feedLine(args)
+    return
+  end
+  if sub == "bearer" then
+    -- nosnik kontaktu: RAM-only jak w produkcie (nil = szept)
+    local n, b = args:match("^(%S+) (%S+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("bearer: brak kontaktu " .. tostring(n)) end
+    if b ~= "szept" and b ~= "telepatia" then
+      error("bearer: zly nosnik " .. tostring(b))
+    end
+    c.bearer = b == "telepatia" and "telepatia" or nil
+    return
+  end
+  if sub == "mc" then
+    local hostName, targets, txt = args:match("^(%S+) ([%S,]+) (.+)$")
+    if not hostName then
+      error("mc: oczekiwano <host> <cel1,cel2,...> <tekst>")
+    end
+    local host = wiring.find(hostName)
+    if not host then error("mc: brak hosta " .. hostName) end
+    local list = {}
+    for t in string.gmatch(targets, "[^,]+") do
+      list[#list + 1] = t
+    end
+    logic.sendMulticast(host, txt, list)
+    return
+  end
+  if sub == "react" then
+    local n, idx = args:match("^(%S+) (%d+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("react: brak kontaktu " .. tostring(n)) end
+    -- ta sama regula co w adapterze normy: ostatni wpis przychodzacy
+    -- z licznikiem
+    local e = nil
+    for i = #c.history, 1, -1 do
+      local h = c.history[i]
+      if h.dir == "in" and h.counter ~= nil then e = h break end
+    end
+    if not e then error("react: brak wpisu przychodzacego z licznikiem") end
+    logic.sendReaction(c, e, tonumber(idx))
     return
   end
   if sub == "restart" then

@@ -677,16 +677,22 @@ end
 
 -- indeks odwrotny dla echa zdalnego: dopełniacz z linii gry -> kontakty
 -- (kolizje form sa legalne; rozstrzyga je krypto w petli D4).
+-- Eksport dla wiring.teleRemote: linia zdalna telepatii niesie
+-- dopełniacz ("W twoim umysle rozbrzmiewa glos <dopelniacz>:") i norma
+-- (TELEPATHY_REMOTE_RE) rozstrzyga nadawce PRZED ingestem — bez tego
+-- ramki kontrolne z takiej linii ginęły ("cicho od nieznajomych").
 local function findByGenitive(genitive)
+  -- 1:1 z norma (findByGenitive w www): porownanie po lowercase obu stron
   local lc = string.lower(tostring(genitive or ""))
   local out = {}
   for _, c in ipairs(M.contacts or {}) do
-    if c.genitive and c.genitive ~= "" and c.genitive == lc then
+    if c.genitive and c.genitive ~= "" and string.lower(c.genitive) == lc then
       out[#out + 1] = c
     end
   end
   return out
 end
+M.findByGenitive = findByGenitive
 
 -- miejscownik — druga legalna forma celu echa ("szepczesz do kogo/czego").
 local function findByDative(dative)

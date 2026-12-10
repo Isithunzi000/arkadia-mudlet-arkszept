@@ -9285,3 +9285,106 @@ Lekcje:
    twierdzeniem testu: dowodzi całego łańcucha uzgadniania kluczy
    (X25519 + HKDF obustronnie) niezależnie od maskowania payloadów
    ramkowych.
+### §186 — MP-07/3: złoty test różnicowy telepatia+multicast+reakcje — zero rozjazdów port↔norma w obu układach (2026-12-11)
+
+Zakres: różnicowy test złoty trójstronny (Adal/Boria/Cezary) obejmujący
+telepatię, multicast i reakcje (PLAN-FALE MP-07, partia 3), w układach
+norma-A/port-B oraz port-A/norma-B (strona C zawsze po stronie normy —
+instancja `arkszept_logic.js` w tym samym procesie node). Domyka
+wymagania MP-WIRE-004 (bieżący format REACTION: 0x07, emoji, licznik
+uint32 BE, opcjonalny kierunek), MP-WIRE-005 (akceptacja starego
+6-bajtowego formatu) i MP-WIRE-006 (kierunek 0/1, odbiorca odwraca).
+
+RED-A (lokalnie, na bazie f0cfb6eb; log `red-mp073-node.log`, plik
+roboczy sesji poza repo): `tests/node/diff_golden3.test.mjs` padał
+importem — nowe eksporty w `lib/diff_golden_harness.mjs` nie istniały
+(ERR_MODULE_NOT_FOUND, 0/1).
+
+RED-B (produktowe, oba układy, ten sam nowy test): układ norma-A/port-B
+padał na `luaAdapter.accept` (0 ramek po ofercie telepatii), układ
+port-A/norma-B na `port: ramki szeptu`. Przyczyna: port nie rozstrzygał
+dopełniacza nadawcy z linii zdalnej (`W twoim umysle rozbrzmiewa glos
+adala: ...`) — oferty/akceptacje z linii zdalnej trafiały na surowy
+tekst zamiast na kontakt, a ścieżka ramek kontrolnych nie ma pętli
+fallbacku dekryptującego po wszystkich sesjach (pętla istnieje tylko
+dla ramek wiadomości), więc ramka ginęła cicho.
+
+Dodane: `tests/node/diff_golden3.test.mjs` (scenariusz: kontakty 1:1
+z normą, bearer telepatia A-B, parowanie telepatii przez linie echo +
+zdalne, szept A-C, tekst telepatii A→B, reakcja B na Adala, multicast
+Boria→[Boria,Cezary] z przekaźnikiem i echami nóg, reakcja B emoji 0
+formatem bieżącym, reakcja C emoji 4 starym 6-bajtowym formatem);
+rozszerzony `tests/node/lib/diff_golden_harness.mjs` (adaptery bearer/
+mc/react/reactOld, mapowanie kanoniczne historii, `lastInEntry`,
+atrybucja nóg multicastu po dopełniaczu w linii SEND, runGoldenNormOnly3
+i runGoldenMix3 z asercją tożsamości fp8 w układzie i względem runu
+czysto-normowego); rozszerzony `tests/lua/diff_driver.lua` (komendy OP
+bearer/mc/react, pole bearer i reakcje/odbiorcy w zrzucie historii).
+
+Rozjazdy domknięte w źródle portu (oba znalezione przez ten test,
+oba naprawione 1:1 z normą www @93b1fd0d):
+1. `wiring.teleRemote` rozstrzyga dopełniacz PRZED ingestem: jedyny
+   kandydat `findByGenitive` zastępuje surowy tekst; kolizja lub brak
+   kandydata = surowy tekst (identycznie jak norma: `cands.length === 1
+   ? cands[0].name : gen`). Wymagało eksportu `logic.findByGenitive`
+   (porównanie bez rozróżniania wielkości liter, 1:1 z normą —
+   `toLowerCase` obustronnie).
+2. Wpis tekstowy przychodzący w historii dostał pole `bearer` (norma
+   ustawia je na wpisach tekstowych tak samo jak na głosowych i
+   obrazowych).
+
+Test regresyjny: `tests/lua/test_wiring_zz_boundaries.lua` — nowy
+przypadek graniczny teleRemote (rozstrzygnięcie jednoznaczne vs
+kolizja = surowy tekst); fixture fałszywej logiki dołożył lustrzany
+`findByGenitive` (inaczej padały testy wikliny po eksporcie).
+
+Mapowanie kanoniczne historii (porównywalne pola obustronnie): kind,
+dir, text, counter, bearer, status, plain, reakcje [{emoji, from}],
+nogi [{name, status, reason, counter, reactions}]. Epoka i odcisk sesji
+pominięte — równość fp8/SAS dowodzi zgodności epoki; `channel` pominięte
+celowo: pole istnieje tylko po stronie portu (norma go nie ma).
+
+Uzasadnione wyjątki porównania (rejestr — zweryfikowane w źródle):
+1. Stary 6-bajtowy format REACTION wysyła wyłącznie strona normy
+   (reactOld przez chwilowe `entry.dir = undefined` przed
+   `sendReaction`; norma składa wtedy ramkę bez bajtu kierunku).
+   Wymaganie to zgodność ODBIORU — port nigdy nie wysyła starego
+   formatu (norma: wysyłka zawsze z kierunkiem), więc nadawczej
+   wersji portowej test nie wymaga.
+2. Wyjątki stałe z §185 (EVENT, entropia, częstotliwość persistu,
+   RNG/CLOCK, killTimer) obowiązują bez zmian — ta sama granica
+   porównania.
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (541 plików), XML
+build+walidacja 0, Lua 84/84, Node 88/88, Python 90 OK (1 istniejące
+pominięcie), metadane 0, pin synchronizacji OK, pakiet zdeterminizowany.
+
+Pokrycie: 100% × 3 bez zmian zakresu (funkcje 1076/1076, gałęzie
+9302/9302, linie 9098/9098, 35/35 plików zakresu), `complete: true`,
+lua 84/84, fixture 262, hitFiles 3, SAS 1/1; raport roboczy sesji
+`cov-mp073b`, rawReportSha256
+`1fff989500889b3ed52c1775c6430368210222f3e33162a474e377b8cb9e6a36`.
+
+Lekcje:
+1. Ścieżka ramek kontrolnych (oferta/akceptacja/reset) nie przechodzi
+   pętlą fallbacku po wszystkich sesjach — nadawca z linii zdalnej
+   MUSI być rozstrzygnięty przed ingestem, inaczej ramka kontrolna
+   ginie cicho (ramki wiadomości mają pętlę D4, kontrolki nie).
+2. Fixture fałszywej logiki w testach wikliny musi lustrzanie
+   odzwierciedlać nową powierzchnię eksportowaną modułu — ekspor bez
+   aktualizacji fixture'u pada dopiero w pełnym przebiegu.
+3. Przesunięcia kotwic linii w pinach pokrycia weryfikować
+   instrumentacją (lista wyników gałęzi), nie arytmetyką (+1 komentarz
+   = jedna linia, ale kaskadowe przesunięcia bywają mylące).
+4. JSON składany w driverze: każdy element listy dokładana pojedynczo —
+   podwójny nawias otwierający powstaje, gdy pierwszy element już go
+   zawiera, a opakowanie dodaje kolejny.
+5. Pomiar pokrycia po ZABITYM przebiegu wymaga wyczyszczenia
+   współdzielonego katalogu domowego stubu (`/tmp/mudlet_stub_home`):
+   śmieci po ubitym procesie dają niestabilne 81/84 (wyciek z char/,
+   restart bez odtworzenia, timeout reasembl) na testach
+   trwałościowych — fałszywy sygnał, odtworzony z czystym stanem
+   daje 84/84.
+6. W `assert.equal` pinów manifestu kolejność argumentów to
+   (oczekiwane z manifestu, faktyczne z dysku) — komunikat błędu czyta
+   się odwrotnie do intuicji.

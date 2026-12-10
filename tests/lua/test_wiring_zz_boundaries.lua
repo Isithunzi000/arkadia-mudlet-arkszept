@@ -123,6 +123,18 @@ local function fixture(configure)
       end
       return nil
     end,
+    -- MP-07/3: lustro findByGenitive logiki (teleRemote rozstrzyga
+    -- dopełniacz z linii zdalnej telepatii 1:1 z norma)
+    findByGenitive = function(genitive)
+      local lc = string.lower(tostring(genitive or ""))
+      local out = {}
+      for _, c in ipairs(f.wiring and f.wiring.contacts or {}) do
+        if c.genitive and c.genitive ~= "" and c.genitive == lc then
+          out[#out + 1] = c
+        end
+      end
+      return out
+    end,
     epochOf = function() return "EPOCH" end,
     voiceLabelText = function(ms, caption) return tostring(ms) .. ":" .. caption end,
     appendHistory = function(c, entry)
@@ -1354,6 +1366,24 @@ test("domkniecie deleteContact i handlerow opakowan", function()
   f.logic.onContactsPersist()
   f.ui.onContactsPersist()
   eq(f.contactsSaved, before + 2)
+end)
+
+-- MP-07/3: teleRemote rozstrzyga dopełniacz PRZED ingestem (1:1 z norma
+-- TELEPATHY_REMOTE_RE -> findByGenitive); bez tego ramki kontrolne z
+-- linii zdalnej nie trafialy na kontakt i ginęły cicho.
+test("teleRemote rozstrzyga dopełniacz jednoznaczny, kolizja = surowy tekst", function()
+  local f = fixture()
+  f.wiring.addContact("Adal", "adala", "adali")
+  local calls = {}
+  f.wiring.ingestIncomingLine = function(who, text, bearer)
+    calls[#calls + 1] = { who = who, text = text, bearer = bearer }
+  end
+  f.transport.handlers.teleRemote("adala", "x")
+  eq(calls[1].who, "Adal", "jedyny kandydat zastepuje dopełniacz")
+  eq(calls[1].bearer, "telepatia")
+  f.wiring.addContact("Adal2", "adala", "adali2")
+  f.transport.handlers.teleRemote("adala", "y")
+  eq(calls[2].who, "adala", "kolizja form = surowy dopelniacz (jak w normie)")
 end)
 
 test("domkniecie onFrame delete i form echo", function()

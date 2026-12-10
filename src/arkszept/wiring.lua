@@ -504,6 +504,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
     logic.appendHistory(contact, {
       kind = "msg", dir = "in",
       channel = bearer == "telepatia" and "tele" or "szept",
+      bearer = bearer, -- 1:1 z norma (wpis tekstowy jak glosowy/obrazowy)
       -- UI renderuje text; payload zostaje dla zgodnosci z zapisem historii.
       text = r.text,
       payload = r.text, counter = counter,
@@ -855,7 +856,14 @@ function M.attach()
       M.ingestIncomingLine(who, text, "szept")
     end
     transport.handlers.teleRemote = function(who, text)
-      M.ingestIncomingLine(who, text, "telepatia")
+      -- linia zdalna niesie DOPEŁNIACZ ("glos adala:"); rozstrzyganie
+      -- 1:1 z normą (TELEPATHY_REMOTE_RE -> findByGenitive): jedyny
+      -- kandydat zastępuje surowy tekst PRZED ingestem — bez tego
+      -- oferty/akceptacje z linii zdalnej nie trafiały na kontakt
+      -- (sciezka kontrolek nie ma pętli D4 i ramka ginęła cicho).
+      local cands = logic.findByGenitive(who)
+      local name = #cands == 1 and cands[1].name or who
+      M.ingestIncomingLine(name, text, "telepatia")
     end
     transport.handlers.teleLocal = function(who, text)
       M.ingestIncomingLine(who, text, "telepatia")
