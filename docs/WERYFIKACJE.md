@@ -8947,3 +8947,109 @@ Lekcje:
 4. Persist w `sysUserWindowResizeEvent` nie może wymagać
    `getWindowGeometry` (API od Mudlet 5.0, nieobecne w stubie) — znany
    stan modulełowy plus domknięcie odczytem przy zamknięciu.
+
+
+### §182 — MP-06/5: zdarzenia scrolla historii na wheelu i obserwatorze 1:1 z normą — kontrakt pozycji, zerowanie nieprzeczytanych na dole, odświeżanie pill (2026-12-10)
+
+Zakres: parytet zdarzeniowy scrolla historii (rp `panel.js`: próg dolka
+48 px w `atBottomFn`, `onHistoryScrollFn` L3322-3331 — zapis pozycji przy
+każdym evencie, zejście na dół zeruje nieprzeczytane, guard modala,
+repaint przy zmianie stanu dolka dla pill). Minikonsola Mudleta nie ma
+zdarzeń scrolla w Event Engine — realizacja jako własna natywna warstwa
+zdarzeniowa na powierzchni minikonsoli (parytet renderowania MP-06/2 bez
+zmian), zgodnie z PLAN-FALE L207 (własny widżet historii zamiast
+obniżania normy do ograniczenia pierwotnego widżetu).
+
+Norma: każdy event scrolla zapisuje pozycję (`scrollTop`, dół = -1);
+zejście na dół zeruje licznik nieprzeczytanych; zapis zablokowany przy
+otwartym modalu (`scrollBottomZeroingBlocked`); repaint tylko przy
+zmianie stanu dolka (pill nie mruga przy przewijaniu w środku).
+
+Stan przed: minikonsola renderowała historię (MP-06/2), ale pozycja
+scrolla i licznik nieprzeczytanych były martwe — brak kółka (wheel) i
+brak jakiegokolwiek wykrywania przewinięcia; po otwarciu panelu ze
+scrollem odświeżonym treścią użytkownik nie widział pill ani nie mógł
+przewinąć historii kółkiem.
+
+Zmiany: `host.lua` — `HISTORY_WHEEL_STEP = 3` (linie na tik kółka),
+`HISTORY_WATCH_DELAY = 0.25` (interwał obserwatora), `scrollWatchId`,
+`historyScrollSeen`; `M.historyScrollEvent` (kontrakt 1:1 z normą:
+metryki → prev=seen → aktualizacja seen → guard kontaktu → guard modala
+→ zapis -1/dół → zerowanie unseen → repaint tylko przy zmianie stanu
+dolka); obserwator `armScrollWatch` (tempTimer cykliczny, wykrywa
+pozostałe zmiany `getScroll`; start w `M.open`, stop w `M.close` —
+wzorzec `pttWatchId`); callback kółka w `paintHistory`
+(`setLabelWheelCallback`: delta>0 = w górę → `scrollUp`, w dół →
+`scrollDown`, potem event kontraktu); kalibracja `historyScrollSeen` po
+`historyScrollToBottom`. `mudlet_stub.lua` — `wheels` per widget,
+`_G.setLabelWheelCallback`, `runTimers` przelicza po `table.maxn`
+(stare indeksy po wykonaniu). `test_host_zz_boundaries.lua` — grupa
+MP-06/5 (a)-(i) oraz helper `pttTick` (wybór watchdogu PTT po opóźnieniu
+0.1 s — przy otwartym panelu timers[1] to obserwator scrolla).
+`test_lua_coverage_mp01.py` — 15 pinów przeliczonych metodą pełnego
+diff (opcodes, kumulatywne offsety) i zweryfikowanych instrumentacją
+(21/21).
+
+Adaptacje zgodne z protokołem MP-06: (1) wheel działa przez
+`setLabelWheelCallback` (jedyny natywny kanał zdarzeń wskazówek w
+Mudlecie) zamiast bramki scrolla w Event Engine (nie istnieje); (2)
+pozostałe zmiany pozycji (scrollbar, klawiatura) wykrywa obserwator
+pollingowy 0.25 s zamiast zdarzenia — kontrakt evencia (zapis, zerowanie,
+repaint) identyczny jak w normie, wykonany przy każdej wykrytej zmianie;
+(3) testy PTT adaptowane do nowej kolejności timerów (asercje względne,
+helper po opóźnieniu); (4) strażnik `M.isOpen` w `armScrollWatch`
+usunięty jako martwa gałąź (openState=true przed wywołaniem z `M.open`,
+rearm za własnym guardem w callbacku) — dokumentacja w komentarzu
+zamiast udawanego pokrycia.
+
+RED: sekcja (a) pada na oryginalnym kodzie 85cf24738e, sprawdzane
+lokalnie (nigdy przez CI): „otwarcie panelu uruchamia obserwatora
+scrolla: 0 ~= 1" (83/84). Strażniki (h) świadomie bez RED — mutacje
+M1-M5 potwierdzają zasięg kontraktu.
+
+Mutacje kontrolne (każda przywrócona i zweryfikowana sha256
+`aca961e361fac6ecfc9c13132fd26a515572cda1f73cfe43a3a867f44aeacf2a`):
+M1 — wycofanie zerowania unseen na dole → RED „event na dole zeruje
+nieprzeczytane: 3 ~= 0"; M2 — usunięcie `scrollUp` z wheela w górę →
+RED „kolo w gore: przewiniecie w gore: 0 ~= 1"; M3 — pominięcie guarda
+modala w evencie → RED „modal: event scrolla nie zapisuje pozycji:
+981 ~= 984"; M4 — usunięcie rearmu w callbacku timera → RED „bezczynny
+timer nie planuje kolejnego: 0 ~= 1"; M5 — zamiana zapisu pozycji na
+stałą → RED „kolejny event: pozycja skumulowana: 987 ~= 984".
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74 (LUA_BIN wskazuje lua5.1,
+Node 24 wymagany przez narzędzie pomiaru), Python 90 OK (1 istniejące
+pominięcie), metadane 0 (1.3.1 spójne), pakiet zdeterminizowany;
+pin synchronizacji PRODUKCJA-MP.json odświeżony PRZED pomiarem.
+
+Pokrycie: 100% × 3 (linie 9104/9104, funkcje 1077/1077, gałęzie
+9316/9316) dla 35/35 plików zakresu, `complete: true`, lua 84/84 bez
+porażek, fixture 262, hitFiles 3; raport `/tmp/cov-mp065`,
+sha raportu `30eb7304b87daf20f465fefecb96d66b7ff1caae4c257889e9aecf0465658366`,
+walidacja paczki `status ok` (rc 0, luaFiles 84, fixtures 262,
+hitFiles 3, SAS 1/0). Pierwszy przebieg wykazał 34/35 i jedną
+niepokrytą alternatywę `(c.unseenCount or 0)` — domknięta scenariuszem
+z nil-licznikiem, drugi przebieg czysty.
+
+Lekcje:
+1. W Lua 5.1 liczba 0 jest prawdziwa — site OR `(c.unseenCount or 0)`
+   osiąga outcome „evaluated" tylko dla `unseenCount = nil/false`;
+   test musi podać nil, nie 0 (0 daje „short-circuit", fałszywie
+   zielony).
+2. Funkcja widzi upvalues zadeklarowane PRZED jej definicją — własny
+   `M.isOpen()` zamiast `openState` przy definicjach, kolejność
+   deklaracji świadoma.
+3. Martwa gałąź (guard niewykonalny ze względu na kolejność w callerze)
+   usuwać z komentarzem uzasadniającym — nie dopasowywać do niej
+   sztucznego testu.
+4. Wzorce mutacyjne muszą pasować do rzeczywistego łamania linii kodu
+   (kod zawinięty na 3 linie odrzuca wzorzec jednoliniowy; nawias w
+   linii wzorca ≠ `\n` + wcięcie + `end`) — weryfikować grep „mutacja:"
+   po każdej zamianie.
+5. `table.maxn` w `runTimers` — wykonanie timera zwalnia indeks, więc
+   iteracja po gęstych indeksach gubi późniejsze; przeliczanie po
+   `table.maxn` utrzymuje kolejkę wiarygodną.
+6. Katalog `/tmp` jest ulotny między sesjami — baza robocza odtwarzana
+   ze źródła (zip GitHub) co sesję; piny i komunikaty przechowywać
+   poza `/tmp`.

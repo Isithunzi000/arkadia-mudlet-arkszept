@@ -975,6 +975,62 @@ local function scrollBottomZeroingBlocked()
     or vs.vosPreview ~= nil or vs.iosPreview ~= nil
 end
 
+-- MP-06/5: warstwa zdarzeniowa scrolla historii w czasie rzeczywistym.
+-- Norma rp onHistoryScrollFn L3322-3331 wykonuje kontrakt przy KAZDYM
+-- evencie scrolla; minikonsole nie ma zdarzen scrolla (Event Engine ich
+-- nie emituje), wiec plan PLAN-FALE.md przewiduje wlasna natywna
+-- warstwe: wheel callback na konsoli (setLabelWheelCallback dziala na
+-- labelu i minikonsoli, event.angleDeltaY) plus obserwator pollingowy
+-- tempTimer dla pozostalych zrodel pozycji (pasek scrolla). Minikonsole
+-- zostaje powierzchnia tekstu — pelny parytet renderowania MP-06/2
+-- bez zmian.
+local HISTORY_WHEEL_STEP = 3
+local HISTORY_WATCH_DELAY = 0.25
+local scrollWatchId = nil
+local historyScrollSeen = nil
+
+function M.historyScrollEvent()
+  local metrics = nativeHistoryMetrics()
+  if not metrics then return end
+  local prev = historyScrollSeen
+  historyScrollSeen = { top = metrics.scrollTop, bottom = metrics.atBottom }
+  local c = ui.activeContact
+  if not c then return end
+  if scrollBottomZeroingBlocked() then return end
+  c.scrollTop = metrics.atBottom and -1 or metrics.scrollTop
+  -- rp onHistoryScrollFn L3327-3329: zejscie na dol zeruje nieprzeczytane
+  if metrics.atBottom and (c.unseenCount or 0) > 0 then
+    c.unseenCount = 0
+  end
+  -- pill odswieza sie repaintem; repaint tylko przy zmianie stanu dolka
+  if prev and metrics.atBottom ~= prev.bottom then
+    M.repaint()
+  end
+end
+
+local function armScrollWatch()
+  if scrollWatchId ~= nil then return end
+  -- Bez guarda M.isOpen: funkcja jest wywolywana wylacznie przy
+  -- otwartym panelu — z M.open po openState = true oraz z callbacku
+  -- timera za wlasnym guardem zamknietego panelu (martwa galaz).
+  if type(tempTimer) ~= "function" then return end
+  scrollWatchId = tempTimer(HISTORY_WATCH_DELAY, function()
+    scrollWatchId = nil
+    if not M.isOpen() then return end
+    if created[HISTORY_CONSOLE] then
+      local metrics = nativeHistoryMetrics()
+      if metrics then
+        local seen = historyScrollSeen
+        if not seen or seen.top ~= metrics.scrollTop
+            or seen.bottom ~= metrics.atBottom then
+          M.historyScrollEvent()
+        end
+      end
+    end
+    armScrollWatch()
+  end)
+end
+
 local function captureHistoryScroll()
   local c = historyContact
   local metrics = nativeHistoryMetrics()
@@ -1048,6 +1104,33 @@ local function paintHistory(c, x0, y0, w, h)
     else
       c.scrollTop = after.scrollTop
     end
+  end
+  -- MP-06/5: kalibracja obserwatora po kazdym malowaniu — pozycja
+  -- przywrocona przez restoreHistoryScroll nie wywola zbednego evencia
+  -- przy pierwszym tiku. Brak metryk zostawia kalibracje pusta: pierwszy
+  -- tik z dzialajacym odczytem wykonuje kontrakt od zera.
+  if after then
+    historyScrollSeen = { top = after.scrollTop, bottom = after.atBottom }
+  end
+  -- Wheel zdarza sie tylko przy otwartym, widocznym oknie (jak w www),
+  -- wiec callback maluje sie przy kazdym przemalowaniu konsoli.
+  if type(setLabelWheelCallback) == "function" then
+    setLabelWheelCallback(cons, function(event)
+      if not M.isOpen() then return end
+      local delta = type(event) == "table"
+        and tonumber(event.angleDeltaY) or nil
+      if not delta or delta == 0 then return end
+      if delta > 0 then
+        if type(scrollUp) == "function" then
+          scrollUp(cons, HISTORY_WHEEL_STEP)
+        end
+      else
+        if type(scrollDown) == "function" then
+          scrollDown(cons, HISTORY_WHEEL_STEP)
+        end
+      end
+      M.historyScrollEvent()
+    end)
   end
 end
 
@@ -2362,6 +2445,8 @@ function M.open()
   showWindow(WIN)
   ensureEscapeKey()
   M.repaint()
+  -- MP-06/5: obserwator scrolla dziala tylko przy otwartym panelu.
+  armScrollWatch()
 end
 
 function M.close()
@@ -2376,6 +2461,11 @@ function M.close()
   M.closeImagePreview()
   saveWinGeom()
   openState = false
+  -- MP-06/5: zatrzymanie obserwatora scrolla (wzorzec pttWatchId).
+  if scrollWatchId ~= nil and type(killTimer) == "function" then
+    pcall(killTimer, scrollWatchId)
+  end
+  scrollWatchId = nil
   if winCreated then hideWindow(WIN) end
 end
 

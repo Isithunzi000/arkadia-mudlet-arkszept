@@ -30,6 +30,7 @@ local function freshState()
       styles = {},      -- setLabelStyleSheet / setCmdLineStyleSheet
       tooltips = {},    -- setLabelToolTip
       clicks = {},      -- setLabelClickCallback: name -> {fn=, args=}
+      wheels = {},      -- setLabelWheelCallback: name -> {fn=, args=} (MP-06/5)
       bg = {},          -- setBackgroundImage: name -> path
       echoes = {},      -- name -> {line,...} (echo/cecho/decho/echoLink)
       links = {},       -- echoLink: name -> {{text=, fn=, hint=},...}
@@ -441,6 +442,13 @@ function M.install()
     logCall("setLabelClickCallback", name)
     return true
   end
+  -- MP-06/5: wheel callback działa na labelu i minikonsoli (wiki Mudleta),
+  -- event niesie angleDeltaY (dodatni = w górę).
+  _G.setLabelWheelCallback = function(name, fn, ...)
+    W().wheels[name] = { fn = fn, args = { ... } }
+    logCall("setLabelWheelCallback", name)
+    return true
+  end
   _G.setBackgroundImage = function(name, path)
     W().bg[name] = path
     logCall("setBackgroundImage", name, { path = path })
@@ -717,10 +725,15 @@ function M.fireKey(keycode, modifier)
 end
 
 -- runTimers: odpal zarejestrowane tempTimery (w kolejnosci, raz).
+-- Indeksowana petla z nil-check: killTimer zostawia martwe sloty
+-- (timers[id] = nil), a ipairs zatrzymywalby sie na pierwszej dziurze.
 function M.runTimers()
   local t = state.widgets.timers
   state.widgets.timers = {}
-  for _, timer in ipairs(t) do timer.fn() end
+  for i = 1, table.maxn(t) do
+    local timer = t[i]
+    if timer then timer.fn() end
+  end
 end
 
 -- echoesOf: linie wrzucone do konsoli/labela (echo/cecho/decho/echoLink).

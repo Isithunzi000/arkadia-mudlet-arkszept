@@ -1283,9 +1283,13 @@ test("dispatch PTT i watchdog koncza nagrywanie po ciszy lub modyfikatorze", fun
     u.voicePtt = true
     u.pttStart = false
     stub.advanceClock(1)
+    -- MP-06/5: przy otwartym panelu zyje obserwator scrolla — asercja
+    -- wzgledna: nieudany start PTT nie dopisuje watchdog do kolejki
+    local timersBeforeFailedPtt = #stub.state().widgets.timers
     stub.fireKey(mudlet.key.V, 0)
     eq(#called(u, "vosPttDown"), 1)
-    eq(#stub.state().widgets.timers, 0, "nieudany start nie ma watchdoga")
+    eq(#stub.state().widgets.timers, timersBeforeFailedPtt,
+      "nieudany start nie ma watchdoga")
 
     local km = mudlet.keymodifier
     local all = km.Control + km.Alt + km.Shift
@@ -1353,7 +1357,15 @@ test("dispatch PTT i watchdog koncza nagrywanie po ciszy lub modyfikatorze", fun
     stub.runTimers()
     eq(#called(u, "vosPttUp"), 0, "nieaktywny PTT tylko zamyka watchdog")
     host, u = pttFixture()
-    local tick = stub.state().widgets.timers[1].fn
+    -- MP-06/5: przy otwartym panelu timers[1] to obserwator scrolla
+    -- (0.25 s) — watchdog PTT wybieramy po opóźnieniu 0.1 s.
+    local function pttTick()
+      for _, t in ipairs(stub.state().widgets.timers) do
+        if t.delay == 0.1 then return t.fn end
+      end
+      error("brak watchdog PTT w kolejce timerow")
+    end
+    local tick = pttTick()
     u.view.vosPttActive = false
     tick()
     u.view.vosPttActive = true
@@ -1725,8 +1737,12 @@ test("VoS domyka waski uklad, puste wyniki i bezczynny timer", function()
     u.view.vosRecording = false
     u.view.vosPreparing = false
     u.view.vosCooldownLeft = nil
+    -- MP-06/5: obserwator scrolla rearma sie zawsze przy otwartym panelu,
+    -- wiec kolejka po runTimers spada o jeden (tylko watchdog VoS wygasa)
+    local timersBeforeIdle = #stub.state().widgets.timers
     stub.runTimers()
-    eq(#stub.state().widgets.timers, 0, "bezczynny timer nie planuje kolejnego")
+    eq(#stub.state().widgets.timers, timersBeforeIdle - 1,
+      "bezczynny timer nie planuje kolejnego")
     u.view.vosCooldownLeft = 1000
     host.repaint()
     stub.runTimers()
@@ -2717,6 +2733,241 @@ test("MP-06/4: blur bramkowany otwarciem i geometria okna 1:1 z norma", function
     eq(#stub.state().widgets.log, logCount,
       "resize przy zamknietym panelu: repaint pominiety")
     wipeGeom()
+  end)
+end)
+
+-- MP-06/5: zdarzenia scrolla historii w czasie rzeczywistym. Norma rp
+-- onHistoryScrollFn L3322-3331 wykonuje kontrakt przy KAZDYM evencie
+-- scrolla: zapis pozycji kontaktu, zejscie na dol zeruje nieprzeczytane,
+-- guard modala L3323. Minikonsole nie ma zdarzen scrolla — plan
+-- PLAN-FALE.md przewiduje wlasna natywna warstwe zdarzeniowa: wheel
+-- callback na konsoli (wiki Mudleta: setLabelWheelCallback dziala na
+-- label/console, event.angleDeltaY) plus obserwator pollingowy dla
+-- pozostalych zrodel pozycji (pasek scrolla). Pill odswieza repaintem
+-- przy zmianie stanu dolka.
+test("MP-06/5: zdarzenia scrolla historii na wheelu i obserwatorze", function()
+  isolated(function()
+    local host, u = openedHost({ logic = richLogic() })
+    local WIN = "arkszeptPanel"
+    local CONS = WIN .. "/hist/console"
+
+    -- (a) otwarcie uruchamia obserwatora, zamkniecie zabija, ponowne
+    -- otwarcie restartuje; tik bez konsoli historii jest bezbolesny
+    eq(#stub.state().widgets.timers, 1,
+      "otwarcie panelu uruchamia obserwatora scrolla")
+    stub.runTimers()
+    eq(#stub.state().widgets.timers, 1,
+      "tik bez konsoli historii: obserwator rearowany bez bledu")
+    host.open()
+    eq(#stub.state().widgets.timers, 1,
+      "ponowne otwarcie z zywym obserwatorem: bez duplikatu")
+    local killedTimers = {}
+    _G.killTimer = function(id)
+      killedTimers[#killedTimers + 1] = id
+      stub.state().widgets.timers[id] = nil
+    end
+    host.close()
+    eq(#killedTimers, 1, "zamkniecie zabija obserwatora")
+    eq(#stub.state().widgets.timers, 0, "kolejka timerow pusta po zamknieciu")
+    host.open()
+    eq(#stub.state().widgets.timers, 1, "ponowne otwarcie restartuje obserwatora")
+
+    -- powierzchnia natywna historii (wzorzec mockow MP-06/2)
+    local c = { name = "Alfa", history = {}, machine = {}, unseenCount = 0 }
+    u.activeContact = c
+    -- rows=10: wiersz ~30 px, wiec krok kola 3 linie (~90 px) wyraznie
+    -- przekracza prog 48 px — odjazd od dolu jest wykrywalny (rp atBottom)
+    local top, rows, lines = 0, 10, 1000
+    local maxTop = function() return math.max(0, lines - rows) end
+    _G.getScroll = function() return top end
+    _G.getLineCount = function() return lines end
+    _G.getRowCount = function() return rows end
+    _G.scrollTo = function(_, target)
+      if target then
+        top = math.min(target, maxTop())
+      else
+        -- natywne scrollTo(cons) bez celu = dol bufora
+        top = maxTop()
+      end
+      return true
+    end
+    local ups, downs = 0, 0
+    _G.scrollUp = function(_, step)
+      ups = ups + 1
+      top = math.max(0, top - (step or 1))
+    end
+    _G.scrollDown = function(_, step)
+      downs = downs + 1
+      top = math.min(maxTop(), top + (step or 1))
+    end
+    _G.enableScrollBar = function() return true end
+    host.repaint()
+    eq(top, maxTop(), "przywrocenie pustej pozycji staje na dole bufora")
+
+    local function consClears()
+      local n = 0
+      for _, entry in ipairs(stub.state().widgets.log) do
+        if entry.fn == "clearWindow" and entry.name == CONS then
+          n = n + 1
+        end
+      end
+      return n
+    end
+
+    -- (b) wheel callback na konsoli: kierunek, krok 3 linie, odrzucenie
+    -- pustego/nie-liczbowego delty
+    local rec = stub.state().widgets.wheels[CONS]
+    yes(rec and rec.fn, "wheel callback zarejestrowany na konsoli historii")
+    rec.fn({ angleDeltaY = 120 })
+    eq(ups, 1, "kolo w gore: przewiniecie w gore")
+    eq(top, maxTop() - 3, "krok kola: 3 linie w gore")
+    rec.fn({ angleDeltaY = -120 })
+    eq(downs, 1, "kolo w dol: przewiniecie w dol")
+    eq(top, maxTop(), "krok kola: 3 linie w dol")
+    ups, downs = 0, 0
+    rec.fn({ angleDeltaY = 0 })
+    rec.fn({})
+    rec.fn(nil)
+    eq(ups + downs, 0, "pusta delta i brak eventu: bez przewijania")
+
+    -- (c) kontrakt evencia 1:1 z norma: zapis pozycji, zejscie na dol
+    -- zeruje nieprzeczytane, bez zmiany stanu dolka bez repaintu (pill)
+    local clearsBefore = consClears()
+    c.unseenCount = 3
+    top = maxTop()
+    rec.fn({ angleDeltaY = -120 })
+    eq(top, maxTop(), "wheel w dol na dole: bufor stoi")
+    eq(c.unseenCount, 0,
+      "event na dole zeruje nieprzeczytane (rp onHistoryScrollFn)")
+    eq(c.scrollTop, -1, "pozycja na dole utrwalana jako -1")
+    eq(consClears(), clearsBefore,
+      "event bez zmiany stanu dolka: bez repaintu")
+    -- norma zeruje licznik przy kazdym evencie na dole — takze gdy
+    -- pozycja sie nie zmienila (wheel w dol siedzac na dole)
+    c.unseenCount = 3
+    rec.fn({ angleDeltaY = -120 })
+    eq(c.unseenCount, 0,
+      "event na dole zeruje licznik takze bez zmiany pozycji")
+    rec.fn({ angleDeltaY = -120 })
+    eq(c.unseenCount, 0, "event na dole z pustym licznikiem: bez zmian")
+    -- licznik nil: fallback normy liczy zero bez zerowania (rp L3328)
+    c.unseenCount = nil
+    rec.fn({ angleDeltaY = -120 })
+    eq(c.unseenCount, nil, "event na dole z nil licznikiem: fallback bez zerowania")
+    eq(c.scrollTop, -1, "event na dole z nil licznikiem: pozycja utrwalona")
+    c.unseenCount = 0
+
+    -- (d) kazdy event zapisuje pozycje; zmiana stanu dolka odpala
+    -- repaint (odswiezenie pilla)
+    clearsBefore = consClears()
+    rec.fn({ angleDeltaY = 120 })
+    eq(top, maxTop() - 3, "odjazd od dolu o krok kola")
+    eq(c.scrollTop, maxTop() - 3,
+      "kazdy event zapisuje pozycje kontaktu (rp L3326)")
+    yes(consClears() > clearsBefore,
+      "zmiana stanu dolka: repaint odswieza pill")
+    -- schodki kola w gore skladaja sie na zapis bez konca bufora
+    rec.fn({ angleDeltaY = 120 })
+    eq(c.scrollTop, maxTop() - 6, "kolejny event: pozycja skumulowana")
+
+    -- (e) guard modala: jak rp L3323 event scrolla nie zapisuje pozycji
+    c.scrollTop = 984
+    u.view.settingsOpen = true
+    rec.fn({ angleDeltaY = 120 })
+    eq(c.scrollTop, 984, "modal: event scrolla nie zapisuje pozycji")
+    u.view.settingsOpen = false
+
+    -- (f) obserwator pollingowy wykrywa zmiane pozycji bez wheela
+    -- (np. przeciagniecie paska scrolla); rearma sie; bez zmiany
+    -- stanu dolka bez repaintu
+    top = 500
+    local clearsPoll = consClears()
+    stub.runTimers()
+    eq(c.scrollTop, 500,
+      "obserwator wykrywa zmiane pozycji i zapisuje ja")
+    eq(consClears(), clearsPoll,
+      "tik bez zmiany stanu dolka: bez repaintu")
+    eq(#stub.state().widgets.timers, 1, "obserwator rearowany po tiku")
+    stub.runTimers()
+    eq(consClears(), clearsPoll, "drugi tik bez zmiany: nadal bez repaintu")
+
+    -- (g) zamkniecie zatrzymuje obserwatora; wheel przy zamknietym
+    -- panelu nie przewija (w www zdarzen nie ma przy ukrytym oknie)
+    _G.killTimer = nil
+    top = 500
+    host.close()
+    local posClosed = c.scrollTop
+    top = 400
+    stub.runTimers()
+    eq(c.scrollTop, posClosed, "martwy obserwator nie obsluguje zdarzen po zamknieciu")
+    eq(#stub.state().widgets.timers, 0, "martwy tik nie rearma: kolejka pusta")
+    local upsBeforeClose = ups
+    stub.state().widgets.wheels[CONS].fn({ angleDeltaY = 120 })
+    eq(ups, upsBeforeClose, "zamkniety panel: wheel bez przewijania")
+    _G.killTimer = function(id)
+      killedTimers[#killedTimers + 1] = id
+      stub.state().widgets.timers[id] = nil
+    end
+
+    -- (h) strazniki defensywne warstwy zdarzeniowej
+    host.open()
+    u.activeContact = c
+    -- repaint w open utrwalil pozycje z (g) — dalsze asercje sa wzgledne
+    local posAfterOpen = c.scrollTop
+    local savedGetScroll = _G.getScroll
+    _G.getScroll = nil
+    host.historyScrollEvent()
+    eq(c.scrollTop, posAfterOpen, "event bez metryk: bez zmian")
+    _G.getScroll = savedGetScroll
+    u.activeContact = nil
+    top = 600
+    host.historyScrollEvent()
+    u.activeContact = c
+    eq(c.scrollTop, posAfterOpen, "event bez aktywnego kontaktu: zapis pominiety")
+    _G.getScroll = function() return "zle" end
+    stub.runTimers()
+    eq(#stub.state().widgets.timers, 1,
+      "tik z nieczytelnymi metrykami: rearowany, bez bledu")
+    _G.getScroll = savedGetScroll
+    local savedTempTimer = _G.tempTimer
+    _G.tempTimer = nil
+    host.close()
+    host.open()
+    eq(#stub.state().widgets.timers, 0,
+      "brak tempTimer: obserwator nie startuje, bez bledu")
+    _G.tempTimer = savedTempTimer
+    host.close()
+    host.open()
+    local savedWheelCb = _G.setLabelWheelCallback
+    _G.setLabelWheelCallback = nil
+    host.repaint()
+    _G.setLabelWheelCallback = savedWheelCb
+    local savedUp, savedDown = _G.scrollUp, _G.scrollDown
+    _G.scrollUp, _G.scrollDown = nil, nil
+    top = 700
+    stub.state().widgets.wheels[CONS].fn({ angleDeltaY = 120 })
+    eq(c.scrollTop, 700,
+      "brak API przewijania: event zapisuje biezaca pozycje")
+    stub.state().widgets.wheels[CONS].fn({ angleDeltaY = -120 })
+    _G.scrollUp, _G.scrollDown = savedUp, savedDown
+    eq(c.scrollTop, 700, "brak scrollDown: kolo w dol bez bledu")
+
+    -- (i) swiezy host: pierwsze malowanie bez odczytu scrolla zostawia
+    -- kalibracje pusta — pierwszy tik z metrykami wykonuje kontrakt
+    -- (galaz bez poprzedniego stanu) i zapisuje pozycje kontaktu
+    _G.getScroll = nil
+    local host2, u2 = openedHost({ logic = richLogic() })
+    local c2 = { name = "Beta", history = {}, machine = {}, unseenCount = 0 }
+    u2.activeContact = c2
+    host2.repaint()
+    _G.getScroll = savedGetScroll
+    top = 0
+    stub.runTimers()
+    eq(c2.scrollTop, 0,
+      "tik bez kalibracji: kontrakt wykonany, pozycja zapisana")
+    eq(c2.unseenCount, 0, "tik bez kalibracji: stan dolka bez zmian")
+    host2.close()
+    host.close()
   end)
 end)
 
