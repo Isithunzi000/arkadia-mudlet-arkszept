@@ -1261,21 +1261,26 @@ end)
 test("dispatch PTT i watchdog koncza nagrywanie po ciszy lub modyfikatorze", function()
   isolated(function()
     local host, u = newHost()
+    host.open()
     u.voiceBind = { code = "V" }
     u.voicePtt = false
     eq(host.applyVoiceBind(), true)
+    stub.setClock(1000.0)
     eq(stub.fireKey(mudlet.key.V, 0), 1)
     eq(#called(u, "vosToggleRecording"), 1)
     u.captureOn = true
+    stub.advanceClock(1)
     stub.fireKey(mudlet.key.V, 0)
     eq(#called(u, "vosToggleRecording"), 1, "capture blokuje dispatch")
     u.captureOn = false
     u.modalBlocked = true
+    stub.advanceClock(1)
     stub.fireKey(mudlet.key.V, 0)
     eq(#called(u, "vosToggleRecording"), 1, "modal blokuje dispatch")
     u.modalBlocked = false
     u.voicePtt = true
     u.pttStart = false
+    stub.advanceClock(1)
     stub.fireKey(mudlet.key.V, 0)
     eq(#called(u, "vosPttDown"), 1)
     eq(#stub.state().widgets.timers, 0, "nieudany start nie ma watchdoga")
@@ -1413,6 +1418,9 @@ test("adaptery, zdarzenia i teardown domykaja cykl zycia hosta", function()
     panel.close()
     stub.emitEvent("sysWindowResizeEvent")
 
+    -- MP-06/3 G-A: dispatch wymaga otwartego panelu — ponowne otwarcie
+    -- przed strzalem, scenariusz teardownu watchdoga bez zmian
+    panel.open()
     u.voiceBind = { code = "V" }
     u.voicePtt, u.pttStart = true, true
     u.view.vosPttActive = true
@@ -2008,6 +2016,7 @@ end)
 test("klawiatura domyka braki API i odrzucone rejestracje", function()
   isolated(function()
     local host, u = newHost()
+    host.open()
     u.voiceBind = { code = "V" }
     u.voicePtt = false
     eq(host.applyVoiceBind(), true)
@@ -2405,6 +2414,135 @@ test("martwy identyfikator dawnego PTT zostal usuniety strukturalnie", function(
   file:close()
   no(string.find(source, "pttKeyId", 1, true),
     "osierocony identyfikator pttKeyId nadal istnieje")
+end)
+
+-- MP-06/3: dispatch bindu wg normy W3e — bramka otwarcia (rp panel.js:4452),
+-- ignorowanie auto-powtórzeń (rp G2 ev.repeat; przesuwne okno 0,6 s, watchdog
+-- D5 karmiony powtórzeniami), Escape podczas capture nie zamyka stosu warstw
+-- (rp W2c), polityka zastrzeżonych klawiszy (rp voiceBindPolicyError
+-- L4293-4303) w capture (status, capture trwa) i w applyVoiceBind (stare
+-- bindy z prefs). Meta/AltGraph niewejściowe strukturalnie — dokumentacja
+-- w WERYFIKACJACH.
+test("MP-06/3: dispatch bindu — bramka otwarcia, debounce, Escape w capture, polityka", function()
+  isolated(function()
+    -- (a) zamkniety panel nie odpala bindu (rp if(!isOpen) return)
+    local host, u = openedHost()
+    u.voiceBind = { code = "V" }
+    u.voicePtt = false
+    eq(host.applyVoiceBind(), true)
+    host.close()
+    no(host.isOpen(), "panel zamkniety")
+    stub.setClock(2000.0)
+    eq(stub.fireKey(mudlet.key.V, 0), 1)
+    eq(#called(u, "vosToggleRecording"), 0, "zamkniety panel blokuje bind")
+
+    -- (b) tryb przełącznika: strumień auto-powtórzeń nie przełącza wielokrotnie
+    host, u = openedHost()
+    u.voiceBind = { code = "V" }
+    u.voicePtt = false
+    eq(host.applyVoiceBind(), true)
+    stub.setClock(3000.0)
+    stub.fireKey(mudlet.key.V, 0)
+    eq(#called(u, "vosToggleRecording"), 1)
+    for _ = 1, 16 do
+      stub.advanceClock(0.03)
+      stub.fireKey(mudlet.key.V, 0)
+    end
+    eq(#called(u, "vosToggleRecording"), 1,
+      "auto-powtórzenia trzymanego klawisza bez efektu")
+    stub.advanceClock(0.7)
+    stub.fireKey(mudlet.key.V, 0)
+    eq(#called(u, "vosToggleRecording"), 2,
+      "swieze wcisniecie po oknie 0,6 s dziala")
+
+    -- (b2) PTT: zjedzone powtórzenie nadal odświeża pttLastPress —
+    -- cisza 0,45 s po ostatnim powtórzeniu nie zabija nagrania (D5)
+    local function pttHost()
+      local ui2 = newUi()
+      ui2.voiceBind = { code = "V" }
+      ui2.voicePtt, ui2.pttStart = true, true
+      ui2.view.vosPttActive = true
+      local h = newHost({ ui = ui2 })
+      h.open()
+      return h, ui2
+    end
+    host, u = pttHost()
+    stub.setClock(4000.0)
+    stub.fireKey(mudlet.key.V, 0)
+    eq(#called(u, "vosPttDown"), 1)
+    for _ = 1, 10 do
+      stub.advanceClock(0.04)
+      stub.fireKey(mudlet.key.V, 0)
+    end
+    stub.advanceClock(0.45)
+    stub.runTimers()
+    eq(#called(u, "vosPttUp"), 0,
+      "powtórzenia żywią watchdog: cisza 0,45 s nie kończy PTT")
+    stub.advanceClock(0.2)
+    stub.runTimers()
+    eq(#called(u, "vosPttUp"), 1, "cisza >0,5 s po ostatnim zdarzeniu kończy PTT")
+
+    -- (c) Escape podczas capture: anuluje wyłącznie capture, stos nietknięty
+    host, u = openedHost()
+    u.voiceBind = { code = "V" }
+    u.voicePtt = false
+    eq(host.applyVoiceBind(), true)
+    -- mock odzwierciedla stan capture za setVoiceBindCapture (jak model)
+    u.setVoiceBindCapture = function(on)
+      u.calls[#u.calls + 1] = { name = "setVoiceBindCapture", args = { on } }
+      u.captureOn = on
+      return true
+    end
+    local rootCalls = 0
+    u.onRootKeydown = function()
+      rootCalls = rootCalls + 1
+      return false
+    end
+    eq(host.startVoiceBindCapture(), true)
+    yes(u.voiceBindCapture(), "capture aktywny")
+    eq(stub.fireKey(mudlet.key.Escape, 0), 2,
+      "escape: handler MP-04/3 + slot wachlarza capture")
+    no(u.voiceBindCapture(), "capture anulowany")
+    eq(#called(u, "saveVoiceBind"), 0, "anulowanie bez zapisu")
+    eq(rootCalls, 0, "Escape nie schodzi do stosu warstw podczas capture")
+    stub.fireKey(mudlet.key.Escape, 0)
+    eq(rootCalls, 1, "poza capture Escape przechodzi do stosu")
+
+    -- (d) polityka interfejsu: zastrzeżone klawisze odrzucane ze statusem,
+    -- capture trwa; dozwolony klawisz zapisuje normalnie
+    _G.mudlet.key.Tab = 9
+    _G.mudlet.key.Enter = 13
+    _G.mudlet.key.NumpadEnter = 609
+    _G.mudlet.key.Space = 32
+    eq(host.startVoiceBindCapture(), true)
+    local baseStatuses = #called(u, "setStatus")
+    for _, name in ipairs({ "Tab", "Enter", "NumpadEnter", "Space" }) do
+      eq(stub.fireKey(mudlet.key[name], 0), 1)
+    end
+    eq(#called(u, "saveVoiceBind"), 0, "zastrzeżone klawisze nie zapisują bindu")
+    yes(u.voiceBindCapture(), "capture trwa po odrzuceniach")
+    local statuses = called(u, "setStatus")
+    eq(#statuses - baseStatuses, 4, "status dla każdego odrzucenia")
+    eq(statuses[#statuses].args[1], "BIND_POLICY_INTERFACE",
+      "tekst kanoniczny z UI_TEXTS")
+    eq(stub.fireKey(mudlet.key.B, 0), 1)
+    local saved = called(u, "saveVoiceBind")
+    eq(saved[#saved].args[1].code, "B", "dozwolony klawisz zapisuje bind")
+    no(u.voiceBindCapture(), "akceptacja kończy capture")
+
+    -- (e) applyVoiceBind odmawia zastrzeżonego kodu z prefs (stare bindy)
+    u.voiceBind = { code = "Tab" }
+    eq(host.applyVoiceBind(), false, "polityka odrzuca zapisany zastrzeżony kod")
+    u.voiceBind = { code = "V" }
+    eq(host.applyVoiceBind(), true, "dozwolony kod przechodzi")
+
+    -- (f) strażnik G-C short-circuit bez interfejsu voiceBindCapture
+    -- (konwencja strażników opcjonalnych, jak dispatch MP-06/1): Escape
+    -- normalnie schodzi do stosu warstw
+    u.voiceBindCapture = nil
+    stub.fireKey(mudlet.key.Escape, 0)
+    eq(rootCalls, 2, "bez strażnika capture Escape schodzi do stosu")
+  end)
 end)
 
 return function()

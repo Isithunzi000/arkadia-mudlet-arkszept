@@ -8770,3 +8770,78 @@ Lekcje:
 3. Stub testowy definiujący zawsze funkcję chronioną `and`/`or` nie
    domyka gałęzi short-circuit — pomiar pokrycia wykrywa to, bramka
    testów nie.
+
+### §180 — MP-06/3: macierz klawiatury i dispatch bindu głosowego 1:1 z normą — bramka otwarcia, auto-powtórzenia, Escape podczas przechwytywania, polityka zastrzeżonych klawiszy (2026-12-10)
+
+Zakres: parytet dispatchu bindu głosowego (rp `arkszept_panel.js`:
+`onDocKeydown` L4451-4690, `voiceBindPolicyError` L4293-4303) — cztery
+luki audytu zamknięte implementacją i testami: G-A bramka otwarcia
+panelu, G-B ignorowanie auto-powtórzeń klawiatury, G-C podwójna obsługa
+Escape w czasie przechwytywania bindu, G-D polityka zastrzeżonych
+klawiszy (Tab/Enter/NumpadEnter/Space).
+
+Norma: strzał bindu przy zamkniętym panelu jest ignorowany
+(`if (!isOpen) return` na wejściu); zdarzenia `ev.repeat` (auto-powtórzenie
+przytrzymanego klawisza) nie odpalają dispatchu, ale odświeżają
+`pttLastPress` przed debounce (watchdog PTT ma próg ciszy 0,5 s —
+powtórzenie żywi go, nie zabija); Escape ma dwa handlery (tempKey
+MP-04/3 oraz wachlarz capture) i podczas przechwytywania konsumuje
+tylko capture; Tab/Enter/NumpadEnter/Space odrzucane ze statusem polityki
+w trakcie capture (capture trwa), a dla starych bindów w prefs —
+odmowa w applyVoiceBind. Meta/AltGraph strukturalnie niewejściowe:
+wachlarz składa sumy wyłącznie z ctrl/alt/shift — brak martwych gałęzi
+(udokumentowane jak lekcje R).
+
+Stan przed: dispatch działał przy zamkniętym panelu, auto-powtórzenia
+przechodziły przez debounce bez żywienia watchdoga, Escape podczas
+capture przechodził dodatkowo do stosu Escape (podwójny efekt), brak
+polityki zastrzeżonych klawiszy (capture zapisywał je wprost).
+
+Zmiany: `host.lua` — bramka `M.isOpen()` jako pierwsza linia
+`onVoiceBindKey`, odświeżenie `pttLastPress` przed debounce, przesuwne
+okno powtórzeń 0,6 s (>= próg ciszy watchdoga) na modulełowej zmiennej
+`voiceBindLastEvent`, strażnik capture w `onEscapeKey` (konsumuje fan
+przed stosem), tabela `VOICE_CAPTURE_RESERVED` i odmowa w
+`applyVoiceBind`, polityka w `voiceCaptureKey` w kolejności normy:
+najpierw Escape, potem zastrzeżone ze statusem, dopiero potem decode
+modyfikatorów i zapis. `ui.lua` — tekst `BIND_POLICY_INTERFACE`
+(www panel.js:4295). Adaptacje zgodne z protokołem MP-06: jednostka
+czasu to zegar monotoniczny (`voiceBindNow` na `getEpoch`), nie `os.clock`.
+
+RED: każdy z przypadków (a)-(f) pada na oryginalnym kodzie f25f150f,
+sprawdzane lokalnie (nigdy przez CI). Mutacje kontrolne (każda
+przywrócona i zweryfikowana sha256): M1 — wycofanie bramki `isOpen` →
+RED na (a); M2 — przesunięcie odświeżenia `pttLastPress` za debounce →
+RED na (b2) (cisza 0,45 s kończy PTT); M3 — wyłączenie okna powtórzeń →
+RED na (b) (16 powtórzeń odpala dispatch); M4 — usunięcie strażnika
+capture z `onEscapeKey` → RED na (c) (rootCalls > 0); M5 — usunięcie
+odmowy zastrzeżonych z `applyVoiceBind` → RED na (e).
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74 (LUA_BIN wskazuje lua5.1),
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pin synchronizacji 5 plików OK, pakiet zdeterminizowany (test zip
+w zestawie Node).
+
+Pokrycie: 100% × 3 (linie 9011/9011, funkcje 1068/1068, gałęzie
+9206/9206) dla 35/35 plików zakresu, `complete: true`, lua 84/84 bez
+porażek, fixture 262, hitFiles 3; raport `/tmp/cov-mp063`,
+sha raportu `e637683c7fa96d09ae665ccb260161aa495e78647838e91f2ce9514a0f49dae4`,
+walidacja paczki `status ok` (luaFiles 84, fixtures 262, hitFiles 3,
+SAS 1/0). Pierwszy przebieg wykazał 2 niepokryte gałęzie: fallback
+`or "..."` w `setStatus` polityki (nigdy fałszywy — gałąź usunięta,
+lekcja MP-06/2) oraz short-circuit strażnika capture bez nil
+`voiceBindCapture` — domknięty przypadkiem (f).
+
+Lekcje:
+1. Słowa zawierające w sobie sekwencje z bloklisty higieny (np. „dispatch")
+  trafiają w fałszywy wzorzec — treść testów unika takich sformułowań.
+2. Flaga `--expected-lua-files` w walidacji paczki pomiaru liczy pliki
+  testowe Lua ze SUMMARY (84), nie pliki pokrycia z manifestu (35) —
+  pomyłka odrzuca całą paczkę mimo pełnego pomiaru; ponowna walidacja
+  na istniejących danych jest wystarczająca (dane pomiaru bez zmian).
+3. Zegar testowy musi być monotoniczny między grupami (skok wstecz
+   zjada strzał przez ujemną różnicę w oknie powtórzeń) — stan
+   modulełowy przetrwał z poprzedniej grupy w tym samym pliku.
+4. Stub `_G.mudlet.key` nie zawiera zastrzeżonych klawiszy — testy
+   dokładają je dorywczo, nie rozszerzają stałej definicji stubu.

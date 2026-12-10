@@ -80,7 +80,9 @@ local function freshBindEnv()
   -- czysty stan: bez bindu, bez PTT, kontakt atrapowy, atrapa VoS
   ui.saveVoiceBind(nil)
   ui.saveVoicePtt(false)
-  ui.activeContact = { name = "Test" }
+  -- MP-06/3 G-A: dispatch przy otwartym panelu maluje — kontakt musi
+  -- miec pola wymagane przez paintConv/paintComposer
+  ui.activeContact = { name = "Test", history = {}, machine = {} }
   local fake = { starts = 0, finishes = {} }
   function fake:startRecording(opts)
     self.starts = self.starts + 1
@@ -169,12 +171,17 @@ end
 -- --- G3: dispatch — dokladne combo, guard modalny, bramka, toggle/PTT ---
 local function t_dispatch()
   local fake = freshBindEnv()
+  -- MP-06/3 G-A: dispatch wymaga otwartego panelu (rp panel.js:4452)
+  host.open()
   K().registered = {}
   ui.saveVoiceBind({ code = "V", ctrl = true })
   host.applyVoiceBind()
-  -- toggle (PTT wyl.): start -> finish -> start
+  -- toggle (PTT wyl.): start -> finish -> start. MP-06/3 G-B: swiadome
+  -- wcisniecia rozstrzelone zegarem (auto-powtorzenia zjadane oknem
+  -- debounce 0,6 s — realny strumien powtorzen ma odstepy ~0,02-0,05 s)
   assert(stub.fireKey(KK.V, KM.Control) == 1, "dokladne combo odpala")
   assert(fake.starts == 1, "toggle: start nagrywania")
+  stub.advanceClock(1)
   assert(stub.fireKey(KK.V, KM.Control) == 1, "powtorne wcisniecie")
   assert(#fake.finishes == 1 and fake.finishes[1] == "stop",
     "toggle: drugie wcisniecie konczy")
@@ -184,12 +191,14 @@ local function t_dispatch()
   assert(fake.starts == 1 and #fake.finishes == 1, "zle combo ignorowane")
   -- guard modalny: inlineMode == "confirmDelete" blokuje
   ui.setInlineMode("confirmDelete")
+  stub.advanceClock(1)
   stub.fireKey(KK.V, KM.Control)
   assert(fake.starts == 1 and #fake.finishes == 1,
     "guard modalny: confirmDelete blokuje bind")
   ui.cancelInline()
   -- bramka wejscia: brak kontaktu -> start zablokowany
   ui.activeContact = nil
+  stub.advanceClock(1)
   stub.fireKey(KK.V, KM.Control)
   assert(fake.starts == 1, "bramka: bez kontaktu brak startu")
   -- PTT: start trzyma klawisz, auto-powtorzenie nie restartuje
@@ -198,6 +207,7 @@ local function t_dispatch()
   ui.saveVoiceBind({ code = "V", ctrl = true })
   ui.saveVoicePtt(true)
   host.applyVoiceBind()
+  stub.setClock(2000)
   stub.setModifiers(KM.Control)
   stub.fireKey(KK.V, KM.Control)
   assert(fake.starts == 1 and fake.lastOpts.ptt == true
@@ -214,7 +224,9 @@ end
 local function t_watchdog()
   local fake = freshBindEnv()
   K().registered = {}
-  stub.setClock(1000)
+  -- MP-06/3 G-B: zegar monotoniczny wzgledem poprzednich testow
+  -- (debounce patrzy na roznice czasow, skok wstecz zjadlby strzal)
+  stub.setClock(3000)
   ui.saveVoiceBind({ code = "V", ctrl = true })
   ui.saveVoicePtt(true)
   host.applyVoiceBind()
@@ -224,13 +236,16 @@ local function t_watchdog()
   stub.setModifiers(KM.Control)
   stub.fireKey(KK.V, KM.Control)
   assert(fake.starts == 1, "PTT start")
-  assert(#stub.state().widgets.timers == base + 1,
+  -- MP-06/3 G-A: panel otwarty, wiec repaint maluje wiersz VoS i jego
+  -- timer przemalowania (0,25 s) towarzyszy watchdogowi (0,1 s) —
+  -- liczymy base + 2; zachowanie watchdoga pinuja asercje ponizej
+  assert(#stub.state().widgets.timers == base + 2,
     "watchdog zarejestrowany po strzale PTT")
   -- tick po 0,2 s: cisza < 0,5 s, dalej nagrywa, timer sie przesuwa
   stub.advanceClock(0.2)
   stub.runTimers()
   assert(ui.viewState().vosPttActive == true, "0,2 s: nadal trzymany")
-  assert(#stub.state().widgets.timers == base + 1, "watchdog sie przesuwa")
+  assert(#stub.state().widgets.timers == base + 2, "watchdog sie przesuwa")
   -- auto-powtorzenie odswieza znacznik: cisza liczy sie od ostatniego strzalu
   stub.fireKey(KK.V, KM.Control)
   stub.advanceClock(0.4)
@@ -244,7 +259,8 @@ local function t_watchdog()
     "cisza >0,5 s: watchdog puszcza PTT")
   assert(#fake.finishes == 1 and fake.finishes[1] == "keyup",
     "finish z powodu keyup")
-  assert(#stub.state().widgets.timers == base,
+  -- po zwolnieniu zyje tylko timer przemalowania VoS; watchdog martwy
+  assert(#stub.state().widgets.timers == base + 1,
     "watchdog nie przesuwa sie po zwolnieniu")
   -- puszczony wymagany modyfikator konczy PTT (B5c)
   fake = freshBindEnv()
@@ -252,6 +268,8 @@ local function t_watchdog()
   ui.saveVoiceBind({ code = "V", ctrl = true })
   ui.saveVoicePtt(true)
   host.applyVoiceBind()
+  -- MP-06/3 G-B: swiadome wcisniecie poza oknem debounce
+  stub.advanceClock(1)
   stub.setModifiers(KM.Control)
   stub.fireKey(KK.V, KM.Control)
   assert(fake.starts == 1, "drugi cykl PTT start")
@@ -266,6 +284,8 @@ local function t_watchdog()
   ui.saveVoiceBind({ code = "V", ctrl = true })
   ui.saveVoicePtt(true)
   host.applyVoiceBind()
+  -- MP-06/3 G-B: swiadome wcisniecie poza oknem debounce
+  stub.advanceClock(1)
   stub.setModifiers(KM.Control)
   stub.fireKey(KK.V, KM.Control)
   ui.onWindowBlur()

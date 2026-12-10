@@ -188,6 +188,9 @@ local function t_zoom_blocks_voice_bind()
     .. fv.starts)
   assert(ui.zoomOpen(), "zoom pozostaje otwarty po zablokowanym bindzie")
   ui.closeZoom()
+  -- MP-06/3 G-B: zjadany strzal zoomowy odswiezyl okno debounce —
+  -- kolejne swiadome wcisniecie rozstrzelone zegarem
+  stub.advanceClock(1)
   stub.fireKey(KK.V, 0)
   assert(fv.starts == before + 1, "po zamknięciu zoomu bind działa")
   ui.setVosController(nil)

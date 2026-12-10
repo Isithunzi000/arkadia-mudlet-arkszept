@@ -327,6 +327,9 @@ local function t_ptt_focus_and_teardown()
   assert(stub.click(WIN .. "/vos/cancel"))
   assert(ui.vosPttUp("F5") == false, "pozny keyup jest idempotentny")
 
+  -- MP-06/3 G-B: kolejne swiadome wcisniecia rozstrzelone zegarem
+  -- (auto-powtorzenia zjadane przez okno debounce 0,6 s)
+  stub.advanceClock(1)
   f5bind.fn()
   complete(lastCall(), { session = argValue(lastCall().args, "--session") })
   stub.emitEvent("sysProfileFocusChangeEvent", "sysProfileFocusChangeEvent", false)
@@ -338,6 +341,7 @@ local function t_ptt_focus_and_teardown()
   settlePreviewEncode()
   assert(stub.click(WIN .. "/vos/cancel"))
 
+  stub.advanceClock(1)
   f5bind.fn()
   complete(lastCall(), { session = argValue(lastCall().args, "--session") })
   stub.emitEvent("sysApplicationFocusChangeEvent", "sysApplicationFocusChangeEvent", false)

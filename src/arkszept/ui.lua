@@ -1604,6 +1604,7 @@ UI_TEXTS = {
   PTT_MODE_TOGGLE = "Przełącznik",                      -- dg 5217; www 3893
   PTT_MODE_TIP = "Tryb przełącznika: naciśnij, aby nagrać, i ponownie, aby zakończyć. PTT: przytrzymaj klawisz i mów — puszczenie kończy nagrywanie", -- dg 5224; www 3899
   PTT_TOGGLED_OFF = "Tryb bindu: przełącznik",         -- dg 5229; www 3904
+  BIND_POLICY_INTERFACE = "Nie zapisano bindu — Tab, Enter i Space są zarezerwowane dla interfejsu", -- www panel.js:4295 (MP-06/3)
   -- kontakty: potwierdzenie usunięcia (dg index.ts:5616; www 1544)
   CONTACT_DELETE_CONFIRM = "Usunąć kontakt",            -- dg 5616; www 1544
 }

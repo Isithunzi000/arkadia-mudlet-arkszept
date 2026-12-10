@@ -183,6 +183,16 @@ local voiceBindCaptureIds = nil
 local pttWatchId = nil
 local pttWatchCode = nil
 local pttLastPress = nil
+-- MP-06/3 G-B: czas ostatniego zdarzenia bindu (debounce auto-powtorzen).
+local voiceBindLastEvent = nil
+-- MP-06/3 G-D (rp www panel.js:4293-4297): klawisze zastrzezone dla
+-- interfejsu — niedozwolone jako bind glosowy. Meta/AltGraph brak:
+-- wachlarz capture sklada sumy wylacznie z ctrl/alt/shift, wiec eventy
+-- z bitami Meta/GroupSwitch nie dopasowuja zadnego slotu (polityka
+-- osiagana strukturalnie, jak lekcje R).
+local VOICE_CAPTURE_RESERVED = {
+  Tab = true, Enter = true, NumpadEnter = true, Space = true,
+}
 local vosRecordingSince = nil
 local vosTimerActive = false
 local vosCaptionPreview = nil
@@ -2256,6 +2266,12 @@ local escapeKeyId = nil
 
 local function onEscapeKey()
   if not M.isOpen() then return false end
+  -- MP-06/3 G-C (rp www W2c strażnik stosu podczas capture): gdy capture
+  -- bindu jest aktywny, Escape należy do wachlarza capture (voiceCaptureKey
+  -- anuluje). Natywnie ten sam klawisz ma dwa handlery (tempKey Escape z
+  -- MP-04/3 + slot wachlarza), więc bramka tu zapobiega podwójnemu
+  -- obsłużeniu — stos warstw zostaje nietknięty, konsumuje fan.
+  if ui.voiceBindCapture and ui.voiceBindCapture() then return true end
   -- ui zawsze tabela po udanym loadzie (gate require wyżej), więc test
   -- dotyczy wyłącznie obecności interfejsu (izolowane mocki ui w testach).
   if type(ui.onRootKeydown) ~= "function" then return false end
@@ -2399,12 +2415,31 @@ local function pttWatchStart(code)
   end
 end
 
--- Dispatch bindu (D4): guard modalny (host pendingConfirm + ui.modalBlock —
--- warstwy przejmujace klawiature; menu/emoji niemodalne zostaja), potem
+-- Dispatch bindu (D4): bramka otwarcia (rp www panel.js:4452 — bind nie
+-- dziala przy zamknietym panelu), debounce auto-powtorzen (MP-06/3 G-B,
+-- rp W3e/G2 ev.repeat), guard modalny (host pendingConfirm + ui.modalBlock
+-- — warstwy przejmujace klawiature; menu/emoji niemodalne zostaja), potem
 -- tryb PTT -> vosPttDown + watchdog, przełącznik -> vosToggleRecording.
 -- Bramka wejscia (cooldown/kontakt/helper) pilnuje startVosRecording.
+local VOICE_BIND_REPEAT_WINDOW = 0.6 -- >= progu ciszy watchdoga (0.5 s, D5)
+
 local function onVoiceBindKey(code)
-  pttLastPress = voiceBindNow()
+  if not M.isOpen() then return end
+  local now = voiceBindNow()
+  -- pttLastPress odswiezamy PRZED debounce: zjedzone powtorzenie nadal
+  -- zywi watchdog PTT (D5) — bez tego trzymanie klawisza ucinaloby
+  -- nagrywanie po 0,5 s ciszy miedzy powtorzeniami systemowymi.
+  pttLastPress = now
+  -- G-B: przesuwne okno 0,6 s od OSTATNIEGO zdarzenia. Strumien
+  -- auto-powtorzen (odstepy ~0,02-0,05 s po opoznieniu startowym ~0,4 s)
+  -- jest polykany w calosci, wiec trzymanie klawisza nie przełącza
+  -- nagrywania wielokrotnie. Swieze wcisniecie po >0,6 s dziala zawsze.
+  if voiceBindLastEvent ~= nil
+      and now - voiceBindLastEvent < VOICE_BIND_REPEAT_WINDOW then
+    voiceBindLastEvent = now
+    return
+  end
+  voiceBindLastEvent = now
   if pendingConfirm ~= nil then return end
   if ui.voiceBindCapture and ui.voiceBindCapture() then return end
   if ui.modalBlock and ui.modalBlock() then return end
@@ -2426,6 +2461,11 @@ function M.applyVoiceBind()
   voiceBindKeyId = nil
   local b = ui.loadVoiceBind and ui.loadVoiceBind() or nil
   if not b then return false end
+  -- MP-06/3 G-D (rp www panel.js:4293-4303 voiceBindPolicyError): bindy
+  -- zastrzezone dla interfejsu odrzucane tez przy zastosowaniu — chroni
+  -- to przed starymi bindami z prefs zapisanymi przed polityka (dispatch
+  -- zastrzeżonych slotów jest po tej bramce strukturalnie nieosiągalny).
+  if VOICE_CAPTURE_RESERVED[b.code] then return false end
   if type(tempKey) ~= "function" or type(mudlet) ~= "table"
       or type(mudlet.key) ~= "table" then
     return false
@@ -2458,16 +2498,27 @@ local function voiceCaptureEnd()
 end
 
 local function voiceCaptureKey(code, sum)
+  -- Norma 2262-2276 / www 4015-4034: Escape anuluje capture (bez zapisu).
+  if code == "Escape" then
+    voiceCaptureEnd()
+    M.repaint()
+    return
+  end
+  -- MP-06/3 G-D (rp www panel.js:4293-4297 voiceBindPolicyError, galaz
+  -- capture): zastrzezony klawisz odrzucany ze statusem, capture TRWA
+  -- dalej — jak w normie (koniec capture dopiero przy akceptacji/Esc).
+  if VOICE_CAPTURE_RESERVED[code] then
+    -- Bez fallbacku literalnym: UI_TEXTS to jedno zrodlo w pakiecie
+    -- (lekcja MP-06/2 — gałąź defensywna, której nie da się ćwiczyć).
+    ui.setStatus(ui.UI_TEXTS.BIND_POLICY_INTERFACE)
+    M.repaint()
+    return
+  end
   local km = keyModifierBits()
   local ctrl = hasBit(sum, km.Control or 67108864)
   local alt = hasBit(sum, km.Alt or 134217728)
   local shift = hasBit(sum, km.Shift or 33554432)
   voiceCaptureEnd()
-  -- Norma 2262-2276 / www 4015-4034: Escape anuluje capture.
-  if code == "Escape" then
-    M.repaint()
-    return
-  end
   ui.saveVoiceBind({ code = code, ctrl = ctrl, alt = alt, shift = shift })
   M.applyVoiceBind()
   M.repaint()
