@@ -1,20 +1,42 @@
--- MP-07/1 — uniwersalny driver procesowy portu Lua dla testów
+-- MP-07/2 — uniwersalny driver procesowy portu Lua dla testów
 -- różnicowych (złoty test MP-07/2, fuzzing MP-07/6). Uruchamiany PRZEZ
--- node (tests/node/diff_driver.test.mjs, potem lib/diff_harness.mjs):
+-- node (tests/node/diff_driver.test.mjs + lib/diff_golden_harness.mjs):
 --   lua5.1 tests/lua/diff_driver.lua
 -- Jeden proces = jedna strona jednego scenariusza (zero współdzielonego
 -- stanu). Ładuje PRAWDZIWE moduły produktu pod mudlet_stub (ten sam idiom
 -- co test_pair_offer.lua: crypto -> package.preload arkszept.* -> require).
 --
 -- Protokół linii stdin/stdout (deterministyczny; zero czasu ściennego
--- w transkrypcie — zegar sterowany komendą, RNG seedowane per strona):
---   -> PING            OUT: PONG 1
---   -> RESET <S> <N>   OUT: READY <S>   (math.randomseed(N), swiezy stan)
---   -> EPOCH <sek>     OUT: EPOCH OK    (zegar stubu, sekundy ulamkowe)
---   -> OP <komenda>    OUT: ...         (MP-07/2: operacje produktu)
---   -> QUIT            proces konczy sie kodem 0
---   nieznana komanda   OUT: ERR <linia>, proces konczy sie kodem 1
+-- w transkrypcie — zegar i entropia sterowane z zewnątrz):
+--   -> PING             OUT: PONG 1
+--   -> RESET <S> <N>    OUT: READY <S>   (math.randomseed(N), gmcp postaci,
+--                       bootstrap produktu; nagrywanie transkryptu od
+--                       tego momentu — warstwa startowa hosta audio/
+--                       update/sweep poza granicą porównania)
+--   -> EPOCH <sek>      OUT: EPOCH OK    (zegar stubu, sekundy ulamkowe)
+--   -> OP <komenda>     OUT: <linie transkryptu> [STATE ...] [HISTORY ...]
+--                       OUT: OK <komenda>   (bariera — flush chronologiczny)
+--       OP add <nazwa> <dopelniacz> <celownik>
+--       OP pair|accept|reject <nazwa>   (karmienie puli entropii + klik)
+--       OP text <nazwa> <tekst...>      (logic.sendText)
+--       OP line <pelna linia gry>       (stub.feedLine: echo/szept/telepatia)
+--       OP restart                      (wiring.bootstrap — revival z persistu)
+--       OP state <nazwa>  -> STATE <stan> <fp8 hex|-> <SAS|->
+--       OP history <nazwa> -> HISTORY <json wpisow (ts/payload bez ts)>
+--   -> QUIT             proces konczy sie kodem 0
+--   nieznana komenda    OUT: ERR <linia>, proces konczy sie kodem 1
 -- Na starcie driver emituje LOADED <n> z liczbą załadowanych modułów.
+--
+-- Nagrywanie transkryptu: jeden chronologiczny bufor na opakowanych
+-- powierzchniach (send/hecho/echo/tempTimer/killTimer/storage). Linie:
+--   SEND <komenda>            (ramka w komendzie maskowana po stronie node)
+--   PRINT <tekst notki>       (bez pomaranczowego prefiksu #e08a3c)
+--   TIMER set <ms> / TIMER clr
+--   STORE set <klucz> <miara> / STORE del <klucz>
+-- RNG/CLOCK NIE sa nagrywane po stronie Lua: klucze portu biora entropie
+-- z /dev/urandom + puli zdarzen (inna architektura niz CSPRNG 32 B/klucz
+-- normy — ta roznica jest jawna i odnotowana w docs/WERYFIKACJE.md), a
+-- linie RNG/CLOCK normy i tak odpadaja z porownania (stripVolatile).
 
 -- --- instalacja modulow jak w wrap XML (idiom test_pair_offer.lua) ---
 local stub = assert(loadfile("tests/lua/mudlet_stub.lua"))()
@@ -54,16 +76,220 @@ for _, name in ipairs(MODULES) do
   _G.arkszept[name] = m
 end
 
--- --- protokol linii ---
+local wiring, logic, wire, storage =
+  loaded.wiring, loaded.logic, loaded.wire, loaded.storage
+
+-- --- protokol linii + nagrywanie transkryptu ---
+local sideName = "?"
+local recording = false
+local buffer = {}
+
 local function send(line)
   io.write(line .. "\n")
   io.flush()
+end
+
+local function record(line)
+  if recording then buffer[#buffer + 1] = line end
 end
 
 local function fail(msg)
   send("ERR " .. msg)
   io.flush()
   os.exit(1)
+end
+
+-- deterministyczna miara rozmiaru snapshotu (dlugosc serializacji z
+-- sortowanymi kluczami); liczba sama w sobie NIE jest porownywana
+-- miedzy produktami (serializatory roznia sie z definicji) — maskowana
+-- po stronie node; wazne jest SAMO zdarzenie zapisu i jego klucz.
+local function serLen(v)
+  local t = type(v)
+  if t == "string" then return #v end
+  if t == "number" or t == "boolean" then return #tostring(v) end
+  if t == "table" then
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local n = 2
+    for _, k in ipairs(keys) do
+      n = n + tostring(k):len() + 1 + serLen(v[k]) + 1
+    end
+    return n
+  end
+  return 4
+end
+
+-- --- opakowanie powierzchni (jeden bufor chronologiczny) ---
+do
+  local stubSend = _G.send
+  _G.send = function(cmd, show)
+    record("SEND " .. tostring(cmd))
+    return stubSend(cmd, show)
+  end
+
+  -- notki glownej konsoli: hecho(ORANGE .. " " .. tekst .. "\n") albo
+  -- echo(tekst .. "\n"); od zera: bez koloru, bez znaku konca linii
+  local function stripNotice(s)
+    s = tostring(s)
+    s = s:gsub("^#e08a3c%s+", "")
+    s = s:gsub("\n$", "")
+    return s
+  end
+  local stubHecho = _G.hecho
+  _G.hecho = function(a, b)
+    if b == nil then record("PRINT " .. stripNotice(a)) end
+    return stubHecho(a, b)
+  end
+  local stubEcho = _G.echo
+  _G.echo = function(a, b)
+    if b == nil then record("PRINT " .. stripNotice(a)) end
+    return stubEcho(a, b)
+  end
+
+  -- tempTimer w Mudlet: sekundy -> transkrypt w ms (jak norma)
+  local stubTempTimer = _G.tempTimer
+  _G.tempTimer = function(delay, fn, rep)
+    local ms = math.floor((tonumber(delay) or 0) * 1000 + 0.5)
+    record("TIMER set " .. ms)
+    return stubTempTimer(delay, fn, rep)
+  end
+  -- stub nie modeluje killTimer (cancel w produkcie: pcall-guard);
+  -- driver dopelnia kontrakt Mudleta: clr widoczne w transkrypcie
+  _G.killTimer = function()
+    record("TIMER clr")
+    return true
+  end
+end
+
+-- --- opakowanie persistu (klucze kanoniczne jak w normie) ---
+do
+  local stubSaveContacts = storage.saveContacts
+  storage.saveContacts = function(contacts)
+    record("STORE set " .. sideName .. ":arkszept.contacts "
+      .. tostring(#contacts))
+    return stubSaveContacts(contacts)
+  end
+  local stubSaveMachine = storage.saveMachineSnapshot
+  storage.saveMachineSnapshot = function(name, snap)
+    local key = sideName .. ":arkszept.v2.machine."
+      .. string.lower(tostring(name))
+    if snap == nil then
+      record("STORE del " .. key)
+    else
+      record("STORE set " .. key .. " " .. tostring(serLen(snap)))
+    end
+    return stubSaveMachine(name, snap)
+  end
+  local stubSaveEntropy = storage.saveEntropySnapshot
+  storage.saveEntropySnapshot = function(snap)
+    local key = sideName .. ":arkszept.v2.entropy"
+    if snap == nil then
+      record("STORE del " .. key)
+    else
+      record("STORE set " .. key .. " " .. tostring(serLen(snap)))
+    end
+    return stubSaveEntropy(snap)
+  end
+end
+
+-- --- pomocniki wyjscia ---
+local function bytesToHex(bytes)
+  local parts = {}
+  for i = 1, #bytes do parts[i] = string.format("%02x", bytes[i]) end
+  return table.concat(parts)
+end
+
+local function jsonStr(s)
+  s = tostring(s)
+  s = s:gsub("[%z\1-\31\"\\]", function(ch)
+    if ch == "\"" then return "\\\"" end
+    if ch == "\\" then return "\\\\" end
+    return string.format("\\u%04x", string.byte(ch))
+  end)
+  return "\"" .. s .. "\""
+end
+
+local function historyJson(c)
+  local items = {}
+  for _, e in ipairs(c.history or {}) do
+    local f = {}
+    f[#f + 1] = "\"kind\":" .. jsonStr(e.kind or "msg")
+    f[#f + 1] = "\"dir\":" .. jsonStr(e.dir or "")
+    if e.channel ~= nil then f[#f + 1] = "\"channel\":" .. jsonStr(e.channel) end
+    if e.text ~= nil then f[#f + 1] = "\"text\":" .. jsonStr(e.text) end
+    if e.counter ~= nil then f[#f + 1] = "\"counter\":" .. tostring(e.counter) end
+    if e.plain then f[#f + 1] = "\"plain\":true" end
+    if e.status ~= nil then f[#f + 1] = "\"status\":" .. jsonStr(e.status) end
+    items[#items + 1] = "{" .. table.concat(f, ",") .. "}"
+  end
+  return "[" .. table.concat(items, ",") .. "]"
+end
+
+-- --- operacje produktu ---
+local function op(sub, args)
+  if sub == "add" then
+    local n, g, d = args:match("^(%S+) (%S+) (%S+)$")
+    if not n then error("add: oczekiwano <nazwa> <dopelniacz> <celownik>") end
+    wiring.addContact(n, g, d)
+    return
+  end
+  if sub == "pair" or sub == "accept" or sub == "reject" then
+    local n = args:match("^(%S+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error(sub .. ": brak kontaktu " .. tostring(n)) end
+    -- karmienie puli entropii przed keygenem (jak seedEntropy w
+    -- test_pair_offer.lua; prog puli: ENTROPY_MIN_EVENTS w wire)
+    for i = 1, 100 do wiring.stirEntropy(sub .. "-" .. i) end
+    if sub == "pair" then logic.doPairClick(c)
+    elseif sub == "accept" then logic.doAcceptClick(c)
+    else logic.doRejectClick(c) end
+    return
+  end
+  if sub == "text" then
+    local n, txt = args:match("^(%S+) (.+)$")
+    if not n then error("text: oczekiwano <nazwa> <tekst>") end
+    local c = wiring.find(n)
+    if not c then error("text: brak kontaktu " .. n) end
+    logic.sendText(c, txt)
+    return
+  end
+  if sub == "line" then
+    if args == "" then error("line: oczekiwano pelnej linii gry") end
+    stub.feedLine(args)
+    return
+  end
+  if sub == "restart" then
+    -- restart = ponowny bootstrap; nagrywanie wylaczone — warstwa
+    -- startowa hosta poza granica porownania (jak w RESET)
+    recording = false
+    buffer = {}
+    wiring.bootstrap()
+    buffer = {}
+    recording = true
+    return
+  end
+  if sub == "state" then
+    local n = args:match("^(%S+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("state: brak kontaktu " .. tostring(n)) end
+    local fp8 = c.machine.fp8
+    if type(fp8) == "table" and #fp8 == 8 then
+      send("STATE " .. tostring(c.machine.state) .. " "
+        .. bytesToHex(fp8) .. " " .. wire.sasFromFp8(fp8))
+    else
+      send("STATE " .. tostring(c.machine.state) .. " - -")
+    end
+    return
+  end
+  if sub == "history" then
+    local n = args:match("^(%S+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("history: brak kontaktu " .. tostring(n)) end
+    send("HISTORY " .. historyJson(c))
+    return
+  end
+  error("nieznana operacja: " .. tostring(sub))
 end
 
 send("LOADED " .. #MODULES)
@@ -81,12 +307,31 @@ while true do
     local side, seed = rest:match("^(%S+) (%d+)$")
     if not side or not seed then fail("RESET: oczekiwano <strona> <seed>") end
     math.randomseed(tonumber(seed))
+    sideName = side
+    _G.gmcp = { Char = { Name = { name = side } } }
+    -- bootstrap z nagrywaniem wylaczonym: warstwa startowa hosta
+    -- (timery audio/update/sweep, powiadomienia startowe) nie ma
+    -- odpowiednika w granicy normy (logic.init) i poza ta granica
+    -- porownania zostaje — bufor czyszczony, nagrywanie od READY
+    recording = false
+    buffer = {}
+    wiring.bootstrap()
+    buffer = {}
+    recording = true
     send("READY " .. side)
   elseif tag == "EPOCH" then
     local sec = tonumber(rest)
     if not sec then fail("EPOCH: oczekiwano liczby sekund") end
     stub.state().config.clock = sec
     send("EPOCH OK")
+  elseif tag == "OP" then
+    local sub = rest:match("^(%S+)") or ""
+    local args = rest:sub(#sub + 2)
+    local ok, err = pcall(op, sub, args)
+    if not ok then fail("OP " .. sub .. ": " .. tostring(err)) end
+    for _, l in ipairs(buffer) do send(l) end
+    buffer = {}
+    send("OK " .. sub)
   elseif tag == "QUIT" then
     os.exit(0)
   else

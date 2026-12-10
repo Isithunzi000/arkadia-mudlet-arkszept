@@ -9189,3 +9189,99 @@ Lekcje:
    dryf pokaże się jako różnica hex, nie jako cichy rozjazd.
 3. Pomiar pokrycia pod instrumentacją trwa ~11 min (CPU-bound, stan R);
    odpytywanie logu co ~2 min daje twarde dowody żywotności.
+
+### §185 — MP-07/2: złoty test różnicowy parowanie+tekst+restart — zero rozjazdów port↔norma w obu układach (2026-12-11)
+
+Zakres: pierwszy pełny test różnicowy norma↔port (PLAN-FALE MP-07; partie 1–2
+planu sesji): parowanie, wymiana tekstem i restart sesji po obu stronach,
+w układach norma-A/port-B oraz port-A/norma-B. Rdzeń portu (`src/`,
+`helper/`) NIETKNIĘTY — pokrycie bez zmian.
+
+RED (lokalnie, na bazie 23a9ac7a; log `red-mp072-node.log`, plik roboczy
+sesji poza repo): `tests/node/diff_golden.test.mjs` padał importem —
+moduł `lib/diff_golden_harness.mjs` nie istniał (ERR_MODULE_NOT_FOUND,
+1/1 testów padło).
+
+Dodane: `tests/node/lib/diff_golden_harness.mjs` (adaptery obu stron:
+norma = instancja `arkszept_logic.js` z `lib/diff_harness.mjs`; port =
+proces Lua `tests/lua/diff_driver.lua` przez protokół OP; relay ramkami
+w obu kierunkach; restart normy = nowa instancja nad tym samym storage,
+restart portu = ponowny bootstrap z odtworzeniem kontaktów z persistu;
+normalizacja transkryptów z maskowaniem). Rozszerzony
+`tests/lua/diff_driver.lua` (komendy OP add/pair/accept/reject/text/line/
+restart/state/history z barierą OK; chronologiczne nagrywanie
+SEND/PRINT/TIMER/STORE na opakowanych powierzchniach —
+send/hecho/echo/tempTimer/killTimer/storage; RESET wykonuje bootstrap
+z nagrywaniem wyłączonym — warstwa startowa hosta: timery audio/update/
+sweep i powiadomienia startowe nie ma odpowiednika w granicy normy
+`logic.init`). Lekko zmienione `tests/node/lib/diff_harness.mjs`
+(`makeNormSide` przyjmuje opcjonalne współdzielone powierzchnie
+dla restartu sesji).
+
+Wynik: 3/3 testów zielone w obu układach. Obie strony każdego układu
+dochodzą do `sparowany` z IDENTYCZNYM fp8 i IDENTYCZNYM SAS (dowód
+zgodności kluczy — ramki porównywane znormalizowanie, payloady
+maskowane). Transkrypty znormalizowane bajtowo zgodne z czystym runem
+www↔www (strona A normy w układzie mieszanym: 17/17 linii zgodnych).
+Roundtrip: `tajny tekst testowy` odszyfrowany 1:1 u odbiorcy po obu
+stronach. Restart: obie strony wznawiają sesję z persistu (fp8 zgodne
+po restarcie), historia RAM-only znika, nowa aktywność po restarcie
+działa.
+
+Uzasadnione wyjątki porównania (rejestr — każdy zweryfikowany w
+źródle, nie zgadywany):
+1. Linie `EVENT` — wewnętrzna szyna UI hosta JS; port steruje UI
+   imperatywnie i magistrali zdarzeń nie ma. Momenty przerysowania UI
+   pokrywają testy jednostkowe portu (m.in. test_pair_offer,
+   wiring-zz-boundaries).
+2. `STORE *:arkszept.v2.entropy` — pula entropii + stirring to
+   uzbrojenie po stronie dg/port; zweryfikowane w plikach źródłowych
+   www @93b1fd0d: `EntropyPool2`/`makeKeygen2`/`stirEntropy` występują
+   tam wyłącznie w wire.js i NIE SĄ instancjonowane nigdzie w produkcie
+   www (przeszukano wszystkie 21 plików src/) — www keygen = czysty
+   CSPRNG. Klucze dowodzi równość fp8/SAS + roundtrip jawnego tekstu.
+3. `STORE *:arkszept.contacts` (częstotliwość) — polityka portu
+   MP-04: zapis przy każdej zmianie historii (logic.lua, nagłówek
+   modułu), norma zapisuje rzadziej. Rozjazd domknięty asercją
+   licznika: port zapisuje co najmniej w momentach normy (runGoldenMix
+   asercuje liczność zdarzeń STORE contacts strony Lua ≥ liczności
+   strony normy w tym samym przebiegu).
+4. Linie RNG/CLOCK odpadają z porównania (stripVolatile) — inna
+   architektura konsumpcji entropii (CSPRNG 32 B/klucz www vs
+   /dev/urandom + pula portu). Zostają w transkrypcie normy dla
+   determinizmu runów (43/30 linii, MP-07/1). Po stronie Lua RNG/CLOCK
+   nie są nagrywane: entropia i zegar są realne, nie sterowalne, więc
+   nagranie nie niosłoby sygnału różnicowego.
+5. `killTimer` w driverze — stub nie modeluje zabijania timerów
+   (cancel w produkcie: guard `type(killTimer) == "function"`);
+   driver dopelnia kontrakt Mudleta, żeby `TIMER clr` było widoczne
+   w transkrypcie — wiernie realnemu środowisku.
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (540 plików = 538 + 2 nowe),
+XML build+walidacja 0,
+Lua 84/84, Node 86/86, Python 90 OK (1 istniejące pominięcie),
+metadane 0, pin synchronizacji OK, pakiet zdeterminizowany.
+
+Pokrycie: 100% × 3 bez zmian (funkcje 1076/1076, gałęzie 9298/9298,
+linie 9095/9095, 35/35 plików zakresu), `complete: true`, lua 84/84,
+fixture 262, hitFiles 3, SAS 1/1; raport roboczy sesji `cov-mp072`,
+rawReportSha256
+`9c0665122328d0cc6e8f140f44a3c92d087e7c84ad3ed0cd85431f0232904af6`.
+
+Lekcje:
+1. Granicę porównania definiuje norma (`arkszept_logic.js`), nie
+   architektura portu: warstwa startowa hosta portu (bootstrap:
+   audio/update/sweep) wykonuje się z nagrywaniem wyłączonym, inaczej
+   każdy dryf startowy hosta byłby fałszywym rozjazdem protokołu.
+2. Protokół OP: RESET odpowiada `READY`, operacje `OK <komenda>` —
+   bariera musi akceptować oba; timeout z pełnym tekstem komendy
+   (60 s) zamiast milczącego zawieszenia.
+3. Wszystkie rozjazdy wykryte przez pierwszy zielony przebieg były
+   prawdziwymi różnicami architektury (pula entropii, polityka
+   persistu) — każdy rozstrzygnięty w źródle (pliki src www,
+   logic.lua) przed decyzją o wyjątku; żaden nie zamaskowany bez
+   dowodu.
+4. Równość fp8/SAS między produktami jest najsilniejszym pojedynczym
+   twierdzeniem testu: dowodzi całego łańcucha uzgadniania kluczy
+   (X25519 + HKDF obustronnie) niezależnie od maskowania payloadów
+   ramkowych.

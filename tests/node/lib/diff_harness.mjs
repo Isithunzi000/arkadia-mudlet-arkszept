@@ -60,13 +60,16 @@ function stable(value) {
 const stableJson = (value) => JSON.stringify(stable(value));
 
 // --- strona: instancja normy z nagraniem transkryptu ---
-export function makeNormSide(charName, seed) {
-  const transcript = [];
+// over: wspoldzielone powierzchnie przy restarcie sesji (nowa instancja
+// logiki nad tym samym storage — revival identyczny z przeładowaniem
+// strony; transkrypt/sent/timery akumuluja sie dalej w tych samych tablicach)
+export function makeNormSide(charName, seed, over) {
+  const transcript = over?.transcript ?? [];
   const rng = makeRng(seed);
   const clock = makeClock(transcript);
-  const storage = new Map();
-  const sent = [];
-  const timers = [];
+  const storage = over?.storage ?? new Map();
+  const sent = over?.sent ?? [];
+  const timers = over?.timers ?? [];
   const randomBytes = makeRandomBytes(rng, transcript);
   const logic = createArkszeptLogic({
     sendCommand: async (cmd) => { sent.push(cmd); transcript.push("SEND " + cmd); },
