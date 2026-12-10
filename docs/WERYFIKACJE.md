@@ -8845,3 +8845,105 @@ Lekcje:
    modulełowy przetrwał z poprzedniej grupy w tym samym pliku.
 4. Stub `_G.mudlet.key` nie zawiera zastrzeżonych klawiszy — testy
    dokładają je dorywczo, nie rozszerzają stałej definicji stubu.
+
+### §181 — MP-06/4: fokus, klik poza oknem i geometria okna 1:1 z normą — bramka blur, restore/clamp/persist geometrii, ograniczenie outside-click (2026-12-10)
+
+Zakres: parytet obsługi fokusu i geometrii okna (rp `arkszept_panel.js`:
+`onWinBlur` L4699-4705, `onDocPointerDown` L4647, W29 L709-777
+`WIN_GEOM_KEY`/`clampWindowToViewport`/`loadWinGeom`/`saveWinGeom`,
+restore w buildzie L779-784, drag save L5296, `onWinResize` L5331,
+`close` L5263-5279) — pięć luk audytu: G-H1 bramka otwarcia przy blur,
+G-H2 blur + pending start (zgodność potwierdzona, bez zmian), G-I
+outside-click, G-J1 restore geometrii z prefs, G-J2 clamp do viewportu,
+G-J3 persist geometrii przy zamknięciu, G-J4 persist przy resize okna
+użytkownika.
+
+Norma: blur kończy nagrywanie głosówki tylko przy otwartym panelu
+(`if (!isOpen) return` na wejściu onWinBlur); klik poza oknem zamyka
+warstwy, gdy panel otwarty i nie trwa aktualizacja; geometria okna
+trwa w `arkszept.win_geom` (clamp jedną bramką dla restore, dragu,
+resize i zmiany viewportu), restore PRZED pierwszym layoutem, persist
+po dragu i przy zamknięciu; resize viewportu clampuje okno i
+przełącza layout.
+
+Stan przed: blur wywoływał `onWindowBlur` bez bramki otwarcia (efekt
+przy zamkniętym panelu); geometria nie była trwała — rozmiar liczony
+z `computeSize` przy każdym utworzeniu okna, pozycja sztywno
+wyśrodkowana, zmiana viewportu nie clampowała, brak odczytu/zapisu
+`arkszept.win_geom`.
+
+Zmiany: `host.lua` — `winX, winY` (ostatnia pozycja zadana
+`moveWindow`); `viewportSize` (jeden punkt odczytu; degenerate odczyt
+0 z fallbackiem 1000×700 jak norma); `WIN_GEOM_KEY = "arkszept.win_geom"`,
+`WIN_MIN_W/H = 350/300` (minimum portu UI-D1 powyżej minimum normy dg
+280×250 — natywne okno nie ma gripu HTML); `clampWinGeom` (jedna
+bramka jak `clampWindowToViewport`); `loadWinGeom` (strażnik pełnych
+typów liczbowych w+h+x+y, floor i minimum); `saveWinGeom` (odczyt
+`getWindowGeometry`, Mudlet 5.0+; brak API albo odmowa = brak zapisu);
+restore w `ensureWindow` PRZED `openUserWindow`; clamp + warunek ruchu
+API w `sysWindowResizeEvent` (resize/move tylko przy zmianie, repaint
+przy otwartym panelu); handler `sysUserWindowResizeEvent` (aktualizacja
+winW/winH, persist znanego stanu, repaint); `saveWinGeom()` w
+`M.close`; bramka `M.isOpen()` w `onFocusChange`. `test_host_zz_boundaries.lua`
+— grupa MP-06/4 (a)-(f). `test_lua_coverage_mp01.py` — piny
+przeliczone różnicowo (offsety +1/+54/+55 zweryfikowane treścią linii).
+
+Adaptacje zgodne z protokołem MP-06: (1) outside-click G-I strukturalnie
+niewykonalny — klik w tło głównego okna nie generuje zdarzenia dla
+okna userowego Mudleta (ograniczenie fizyczne klienta, dokumentacja
+jak Meta/AltGraph MP-06/3); (2) drag systemowy okna floating nie ma
+zdarzenia — persist prawdziwych x/y domyka `saveWinGeom` przy
+zamknięciu panelu (norma zapisuje po dragu, efekt trwałości
+równoważny); (3) handler resize okna użytkownika persistuje znany stan
+{winW, winH, winX, winY} zamiast odczytu `getWindowGeometry` (stub nie
+ma tego API; odczyt domyka close); (4) minimum okna 350×300 (UI-D1) >
+280×250 normy; (5) stary test wycentrowania z x=-225 dla degenerate
+odczytu 0 zaktualizowany do x=275 — clamp W29 nie dopuszcza ujemnych
+współrzędnych, fallback 1000×700 (jawna adaptacja z komentarzem).
+
+RED: sekcja (a) pada na oryginalnym kodzie b901fb38, sprawdzane
+lokalnie (nigdy przez CI): „blur przy zamkniętym panelu bez efektu:
+2 ~= 0" (83/84). Sekcje (c) i guardy (e)/(f) świadomie bez RED
+(strażniki gałęzi — mutacja M2 potwierdziła (c) przez awarię).
+
+Mutacje kontrolne (każda przywrócona i zweryfikowana sha256
+`85cf24738e0ee08304c7d1dd02b4ea9b1f78dfaea5dd0087c30d9fabdfb1b80e`):
+M1 — wycofanie bramki `isOpen` z `onFocusChange` → RED na (a)
+(identyczny komunikat jak dowód RED); M2 — usunięcie strażnika typów
+z `loadWinGeom` → RED na (c) (błąd `floor`: number expected, got
+string); M3 — zastąpienie clampu surowym stanem w `sysWindowResizeEvent`
+→ RED na (d) (clamp szerokości do viewportu: 540 ~= 500); M4 —
+usunięcie persistu z `sysUserWindowResizeEvent` → RED na (e); M5 —
+usunięcie `saveWinGeom` z `M.close` → RED na (f).
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74 (LUA_BIN wskazuje lua5.1,
+Node 24 wymagany przez narzędzie pomiaru), Python 90 OK (1 istniejące
+pominięcie), metadane 0 (1.3.1 spójne), pin synchronizacji 5 plików
+OK, pakiet zdeterminizowany (test zip w zestawie Node).
+
+Pokrycie: 100% × 3 (linie 9057/9057, funkcje 1073/1073, gałęzie
+9256/9256) dla 35/35 plików zakresu, `complete: true`, lua 84/84 bez
+porażek, fixture 262, hitFiles 3; raport `/tmp/cov-mp064`,
+sha raportu `a44fb15465e7423195a64228c6a8c20fa8e1d836b399042030b2686ffa53dfaf`,
+walidacja paczki `status ok` (luaFiles 84, fixtures 262, hitFiles 3,
+SAS 1/0). Pierwszy przebieg wykazał 34/35 i 6 niepokrytych gałęzi:
+wyłącznie strażniki defensywne handlera resize okna użytkownika
+(nie-liczbowe/niepozytywne wymiary, brak savePrefs, repaint przy
+zamkniętym panelu) — domknięte przypadkiem (g), drugi przebieg czysty.
+
+Lekcje:
+1. Wzorce mutacyjne muszą być kontekstowe — identyczna sekwencja
+   `if not M.isOpen() then return end` występuje w dispatchu bindu
+   (MP-06/3) i w blurze (MP-06/4); pierwsza próba M1 bez kotwicy
+   kontekstowej trafiła w starszy dispatch.
+2. Przesunięcia pini po edycji liczyć z mapy `diff` (kumulatywne
+   delty per rejon), nie jednym offsetem globalnym — nowy `ensureWindow`
+   ma inną długość niż stary, więc offsety rozjeżdżają się o rejonach
+   (+1 przed pierwszym wstawieniem, +54 w środku, +55 po `M.close`).
+3. `local g = loadWinGeom()` chwytał pierwszą wartość multi-return
+   `clampWinGeom` (number) zamiast tabeli — funkcja musi zwracać jawny
+   `{ w=, h=, x=, y= }`.
+4. Persist w `sysUserWindowResizeEvent` nie może wymagać
+   `getWindowGeometry` (API od Mudlet 5.0, nieobecne w stubie) — znany
+   stan modulełowy plus domknięcie odczytem przy zamknięciu.

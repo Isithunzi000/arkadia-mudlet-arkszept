@@ -172,6 +172,7 @@ local WIN = "arkszeptPanel"
 local attached = false
 local winCreated = false
 local winW, winH = 0, 0
+local winX, winY = 0, 0 -- MP-06/4 G-J: ostatnia pozycja zadana moveWindow
 local filterText = ""   -- UI-D2: filtr listy (alias /arkszept szukaj)
 local pendingConfirm = nil -- akcja menu czekajaca na Tak/Nie (host-side)
 local formMirror = {}   -- mirror pol formularza (brak getCommandLine na <4.15)
@@ -278,12 +279,62 @@ local IOS_PREVIEW_H = 180
 local STATUS_H = 18
 local ROW_H = 34
 
-local function computeSize()
+-- MP-06/4 G-J: viewport okna glownego z jednym punktem odczytu
+-- (computeSize, ensureWindow i clamp biora ten sam rozmiar; degenerate
+-- odczyt 0 zostaje z fallbackiem 1000x700 jak w normie rp).
+local function viewportSize()
   local mw, mh = 1000, 700
   if getMainWindowSize then
     local a, b = getMainWindowSize()
     if type(a) == "number" and a > 0 then mw, mh = a, b end
   end
+  return mw, mh
+end
+
+-- MP-06/4 G-J: geometria okna 1:1 z normy W29 (rp panel.js L709-777).
+-- Klucz wg konwencji arkszept.*; clamp jedna bramka dla restore, resize
+-- i persist. Minimum portu (UI-D1) 350x300 powyzej minimum normy dg
+-- 280x250 — natywne okno nie ma gripu HTML.
+local WIN_GEOM_KEY = "arkszept.win_geom"
+local WIN_MIN_W, WIN_MIN_H = 350, 300
+
+local function clampWinGeom(w, h, x, y)
+  local vw, vh = viewportSize()
+  w = math.min(vw, math.max(1, w))
+  h = math.min(vh, math.max(1, h))
+  x = math.min(math.max(0, x), math.max(0, vw - w))
+  y = math.min(math.max(0, y), math.max(0, vh - h))
+  return w, h, x, y
+end
+
+local function loadWinGeom()
+  local g = type(loadPrefs) == "function" and loadPrefs(WIN_GEOM_KEY) or nil
+  if type(g) ~= "table" then return nil end
+  if type(g.w) ~= "number" or type(g.h) ~= "number"
+      or type(g.x) ~= "number" or type(g.y) ~= "number" then return nil end
+  local w, h, x, y = clampWinGeom(math.max(WIN_MIN_W, math.floor(g.w)),
+    math.max(WIN_MIN_H, math.floor(g.h)),
+    math.max(0, math.floor(g.x)), math.max(0, math.floor(g.y)))
+  return { w = w, h = h, x = x, y = y }
+end
+
+-- Persist geometrii odczytanej z okna (getWindowGeometry dostepne od
+-- Mudlet 5.0); brak API albo odmowa odczytu = brak zapisu, jak w normie
+-- nieudany JSON.parse. Drag systemowy okna floating nie generuje
+-- zdarzenia — prawdziwe x/y domyka wywolanie przy zamknieciu panelu.
+local function saveWinGeom()
+  if type(getWindowGeometry) ~= "function" or type(savePrefs) ~= "function" then
+    return false
+  end
+  local x, y, w, h = getWindowGeometry(WIN)
+  if type(x) ~= "number" or type(y) ~= "number"
+      or type(w) ~= "number" or type(h) ~= "number" then return false end
+  savePrefs(WIN_GEOM_KEY, { w = w, h = h, x = x, y = y })
+  return true
+end
+
+local function computeSize()
+  local mw, mh = viewportSize()
   local w = math.floor(mw * 0.45)
   if w < 350 then w = 350 elseif w > 700 then w = 700 end
   local h = math.floor(mh * 0.6)
@@ -293,15 +344,18 @@ end
 
 local function ensureWindow()
   if winCreated then return end
-  winW, winH = computeSize()
-  local mw = 1000
-  if getMainWindowSize then
-    local a = getMainWindowSize()
-    if type(a) == "number" then mw = a end
+  local g = loadWinGeom()
+  if g then
+    winW, winH, winX, winY = g.w, g.h, g.x, g.y
+  else
+    winW, winH = computeSize()
+    winX = math.floor((select(1, viewportSize()) - winW) / 2)
+    winY = 40
   end
+  winW, winH, winX, winY = clampWinGeom(winW, winH, winX, winY)
   openUserWindow(WIN, false, false, "floating")
   resizeWindow(WIN, winW, winH)
-  moveWindow(WIN, math.floor((mw - winW) / 2), 40)
+  moveWindow(WIN, winX, winY)
   created[WIN] = true
   winCreated = true
 end
@@ -2320,6 +2374,7 @@ function M.close()
   end
   captureHistoryScroll()
   M.closeImagePreview()
+  saveWinGeom()
   openState = false
   if winCreated then hideWindow(WIN) end
 end
@@ -2600,12 +2655,38 @@ function M.attach()
     transport.handlers.panel = function() ui.togglePopup() end
   end
   if registerAnonymousEventHandler then
-    -- UI-D4: przelaczenie layoutu na zdarzeniu resize okna glownego
+    -- UI-D4: przelaczenie layoutu na zdarzeniu resize okna glownego.
+    -- MP-06/4 G-J2: clamp geometrii do viewportu jak norma rp
+    -- (clampWindowToViewport na resize); ruch API tylko przy zmianie,
+    -- repaint tylko przy otwartym panelu.
     registerAnonymousEventHandler("sysWindowResizeEvent", function()
-      if winCreated and openState then M.repaint() end
+      if not winCreated then return end
+      local vw, vh = viewportSize()
+      local nw, nh, nx, ny = clampWinGeom(winW, winH, winX, winY)
+      if nw ~= winW or nh ~= winH or nx ~= winX or ny ~= winY then
+        winW, winH, winX, winY = nw, nh, nx, ny
+        resizeWindow(WIN, winW, winH)
+        moveWindow(WIN, winX, winY)
+      end
+      if openState then M.repaint() end
+    end)
+    -- MP-06/4 G-J4: resize okna userowego (Mudlet 5.0+) aktualizuje
+    -- wymiary stanu i persistuje; brak zdarzenia dla dragu systemowego
+    -- — prawdziwe x/y domyka saveWinGeom przy zamknieciu panelu.
+    registerAnonymousEventHandler("sysUserWindowResizeEvent", function(_, w, h, name)
+      if name ~= WIN or not winCreated then return end
+      if type(w) == "number" and w > 0 then winW = w end
+      if type(h) == "number" and h > 0 then winH = h end
+      if type(savePrefs) == "function" then
+        savePrefs(WIN_GEOM_KEY, { w = winW, h = winH, x = winX, y = winY })
+      end
+      if openState then M.repaint() end
     end)
     local function onFocusChange(_, focused)
       if focused == false then
+        -- MP-06/4 G-H1: blur konczy nagrywanie tylko przy otwartym
+        -- panelu (rp onWinBlur L4700: if (!isOpen) return)
+        if not M.isOpen() then return end
         ui.onWindowBlur()
         M.repaint()
       end

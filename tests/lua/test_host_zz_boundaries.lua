@@ -334,7 +334,9 @@ test("rozmiar okna ma domyslne wartosci, clampy i trzy tryby layoutu", function(
   isolated(function()
     local cases = {
       { size = nil, w = 450, h = 420, x = 275 },
-      { size = { 0, 800 }, w = 450, h = 420, x = -225 },
+      -- MP-06/4 G-J: degenerate odczyt 0 ma fallback 1000x700 (viewportSize
+      -- jak w normie), a clamp W29 nie dopuszcza ujemnych wspolrzednych
+      { size = { 0, 800 }, w = 450, h = 420, x = 275 },
       { size = { "zle", 800 }, w = 450, h = 420, x = 275 },
       { size = { 600, 400 }, w = 350, h = 300, x = 125 },
       { size = { 1600, 1000 }, w = 700, h = 600, x = 450 },
@@ -2542,6 +2544,179 @@ test("MP-06/3: dispatch bindu — bramka otwarcia, debounce, Escape w capture, p
     u.voiceBindCapture = nil
     stub.fireKey(mudlet.key.Escape, 0)
     eq(rootCalls, 2, "bez strażnika capture Escape schodzi do stosu")
+  end)
+end)
+
+-- MP-06/4: fokus, klik poza oknem i geometria okna wg normy — blur zamyka
+-- nagrywanie tylko przy otwartym panelu (rp onWinBlur L4699-4705,
+-- bramka isOpen), outside-click (rp onDocPointerDown L4647) strukturalnie
+-- niewykonalny w kliencie natywnym (klik w tlo nie generuje zdarzenia
+-- dla okna userowego — ograniczenie fizyczne, dokumentacja w WERYFIKACJACH),
+-- geometria 1:1 z W29 (rp L709-777): restore z prefs przed otwarciem,
+-- clamp do viewportu na resize okna glownego, persist przy resize okna
+-- uzytkownika i przy zamknieciu (odczyt getWindowGeometry, Mudlet 5.0+).
+test("MP-06/4: blur bramkowany otwarciem i geometria okna 1:1 z norma", function()
+  local WIN = "arkszeptPanel"
+  local GEOM_KEY = "arkszept.win_geom"
+  local function wipeGeom()
+    if type(savePrefs) == "function" then savePrefs(GEOM_KEY, nil) end
+  end
+  local function geom()
+    return type(loadPrefs) == "function" and loadPrefs(GEOM_KEY) or nil
+  end
+  local function lastWinCall(fn)
+    local log = stub.state().widgets.log
+    for i = #log, 1, -1 do
+      local rec = log[i]
+      if rec.fn == fn and rec.name == WIN then return rec end
+    end
+    return nil
+  end
+  local function countWinCalls(fn)
+    local n = 0
+    for _, rec in ipairs(stub.state().widgets.log) do
+      if rec.fn == fn and rec.name == WIN then n = n + 1 end
+    end
+    return n
+  end
+
+  isolated(function()
+    wipeGeom()
+
+    -- (a) G-H1: blur przy zamknietym panelu bez efektu, przy otwartym
+    -- konczy nagrywanie (rp bramka isOpen przed onWinBlur)
+    local host, u = newHost()
+    stub.emitEvent("sysProfileFocusChangeEvent", "profil", false)
+    stub.emitEvent("sysApplicationFocusChangeEvent", "profil", false)
+    eq(#called(u, "onWindowBlur"), 0, "blur przy zamknietym panelu bez efektu")
+    host.open()
+    stub.emitEvent("sysProfileFocusChangeEvent", "profil", false)
+    eq(#called(u, "onWindowBlur"), 1, "blur przy otwartym panelu konczy nagrywanie")
+
+    -- (b) G-J1: restore geometrii z prefs przed otwarciem okna
+    -- (rp restore w buildzie, PRZED pierwszym layoutem)
+    wipeGeom()
+    savePrefs(GEOM_KEY, { w = 500, h = 400, x = 30, y = 50 })
+    host, u = newHost()
+    host.open()
+    local rz = lastWinCall("resizeWindow")
+    yes(rz, "resizeWindow dla okna panelu")
+    eq(rz.w, 500, "restore: szerokosc z prefs")
+    eq(rz.h, 400, "restore: wysokosc z prefs")
+    local mv = lastWinCall("moveWindow")
+    yes(mv, "moveWindow dla okna panelu")
+    eq(mv.x, 30, "restore: x z prefs")
+    eq(mv.y, 50, "restore: y z prefs")
+    wipeGeom()
+
+    -- (c) G-J1 strażnik: uszkodzony zapis (brak liczb) = fallback
+    -- computeSize (1200x800 stub: 540x480), wycentrowanie normy W29
+    wipeGeom()
+    savePrefs(GEOM_KEY, { w = "x" })
+    host, u = newHost()
+    host.open()
+    rz = lastWinCall("resizeWindow")
+    eq(rz.w, 540, "fallback: szerokosc z computeSize")
+    eq(rz.h, 480, "fallback: wysokosc z computeSize")
+    mv = lastWinCall("moveWindow")
+    eq(mv.x, 330, "fallback: wycentrowanie")
+    eq(mv.y, 40, "fallback: y normy")
+    wipeGeom()
+
+    -- (d) G-J2: clamp do viewportu na resize okna glownego
+    -- (rp clampWindowToViewport na resize); ruch API tylko przy zmianie
+    host, u = openedHost()
+    local cfg = stub.state().config
+    cfg.mainW, cfg.mainH = 500, 400
+    stub.emitEvent("sysWindowResizeEvent")
+    rz = lastWinCall("resizeWindow")
+    eq(rz.w, 500, "clamp: szerokosc do viewportu")
+    eq(rz.h, 400, "clamp: wysokosc do viewportu")
+    mv = lastWinCall("moveWindow")
+    eq(mv.x, 0, "clamp: x do viewportu")
+    eq(mv.y, 0, "clamp: y do viewportu")
+    local moves = countWinCalls("moveWindow")
+    cfg.mainW, cfg.mainH = 2000, 1200
+    stub.emitEvent("sysWindowResizeEvent")
+    eq(countWinCalls("moveWindow"), moves, "resize bez zmiany geometrii bez ruchu API")
+    cfg.mainW, cfg.mainH = 1200, 800
+
+    -- (e) G-J4: resize okna uzytkownika aktualizuje stan i persistuje;
+    -- guard innego okna oraz momentu przed utworzeniem okna
+    wipeGeom()
+    host, u = newHost()
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", 700, 600, WIN)
+    eq(geom(), nil, "resize przed utworzeniem okna ignorowany")
+    host.open()
+    wipeGeom()
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", 700, 600, WIN)
+    local g = geom()
+    yes(type(g) == "table", "persist po resize okna uzytkownika")
+    eq(g.w, 700, "persist: szerokosc")
+    eq(g.h, 600, "persist: wysokosc")
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", 800, 700, "inneOkno")
+    g = geom()
+    eq(g.w, 700, "resize innego okna bez wplywu")
+    wipeGeom()
+
+    -- (f) G-J3: persist geometrii odczytanej getWindowGeometry przy
+    -- zamknieciu (rp saveWinGeom po dragu); guard braku API i odmowy
+    host, u = openedHost()
+    _G.getWindowGeometry = function(name)
+      if name == WIN then return 45, 55, 640, 480 end
+    end
+    wipeGeom()
+    host.close()
+    g = geom()
+    yes(type(g) == "table", "persist geometrii przy zamknieciu")
+    eq(g.x, 45, "persist: x z geometrii")
+    eq(g.y, 55, "persist: y z geometrii")
+    eq(g.w, 640, "persist: szerokosc z geometrii")
+    eq(g.h, 480, "persist: wysokosc z geometrii")
+
+    host, u = openedHost()
+    _G.getWindowGeometry = nil
+    wipeGeom()
+    host.close()
+    eq(geom(), nil, "brak getWindowGeometry: zamkniecie bez zapisu")
+
+    host, u = openedHost()
+    _G.getWindowGeometry = function() return nil, "brak okna" end
+    wipeGeom()
+    host.close()
+    eq(geom(), nil, "odmowa odczytu: zamkniecie bez zapisu")
+    wipeGeom()
+
+    -- (g) strażniki G-J4: nie-liczbowe wymiary (short-circuit), wymiary
+    -- niepozytywne (false), brak savePrefs (bez zapisu, bez bledu) oraz
+    -- resize przy zamknietym panelu (repaint tylko przy otwartym)
+    host, u = openedHost()
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", 700, 600, WIN)
+    local g2 = geom()
+    yes(type(g2) == "table", "stan bazowy persistu")
+    eq(g2.w, 700, "stan bazowy: szerokosc")
+    eq(g2.h, 600, "stan bazowy: wysokosc")
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", "x", "y", WIN)
+    g2 = geom()
+    eq(g2.w, 700, "nie-liczbowe wymiary: stan bez zmian (w)")
+    eq(g2.h, 600, "nie-liczbowe wymiary: stan bez zmian (h)")
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", -5, -3, WIN)
+    g2 = geom()
+    eq(g2.w, 700, "wymiary niepozytywne: stan bez zmian (w)")
+    eq(g2.h, 600, "wymiary niepozytywne: stan bez zmian (h)")
+    local savedSavePrefs = savePrefs
+    _G.savePrefs = nil
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", 650, 550, WIN)
+    _G.savePrefs = savedSavePrefs
+    g2 = geom()
+    eq(g2.w, 700, "brak savePrefs: persist pominiety")
+    eq(g2.h, 600, "brak savePrefs: wysokosc bez zmian")
+    host.close()
+    local logCount = #stub.state().widgets.log
+    stub.emitEvent("sysUserWindowResizeEvent", "ev", 640, 480, WIN)
+    eq(#stub.state().widgets.log, logCount,
+      "resize przy zamknietym panelu: repaint pominiety")
+    wipeGeom()
   end)
 end)
 
