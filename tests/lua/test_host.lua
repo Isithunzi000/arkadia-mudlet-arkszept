@@ -586,7 +586,7 @@ local function t_restart_revives_machine()
     "F8: PAIR_ACCEPT nie zmienia peerCaps")
 end
 
--- --- H16: kazda mutacja historii zapisuje snapshot na dysku ---
+-- --- H16: mutacja historii nie zapisuje historii na dysku (RAM-only jak w rp) ---
 local function t_history_persists_each_mutation()
   local function loadSaved()
     local data = {}
@@ -596,16 +596,16 @@ local function t_history_persists_each_mutation()
   local c = wiring.addContact("Trwaly", "trwalego", "trwalemu")
   logic.appendHistory(c, { ts = 1, dir = "in", text = "przychodzaca" })
   local saved = loadSaved()
-  local history = saved[#saved].history
-  assert(history[#history] and history[#history].text == "przychodzaca",
-    "historia: wpis przychodzacy zapisany natychmiast")
+  local entry = saved[#saved]
+  assert(entry and entry.name == "Trwaly" and entry.history == nil,
+    "historia: wpis przychodzacy nie trafia na dysk")
   c.encryptOut = false
   local sent = logic.sendText(c, "wychodzaca")
   assert(sent and sent.ok, "historia: jawna wiadomosc wyslana")
   saved = loadSaved()
-  history = saved[#saved].history
-  assert(history[#history] and history[#history].text == "wychodzaca",
-    "historia: wpis wychodzacy zapisany natychmiast")
+  entry = saved[#saved]
+  assert(entry and entry.name == "Trwaly" and entry.history == nil,
+    "historia: wpis wychodzacy nie trafia na dysk")
 end
 
 -- --- H17: wyjscie i deinstalacja zatrzymuja wszystkie procesy audio ---

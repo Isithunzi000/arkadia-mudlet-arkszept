@@ -9053,3 +9053,80 @@ Lekcje:
 6. Katalog `/tmp` jest ulotny między sesjami — baza robocza odtwarzana
    ze źródła (zip GitHub) co sesję; piny i komunikaty przechowywać
    poza `/tmp`.
+
+
+### §183 — MP-06/6: stan kontaktu po restarcie 1:1 z normą — liczniki i historia RAM-only, zapis wyłącznie pól trwałych (2026-12-10)
+
+Zakres: parytet serializacji kontaktu do zapisu i odtwarzania po restarcie
+klienta (rp `arkszept_logic.js` L452-467 `saveContacts`, L469-502
+`loadContacts` @22035f5d; rp `index.ts` L2143-2201 @0deb174d) — norma
+zapisuje wyłącznie pola trwałe `{name, genitive, dative, voiceMuted}`;
+`unseenCount`, `scrollTop` i `history` są RAM-only: po restarcie każdy
+kontakt startuje z zerowym licznikiem, pozycją na dole (-1) i pustą
+historią (fabryka kontaktu ustawia te wartości, loader ignoruje surowe
+pola z pliku).
+
+Stan przed: `storage.lua` persystował `unseenCount`, `scrollTop` oraz
+`history` (płytka kopia bez głosu) do pliku kontaktów, a `loadContacts`
+odczytywał liczniki z dysku. Skutki rozjazdu: po restarcie kontakt z
+pustą historią pokazywał pigułkę nieprzeczytanych z poprzedniej sesji,
+pozycja scrolla przywracała się do treści, której nie ma, a jawna treść
+szeptów lądowała na dysku w zapisie nigdy nie odczytywanym (loader
+zasadniczo startuje historię pustą). Pochodzenie pól: serializacja
+„wszystkich pól" z początku budowy portu, bez pokrycia w dawnej macierzy
+F0 ani w aktualnej normie.
+
+Zmiany:
+1. `src/arkszept/storage.lua` — `serializeContact`: usunięte `unseenCount`,
+   `scrollTop` i `history`; usunięta funkcja `historyForSave` (jedyny
+   konsument). Zapis zawiera wyłącznie pola trwałe zgodne z rp.
+2. `src/arkszept/storage.lua` — `loadContacts`: liczniki ustawiane stale
+   na `unseenCount = 0`, `scrollTop = -1` jak w fabryce kontaktu rp;
+   surowe pola z pliku ignorowane; komentarze odzwierciedlają RAM-only.
+3. `tests/lua/test_storage.lua` — flip trzech grup: restart kontaktu
+   (liczniki zerowane, surowy zapis bez stanu RAM — nowa asercja na
+   pliku), grupa domyślnych wartości (brak pól w zapisie zamiast
+   domyślnych wartości), grupa odmowy (komunikat precyzuje stałość
+   liczników po restarcie).
+4. `tests/lua/test_host.lua` — flip H16: mutacja historii NIE zapisuje
+   historii na dysk (dawniej: „kazda mutacja zapisuje snapshot" — zapis
+   martwy względem loadera, sprzeczny z normą).
+5. `docs/PRODUKCJA-MP.json` — odświeżenie pinu storage.lua (10102 →
+   9656 bajtów, sha256 → `1c850d8f…`) PRZED bramką Node i pomiarem.
+
+Dowód RED lokalny (drzewo bazy bez implementacji, bramka Lua): pada
+asercja „liczniki RAM-only zeruja sie po restarcie, flaga glosu zostaje"
+(83/84) na bazie `4dcdc7551d…`.
+
+Mutacje kontrolne (każda przywrócona i zweryfikowana sha256
+`1c850d8f134a94c80494aa33d0a955320b4bd4b280d5ef832ab9bdb436ed621a`):
+M1 — przywrócenie zapisu liczników w `serializeContact` → RED
+„zapis kontaktu nie zawiera stanu RAM (liczniki, historia)"
+(test_storage.lua:124); M2 — przywrócenie odczytu liczników w
+`loadContacts` → bez RED samodzielnie (odczyt pola, którego zapis nie
+produkuje — gałąź martwa bez M1; kontrakt domyka M1, dokumentacja jak
+lekcja MP-06/5); M3 — przywrócenie zapisu historii → RED ×2
+(test_host.lua:600 H16 oraz test_storage.lua:124).
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (525 plików), XML
+build+walidacja 0, Lua 84/84, Node 74/74 (LUA_BIN wskazuje lua5.1),
+Python 90 OK (1 istniejące pominięcie), metadane 0 (1.3.1 spójne),
+pin synchronizacji PRODUKCJA-MP.json OK, pakiet zdeterminizowany.
+
+Pokrycie: 100% × 3 (linie 9095/9095, funkcje 1076/1076, gałęzie
+9298/9298) dla 35/35 plików zakresu, `complete: true`, lua 84/84 bez
+porażek, fixture 262, hitFiles 3, SAS 1/1; raport `/tmp/cov-mp066`,
+sha raportu `e7a592941d4a871fd71c628c3af13d8bc60ac36d0f67ca5ee04294a5d24b375e`,
+walidacja paczki `status ok` (luaFiles 84, fixtures 262, hitFiles 3,
+SAS 1/0). Pierwszy i jedyny przebieg czysty.
+
+Lekcje:
+1. Test weryfikujący martwy zapis (H16) zaciemniał rozjazd z normą —
+   flip wymagał rozstrzygnięcia w stronę normy (loader i tak nigdy nie
+   odczytywał historii), a nie w stronę istniejącego testu.
+2. Mutacja odczytu pola nieprodukowanego przez zapis jest niewykrywalna
+   samodzielnie — wykrywalność ma tylko mutacja producenta; gałąź
+   odczytu dokumentować jako martwą, nie testować sztucznie.
+3. Binarki testów Pythona wywołują `lua5.1`/`luac5.1` z PATH — sama
+   binarka `lua` nie wystarczy (12 błędów startowych bez dowolnego
+   testu, lekcja §178 pkt 2 analogiczna).

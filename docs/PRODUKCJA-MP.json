@@ -1533,7 +1533,7 @@
       "sha256": "5379ea788cf57d551723e35869f158a3ddabce2dc72bbababda2f9adaf4ac370"
     },
     {
-      "bytes": 10102,
+      "bytes": 9656,
       "coverageRequired": true,
       "exclusionReason": null,
       "language": "Lua",
@@ -1545,7 +1545,7 @@
       "path": "src/arkszept/storage.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "4dcdc7551d57d4449fc26519a1b6462d6303f508b1dc1f701a5feee08841e6b8"
+      "sha256": "1c850d8f134a94c80494aa33d0a955320b4bd4b280d5ef832ab9bdb436ed621a"
     },
     {
       "bytes": 1426,

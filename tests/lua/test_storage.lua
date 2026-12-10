@@ -115,10 +115,15 @@ local function t_contacts_restart()
     "maszyna kontaktu po restarcie")
   assert(#c.history == 0,
     "historia jest stanem biezacej instancji i po restarcie zaczyna sie pusta")
-  assert(c.unseenCount == 2 and c.scrollTop == 11 and c.voiceMuted == true,
-    "pola kontaktu po restarcie")
+  assert(c.unseenCount == 0 and c.scrollTop == -1 and c.voiceMuted == true,
+    "liczniki RAM-only zeruja sie po restarcie, flaga glosu zostaje")
   assert(c.bearer == nil and c.encryptOut == true,
     "nosnik i checkbox nie sa persistowane")
+  local rawSaved = {}
+  table.load(home .. "contacts.lua", rawSaved)
+  assert(rawSaved[1].unseenCount == nil and rawSaved[1].scrollTop == nil
+    and rawSaved[1].history == nil,
+    "zapis kontaktu nie zawiera stanu RAM (liczniki, historia)")
   assert(contacts[1].history[1].payload == "tajne"
     and contacts[1].history[2].voice.bitstream[2] == 255,
     "zapis i odczyt nie niszcza historii w biezacej sesji RAM")
@@ -315,15 +320,10 @@ local function t_history_and_contact_defaults()
   table.load(home .. "contacts.lua", raw)
   assert(#raw == 2 and raw[1].genitive == "" and raw[1].dative == "",
     "puste formy kontaktu sa serializowane jako puste stringi")
-  assert(raw[1].unseenCount == 0 and raw[1].scrollTop == -1
-    and raw[1].voiceMuted == false, "domyslne liczniki i flaga glosu")
-  assert(type(raw[1].history[1]) == "table" and next(raw[1].history[1]) == nil
-    and raw[1].history[2] == "surowy wpis",
-    "puste i nietabelowe wpisy historii zachowuja strukture")
-  assert(raw[1].history[3].text == "zachowane" and raw[1].history[3].voice == nil,
-    "serializacja zachowuje pozostale pola i usuwa tylko glos")
-  assert(type(raw[2].history) == "table" and #raw[2].history == 0,
-    "brak historii daje pusta tablice do zapisu")
+  assert(raw[1].unseenCount == nil and raw[1].scrollTop == nil
+    and raw[1].history == nil,
+    "stan RAM (liczniki, historia) nie jest serializowany")
+  assert(raw[1].voiceMuted == false, "flaga glosu jest serializowana")
 end
 
 local function t_load_contacts_rejects_and_defaults()
@@ -343,7 +343,7 @@ local function t_load_contacts_rejects_and_defaults()
   assert(out[1].genitive == "" and out[1].dative == "",
     "niepoprawne formy kontaktu wracaja do pustych stringow")
   assert(out[1].unseenCount == 0 and out[1].scrollTop == -1,
-    "niepoprawne liczniki wracaja do wartosci domyslnych")
+    "liczniki po restarcie zawsze domyslne (stan RAM nie jest odczytywany)")
   assert(out[1].machine == nil and out[1].history[1] == nil,
     "brak revive nie tworzy maszyny ani historii")
 end
