@@ -9660,3 +9660,24 @@ kolka i powrot na dol - dowod z siedmioma zrzutami i mutacja klikniecia emoji.
 Korekta macierzy: 178 verified, 41 in-progress, 1 open (MP-RELEASE-001),
 7 physical-open. Lekcja: audyt mapujacy na artefakty natywne musi przeszukac
 caly rejestr fal F (§83-§88), nie tylko sekcje MP.
+
+### §192 — MP-08/2: incydent komunikatu commita fd2b6ece6e, smoke natywny na binarium /tmp (2026-12-12)
+
+Incydent. Komunikat commita fd2b6ece6e (MP-08/1b) zawiera znak § (par.),
+co narusza strażnika komunikatów (tylko ASCII). Wynik CI: 105/106 testow
+node zielonych, Lua 84/84, Python 90 OK - jedyny fail to COMMIT_MSG
+("znaki spoza ASCII: §"), cala tresc kodu i macierzy zielona. Czerwone X
+pozostaje na fd2b6ece6e (brak force-pushu); naprawa idzie fix-forward
+niniejszym commitem o komunikacie czysto ASCII. Lekcja: kazdy komunikat
+commita musi przejsc lokalny test strażnika PRZED wyslaniem - regula
+znana, tym razem pominieta; skrypt wysylajacy dostaje obowiazkowa
+walidacje.
+
+Smoke natywny. Pierwszy pełny przebieg lokalny scenariusza --ui-smoke
+na rozpakowanym binarium 5.1.1 z /tmp (AppRun, start 0.1 s, bez
+wolnego montazu /mnt): ok:true, profil F9A-Alice, 10 prawdziwych
+zdarzen wejscia X11 (klawiatura + mysz), 9 stanow
+(panel-open -> negative-click -> formularz -> pola -> anuluj -> zapisz ->
+ustawienia -> pomoc -> powrot), 9 zrzutow. Lokalny lancuch natywny
+(Xvfb + xdotool + syntetyczny Telnet/GMCP) zweryfikowany koncem do konca;
+partie runnera MP-08/2 moga startowac z szybkiego binarium.
