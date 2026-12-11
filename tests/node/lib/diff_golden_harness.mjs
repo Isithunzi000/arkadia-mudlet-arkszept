@@ -137,6 +137,54 @@ function normAdapter(charName, seed) {
       await settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
+    // MP-07/4: reakcja do wpisu o zadanym liczniku (np. starej epoki) —
+    // bramkę epoki ma wyłącznie warstwa UI, więc wysyłka przechodzi
+    async reactEntry(name, counter, emojiIdx) {
+      const before = side.transcript.length;
+      const h = side.logic.getContact(name).history;
+      const e = h.find((x) => x.counter === counter);
+      assert.ok(e, "norma: wpis o liczniku " + counter);
+      const r = await side.logic.sendReaction(name, e, emojiIdx);
+      assert.equal(r, true, "norma: reakcja do wpisu " + counter);
+      await settle();
+      return sendPayloadsOf(side.transcript.slice(before));
+    },
+    // MP-07/4: zegar maskowany — przesunięcie o ms (clock z diff_harness)
+    async clock(ms) {
+      side.clock.advance(ms);
+      await settle();
+    },
+    // MP-07/4: preset TTL (F9) — LS pod kluczem kanonicznym normy
+    async ttl(name, sec) {
+      const r = await side.logic.setDisappearing(name, sec);
+      assert.equal(r, true, "norma: preset TTL " + name);
+      await settle();
+    },
+    // MP-07/4: odsłonięcie ostatniego wpisu przychodzącego z TTL
+    async reveal(name) {
+      const h = side.logic.getContact(name).history;
+      let e = null;
+      for (let i = h.length - 1; i >= 0; i--) {
+        if (h[i].dir === "in" && h[i].ttlSec != null) { e = h[i]; break; }
+      }
+      assert.ok(e, "norma: wpis TTL do odsłonięcia");
+      const r = side.logic.revealTimed(name, e);
+      assert.equal(r, true, "norma: odsłonięcie " + name);
+      await settle();
+    },
+    // MP-07/4: sweep wygasłych wpisów (w normie void — licznik bez znaczenia)
+    async sweep() {
+      side.logic.sweepExpired();
+      await settle();
+    },
+    // MP-07/4: rozparowanie — ramka UNPAIR na drut
+    async unpair(name) {
+      const before = side.transcript.length;
+      const r = await side.logic.unpair(name);
+      assert.equal(r.ok, true, "norma: rozparowanie " + name);
+      await settle();
+      return sendPayloadsOf(side.transcript.slice(before));
+    },
     async waitOffer(name) {
       await waitFor(() => side.logic.getContact(name).history.some(
         (e) => e.text === "Oferta parowania od " + name), "norma: oferta w historii " + name);
@@ -190,6 +238,8 @@ function canonEntry(e) {
     bearer: e.bearer ?? null,
     status: e.status ?? null,
     plain: e.plain === true,
+    ttlSec: e.ttlSec ?? null,
+    revealed: e.revealed === true,
     reactions,
     recipients,
   };
@@ -318,6 +368,34 @@ function luaAdapter(charName, seed) {
     // przychodzacego z licznikiem — identyczna regula wyboru co w normie
     async react(name, emojiIdx) {
       const lines = await request("OP react " + name + " " + emojiIdx, true);
+      return sendPayloads(lines);
+    },
+    // MP-07/4: reakcja do wpisu o zadanym liczniku (np. starej epoki)
+    async reactEntry(name, counter, emojiIdx) {
+      const lines = await request("OP reactx " + name + " " + counter + " " + emojiIdx, true);
+      return sendPayloads(lines);
+    },
+    // MP-07/4: zegar stubu — CLOCK OK nie wchodzi do transkryptu
+    async clock(ms) {
+      await request("OP clock " + ms, false);
+    },
+    // MP-07/4: preset TTL — opakowanie drivera nagrywa STORE kanoniczny
+    async ttl(name, sec) {
+      await request("OP ttl " + name + " " + sec, true);
+    },
+    // MP-07/4: odsłonięcie wpisu TTL — bez linii protokołowych
+    async reveal(name) {
+      await request("OP reveal " + name, false);
+    },
+    // MP-07/4: sweep; port zwraca licznik (SWEEP n), norma void -> null
+    async sweep() {
+      const lines = await request("OP sweep", false);
+      const s = lines.find((l) => l.startsWith("SWEEP "));
+      return s ? Number(s.slice(6)) : null;
+    },
+    // MP-07/4: rozparowanie — ramka UNPAIR z transkryptu
+    async unpair(name) {
+      const lines = await request("OP unpair " + name, true);
       return sendPayloads(lines);
     },
     async waitOffer() {},  // odbior synchroniczny — brak oczekiwania
@@ -601,5 +679,215 @@ export async function runGoldenMix3(layout) {
     await A.close();
     await B.close();
     await C.close();
+  }
+}
+
+
+// ==================== MP-07/4: TTL + duplikaty + bledy + overcap + epoka ====================
+
+const TIMED_TEXT4 = "znikajaca wiadomosc testowa";
+const OVERCAP_TOTAL = 505;
+const TTL_SEC4 = 120;
+
+// Relay wspolny: echo nadawcy + linia zdalna odbiorcy dla kazdej ramki.
+async function relayText(A, B, frames, echoPrefix, remotePrefix) {
+  for (const f of frames) {
+    await A.echo(echoPrefix + f);
+    await B.incoming(remotePrefix + f);
+  }
+}
+
+export async function golden4Steps(A, B) {
+  await A.add("Boria", "borii", "borii");
+  await B.add("Adal", "adala", "adali");
+
+  const offer = await A.pair("Boria");
+  await A.echo("Szepczesz do borii: " + offer);
+  await B.incoming("Adal szepcze do ciebie: " + offer);
+  await B.waitOffer("Adal");
+  const acc = await B.accept("Adal");
+  await B.echo("Szepczesz do adali: " + acc);
+  await A.incoming("Boria szepcze do ciebie: " + acc);
+  await A.waitPaired("Boria");
+
+  // --- faza 1: duplikat ramki (identyczna ramka dostarczona drugi raz) ---
+  const dupFrames = await A.sendText("Boria", "tekst duplikatu");
+  await relayText(A, B, dupFrames, "Szepczesz do borii: ",
+    "Adal szepcze do ciebie: ");
+  const histBeforeDup = await B.history("Adal");
+  // drugie dostarczenie TEGO SAMEGO payloadu — dedup w sesji (counter)
+  for (const f of dupFrames) {
+    await B.incoming("Adal szepcze do ciebie: " + f);
+  }
+  const histAfterDup = await B.history("Adal");
+  assert.equal(histAfterDup.length, histBeforeDup.length,
+    "duplikat: historia odbiorcy bez zmian");
+
+  // --- faza 2: sfałszowana ramka (błąd zależności: MAC nie przechodzi) ---
+  const tamperFrames = await A.sendText("Boria", "tekst bazy falszerstwa");
+  await relayText(A, B, tamperFrames, "Szepczesz do borii: ",
+    "Adal szepcze do ciebie: ");
+  const histBeforeTamper = await B.history("Adal");
+  const sentBeforeTamper = B.transcript.filter((l) => l.startsWith("SEND ")).length;
+  const tampered = tamperFrames.map((f) => {
+    // podmiana jednego znaku base32 wewnątrz payloadu — struktura ramki
+    // zostaje, integralność pada na MAC; obie strony zachowują się
+    // identycznie (reprint linii + notka desync, zero komend do gry)
+    const i = f.length - 3;
+    const c = f[i] === "A" ? "B" : "A";
+    return f.slice(0, i) + c + f.slice(i + 1);
+  });
+  for (const f of tampered) {
+    await B.incoming("Adal szepcze do ciebie: " + f);
+  }
+  const histAfterTamper = await B.history("Adal");
+  assert.equal(histAfterTamper.length, histBeforeTamper.length,
+    "fałszerstwo: historia odbiorcy bez wpisu (notka na ekranie, zero wpisu)");
+  const sentAfterTamper = B.transcript.filter((l) => l.startsWith("SEND ")).length;
+  assert.equal(sentAfterTamper, sentBeforeTamper,
+    "fałszerstwo: zero komend po błędnej ramce");
+
+  // --- faza 3: TTL (maskowany zegar; sweep przed odsłonięciem nie zabiera) ---
+  await A.ttl("Boria", TTL_SEC4);
+  const timed = await A.sendText("Boria", TIMED_TEXT4);
+  await relayText(A, B, timed, "Szepczesz do borii: ",
+    "Adal szepcze do ciebie: ");
+  // sweep przed odsłonięciem: wpis odbiorcy nie ma expiresAt — zostaje
+  await A.clock(60 * 1000);
+  await B.clock(60 * 1000);
+  await A.sweep();
+  const sweptB1 = await B.sweep();
+  // licznik zwraca wylacznie strona portu (norma: sweepExpired jest void)
+  if (sweptB1 != null) assert.equal(sweptB1, 0,
+    "TTL: sweep przed odsłonięciem nic nie zabiera");
+  const histBmid = await B.history("Adal");
+  const timedEntry = histBmid[histBmid.length - 1];
+  assert.equal(timedEntry.ttlSec, TTL_SEC4, "TTL: wpis niesie ttlSec");
+  assert.equal(timedEntry.revealed, false, "TTL: wpis odbiorcy nieodsłonięty");
+  // odsłonięcie u odbiorcy — odliczanie startuje dopiero teraz
+  await B.reveal("Adal");
+  const histBrev = await B.history("Adal");
+  assert.equal(histBrev[histBrev.length - 1].revealed, true,
+    "TTL: odsłonięcie ustawia revealed");
+  // +61 s od wysłania: własna kopia nadawcy wygasła (TTL_SEC4+1), kopia
+  // odbiorcy żyje (start odliczania dopiero przy odsłonięciu)
+  await A.clock(61 * 1000);
+  await B.clock(61 * 1000);
+  await A.sweep();
+  await B.sweep();
+  const histAtterOwner = await A.history("Boria");
+  assert.ok(!histAtterOwner.some((e) => e.text === TIMED_TEXT4),
+    "TTL: własna kopia nadawcy wygasła i zniknęła");
+  const histBkept = await B.history("Adal");
+  assert.ok(histBkept.some((e) => e.text === TIMED_TEXT4),
+    "TTL: odsłonięta kopia odbiorcy żyje po wygasnięciu kopii nadawcy");
+  // kolejne +61 s: odliczanie odbiorcy też się kończy — sweep zabiera
+  await A.clock(61 * 1000);
+  await B.clock(61 * 1000);
+  await A.sweep();
+  await B.sweep();
+  const histBfinal = await B.history("Adal");
+  assert.ok(!histBfinal.some((e) => e.text === TIMED_TEXT4),
+    "TTL: odsłonięty wpis znika po upływie swojego odliczania");
+  await A.ttl("Boria", 0);
+
+  // --- faza 4: zmiana epoki (rozparowanie + ponowne parowanie) ---
+  const epochFrames = await A.sendText("Boria", "baza epoki");
+  await relayText(A, B, epochFrames, "Szepczesz do borii: ",
+    "Adal szepcze do ciebie: ");
+  const histAepoch = await A.history("Boria");
+  const epochEntry = histAepoch.find((e) => e.text === "baza epoki");
+  assert.ok(epochEntry && epochEntry.counter != null,
+    "epoka: wpis bazy niesie licznik");
+  // ramka zapieczętowana PRZED rozparowaniem, niedostarczona — po
+  // ponownym parowaniu trafia w okno grace (stary odbiorczy żyje dalej)
+  const lateFrames = await A.sendText("Boria", "spozniona ramka");
+  // bez relay — celowo niedostarczona przed zmianą epoki
+  const unpairFrames = await A.unpair("Boria");
+  for (const f of unpairFrames) {
+    await A.echo("Szepczesz do borii: " + f);
+    await B.incoming("Adal szepcze do ciebie: " + f);
+  }
+  const offer2 = await A.pair("Boria");
+  await A.echo("Szepczesz do borii: " + offer2);
+  await B.incoming("Adal szepcze do ciebie: " + offer2);
+  await B.waitOffer("Adal");
+  const acc2 = await B.accept("Adal");
+  await B.echo("Szepczesz do adali: " + acc2);
+  await A.incoming("Boria szepcze do ciebie: " + acc2);
+  await A.waitPaired("Boria");
+  // reakcja do wpisu STAREJ epoki: bramkę ma tylko UI — wysyłka przechodzi,
+  // odbiorca milczy (brak wpisu z bieżącym fp8/epoką)
+  const reactFrames = await A.reactEntry("Boria", epochEntry.counter, 1);
+  assert.ok(reactFrames.length > 0, "epoka: reakcja wychodzi na drut");
+  for (const f of reactFrames) {
+    await A.echo("Szepczesz do borii: " + f);
+    await B.incoming("Adal szepcze do ciebie: " + f);
+  }
+  const histBreact = await B.history("Adal");
+  assert.ok(!histBreact.some((e) => (e.reactions || []).some((r) => r.emoji === 1)),
+    "epoka: odbiorca milczy na reakcję do wpisu starej epoki");
+  // dostarczenie ramki spóźnionej — w oknie grace otwieralna
+  for (const f of lateFrames) {
+    await A.echo("Szepczesz do borii: " + f);
+    await B.incoming("Adal szepcze do ciebie: " + f);
+  }
+  const afterFrames = await A.sendText("Boria", "po naprawie");
+  await relayText(A, B, afterFrames, "Szepczesz do borii: ",
+    "Adal szepcze do ciebie: ");
+  // migawka historii po fazie epoki — przed overcapem; overcap evictuje
+  // najstarsze wpisy, więc asercje o aktywności po zmianie epoki czytają
+  // właśnie te migawki, a nie historie finalne
+  const histAEpoch = await A.history("Boria");
+  const histBEpoch = await B.history("Adal");
+
+  // --- faza 5: overcap historii (HISTORY_CAP = 500, stała protokołu) ---
+  for (let i = 1; i <= OVERCAP_TOTAL; i++) {
+    const t = "n" + String(i).padStart(3, "0");
+    const frames = await A.sendText("Boria", t);
+    await relayText(A, B, frames, "Szepczesz do borii: ",
+      "Adal szepcze do ciebie: ");
+  }
+
+  return { histAEpoch, histBEpoch };
+}
+
+async function collect4(A, B) {
+  const sa = await A.state("Boria");
+  const sb = await B.state("Adal");
+  return {
+    fpAB: { a: sa.fp8, b: sb.fp8 },
+    transcriptA: A.transcript,
+    transcriptB: B.transcript,
+    histA: await A.history("Boria"),
+    histB: await B.history("Adal"),
+  };
+}
+
+export async function runGoldenNormOnly4() {
+  const A = normAdapter("adal", 1111);
+  const B = normAdapter("boria", 2222);
+  try {
+    if (A.init) await A.init();
+    if (B.init) await B.init();
+    const steps = await golden4Steps(A, B);
+    return { ...(await collect4(A, B)), ...steps };
+  } finally {
+    await A.close();
+    await B.close();
+  }
+}
+
+export async function runGoldenMix4(layout) {
+  const A = layout === "normA-luaB" ? normAdapter("adal", 1111) : luaAdapter("adal", 1111);
+  const B = layout === "normA-luaB" ? luaAdapter("boria", 2222) : normAdapter("boria", 2222);
+  try {
+    if (A.init) await A.init();
+    if (B.init) await B.init();
+    const steps = await golden4Steps(A, B);
+    return { ...(await collect4(A, B)), ...steps };
+  } finally {
+    await A.close();
+    await B.close();
   }
 }

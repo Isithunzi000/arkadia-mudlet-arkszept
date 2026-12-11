@@ -467,11 +467,11 @@ end
         self.assertEqual(["true", "false"], walker["outcomes"])
         loops = {site["line"]: site for site in record["sites"]
                  if site.get("branchType") == "for"}
-        self.assertNotIn(1610, loops)
-        self.assertNotIn(1771, loops)
-        self.assertNotIn(1836, loops)
+        self.assertNotIn(1614, loops)
+        self.assertNotIn(1775, loops)
+        self.assertNotIn(1840, loops)
         infinite = next(site for site in record["sites"]
-                        if site["line"] == 1447 and site.get("branchType") == "condition")
+                        if site["line"] == 1451 and site.get("branchType") == "condition")
         self.assertEqual(["true"], infinite["outcomes"])
 
     def test_literal_ipairs_tables_do_not_require_impossible_zero_outcome(self):

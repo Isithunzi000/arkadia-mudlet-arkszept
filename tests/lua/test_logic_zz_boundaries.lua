@@ -995,13 +995,16 @@ end)
 
 test("TTL reveal i sweep respektuja glos oraz licznik nieprzeczytanych", function()
   local f = fixture()
-  f.logic.revealTimed(nil, nil)
-  f.logic.revealTimed(nil, {})
-  f.logic.revealTimed(nil, { revealed = true, ttlSec = 2 })
+  -- 1:1 z norma (rp revealTimed): nil kontakt zwraca false i NIE mutuje
+  -- wpisu — dawny port przyjmował nil i mutował, test kodował odstające
+  -- zachowanie; złoty test różnicowy ujawnił rozjazd kontraktu.
+  eq(f.logic.revealTimed(nil, nil), false)
+  eq(f.logic.revealTimed(nil, {}), false)
+  eq(f.logic.revealTimed(nil, { revealed = true, ttlSec = 2 }), false)
   local e = { ttlSec = 2 }
   f.logic.nowMs = function() return 1000 end
-  f.logic.revealTimed(nil, e)
-  eq(e.revealed, true); eq(e.expiresAt, 3000)
+  eq(f.logic.revealTimed(nil, e), false)
+  eq(e.revealed, nil); eq(e.expiresAt, nil)
 
   f.logic.contacts = nil
   eq(f.logic.sweepExpired(0), 0)
@@ -1021,6 +1024,34 @@ test("TTL reveal i sweep respektuja glos oraz licznik nieprzeczytanych", functio
   c.history = { { expiresAt = 0 } }
   f.logic.nowMs = function() return 100 end
   eq(f.logic.sweepExpired(), 1)
+end)
+
+-- MP-07/4 (MP-TRANSPORT-046/047): mutacje historii na sciezce TTL nie
+-- persystuja kontaktow — 1:1 z norma (rp revealTimed/sweepExpired/
+-- removeEntry: wylacznie emitHistory; historia jest RAM-only po obu
+-- stronach, wiec zapis pliku kontaktow po tych mutacjach nioslby tylko
+-- niezmienione dane). Roznica architektoniczna wykryta zlotym testem
+-- roznicowym: port robil zapis, norma nie — widoczna linia STORE.
+test("mutacje TTL (reveal/sweep/removeEntry) nie persystuja (1:1 z norma)", function()
+  local f = fixture()
+  local c = contact()
+  c.history = { { ttlSec = 5, dir = "in", text = "x", counter = 1 } }
+  f.logic.contacts = { c }
+  f.logic.nowMs = function() return 1000 end
+  -- revealTimed: norma emituje historie, bez zapisu
+  eq(f.logic.revealTimed(c, c.history[1]), true)
+  eq(c.history[1].revealed, true)
+  eq(f.persisted, 0, "revealTimed: brak persistu")
+  -- sweepExpired: norma filtruje historie w RAM, bez zapisu
+  c.history[1].expiresAt = 500
+  eq(f.logic.sweepExpired(1000), 1)
+  eq(#c.history, 0)
+  eq(f.persisted, 0, "sweepExpired: brak persistu")
+  -- removeEntry (F10): norma emituje historie, bez zapisu
+  c.history = { { text = "y", counter = 2 } }
+  f.logic.removeEntry(c, c.history[1])
+  eq(#c.history, 0)
+  eq(f.persisted, 0, "removeEntry: brak persistu")
 end)
 
 test("canReact sprawdza kazdy warunek sesji epoki i caps", function()

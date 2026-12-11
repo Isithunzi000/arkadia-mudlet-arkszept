@@ -92,7 +92,7 @@ export function makeNormSide(charName, seed, over) {
     randomBytes,
     cryptoSubtle: globalThis.crypto.subtle,
     onEvent: (name, payload) => { transcript.push("EVENT " + name + " " + stableJson(payload)); },
-    now: () => { clock.touch(); return clock.now; },
+    now: () => { clock.touch(); return clock.now(); },
   });
   logic.init();
   return { logic, storage, sent, timers, transcript, clock,

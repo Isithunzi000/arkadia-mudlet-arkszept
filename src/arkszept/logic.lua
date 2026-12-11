@@ -1111,6 +1111,8 @@ function M.handleEcho(echoTarget, payload, medium)
 end
 
 -- Usun wpis lokalnie (F10): ciche usuniecie z historii, clamp licznika.
+-- 1:1 z norma (rp removeEntry): emitHistory po stronie UI — bez persistu
+-- (historia RAM-only po obu stronach).
 removeEntry = function(c, e)
   for i = #c.history, 1, -1 do
     if c.history[i] == e then
@@ -1119,7 +1121,6 @@ removeEntry = function(c, e)
     end
   end
   c.unseenCount = math.min(c.unseenCount or 0, #c.history)
-  persistContacts()
 end
 M.removeEntry = removeEntry -- F10: UI "Usuń u siebie" (rp removeEntry)
 
@@ -1127,16 +1128,20 @@ M.removeEntry = removeEntry -- F10: UI "Usuń u siebie" (rp removeEntry)
 
 -- Klik w placeholder: odsłonięcie treści; odliczanie startuje dopiero
 -- teraz (AFK-safe); wlasne kopie licza od wyslania i tego nie uzywaja.
+-- 1:1 z norma (rp revealTimed): tylko mutacja wpisu + emitHistory po
+-- stronie UI — bez persistu (historia RAM-only; zapis pliku kontaktow
+-- nioslby wylacznie niezmienione dane) oraz ze zwrotnikiem true/false.
 function M.revealTimed(c, e)
-  if not e or e.revealed or not e.ttlSec then return end
+  if not c or not e or e.revealed or not e.ttlSec then return false end
   e.revealed = true
   e.expiresAt = M.nowMs() + e.ttlSec * 1000
-  persistContacts()
+  return true
 end
 
 -- Sweep wygaslonych wpisow (rp sweepExpired): ciche usuniecie, clamp
--- licznika nieprzeczytanych, zwolnienie payloadu. Adaptacja D6: rp
--- robi revokeImageUrl na blob URL — port nie ma blob URL (obrazy = M9),
+-- licznika nieprzeczytanych, zwolnienie payloadu; bez persistu (1:1 z
+-- norma — historia RAM-only, filtrowanie tylko w pamieci). Adaptacja D6:
+-- rp robi revokeImageUrl na blob URL — port nie ma blob URL (obrazy = M9),
 -- wiec zwalniamy referencje payload/image wpisu. Zwraca liczbe usunietych.
 function M.sweepExpired(now)
   now = now or M.nowMs()
@@ -1157,7 +1162,6 @@ function M.sweepExpired(now)
       end
     end
   end
-  if removed > 0 then persistContacts() end
   return removed
 end
 

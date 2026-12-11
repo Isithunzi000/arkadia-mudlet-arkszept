@@ -23,6 +23,13 @@
 --       OP bearer <nazwa> <szept|telepatia>  (nosnik kontaktu, RAM-only)
 --       OP mc <host> <c1,c2,...> <tekst>     (logic.sendMulticast)
 --       OP react <nazwa> <emojiIdx>          (ostatni wpis in z licznikiem)
+--       OP clock <ms>                   (przesuniecie zegara stubu o ms)
+--       OP ttl <nazwa> <sec>            (storage.saveTtlSec; 0 = wylaczone)
+--       OP reveal <nazwa>               (revealTimed ostatniego wpisu TTL in)
+--       OP sweep                        (logic.sweepExpired; OUT: SWEEP <n>)
+--       OP unpair <nazwa>               (doUnpairClick — ramka UNPAIR)
+--       OP reactx <nazwa> <counter> <emojiIdx>  (sendReaction do wpisu
+--                                       o zadanym liczniku — np. starej epoki)
 --       OP restart                      (wiring.bootstrap — revival z persistu)
 --       OP state <nazwa>  -> STATE <stan> <fp8 hex|-> <SAS|->
 --       OP history <nazwa> -> HISTORY <json wpisow (ts/payload bez ts)>
@@ -194,6 +201,21 @@ do
     end
     return stubSaveEntropy(snap)
   end
+  -- MP-07/4: preset TTL (F9) — norma trzyma go w LS pod kluczem kanonicznym
+  -- "<char>:arkszept.v2.machine.<nazwa>.disappearing"; port zapisuje plik
+  -- ttl.lua (inna architektura persistu). Mapowanie klucza 1:1 jak wyżej,
+  -- żeby zapis był widoczny w transkrypcie różnicowym.
+  local stubSaveTtl = storage.saveTtlSec
+  storage.saveTtlSec = function(contactName, sec)
+    local key = sideName .. ":arkszept.v2.machine."
+      .. string.lower(tostring(contactName)) .. ".disappearing"
+    if sec == nil then
+      record("STORE del " .. key)
+    else
+      record("STORE set " .. key .. " " .. tostring(tostring(sec):len()))
+    end
+    return stubSaveTtl(contactName, sec)
+  end
 end
 
 -- --- pomocniki wyjscia ---
@@ -232,6 +254,8 @@ local function historyJson(c)
     if e.text ~= nil then f[#f + 1] = "\"text\":" .. jsonStr(e.text) end
     if e.counter ~= nil then f[#f + 1] = "\"counter\":" .. tostring(e.counter) end
     if e.bearer ~= nil then f[#f + 1] = "\"bearer\":" .. jsonStr(e.bearer) end
+    if e.ttlSec ~= nil then f[#f + 1] = "\"ttlSec\":" .. tostring(e.ttlSec) end
+    if e.revealed then f[#f + 1] = "\"revealed\":true" end
     if e.plain then f[#f + 1] = "\"plain\":true" end
     if e.status ~= nil then f[#f + 1] = "\"status\":" .. jsonStr(e.status) end
     if e.reactions and #e.reactions > 0 then
@@ -331,6 +355,59 @@ local function op(sub, args)
       if h.dir == "in" and h.counter ~= nil then e = h break end
     end
     if not e then error("react: brak wpisu przychodzacego z licznikiem") end
+    logic.sendReaction(c, e, tonumber(idx))
+    return
+  end
+  if sub == "clock" then
+    local ms = args:match("^(%d+)$")
+    if not ms then error("clock: oczekiwano ms") end
+    stub.advanceClock(tonumber(ms) / 1000)
+    send("CLOCK OK")
+    return
+  end
+  if sub == "ttl" then
+    local n, sec = args:match("^(%S+) (%d+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("ttl: brak kontaktu " .. tostring(n)) end
+    local s = tonumber(sec)
+    loaded.storage.saveTtlSec(c.name, s == 0 and nil or s)
+    return
+  end
+  if sub == "reveal" then
+    local n = args:match("^(%S+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("reveal: brak kontaktu " .. tostring(n)) end
+    local e = nil
+    for i = #c.history, 1, -1 do
+      local h = c.history[i]
+      if h.dir == "in" and h.ttlSec ~= nil then e = h break end
+    end
+    if not e then error("reveal: brak wpisu TTL przychodzacego") end
+    logic.revealTimed(c, e)
+    return
+  end
+  if sub == "sweep" then
+    local removed = logic.sweepExpired()
+    send("SWEEP " .. tostring(removed))
+    return
+  end
+  if sub == "unpair" then
+    local n = args:match("^(%S+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("unpair: brak kontaktu " .. tostring(n)) end
+    local f = logic.doUnpairClick(c)
+    if not f then error("unpair: operacja nie powiodla sie") end
+    return
+  end
+  if sub == "reactx" then
+    local n, cnt, idx = args:match("^(%S+) (%d+) (%d+)$")
+    local c = n and wiring.find(n) or nil
+    if not c then error("reactx: brak kontaktu " .. tostring(n)) end
+    local e = nil
+    for _, h in ipairs(c.history) do
+      if h.counter == tonumber(cnt) then e = h break end
+    end
+    if not e then error("reactx: brak wpisu o liczniku " .. cnt) end
     logic.sendReaction(c, e, tonumber(idx))
     return
   end

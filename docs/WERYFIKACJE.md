@@ -9388,3 +9388,109 @@ Lekcje:
 6. W `assert.equal` pinów manifestu kolejność argumentów to
    (oczekiwane z manifestu, faktyczne z dysku) — komunikat błędu czyta
    się odwrotnie do intuicji.
+### §187 — MP-07/4: złoty test różnicowy TTL + duplikaty + błędy zależności + overcap + zmiana epoki — zero rozjazdów port↔norma w obu układach (2026-12-11)
+
+Zakres: różnicowy test złoty dwustronny (Adal/Boria, szept) obejmujący
+znikające wiadomości (TTL z maskowanym zegarem po obu stronach), duplikaty
+ramek, błędy zależności (sfałszowana ramka — MAC nie przechodzi), przepełnienie
+historii (HISTORY_CAP=500, stała protokołu; 505 wysyłek) i zmianę epoki
+(rozparowanie + ponowne parowanie z oknem grace), w układach norma-A/port-B
+oraz port-A/norma-B. Domyka wymagania MP-TRANSPORT-046 i MP-TRANSPORT-047.
+
+RED-A (node, lokalnie, na bazie c0c601a8; log `red-mp074-node.log`):
+`tests/node/diff_golden4.test.mjs` padał importem — nowe eksporty
+(`runGoldenMix4`, `runGoldenNormOnly4`) nie istniały w bazowym
+`lib/diff_golden_harness.mjs` (ERR_MODULE_NOT_FOUND / SyntaxError, 0/1).
+
+RED-B (lua, produktowe, na bazie; log `red-mp074-lua.log`): zaktualizowany
+test kontraktu TTL (`test_logic_zz_boundaries.lua`) padał na bazowym
+`logic.lua` — `revealTimed(nil, e)` mutował wpis i zwracał nil zamiast
+`false` (`rownosc: nil ~= false`). Ten sam plik niesie nowy test
+regresyjny persistu (mutacje TTL nie persystują), który na bazie pada
+dodatkowo na liczniku `persisted`.
+
+Rozjazdy domknięte (wszystkie znalezione przez ten test):
+1. Port persystował kontakty na ścieżce TTL (`removeEntry`, `revealTimed`,
+   `sweepExpired` wołały `persistContacts`). Norma (rp removeEntry/
+   revealTimed/sweepExpired) emituje wyłącznie historię — historia jest
+   RAM-only po obu stronach, więc zapis pliku kontaktów po tych mutacjach
+   niósł wyłącznie niezmienione dane. Usunięto persist z trzech miejsc;
+   `revealTimed` dostał zwrotnik `true/false` 1:1 z normą oraz straż
+   `not c` (norma: `!c → return false` bez mutacji).
+2. Test graniczny „TTL reveal i sweep…” kodował odstające zachowanie
+   (mutacja przy nil kontakcie) — zaktualizowany do kontraktu normy.
+3. Persist presetu TTL: norma trzyma go w LS pod kluczem kanonicznym
+   `<char>:arkszept.v2.machine.<nazwa>.disappearing`; port zapisuje plik
+   `ttl.lua` (inna architektura persistu). Driver mapuje zapis na linię
+   STORE kanoniczną 1:1 (klasa uzasadnionego wyjątku jak RNG).
+4. Infra testowa: stubowy silnik regexów w `mudlet_stub.lua` miał sufit
+   100 powtórzeń kwantyfikatora — ramki timed (~106 znaków base32) nie
+   trafiały w wzorce INCOMING/ECHO (brak wpisu historii u odbiorcy i brak
+   ACK echa u nadawcy). Mudlet dopasowuje PCRE bez limitu — sufit podniesiony
+   do 1000 z komentarzem.
+5. Infra testowa: zegar wstrzykiwany do normy w `diff_harness.mjs` zwracał
+   funkcję zamiast liczby (`return clock.now`), więc `expiresAt = now() +
+   ttl*1000` sklejał się w string — poprawione na `clock.now()`.
+6. Protokół OP drivera przeciekał do transkryptów: `CLOCK OK`/`SWEEP n`
+   odpowiadane centralnie nie przechodzą przez bufor nagrywania — adapter
+   czyta je z `record=false`; `ttl` zostaje `record=true`, bo opakowanie
+   persistu produkuje prawdziwą linię STORE przez `record()`.
+7. Asercje aktywności po zmianie epoki czytają migawkę historii złapaną
+   po fazie epoki — overcap (505 wysyłek na cap 500) ewictuje najstarsze
+   wpisy, więc w historiach finalnych treści faz wczesnych nie ma.
+8. Kotwice linii pokrycia w `test_lua_coverage_mp01.py` przesunęły się o +4
+   (1610/1771/1836/1447 → 1614/1775/1840/1451) — przeliczone metodą pełnego
+   przebiegu instrumentacji, nie arytmetyką.
+9. Manifest `docs/PRODUKCJA-MP.json`: wpis `src/arkszept/logic.lua`
+   odświeżony (98676 B, sha `12c9378ad16a1306f7324a320a347942defa5d9298bac5a4056cfda44189aa98`).
+
+Scenariusz: parowanie szeptem; duplikat ramki (dedup po liczniku, cicho,
+identycznie po obu stronach); sfałszowana ramka (podmiana znaku base32 —
+reprint linii + notka desync, zero komend do gry, zero wpisu); TTL 120 s
+(sweep przed odsłonięciem nic nie zabiera; własna kopia nadawcy liczy od
+wysłania, kopia odbiorcy od odsłonięcia — sweep z maskowanym zegarem zabiera
+obie we właściwej kolejności); rozparowanie i ponowne parowanie (reakcja do
+wpisu starej epoki wychodzi na drut — bramkę epoki ma wyłącznie warstwa UI —
+a odbiorca milczy; ramka zapieczętowana przed rozparowaniem trafia po naprawie
+w okno grace); overcap 505 wysyłek — ewiccja najstarszych identyczna.
+
+Mapowanie kanoniczne historii rozszerzone o `ttlSec` i `revealed`
+(porównywalne pola obustronnie; epoch/sessionFp nadal pomijane — równość
+dowodzi fp8/SAS).
+
+Uzasadnione wyjątki porównania (rejestr):
+1. Persist presetu TTL: plik `ttl.lua` portu mapowany driverem na STORE
+   kanoniczny (jak wyżej, pkt 3).
+2. Wyjątki stałe z §185/§186 (EVENT, entropia, częstotliwość persistu,
+   RNG/CLOCK, killTimer) obowiązują bez zmian.
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (542 pliki), XML build+walidacja
+0, Lua 84/84, Node 90/90, Python 90 OK (1 istniejące pominięcie), metadane 0,
+pin synchronizacji OK, pakiet zdeterminizowany.
+
+Pokrycie: 100% × 3 bez zmian zakresu (funkcje 1076/1076, gałęzie
+9302/9302, linie 9096/9096, 35/35 plików zakresu), `complete: true`,
+lua 84/84, fixture 262, hitFiles 3, SAS 1/1; raport roboczy sesji
+`cov-mp074c`, rawReportSha256
+`3b16da3cb518010855d62df97b69277a9589aa509a74c2919858f51f27f08288`.
+
+Lekcje:
+1. Żaden zestaw lua nie może działać równolegle z pomiarem pokrycia —
+   współdzielony `/tmp/mudlet_stub_home` drivera zanieczyszcza pomiar
+   (tu: równoległy przebieg RED na bazie dał fałszywe 80/4 z cechami
+   śmieci po ubitym procesie; pomiar powtórzony na wyłączności dał
+   pełny zielony).
+2. `test_b5.lua` (pula entropii first-run) jest niestabilny w piaskownicy
+   — pada też na krystalicznie czystej bazie (różne linie 145/152 w
+   kolejnych przebiegach); nie jest sygnałem regresji.
+3. Overcap ewictuje najstarsze wpisy — asercje o treściach sprzed overcapu
+   czytają migawki złapane przed fazą overcapu.
+4. Stubowy regex nie może mieć sufitu powtórzeń: PCRE Mudleta go nie ma,
+   a długa ramka w milczeniu nie trafia we wzorce linii gry.
+5. Zegar wstrzykiwany do normy musi zwracać liczbę — obiekt funkcji
+   skleja się w string przy konkatenacji expiresAt.
+6. Wyczyszczenie /tmp przed commitem zmusiło do rekonstrukcji drzewa z
+   dokumentowanych różnic — wniosek procesowy: po zielonych bramkach,
+   jeszcze przed ceremonią commita, robiony jest snapshot tar drzewa
+   roboczego poza /tmp (w katalogu trwałym sesji), żeby wyciek /tmp
+   nie odtwarzał pracy.

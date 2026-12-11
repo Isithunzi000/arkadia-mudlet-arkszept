@@ -208,7 +208,10 @@ matchHere = function(p, pi, s, si, caps, k, base)
     end, s, caps)
   end
   local min = (q == "+") and 1 or 0
-  local max = (q == "?") and 1 or 100
+  -- Ramki ArkSzeptu na linii gry sięgają ~700+ znaków (payload base32
+  -- plus prefiks "Szepczesz do X: "); Mudlet dopasowuje PCRE bez limitu
+  -- powtórzeń, więc i stub nie może mieć sztywnego sufitu.
+  local max = (q == "?") and 1 or 1000
   local function tryRep(count, curSi)
     local tryOne = function()
       if count >= max then return false end
