@@ -9649,3 +9649,14 @@ Lekcje:
    pierwszy traceback, nie przez agregate.
 3. Sekcje §169+ rejestru uzywaja naglowka ### - audyty parsujace rejestr
    musza akceptowac oba poziomy.
+
+### §191 — MP-08/1 korekta: scroll rozmowy natywnie zweryfikowany w §85 (2026-12-12)
+
+Audyt §190 oznaczyl wymagania natywne scrolla (MP-PARITY-105..108, MP-HOST-007)
+jako in-progress, pomijajac istniejacy artefakt: scenariusz `--ui-conversation`
+z §85 wykonuje na dwoch procesach oficjalnego Mudleta 5.1.1 36 produkcyjnych
+wysylek, pamiec pozycji scrolla per kontakt, chip `nowe ponizej`, obie granice
+kolka i powrot na dol - dowod z siedmioma zrzutami i mutacja klikniecia emoji.
+Korekta macierzy: 178 verified, 41 in-progress, 1 open (MP-RELEASE-001),
+7 physical-open. Lekcja: audyt mapujacy na artefakty natywne musi przeszukac
+caly rejestr fal F (§83-§88), nie tylko sekcje MP.

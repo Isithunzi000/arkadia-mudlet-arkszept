@@ -2194,14 +2194,15 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_ui_history_events.lua",
     "tests/lua/test_ui_navigation_adapters.lua",
     "wer §178",
     "wer §179",
     "wer §182",
-    "oczekuje: model 1:1 z norma; dowod natywny scrolla w partii runnera"
+    "wer §85",
+    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
    ],
    "physical": false
   },
@@ -2215,14 +2216,15 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_ui_history_events.lua",
     "tests/lua/test_ui_navigation_adapters.lua",
     "wer §178",
     "wer §179",
     "wer §182",
-    "oczekuje: model 1:1 z norma; dowod natywny scrolla w partii runnera"
+    "wer §85",
+    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
    ],
    "physical": false
   },
@@ -2236,14 +2238,15 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_ui_history_events.lua",
     "tests/lua/test_ui_navigation_adapters.lua",
     "wer §178",
     "wer §179",
     "wer §182",
-    "oczekuje: model 1:1 z norma; dowod natywny scrolla w partii runnera"
+    "wer §85",
+    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
    ],
    "physical": false
   },
@@ -2257,14 +2260,15 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_ui_history_events.lua",
     "tests/lua/test_ui_navigation_adapters.lua",
     "wer §178",
     "wer §179",
     "wer §182",
-    "oczekuje: model 1:1 z norma; dowod natywny scrolla w partii runnera"
+    "wer §85",
+    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
    ],
    "physical": false
   },
@@ -4325,14 +4329,15 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_ui_history_events.lua",
     "tests/lua/test_ui_navigation_adapters.lua",
     "wer §178",
     "wer §179",
     "wer §182",
-    "oczekuje: model 1:1 z norma; natywny scroll per kontakt w partii runnera"
+    "wer §85",
+    "natywne: §85 (--ui-conversation: pozycja scrolla per kontakt, nowe ponizej)"
    ],
    "physical": false
   },
