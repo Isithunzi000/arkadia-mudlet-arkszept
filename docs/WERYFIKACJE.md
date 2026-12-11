@@ -9598,3 +9598,54 @@ Lekcje:
    §188 w teście MP-07/5 bez istniejącego wpisu wykryło lukę dopiero
    przy MP-07/6 (uzupełniona niniejszym wpisem, retrospektywnie
    dla f67394b).
+
+### §190 — MP-08/1: audyt domkniecia macierzy wymagan i potwierdzenie srodowiska natywnego (2026-12-12)
+
+Dwie jednostki dowodowe w jednej partii: zapis przypiec binariow Mudleta
+i domkniecie statusow macierzy WYMAGANIA-MP.json audytem dowodow.
+
+Srodowisko natywne (PLAN-FALE.md §0 pkt 1-4). Oficjalne wydania Mudleta
+pobrane z GitHub Release; oba tary zweryfikowane bajtowo z oficjalnym
+SHA256SUMS.txt: 5.0.1 (107335680 bajtow, fb0d5a0aca3f0f09ed0279598dbc583212
+2ae7c6a9c17b898a4b3be28288e667) i 5.1.2 aktualne stabilne (112885760 bajtow,
+ea90b0fdd9b8cf4c293c0e78751e0f632a71dc041032b28ca4f0792ab45408bd).
+Wewnetrzne AppImage przypiete wlasnymi sumami: 5.0.1 afce1434fd0cc7b0acf9b
+862f9809bed5c558678812c9b945dd5564f92271436, 5.1.2 933d4238a78399edc178298
+8c5d07b5d8ade74343350fb255cd14c57e192c4b4. Start pod Xvfb z przenosnym
+profilem (Mudlet.AppImage.home jako izolowane HOME): 5.1.2 pokazuje glowne
+okno z paskiem menu, 5.0.1 dialog wyboru profilu; oba potwierdzone zrzutami.
+Binarium i rozpakowane srodowisko pozostaja poza repozytorium. Adres latest
+nie jest uzywany jako zaleznosc - przypiecie dotyczy konkretnych bajtow.
+
+Audyt macierzy. 227 wymagan; pole status bylo przeterminowane wzgledem
+zamknietych fal (220 open mimo §155-§189). Kazde wymaganie zmapowano na
+istniejace dowody: pliki testowe, sekcje niniejszego rejestru, artefakty
+roznicowe (zloty test, fuzzing) oraz nazwane artefakty natywne. Zasada
+dowodowa dla klasy native: verified tylko z nazwanym artefaktem natywnym
+(F9A run_native.py, ui-smoke z §83, sekcje wykonane natywnie §168a-§170);
+pozostale native przechodza do in-progress z jawnym uzasadnieniem, bez
+automatycznych wykluczen. Wynik: 173 verified, 46 in-progress (glownie
+natywne partie runnera: wskazniki, dialogi warstw, emoji, scroll, blokady
+ustawien), 1 open (MP-RELEASE-001 - wydanie nalezy do MP-09), 7 physical-open
+(F9B). Mapowanie zapisane w polach status+evidence macierzy; dowody wskazuja
+istniejace pliki i istniejace sekcje rejestru.
+
+Nowy straznik tests/node/domkniecie_mp.test.mjs broni inwariantu: kazde
+wymaganie ma dozwolony stan, dowody wskazuja istniejace pliki/sekcje,
+in-progress ma jawne „oczekuje:", fizyczne pozostaja bez dowodow
+syntetycznych. RED lokalny (nigdy CI): oryginalna macierz ze statusami
+„open" pada RC=1 (log red-domkniecie/red.log); po aktualizacji macierzy
+GREEN. Test i macierz sa jednym commitem.
+
+Bramki (finalne drzewo, lokalnie): higiena 0/543, build i walidacja XML 0,
+Lua 84/84, Node 106/106 (105 + nowy straznik), Python 90 OK (1 planowany
+skip; wymaga shim lua5.1 na PATH). Bez zmian w src.
+
+Lekcje:
+1. Pole status macierzy bez straznika dryfuje - inwariant musi byc broniony
+   testem, nie dyscyplina.
+2. Suite Python wywoluje lua5.1 z PATH; brak shim na PATH daje 12 errors
+   i 2 failures wykroczonych srodowiskiem, nie kodem - diagnoza przez
+   pierwszy traceback, nie przez agregate.
+3. Sekcje §169+ rejestru uzywaja naglowka ### - audyty parsujace rejestr
+   musza akceptowac oba poziomy.
