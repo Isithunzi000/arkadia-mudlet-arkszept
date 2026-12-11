@@ -9494,3 +9494,107 @@ Lekcje:
    jeszcze przed ceremonią commita, robiony jest snapshot tar drzewa
    roboczego poza /tmp (w katalogu trwałym sesji), żeby wyciek /tmp
    nie odtwarzał pracy.
+
+### §188 — MP-07/5: złoty test różnicowy obrazy + głos sekwencyjnie — zero rozjazdów port↔norma w obu układach (2026-12-11, commit f67394b)
+
+Zakres: różnicowy test złoty dwustronny (Adal/Boria, szept) obejmujący
+wysyłkę obrazu (wejście FAKEIMG 1280×960 → rung 0 AVIF {1024,40} →
+1024×768, jedna ramka) i wysyłkę głosu (PCM 24000 próbek @8000 fill 9000 →
+3000 ms po trimSilence, kodek 0, codec2Bytes 1200 B, jedna ramka) w obu
+układach. Atrapy medialne deterministyczne i wspólne po obu stronach
+(nagłówek FAKEIMG + identyczne formuły rozmiarów — audyt tej sekcji):
+oba produkty dostają bajty identyczne co do bajta, więc decyzje
+drabinek/kodeków są porównywalne. Bez audio fizycznego (MP-09/F9B).
+
+RED-A (node, lokalnie, na bazie ccff380; log `red-mp075b-node.log`): nowy
+`tests/node/diff_golden5.test.mjs` padał importem — brak eksportu
+`runGoldenMix5` w bazowym `lib/diff_golden_harness.mjs`. RED-B (lua, na
+bazie; log `red-mp075b-lua.log`): stary driver nie znał operacji `image`
+(„nieznana operacja").
+
+Rozjazdy domknięte (wszystkie znalezione przez ten test):
+1. Infra testowa: `tests/lua/diff_driver.lua` nie ładował modułów
+   `ios_io`, `ios_preview`, `ios_receiver` — `pcall(require)` w wiringu
+   zwracał false i `startIos` wychodził na guardzie („brak kontrolera ios").
+2. Infra testowa: stubowy silnik regexów w `mudlet_stub.lua` miał sufit
+   1000 powtórzeń — ramki obrazu/głosu (~3749 znaków: chunk zbroi 3736 +
+   nagłówek 13 + prefiksy gry) przechodziły przez wszystkie trigery
+   nietknięte, zero objawów w transkrypcie (ciche połykanie). Sufit
+   podniesiony do 8192 (zapas 2× nad najdłuższą linią legalną protokołem),
+   zweryfikowane brakiem przepełnienia stosu na linii 3749-znakowej.
+3. Produktowe: wpis obrazu w `src/arkszept/logic.lua` niósł pole `channel`
+   zamiast `bearer` — rozjazd historii względem normy (null vs „szept").
+   `handleImage` dostał parametr nośnika z `dispatchInner` (wiring.lua)
+   i pole `bearer = bearer or "szept"` jak w normie.
+4. Manifest `docs/PRODUKCJA-MP.json`: odświeżone dokładnie 2 wpisy
+   (logic.lua 98676→98693 B, wiring.lua 44328→44336 B); diff z drzewem RED
+   potwierdził izolowany zakres.
+
+Bramki (klon ze zdalnego, lokalnie): higiena 0 (542 pliki), XML OK,
+Lua 84/84, Node 92/92, Python 90 OK (1 istniejące pominięcie),
+strażnik commitów 4/4.
+
+Lekcje:
+1. Sufit powtórzeń w stubowym regexie to pułapka cichego połykania —
+   limit musi przykrywać najdłuższą linię legalną protokołem, z zapasem,
+   nie sztywną konstantą z domeny testowej.
+2. Zero linii w transkrypcie przy oczekiwanych ramkach — pierwszy
+   podejrzany to warstwa dopasowania trigera, nie dekodowanie.
+3. Instrumentacja hierarchiczna: dump transkryptu → ślad stosu SEND →
+   punkt wejścia dekodera (niewywołany) → rexmatch.
+
+### §189 — MP-07/6: fuzzing różnicowy względem przypiętej normy JS — zero rozjazdów port↔norma w obu układach (2026-12-11)
+
+Zakres: deterministyczny fuzzing różnicowy (definicja ukończenia
+z 2026-12-03) — plan czystą funkcją ziarna (mulberry32), wykonanie
+na adapterach złotego testu w trzech układach: czysta norma (granica),
+norma-A/port-B, port-A/norma-B. Alfabet operacji: tekst (1–160 znaków,
+pula ASCII + diakrytyki), przełączanie nośnika (szept/telepatia, prefiksy
+relay zależne od nośnika), multicast jednocelowy, reakcje (aktualny
+format i wybrane wpisy historyczne), TTL + maskowany zegar + sweep +
+odsłonięcie, obraz, głos, ponowne dostarczenie ramek (dedup licznika),
+sfałszowanie ramki (błąd MAC), rozparowanie + ponowne parowanie (zmiana
+epoki). Rejestr 12 ziaren stałych — rozbieżność reprodukuje się 1:1
+po nazwie testu. Builder planu śledzi czysto planowe minimum
+(reakcje wymagają wpisu przychodzącego z licznikiem po stronie
+reaktywnej; duplikat/fałszerstwo — ostatniej wysyłki; bezwarunkowo
+legalny tekst przy sparowaniu).
+
+RED (node, lokalnie, na drzewie z tym samym zakresem bez audytu
+timerowego; log `red-mp076-node.log`): fuzzer wykrył timer
+`TIMER set 30000` emitowany wyłącznie przez normę poza ówczesną białą
+listą (`TIMER set 30000 x1`, test „fuzz roznicowy seed=7"; 12/1). Przywrócenie stanu sprzed audytu odtwarza padanie 1:1.
+
+Rozjazd domknięty (audyt architektoniczny, klasa jak faza głosu):
+norma trzyma `noticedEchoes` — TtlSet dedupujący notki echo
+(ECHO_NOTICE_TTL_MS = 30000, RAM-only, jeden wpis na msgId, odświeżanie
+gasi stary timer). Port ma semantykę 1:1 nad `wire.newTtlSet` z tym
+samym TTL, lecz na podłożu timers.lua, które nie emituje linii TIMER
+do transkryptu — różnica mechanizmu harmonogramowania bez śladu
+stanowego (dedup działa identycznie; weryfikacja: porównania transkryptów
+bez timerów i historii kanonicznych przechodzą na wszystkich ziarnach).
+Biała lista faz rozszerzona o `TIMER set 30000` i `TIMER clr` (clr bez
+kwalifikatora: gaszenie przy odświeżeniu wpisu TtlSet, brak tożsamości
+timera, brak śladu stanowego); lista przemianowana z VOICE_PHASE_TIMERS
+na PHASE_WHITELIST.
+
+Bramki (finalne drzewo, lokalnie): higiena 0 (543 pliki), XML
+build+walidacja 0, Lua 84/84, Node 105/105, Python 90 OK (1 istniejące
+pominięcie), strażnik commitów 4/4. Bez zmian w src — pokrycie 100% × 3
+bez pomiaru (stan z §187 w mocy; wyjątek z praktyki MP-07/5).
+
+Lekcje:
+1. Fuzzer znalazł rozjazd, którego cztery ręczne scenariusze złote nie
+   wykryły (dedup notek echo — żaden ze scenariuszy nie audytował
+   timerów przy jednoczesnym relayu ech z wielu wysyłek).
+2. Builder planu musi gwarantować legalność operacji czysto planowo —
+   pierwsza wersja (bez śledzenia skrzynki odbiorczej) generowała
+   reakcje bez wpisu docelowego i padała asercją adaptera normy,
+   nie rozjazdem produktów.
+3. Biała lista audytowana przyrostowo — każdy nowy rodzaj timera
+   wymaga weryfikacji semantyki w źródle obu produktów przed dopisaniem;
+   nigdy zbiorczo.
+4. Wpisy WERYFIKACJE są częścią zamknięcia partii — cytowanie sekcji
+   §188 w teście MP-07/5 bez istniejącego wpisu wykryło lukę dopiero
+   przy MP-07/6 (uzupełniona niniejszym wpisem, retrospektywnie
+   dla f67394b).

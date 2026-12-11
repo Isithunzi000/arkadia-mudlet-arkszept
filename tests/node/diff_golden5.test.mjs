@@ -14,7 +14,7 @@
 // D.setTimeoutFn (watchdog startu 10000 + clr; cap diety solo 8720 + clr),
 // port zero timerow (cap w helperze --max-ms). Transkrypty porownuje
 // stripTimers obustronnie + timerAudit (mix bez obcych timerow; roznica
-// w bialej liscie VOICE_PHASE_TIMERS). Stan i komunikaty po wysylce/odbiorze
+// w bialej liscie audytowanych faz). Stan i komunikaty po wysylce/odbiorze
 // zgodne względem przebiegu czysto normowego: zgodnosc kluczy (fp8/SAS),
 // zgodnosc znormalizowanych transkryptow i historii (deskryptory image
 // {format,width,height,caption} / voice {codecId,durationMs,caption}).

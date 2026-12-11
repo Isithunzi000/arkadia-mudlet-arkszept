@@ -113,7 +113,7 @@ function makeFakeAudio() {
   };
 }
 
-function fakeMedia() {
+export function fakeMedia() {
   return { ios: makeFakeIos(), audio: makeFakeAudio() };
 }
 
@@ -134,7 +134,8 @@ function lastToken(line) {
 // --- adapter normy (www @93b1fd0d, vendor/www) ---
 // over: MP-07/5 — adaptery medialne (ios/audio); restart sesji przenosi
 // je dalej, zeby podglady przetrwaly revival (identycznie z persistem)
-function normAdapter(charName, seed, over) {
+// eksportowane dla fuzzera roznicowego MP-07/6 (tests/node/lib/diff_fuzz_harness.mjs)
+export function normAdapter(charName, seed, over) {
   let side = makeNormSide(charName, seed, over);
   const api = {
     kind: "norm",
@@ -403,7 +404,7 @@ function sendPayloadsOf(lines) {
 }
 
 // --- adapter portu (proces Lua, protokol OP z diff_driver.lua) ---
-function luaAdapter(charName, seed) {
+export function luaAdapter(charName, seed) {
   const proc = spawn(LUA_BIN, [DRIVER], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
   const rl = readline.createInterface({ input: proc.stdout });
   let waiter = null;
@@ -596,7 +597,7 @@ export async function runGoldenNormOnly() {
 // Asercja polityki persistu kontaktow: port (MP-04) zapisuje CO
 // NAJMNIEJ w momentach normy — licznik zdarzen STORE contacts portu
 // musi byc >= licznika strony normy w tym samym przebiegu.
-function contactsStores(lines) {
+export function contactsStores(lines) {
   return lines.filter((l) => l.startsWith("STORE set ")
     && l.indexOf(":arkszept.contacts ") > 0).length;
 }
@@ -1042,7 +1043,7 @@ export async function runGoldenMix4(layout) {
 // jednego odbiorcy; twardy stop). Port nie emituje zadnych timerow w tej
 // fazie (cap w helperze --max-ms, inna architektura). Transkrypty porownuje
 // stripTimers (obustronnie) + timerAudit (mix nie emituje obcych timerow;
-// roznica norma-minus-mix zawiera sie w bialej liscie VOICE_PHASE_TIMERS).
+// roznica norma-minus-mix zawarta w bialej liscie audytowanych faz).
 
 const IMG_CAPTION5 = "zloto";
 const VOICE_CAPTION5 = "glos";
@@ -1130,12 +1131,22 @@ export async function runGoldenMix5(layout) {
 // --- MP-07/5: normalizacja rozjazdu timerowego fazy glosu ---
 // stripTimers usuwa wszystkie linie TIMER obustronnie (porownanie stanow
 // i komunikatow nie dotyczy mechanizmu harmonogramowania); timerAudit
-// pilnuje, zeby roznica byla WYLACZNIE z audytowanej bialej listy.
+// pilnuje, zeby roznica byla WYLACZNIE z audytowanej bialej listy faz.
 export function stripTimers(lines) {
   return lines.filter((l) => !l.startsWith("TIMER "));
 }
 
-const VOICE_PHASE_TIMERS = ["TIMER set 10000", "TIMER set 8720", "TIMER clr"];
+// --- MP-07/5+: biała lista audytowanych rozjazdów timerowych ---
+// Timer "set" obecny wyłącznie po stronie normy, o równoważnej semantyce
+// po stronie portu na innym podłożu harmonogramowania (nie nagrywanym):
+//  - 10000/8720: faza głosu — watchdog startu capture i cap diety solo
+//    (norma D.setTimeoutFn; port: cap w helperze --max-ms)
+//  - 30000: dedup notek echo — noticedEchoes (TtlSet, ECHO_NOTICE_TTL_MS;
+//    semantyka 1:1 w portu wire.newTtlSet nad timers.lua — RAM-only,
+//    bez obserwowalnego śladu stanowego; wykryte fuzzingiem MP-07/6)
+//  - clr bez kwalifikatora: gaszenie przy odświeżeniu wpisu TtlSet — linia
+//    nie niesie tożsamości timera, brak śladu stanowego
+const PHASE_WHITELIST = ["TIMER set 10000", "TIMER set 8720", "TIMER set 30000", "TIMER clr"];
 
 function timerCounts(lines) {
   const counts = new Map();
@@ -1147,7 +1158,7 @@ function timerCounts(lines) {
 }
 
 // mix <= norm per timer (port nie emituje obcych timerow) oraz roznica
-// norma-minus-mix zawarta w bialej liscie fazy glosu
+// norma-minus-mix zawarta w bialej liscie audytowanych faz
 export function timerAudit(normLines, mixLines) {
   const norm = timerCounts(normLines);
   const mix = timerCounts(mixLines);
@@ -1158,7 +1169,7 @@ export function timerAudit(normLines, mixLines) {
   for (const [t, n] of norm) {
     const rest = n - (mix.get(t) || 0);
     if (rest <= 0) continue;
-    assert.ok(VOICE_PHASE_TIMERS.includes(t),
-      "timerAudit: norma ma timer poza biala lista fazy glosu: " + t + " x" + rest);
+    assert.ok(PHASE_WHITELIST.includes(t),
+      "timerAudit: norma ma timer poza biala lista audytowanych faz: " + t + " x" + rest);
   }
 }
