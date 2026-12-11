@@ -492,7 +492,7 @@ function dispatchInner(contact, inner, sender, counter, bearer, lineCount)
   if r.kind == "image" then
     if contact.desync then contact.desync = false end
     -- I1 (guard 6 linii) siedzi w logice — handleImage dostaje lineCount
-    logic.handleImage(contact, r.image, counter, lineCount)
+    logic.handleImage(contact, r.image, counter, lineCount, bearer)
     -- B5: notka na ekranie gry (rp dispatchInner image, index.ts:1467)
     local whoI = sender ~= "" and sender or contact.name
     printGame(bearer == "telepatia" and wire.noticeTelepathy(whoI)

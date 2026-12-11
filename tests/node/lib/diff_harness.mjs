@@ -63,6 +63,8 @@ const stableJson = (value) => JSON.stringify(stable(value));
 // over: wspoldzielone powierzchnie przy restarcie sesji (nowa instancja
 // logiki nad tym samym storage — revival identyczny z przeładowaniem
 // strony; transkrypt/sent/timery akumuluja sie dalej w tych samych tablicach)
+// oraz adaptery medialne MP-07/5 (ios/audio — atrap determinystycznych;
+// null = brak adaptera, jak w dotychczasowych czesciach MP-07)
 export function makeNormSide(charName, seed, over) {
   const transcript = over?.transcript ?? [];
   const rng = makeRng(seed);
@@ -93,6 +95,8 @@ export function makeNormSide(charName, seed, over) {
     cryptoSubtle: globalThis.crypto.subtle,
     onEvent: (name, payload) => { transcript.push("EVENT " + name + " " + stableJson(payload)); },
     now: () => { clock.touch(); return clock.now(); },
+    ios: over?.ios ?? null,
+    audio: over?.audio ?? null,
   });
   logic.init();
   return { logic, storage, sent, timers, transcript, clock,

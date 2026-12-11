@@ -2347,7 +2347,7 @@ end
 -- notka, zero odpowiedzi na drut), kasowanie desync, wpis z meta obrazu,
 -- hook podgladu (adapter zapisuje bajty do profilu i probuje label;
 -- false = format niewspierany przez build Qt -> fallback ze sciezka).
-function M.handleImage(c, img, counter, lineCount)
+function M.handleImage(c, img, counter, lineCount, bearer)
   local ios = require("arkszept.ios")
   if lineCount and lineCount > ios.IMAGE_MAX_LINES then
     M.appendHistory(c, {
@@ -2360,7 +2360,7 @@ function M.handleImage(c, img, counter, lineCount)
   local utf8 = require("arkszept.utf8")
   local caption = utf8.decode(img.caption or {}) or ""
   local entry = {
-    kind = "msg", dir = "in", channel = "szept", ts = os.time(),
+    kind = "msg", dir = "in", bearer = bearer or "szept", ts = os.time(),
     text = M.imageLabelText(img.width, img.height, caption),
     counter = counter, epoch = M.epochOf(c),
     ttlSec = img.ttlSec,

@@ -208,10 +208,13 @@ matchHere = function(p, pi, s, si, caps, k, base)
     end, s, caps)
   end
   local min = (q == "+") and 1 or 0
-  -- Ramki ArkSzeptu na linii gry sięgają ~700+ znaków (payload base32
-  -- plus prefiks "Szepczesz do X: "); Mudlet dopasowuje PCRE bez limitu
-  -- powtórzeń, więc i stub nie może mieć sztywnego sufitu.
-  local max = (q == "?") and 1 or 1000
+  -- Mudlet dopasowuje PCRE bez sztucznego limitu powtórzeń. Sufit stubu
+  -- musi przykrywać najdłuższą linię legalną protokołem: chunk zbroi
+  -- CHUNK_SIZE 3736 (WIRE-v2) + nagłówek ramki 13 + prefiksy gry
+  -- ("Szepczesz do X: " / "X szepcze do ciebie: ") — ok. 3800 znaków.
+  -- 8192 zostawia zapas 2x; nieograniczone .+ na wejściu spoza protokołu
+  -- groziłoby przepełnieniem stosu rekurencyjnego matchHere.
+  local max = (q == "?") and 1 or 8192
   local function tryRep(count, curSi)
     local tryOne = function()
       if count >= max then return false end

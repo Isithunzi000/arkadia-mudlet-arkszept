@@ -33,6 +33,10 @@
 --       OP restart                      (wiring.bootstrap — revival z persistu)
 --       OP state <nazwa>  -> STATE <stan> <fp8 hex|-> <SAS|->
 --       OP history <nazwa> -> HISTORY <json wpisow (ts/payload bez ts)>
+--       OP image <nazwa> <podpis>   (startFile FAKEIMG 1280x960 ->
+--                             setCaption -> send -> finishSend; MP-07/5)
+--       OP voice <nazwa> <podpis>   (podglad 3000 ms + sendVosPreview;
+--                             MP-07/5)
 --   -> QUIT             proces konczy sie kodem 0
 --   nieznana komenda    OUT: ERR <linia>, proces konczy sie kodem 1
 -- Na starcie driver emituje LOADED <n> z liczbą załadowanych modułów.
@@ -67,8 +71,160 @@ _G.arkszept.crypto.hkdf = loadCrypto("hkdf.lua")
 _G.arkszept.crypto.aes_gcm = loadCrypto("aes_gcm.lua")
 _G.arkszept.crypto.x25519 = loadCrypto("x25519.lua")
 
+-- --- MP-07/5: atrapa runnera helpera (deterministyczna, zero procesow) ---
+-- Norma w teście różnicowym dostaje atrapę medialną przez deps (D.ios /
+-- D.audio); port łączy się z helperem WYŁĄCZNIE przez require
+-- "arkszept.audio.runtime", więc driver podmienia package.preload ZANIM
+-- wiring wykona require. Wspólny nagłówek FAKEIMG ("FKIM" + w 2B BE +
+-- h 2B BE) i te same formuły rozmiarów co atrapa po stronie node — oba
+-- produkty dostają bajty identyczne co do bajta, więc decyzje drabinek
+-- i kodeków są determinystyczne i porównywalne (audyt rozmiarów: §188).
+local function fakeImgBytes(w, h, size)
+  local t = {}
+  t[1], t[2], t[3], t[4] = 70, 75, 73, 77 -- "FKIM"
+  t[5] = math.floor(w / 256); t[6] = w % 256
+  t[7] = math.floor(h / 256); t[8] = h % 256
+  for i = 9, size do t[i] = (i * 37) % 256 end
+  return t
+end
+
+local function fakeImgDims(bytes)
+  return bytes[5] * 256 + bytes[6], bytes[7] * 256 + bytes[8]
+end
+
+local function readAll(path)
+  local f = assert(io.open(path, "rb"))
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+
+local function writeAll(path, data)
+  local f = assert(io.open(path, "wb"))
+  f:write(data)
+  f:close()
+  return true
+end
+
+local C2_FRAME = { ["c2-3200"] = { 20, 8 }, ["c2-2400"] = { 20, 6 },
+  ["c2-1300"] = { 40, 7 } }
+
+-- WAV PCM16 mono; fill = wartosc proby (przetrwa trimSilence obu produktow)
+local function fakeWav(path, samples, fill, rate)
+  local dataLen = samples * 2
+  local function le16(n)
+    return string.char(n % 256, math.floor(n / 256) % 256)
+  end
+  local function le32(n)
+    return string.char(n % 256, math.floor(n / 256) % 256,
+      math.floor(n / 65536) % 256, math.floor(n / 16777216) % 256)
+  end
+  local parts = {
+    "RIFF", le32(36 + dataLen), "WAVE", "fmt ",
+    le32(16), le16(1), le16(1), le32(rate), le32(rate * 2),
+    le16(2), le16(16), "data", le32(dataLen),
+  }
+  local lo = fill % 256
+  local hi = math.floor(fill / 256) % 256
+  parts[#parts + 1] = string.rep(string.char(lo, hi), samples)
+  return writeAll(path, table.concat(parts))
+end
+
+-- ms z chunka "data" (RIFF LE); miara identyczna z durationMs produktow
+local function wavMs(path)
+  local data = readAll(path)
+  local p = data:find("data", 1, true)
+  if not p then return 0 end
+  local b1, b2, b3, b4 = data:byte(p + 4, p + 7)
+  local bytes = b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
+  return math.floor(bytes / 2 * 1000 / 8000) -- 8000 Hz mono PCM16
+end
+
+local function fakeRuntimeNew()
+  local SUPPORTED = { webp = true, avif = true, codec2 = true,
+    audioDecode = true, playback = true, captureApi = true }
+  local runtime = { state = "idle", info = { version = "fake-mp075" },
+    error = nil }
+  function runtime.supports(_, name) return SUPPORTED[name] == true end
+  function runtime.start()
+    runtime.state = "started"
+    return true, runtime.info
+  end
+  function runtime.stopAll()
+    runtime.state = "stopped"
+    return true
+  end
+  local function flag(args, name)
+    for i = 1, #args - 1 do
+      if args[i] == name then return args[i + 1] end
+    end
+    return nil
+  end
+  -- Kontrakt: run(args, options, callback) -> handle {cancel=fn};
+  -- sukces callback({data={...}}, nil), porazka (nil, err). Odpowiedz
+  -- SYNCHRONICZNA dozwolona (ios_io/vos_io maja guardy).
+  function runtime.run(_, args, _options, callback)
+    local ok, err = pcall(function()
+      local op = tostring(args[1] or "") .. "." .. tostring(args[2] or "")
+      if op == "image.decode" then
+        local input = readAll(flag(args, "--input"))
+        assert(#input >= 8, "FAKEIMG: plik krotszy niz naglowek")
+        local w, h = fakeImgDims({ string.byte(input, 1, 8) })
+        local out = flag(args, "--output")
+        writeAll(out, input)
+        callback({ data = { output = out, width = w, height = h } }, nil)
+      elseif op == "image.encode" then
+        local input = readAll(flag(args, "--input"))
+        local w, h = fakeImgDims({ string.byte(input, 1, 8) })
+        local maxDim = tonumber(flag(args, "--max-dim")) or 1024
+        local quality = tonumber(flag(args, "--quality")) or 30
+        local gray = flag(args, "--gray") == "true"
+        local scale = math.min(1, maxDim / math.max(w, h))
+        local sw = math.max(1, math.floor(w * scale + 0.5))
+        local sh = math.max(1, math.floor(h * scale + 0.5))
+        -- formuła rozmiaru WSPÓLNA z atrapa node (S = maxDim + q*11
+        -- + gray*5 + 100): identyczne bajty => identyczne decyzje rungow
+        local size = maxDim + quality * 11 + (gray and 5 or 0) + 100
+        local t = fakeImgBytes(sw, sh, size)
+        local parts = {}
+        for i = 1, #t do parts[i] = string.char(t[i]) end
+        local out = flag(args, "--output")
+        writeAll(out, table.concat(parts))
+        callback({ data = { output = out, width = sw, height = sh } }, nil)
+      elseif op == "audio.encode" then
+        local spec = C2_FRAME[flag(args, "--codec")]
+        if not spec then error("nieznany kodek " .. tostring(flag(args, "--codec"))) end
+        -- rozmiar 1:1 z codec2Bytes obu produktow: ceil(ms/frame)*bpf
+        local size = math.ceil(wavMs(flag(args, "--input")) / spec[1]) * spec[2]
+        local parts = {}
+        for i = 1, size do parts[i] = string.char((i * 37) % 256) end
+        local out = flag(args, "--output")
+        writeAll(out, table.concat(parts))
+        callback({ data = { output = out } }, nil)
+      elseif op == "audio.decode" then
+        local out = flag(args, "--output")
+        fakeWav(out, 24000, 9000, 8000)
+        callback({ data = { output = out } }, nil)
+      elseif op == "audio.play" or op == "audio.stop" then
+        callback({ data = { ok = true } }, nil)
+      else
+        error("nieobslugiwana operacja " .. op)
+      end
+    end)
+    if not ok then
+      callback(nil, { code = "FAKE_RUNTIME", message = tostring(err) })
+    end
+    return { cancel = function() return true end }
+  end
+  return runtime
+end
+package.preload["arkszept.audio.runtime"] = function()
+  return { new = function() return fakeRuntimeNew() end }
+end
+
 local MODULES = { "version", "base32", "utf8", "caps", "emoji",
-  "gmcp_objects", "ios", "storage", "timers", "wire", "vos", "webm",
+  "gmcp_objects", "ios", "ios_io", "ios_preview", "ios_receiver",
+  "storage", "timers", "wire", "vos", "webm",
   "transport", "wav", "vos_io", "vos_controller", "vos_receiver", "logic",
   "ui", "host", "updater", "wiring" }
 for _, name in ipairs(MODULES) do package.loaded["arkszept." .. name] = nil end
@@ -216,6 +372,15 @@ do
     end
     return stubSaveTtl(contactName, sec)
   end
+  -- MP-07/5: cooldowny IoS/VoS (F-7/V6) w normie leca przez storage
+  -- (LS) pod kluczami globalnymi; port przez savePrefs Mudleta. Stub
+  -- nie modeluje prefs, wiec driver dopisuje powierzchnie 1:1: zapis
+  -- nagrywany w transkrypcie jak STORE normy (klucz + miara), wynik
+  -- zawsze true (norma: storageSetAsync zwraca sukces zapisu).
+  _G.savePrefs = function(key, value)
+    record("STORE set " .. tostring(key) .. " " .. tostring(#tostring(value)))
+    return true
+  end
 end
 
 -- --- pomocniki wyjscia ---
@@ -258,6 +423,22 @@ local function historyJson(c)
     if e.revealed then f[#f + 1] = "\"revealed\":true" end
     if e.plain then f[#f + 1] = "\"plain\":true" end
     if e.status ~= nil then f[#f + 1] = "\"status\":" .. jsonStr(e.status) end
+    -- MP-07/5: wpisy IoS/VoS — deskryptor bez bajtow (obrazy portu trzyma
+    -- plik pod path; norma trzyma bytes) i bez path/previewPath (sciezki
+    -- plikowe z natury produktu; mapowanie 1:1 jak po stronie node)
+    if e.image ~= nil then
+      local im = e.image
+      f[#f + 1] = "\"image\":{\"format\":" .. tostring(im.format)
+        .. ",\"width\":" .. tostring(im.width)
+        .. ",\"height\":" .. tostring(im.height)
+        .. ",\"caption\":" .. jsonStr(im.caption or "") .. "}"
+    end
+    if e.voice ~= nil then
+      local vo = e.voice
+      f[#f + 1] = "\"voice\":{\"codecId\":" .. tostring(vo.codecId)
+        .. ",\"durationMs\":" .. tostring(vo.durationMs)
+        .. ",\"caption\":" .. jsonStr(vo.caption or "") .. "}"
+    end
     if e.reactions and #e.reactions > 0 then
       f[#f + 1] = "\"reactions\":" .. reactionsJson(e.reactions)
     end
@@ -439,6 +620,75 @@ local function op(sub, args)
     local c = n and wiring.find(n) or nil
     if not c then error("history: brak kontaktu " .. tostring(n)) end
     send("HISTORY " .. historyJson(c))
+    return
+  end
+  if sub == "image" then
+    -- MP-07/5: wysylka IoS — wejscie FAKEIMG 1280x960 do rungu 0 AVIF
+    -- (peer ma bit2 w obu ukladach), podpis, wysylka ze spokojnego GOTOWY
+    local n, cap = args:match("^(%S+) (.+)$")
+    if not n then error("image: oczekiwano <nazwa> <podpis>") end
+    local c = wiring.find(n)
+    if not c then error("image: brak kontaktu " .. n) end
+    local dir = stub.state().config.home .. "/arkszept"
+    os.execute('mkdir -p "' .. dir .. '"')
+    local path = dir .. "/gold-input.img"
+    local t = fakeImgBytes(1280, 960, 64)
+    local parts = {}
+    for i = 1, #t do parts[i] = string.char(t[i]) end
+    writeAll(path, table.concat(parts))
+    local controller = wiring.iosPreview
+    if not controller then error("image: brak kontrolera ios") end
+    local started, startErr = controller:startFile(c, path, nil)
+    if not started then
+      error("image: startFile: "
+        .. tostring(startErr and startErr.message or startErr))
+    end
+    if controller.status ~= "ready" then
+      error("image: status " .. tostring(controller.status)
+        .. " (oczekiwano ready)")
+    end
+    local captioned, capErr = controller:setCaption(cap, nil)
+    if not captioned then
+      error("image: setCaption: "
+        .. tostring(capErr and capErr.message or capErr))
+    end
+    local sent = controller:send()
+    if not sent or sent.ok ~= true then
+      error("image: send: " .. tostring(sent and sent.reason or "brak wyniku"))
+    end
+    controller:finishSend()
+    return
+  end
+  if sub == "voice" then
+    -- MP-07/5: wysylka VoS — PCM 24000 probek @8000 fill 9000 (przetrwa
+    -- trimSilence) = 3000 ms; podglad jak po finishRecording; kodek 0
+    -- (drabinka bez diety — atrapie brak opus/diet)
+    local n, cap = args:match("^(%S+) (.+)$")
+    if not n then error("voice: oczekiwano <nazwa> <podpis>") end
+    local c = wiring.find(n)
+    if not c then error("voice: brak kontaktu " .. n) end
+    local dir = stub.state().config.home .. "/arkszept"
+    os.execute('mkdir -p "' .. dir .. '"')
+    local pcmPath = dir .. "/gold-voice.wav"
+    fakeWav(pcmPath, 24000, 9000, 8000)
+    local controller = wiring.vosController
+    if not controller then error("voice: brak kontrolera vos") end
+    controller.preview = {
+      pcmPath = pcmPath, durationMs = 3000, sampleRate = 8000,
+      caption = "", sourceName = nil, cut = false, cutToMs = 8720,
+    }
+    local captioned, capErr = controller:setCaption(cap)
+    if not captioned then
+      error("voice: setCaption: "
+        .. tostring(capErr and capErr.message or capErr))
+    end
+    local doneResult = nil
+    logic.sendVosPreview(c, controller, { c.name },
+      function(r) doneResult = r end)
+    if not doneResult or doneResult.ok ~= true then
+      error("voice: sendVosPreview: "
+        .. tostring(doneResult and doneResult.reason or "brak wyniku"))
+    end
     return
   end
   error("nieznana operacja: " .. tostring(sub))
