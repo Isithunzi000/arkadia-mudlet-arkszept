@@ -610,6 +610,12 @@ local function renderHistory(c)
       meta = meta .. '<span class="arkszept-msg-countdown">zniknie za '
         .. formatCountdown(h.expiresAt - nowMs) .. "</span> "
     end
+    -- W25-F6b 1:1 (dg L3402-3408): znacznik (jawnie) przy wpisach
+    -- jawnych — out i in; nigdy sam kolor. Werbatim z rp.
+    if h.plain then
+      meta = meta .. '<span class="arkszept-msg-plain"'
+        .. ' title="Wiadomość bez szyfrowania">(jawnie)</span> '
+    end
     -- F10: akcja tylko na wlasnym szyfrowanym dymku (ma licznik ramki)
     if h.dir == "out" and not h.plain and h.counter then
       meta = meta .. '<button class="arkszept-msg-del" title="Usuń wiadomość"'

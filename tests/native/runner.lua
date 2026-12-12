@@ -1011,6 +1011,60 @@ local function execute(id, command)
         assert(found <= 1, "multipart rozpadl sie na " .. found .. " wpisy")
         return found == 1
       end, 60)
+    elseif action == "phase_encrypt_off" then
+      -- F1-2 (wiersze 09-10 macierzy Dargotha): checkbox OFF =
+      -- wiadomosci wychodza jawnie; tarcza przechodzi w lock-slashed.
+      require("arkszept.ui").onEncryptCheckChange(contact(), false)
+      assert(contact().encryptOut == false, "encryptOut nie spadl po OFF")
+      finish(id, true, "encrypt-off")
+    elseif action == "phase_encrypt_on" then
+      require("arkszept.ui").onEncryptCheckChange(contact(), true)
+      assert(contact().encryptOut == true, "encryptOut nie wstal po ON")
+      finish(id, true, "encrypt-on")
+    elseif action == "check_shield" then
+      -- Tarcza stanu 1:1 z norma (dg test 09/10 czyta tooltip werbatim).
+      local icon, tooltip = argument:match("^(.-)|(.*)$")
+      assert(icon and tooltip, "check_shield wymaga: ikona|tooltip")
+      local i2, t2 = require("arkszept.ui").renderShield(contact())
+      assert(i2 == icon, "tarcza ikona: oczekiwano=" .. icon
+        .. " otrzymano=" .. tostring(i2))
+      assert(t2 == tooltip, "tarcza tooltip: oczekiwano=[" .. tooltip
+        .. "] otrzymano=[" .. tostring(t2) .. "]")
+      finish(id, true, icon)
+    elseif action == "phase_plain_send" then
+      -- Jawny szept przez gre: wynik .plain, wpis wychodzacy plain
+      -- (render dopisuje znacznik "(jawnie)" — model test_plain_marker).
+      local result = L.sendText(contact(), argument)
+      assert(result and result.ok, result and result.reason or "brak wyniku")
+      assert(result.plain == true, "wysylka nie poszla jawnie")
+      waitFor(id, function()
+        local e = findEntry(contact(), argument, "out")
+        return e ~= nil and e.plain == true
+      end)
+    elseif action == "expect_mirror" then
+      -- Odbiorca z WYLACZONYM szyfrowaniem lustruje jawna linie
+      -- do popupu (wpis in z plain=true), linia zostaje w grze.
+      waitFor(id, function()
+        local e = findEntry(contact(), argument, "in")
+        return e ~= nil and e.plain == true
+      end)
+    elseif action == "expect_no_mirror" then
+      -- Asymetria (dg test 10): odbiorca Z wlaczonym szyfrowaniem
+      -- nie dostaje lustra jawnej wiadomosci. Negatywna asercja
+      -- z deadline'em 10 s (dostarczenie idzie w tym samym cyklu
+      -- serwera co echo nadawcy, wiec 10 s to szeroki margines).
+      local deadline = os.time() + 10
+      local function poll()
+        if completed[id] then return end
+        protected(id, function()
+          local e = findEntry(contact(), argument, "in")
+          if e then error("lustro jawnej wiadomosci mimo wlaczonego"
+            .. " szyfrowania: " .. argument) end
+          if os.time() >= deadline then finish(id, true, "no-mirror") return end
+          tempTimer(0.2, poll)
+        end)
+      end
+      poll()
     elseif action == "phase_image" then
       sendImage(id, argument)
     elseif action == "expect_image" then

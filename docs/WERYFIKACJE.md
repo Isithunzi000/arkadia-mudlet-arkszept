@@ -10229,3 +10229,73 @@ Natywny przebieg `--ui-batch-multipart` (AppImage 5.1.1 pod xvfb):
 — zielono za pierwszym przebiegiem. Ramka ponad 3736 B poszła żywym
 szyfrowanym kanałem między dwoma prawdziwymi klientami i po stronie
 odbiorcy jest dokładnie jednym wpisem z pełną treścią.
+
+
+### §203 — F1/2: znacznik (jawnie) przy wpisach 1:1 + partia natywna szeptów jawnych (2026-12-13)
+
+Norma: wiersze 09-10 macierzy klienta Dargotha (dg arkszept.spec.ts) —
+checkbox OFF: jawne szepty, lustro w popupie odbiorcy, tarcza stanu 4
+(lock-slashed), asymetria ON/OFF obu stron. Pod spodem norma renderu:
+www arkszept_panel.js W25-F6b (dg L3402-3408) — meta wpisu out/in z
+flagą plain dostaje znacznik "(jawnie)"; nigdy sam kolor.
+
+AUDYT WYKAZAŁ DEFEKT (nie tylko lukę dowodową): port renderował
+"(jawnie)" wyłącznie w rozwinięciu nog multicastu (buildMcStatus), a w
+ścieżce 1:1 (ui.renderHistory + host.paintHistoryEntry) znacznika brakło
+— dg test 09 asercuje "(jawnie)" w historii nadawcy.
+
+RED (model, lokalnie): nowy tests/lua/test_plain_marker.lua pada na
+starym kodzie w punkcie "wpis jawny out ma znacznik (jawnie)"
+(ui.renderHistory bez znacznika). RED (natywna część, dowód z API):
+baza a051f131 ma 0 wystąpień phase_encrypt_off/on, check_shield,
+phase_plain_send, expect_mirror, expect_no_mirror oraz ui-batch-plain
+w runner.lua i run_native.py — pobranie obu plików z API potwierdziło
+punkt po punkcie.
+
+Zmiany (jeden commit):
+1. `src/arkszept/ui.lua` — renderHistory: span "(jawnie)"
+   (title "Wiadomość bez szyfrowania") w meta wpisu z h.plain, werbatim
+   z rp; działa dla out i in (lustro jawnej linii też oznaczone).
+2. `src/arkszept/host.lua` — paintHistoryEntry: "(jawnie)" po etykiecie
+   [kanał] w konsoli natywnej, ten sam warunek h.plain.
+3. `tests/lua/test_plain_marker.lua` — 2 scenariusze: powierzchnia HTML
+   (renderHistory) i konsola natywna (repaint + zrzut ech konsoli
+   historii); asercje obecności przy obu wpisach jawnych i nieobecności
+   przy wpisie szyfrowanym.
+4. `tests/test_lua_coverage_mp01.py` — remap kotwic host.lua +5
+   (14 kotwic expected + 5 wywołań outcomes_at), każdą zweryfikowano
+   instrumentacją scripts/lua_coverage.py, nie arytmetyką.
+5. `docs/PRODUKCJA-MP.json` — odświeżenie sha256/bytes host.lua i
+   ui.lua (manifest weryfikuje zgodność src).
+6. `tests/native/runner.lua` — komendy partii: phase_encrypt_off/on
+   (produkcyjne ui.onEncryptCheckChange), check_shield (renderShield
+   werbatim: ikona|tooltip), phase_plain_send (wynik .plain + wpis
+   out plain), expect_mirror (wpis in plain), expect_no_mirror
+   (negatywna asercja, deadline 10 s).
+7. `tests/native/run_native.py` — tryb --ui-batch-plain (okablowanie
+   CLI w czterech miejscach, metoda przed run_ui_conversation — wymóg
+   kontraktu test_native_e2e.py). Scenariusz 1:1 z dg test 09 i 10.
+
+Bramki po zmianach: higiena OK (554 pliki), lua 92/92, node 106/106,
+python 90 OK (1 istniejące pominięcie), build+XML OK, pakiet
+deterministyczny.
+
+Natywny przebieg --ui-batch-plain (AppImage 5.1.1 pod xvfb, 2
+procesy, syntetyczny serwer Telnet/GMCP): {"ok": true, "states":
+["paired-by-logic", "shield-off-both", "plain-mirrored-when-off",
+"no-mirror-when-recipient-encrypts",
+"encrypted-decrypted-despite-sender-off",
+"shield-restored-unverified"]} — zielono. Tarcza werbatim:
+lock-slashed "Szyfrowanie wyłączone — wiadomości wychodzą jawnie"
+(OFF u obu) oraz powrót shield-exclaim "Sparowano — zweryfikuj kod
+bezpieczeństwa" po włączeniu z powrotem. Jawna linia odebrana przy
+OFF lustrowana do popupu (wpis in plain); przy odbiorcy z szyfrowaniem
+lustra brak; szyfrogram od nadawcy z powrotem ON deszyfrowany normalnie
+przez odbiorcę z OFF.
+
+Lekcja przebiegu: pierwszy przebieg partią wykazał defekt dyscypliny
+testu, nie produktu — komenda expect_text przyjmuje samą treść (kierunek
+"in" na sztywno), a partia podała "in <treść>"; wpis istniał w historii
+(diagnoza zrzutem stanu runnera), asercja szukała tekstu z przedrostkiem.
+Poprawka w partii, bez zmian produktu. Wnioskowa reguła: przed użyciem
+komendy runnera czytać jej dispatch, nie przenosić kontraktu z expect_ui_text.

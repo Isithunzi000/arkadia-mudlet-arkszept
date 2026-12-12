@@ -821,6 +821,11 @@ local function paintHistoryEntry(c, i, h, cons)
 
   decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad
     .. "[" .. chan .. "] ")
+  -- W25-F6b 1:1 (dg L3402-3408): znacznik (jawnie) przy wpisach
+  -- jawnych — out i in; werbatim z rp, jak w ui.renderHistory.
+  if h.plain then
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">(jawnie) ")
+  end
   if h.image then
     -- IoS: podglad na zadanie (UI-D10; miniatura labela ponizej historii)
     local lbl = lg and lg.imageLabelText

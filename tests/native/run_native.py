@@ -546,6 +546,55 @@ class NativeRun:
         self.close()
         print(json.dumps(result, ensure_ascii=False))
 
+    def run_ui_batch_plain(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        # F1-2: wiersze 09-10 macierzy klienta Dargotha — szepty jawne,
+        # lustro w popupie, tarcza stanu 4 (lock-slashed), asymetria
+        # ON/OFF. Dwa prawdziwe procesy Mudlet 5.1.1, syntetyczny
+        # serwer Telnet/GMCP.
+        SHIELD_OFF = "lock-slashed|Szyfrowanie wyłączone — wiadomości wychodzą jawnie"
+        SHIELD_UNVERIFIED = (
+            "shield-exclaim|Sparowano — zweryfikuj kod bezpieczeństwa")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        self.both("phase_fallback")
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        self.both("phase_pair_prepare")
+        self.both("phase_pair")
+        # Test 09: checkbox OFF u obu — jawne szepty + lustro + tarcza 4.
+        self.both("phase_encrypt_off")
+        self.both("check_shield " + SHIELD_OFF)
+        self.command("Alice", "phase_plain_send jawny szept bez tunelu", 60)
+        self.command("Bob", "expect_mirror jawny szept bez tunelu", 60)
+        # Test 10: asymetria — B szyfruje z powrotem (tarcza 4 -> 2).
+        self.command("Bob", "phase_encrypt_on", 30)
+        self.command("Bob", "check_shield " + SHIELD_UNVERIFIED, 30)
+        self.command("Alice", "phase_plain_send jawny do szyfrujacego", 60)
+        self.command("Bob", "expect_no_mirror jawny do szyfrujacego", 60)
+        self.command("Bob", "phase_text szyfrowany do jawnego", 60)
+        self.command("Alice", "expect_text szyfrowany do jawnego", 90)
+        self.command("Alice", "phase_encrypt_on", 30)
+        self.command("Alice", "check_shield " + SHIELD_UNVERIFIED, 30)
+        result = {
+            "ok": True, "mudlet": self.mudlet_version,
+            "profiles": list(self.profiles), "package": self.package_name,
+            "states": ["paired-by-logic", "shield-off-both",
+                       "plain-mirrored-when-off",
+                       "no-mirror-when-recipient-encrypts",
+                       "encrypted-decrypted-despite-sender-off",
+                       "shield-restored-unverified"],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-plain-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
+        print(json.dumps(result, ensure_ascii=False))
+
     def run_ui_conversation(self) -> None:
         if not os.environ.get("DISPLAY"):
             raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
@@ -1487,6 +1536,7 @@ def main() -> int:
     parser.add_argument("--ui-batch-canonical", action="store_true")
     parser.add_argument("--ui-batch-close", action="store_true")
     parser.add_argument("--ui-batch-multipart", action="store_true")
+    parser.add_argument("--ui-batch-plain", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
@@ -1497,7 +1547,8 @@ def main() -> int:
             args.ui_batch_emoji, args.ui_batch_outside,
             args.ui_batch_zoom, args.ui_batch_guard,
             args.ui_batch_visual, args.ui_batch_canonical,
-            args.ui_batch_close, args.ui_batch_multipart)) > 1:
+            args.ui_batch_close, args.ui_batch_multipart,
+            args.ui_batch_plain)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
@@ -1506,7 +1557,8 @@ def main() -> int:
         or args.ui_batch_emoji or args.ui_batch_outside
         or args.ui_batch_zoom or args.ui_batch_guard
         or args.ui_batch_visual or args.ui_batch_canonical
-        or args.ui_batch_close or args.ui_batch_multipart)
+        or args.ui_batch_close or args.ui_batch_multipart
+        or args.ui_batch_plain)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -1544,6 +1596,8 @@ def main() -> int:
             runner.run_ui_batch_close()
         elif args.ui_batch_multipart:
             runner.run_ui_batch_multipart()
+        elif args.ui_batch_plain:
+            runner.run_ui_batch_plain()
         else:
             runner.run()
         return 0
