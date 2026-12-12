@@ -810,6 +810,51 @@ class NativeRun:
         self.close()
         print(json.dumps(result, ensure_ascii=False))
 
+    def run_ui_batch_recstart(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        panels = {role: self.open_ui_panel(role) for role in self.roles}
+        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
+        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+        alice, bob = panels["Alice"], panels["Bob"]
+        self.activate_window(alice)
+        self.click(alice, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.send_ui_pair_offer(alice)
+        bob_geometry = self.window_geometry(bob)
+        self.activate_window(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
+        self.command("Alice", "expect_ui_paired", 30)
+        self.command("Bob", "expect_ui_paired", 30)
+        # MP-PARITY-098/099: pomyslny start nagrywania zamyka
+        # ttl/settings/sas/help; klik i bind jedna sciezka UI.
+        # Asercje przez produkcyjne API (ui.viewState) w zywym procesie.
+        self.command("Alice", "check_recording_start_views", 60)
+        result = {
+            "ok": True, "mudlet": self.mudlet_version,
+            "profiles": list(self.profiles), "package": self.package_name,
+            "requirements": ["MP-PARITY-098", "MP-PARITY-099"],
+            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
+            "states": [
+                "paired-by-controls", "recording-start-closes-ttl",
+                "recording-start-closes-settings",
+                "recording-start-closes-sas", "recording-start-closes-help",
+                "click-and-bind-same-ui-path",
+            ],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-recstart-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
+        print(json.dumps(result, ensure_ascii=False))
+
     def record_states(self, role: str) -> list[dict]:
         directory = (self.home / ".config" / "mudlet" / "profiles"
                      / f"F9A-{role}" / "arkszept" / "vos")
@@ -1067,18 +1112,19 @@ def main() -> int:
     parser.add_argument("--ui-conversation", action="store_true")
     parser.add_argument("--ui-ptt", action="store_true")
     parser.add_argument("--ui-batch-cd", action="store_true")
+    parser.add_argument("--ui-batch-recstart", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
     if args.record_fault and not args.ui_ptt:
         parser.error("--record-fault wymaga --ui-ptt")
     if sum((args.ui_smoke, args.ui_conversation, args.ui_ptt,
-            args.ui_batch_cd)) > 1:
+            args.ui_batch_cd, args.ui_batch_recstart)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
     native_ui = (args.ui_smoke or args.ui_conversation or args.ui_ptt
-        or args.ui_batch_cd)
+        or args.ui_batch_cd or args.ui_batch_recstart)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -1098,6 +1144,8 @@ def main() -> int:
             runner.run_ui_ptt()
         elif args.ui_batch_cd:
             runner.run_ui_batch_cd()
+        elif args.ui_batch_recstart:
+            runner.run_ui_batch_recstart()
         else:
             runner.run()
         return 0

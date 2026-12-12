@@ -9733,3 +9733,61 @@ binarium (--version, regex 5.1.x) wpisywana do JSON-a wyniku; scenariusz
 --ui-batch-cd dowodzi: wektory formatu 6/6, wizualny wskaznik w ukladzie
 z linia bazowa, bramka sendImage (odrzut z komunikatem o odliczaniu),
 tykanie co sekunde (expect_ios_cd_tick).
+
+### §194 — MP-08/2: partia MP-PARITY-098..099, start nagrywania zamyka widoki (2026-12-12)
+
+Norma: docs/PARITY-v1.json#/audioLifecycle/recordingStart —
+`clickAndBindUseSameUiPath = true` oraz `closeViews = [ttl, settings,
+sas, help]`. Rozstrzygniecie wzgledem §171: tam mierzono bramke otwarcia
+(MP-HOST-009 — proba otwarcia ustawien/TTL podczas nagrywania zwraca
+false bez skutkow ubocznych i bez przerywania nagrywania); niniejsza
+partia mierzy skutek POMYSLNEGO STARTU nagrywania. Oba wymagania
+wspolistnieja bez konfliktu: otwarty widok przed startem jest domykany
+przez start, odmowa otwarcia w trakcie nagrywania niczego nie zamyka,
+a odmowa samego startu (brak kontaktu / kontrolera) zostawia widoki
+nietkniete. Scenariusz `t_race_view_stays_open` w
+tests/lua/test_recording_lock.lua skorygowany do obecnej interpretacji
+(poprzednie brzmienie twierdzilo, ze otwarty widok przezywa start —
+to bylo bledne wzgledem recordingStart.closeViews).
+
+RED (lokalnie, przed implementacja, log `red-mp08-batch2-lua.log`):
+`tests/lua/test_recording_start_views.lua` — po otwarciu widokow start
+nagrywania z klikiem zostawial TTL otwarte (`true ~= false`). Dopiero
+potem implementacja.
+
+Zmiany:
+1. `src/arkszept/ui.lua` — w `startVosRecording` po pomyslnym starcie
+   (`vosRecording = true`) zamkniecie czterech widokow: `closeTtlView`,
+   `closeSettingsView`, `M.closeSasView`, `M.closeHelp`. Jedno miejsce
+   dla kliki i bindu, bo oba wejscia przechodza przez te funkcje
+   (MP-PARITY-098); odmowa wyzej (vosEntryError) zostawia widoki
+   nietkniete (negative w tescie).
+2. `tests/lua/test_recording_start_views.lua` — nowy plik, cztery
+   scenariusze: ta sama sciezka klika i bindu (identyczne closeViews,
+   startRecording dokladnie raz na wejscie, roznice wylacznie w polach
+   trybu PTT), positive (zestaw TTL+SAS+pomoc naraz oraz settings
+   osobno, bo openTtlView zamyka settings na wejsciu), negative
+   (odmowa startu z widokami otwartymi oraz odmowa z otwartymi
+   ustawieniami — brak skutkow ubocznych), race (start domyka, bramka
+   otwarcia w trakcie nadal odmawia, po zakonczeniu dostepnosc wraca).
+3. `tests/lua/test_recording_lock.lua` — scenariusz race skorygowany do
+   recordingStart.closeViews (start domyka otwarty widok TTL; odmowa
+   otwarcia ustawien w trakcie nadal bez skutkow).
+4. `tests/native/runner.lua` — komenda `check_recording_start_views`:
+   na zywym procesie otwiera cztery widoki przez produkcyjne API
+   panelu, startuje nagrywanie klikiem i bindem (kontroler Vos
+   podmieniony przez produkcyjne `ui.setVosController` — to samo API
+   co wiring przy starcie; mikrofon poza zakresem wymagania, stan
+   przywracany po przebiegu), asertuje `ui.viewState()` po obu
+   wejsciach.
+5. `tests/native/run_native.py` — tryb `--ui-batch-recstart`: pelny
+   wstep scenariuszowy (serwer Telnet/GMCP, dwa profile, panel z
+   parowaniem przez realne klikniecia), komenda runnera, JSON wyniku
+   z sonda wersji binarium.
+
+Bramki po zmianach: lua 85/85 (test_recording_lock korygowany w tym
+samo przebiegu), python 90 OK, node 106/106, higiena/build/XML OK.
+Manifest PRODUKCJA-MP.json: ui.lua 126703 -> 127145 B (sha256
+zaktualizowane w miejscu). Natywny przebieg `--ui-batch-recstart`
+lokalnie: `{"ok": true, "mudlet": "5.1.1", ...}` — closeViews po kliki
+i po bindu w prawdziwym Mudlecie 5.1.1.

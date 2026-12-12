@@ -2495,6 +2495,15 @@ local function startVosRecording(options)
     return nil, err
   end
   vosRecording = true
+  -- MP-PARITY-099 (PARITY-v1 recordingStart.closeViews): pomyslny
+  -- start zamyka widoki ttl, settings, sas i help — 1:1 z voiceRecordStart
+  -- w panelu www (pin 22035f5d). Jedno miejsce dla kliki i bindu, bo oba
+  -- przechodza przez te funkcje (MP-PARITY-098). Odmowa wyzej (entryErr)
+  -- zostawia widoki nietkniete — negative w test_recording_start_views.
+  closeTtlView()
+  closeSettingsView()
+  M.closeSasView()
+  M.closeHelp()
   notify("vos")
   return true
 end

@@ -2053,11 +2053,12 @@
     "race",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
+    "tests/lua/test_recording_start_views.lua",
     "tests/lua/test_recording_lock.lua",
-    "wer §171",
-    "oczekuje: model zweryfikowany; natywne blokady ustawien w partii runnera"
+    "wer §194",
+    "natywne: §194 (natywny przebieg --ui-batch-recstart: closeViews klik+bind)"
    ],
    "physical": false
   },
@@ -2077,11 +2078,12 @@
     "race",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
+    "tests/lua/test_recording_start_views.lua",
     "tests/lua/test_recording_lock.lua",
-    "wer §171",
-    "oczekuje: model zweryfikowany; natywne blokady ustawien w partii runnera"
+    "wer §194",
+    "natywne: §194 (natywny przebieg --ui-batch-recstart: closeViews klik+bind)"
    ],
    "physical": false
   },

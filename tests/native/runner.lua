@@ -461,6 +461,50 @@ local function execute(id, command)
             v[1], tostring(got), v[2]))
       end
       finish(id, true, "6 wektorow IoS")
+    elseif action == "check_recording_start_views" then
+      -- MP-PARITY-098/099 na zywym procesie: pomyslny start nagrywania
+      -- zamyka widoki ttl/settings/sas/help (PARITY-v1
+      -- audioLifecycle/recordingStart/closeViews), a klik i bind
+      -- przechodza przez ta sama funkcje startVosRecording. Mikrofon
+      -- poza zakresem wymagania — kontroler Vos podmieniony przez
+      -- produkcyjne ui.setVosController (to samo API, ktorego uzywa
+      -- wiring przy starcie); stan przywracany po przebiegu.
+      local ui = require("arkszept.ui")
+      local c = contact()
+      if not ui.activeContact then ui.activeContact = c end
+      local realController = wiring().vosController
+      local fake = {}
+      function fake:startRecording(opts) self.opts = opts return { fake = true } end
+      function fake:finishRecording(_, cb) if cb then cb(nil, nil) end return true end
+      function fake:cancel() return true end
+      local function openViews()
+        ui.openSettingsView()
+        ui.openHelp()
+        ui.openSasView()
+        assert(ui.openTtlView() == true, "otwarcie TTL w procesie natywnym")
+      end
+      local function assertClosed(where)
+        local vs = ui.viewState()
+        assert(vs.settingsOpen == false, where .. ": settings nadal otwarte")
+        assert(vs.ttlMenuOpen == false, where .. ": TTL nadal otwarte")
+        assert(vs.sasViewOpen == false, where .. ": SAS nadal otwarte")
+        assert(vs.helpOpen == false, where .. ": pomoc nadal otwarta")
+      end
+      protected(id, function()
+        ui.setVosController(fake)
+        openViews()
+        assert(ui.vosToggleRecording() == true, "start nagrywania z klikiem")
+        assert(ui.viewState().vosRecording == true, "flaga nagrywania wstaje")
+        assertClosed("klik")
+        assert(ui.vosToggleRecording() == true, "zatrzymanie nagrywania")
+        openViews()
+        assert(ui.vosPttDown("F9") == true, "start nagrywania z bindu")
+        assertClosed("bind")
+        assert(fake.opts and fake.opts.ptt == true, "bind oznacza tryb PTT")
+        ui.vosPttUp("F9")
+        ui.setVosController(realController)
+        finish(id, true, "closeViews klik+bind")
+      end)
     elseif action == "check_ios_gate" then
       -- Bramka I2 przez produkcyjna logike sendImage (bez helpera:
       -- iosProcessFile z nieistniejaca sciezka blokuje synchronie na

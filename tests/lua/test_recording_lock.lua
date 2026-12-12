@@ -231,16 +231,23 @@ end
 
 -- ============ race: otwarty widok NIE jest zamykany przez start nagrywania
 local function t_race_view_stays_open()
+  -- MP-08/2: korekta interpretacji — PARITY-v1 recordingStart.closeViews
+  -- zamyka ttl/settings/sas/help PO POMYSLNYM STARCIE nagrywania (wer
+  -- §194, test_recording_start_views). Ponizszy scenariusz mierzy obecnie
+  -- oba kierunki: start domyka otwarty widok, a bramka otwarcia w trakcie
+  -- nagrywania nadal odmawia bez skutkow ubocznych.
   useContact()
   eq(ui.openTtlView(), true, "podwidok TTL otwarty przed nagrywaniem")
   armRecording()
-  eq(ui.viewState().ttlMenuOpen, true,
-    "norma nie domyka otwartego widoku gdy nagrywanie sie zaczyna")
+  eq(ui.viewState().ttlMenuOpen, false,
+    "start nagrywania domyka otwarty widok TTL (recordingStart.closeViews)")
   eq(ui.openSettingsView(), false,
     "druga droga (ustawienia) nadal odmowiona w trakcie")
+  eq(ui.viewState().settingsOpen, false,
+    "odmowa otwarcia w trakcie nagrywania niczego nie zamyka")
   stopRecording()
-  eq(ui.viewState().ttlMenuOpen, true,
-    "koniec nagrywania tez nie domyka widoku")
+  eq(ui.openTtlView(), true,
+    "koniec nagrywania przywraca dostepnosc widoku")
   ui.closeTtlView()
   ui.activeContact = nil
 end
