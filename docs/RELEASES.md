@@ -5,6 +5,26 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.4.0
+
+Data wydania: 2026-12-12.
+
+- Wiadomości głosowe: nagrywanie przyciskiem lub skrótem, podgląd przed
+  wysłaniem, przerywanie oczekującego startu bez zbędnych komunikatów,
+  zamknięcie okna rozmowy domyka aktywne nagranie do podglądu.
+- Obrazki: podgląd przed wysłaniem, powiększenie z pełną obsługą
+  klawiatury, licznik czasu do następnej wysyłki, przerywanie
+  przetwarzania.
+- Dostępność: czytnik ekranu odczytuje powiększenie obrazu oraz
+  ostrzeżenie o niezapisanych zmianach; kanoniczne komunikaty
+  interfejsu wspólne z pozostałymi klientami.
+- Zgodność wizualna: awatary kontaktów i kolory podświetlenia
+  zgodne z pozostałymi klientami.
+- Zamknięcie okna, klik w tło oraz klawisz Escape domykają wszystkie
+  otwarte warstwy bez utraty treści formularzy.
+- Kompletna macierz wymagań domknięta dowodami na prawdziwym kliencie
+  Mudlet 5.1.1, w tym pełna ścieżka głosowa i obrazkowa obu profili.
+
 ## v1.3.1
 
 Data wydania: 2026-11-20.

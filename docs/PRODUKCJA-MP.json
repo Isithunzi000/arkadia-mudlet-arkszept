@@ -1635,7 +1635,7 @@
       "path": "src/arkszept/version.lua",
       "platform": "mudlet",
       "role": "runtime",
-      "sha256": "0438226f5ef8883613fdd3be4fd7a75c333c5ad01789196a098723dac56a17e4"
+      "sha256": "bf9788c40258653d29b2cf64635c6481f9d452832f272e93d2834db866e8be43"
     },
     {
       "bytes": 6586,
