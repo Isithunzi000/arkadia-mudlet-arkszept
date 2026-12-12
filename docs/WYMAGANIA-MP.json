@@ -2520,11 +2520,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne warstwy tranzytne w partii runnera"
+    "tests/lua/test_outside_click.lua",
+    "wer §196",
+    "natywne: §196 (natywny przebieg --ui-batch-outside: tranzyty, zoom, guard, confirmDelete, widoki)"
    ],
    "physical": false
   },
@@ -2538,11 +2538,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne warstwy tranzytne w partii runnera"
+    "tests/lua/test_outside_click.lua",
+    "wer §196",
+    "natywne: §196 (natywny przebieg --ui-batch-outside: tranzyty, zoom, guard, confirmDelete, widoki)"
    ],
    "physical": false
   },
@@ -2556,11 +2556,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne warstwy tranzytne w partii runnera"
+    "tests/lua/test_outside_click.lua",
+    "wer §196",
+    "natywne: §196 (natywny przebieg --ui-batch-outside: tranzyty, zoom, guard, confirmDelete, widoki)"
    ],
    "physical": false
   },

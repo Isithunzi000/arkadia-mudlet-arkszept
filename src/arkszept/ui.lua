@@ -2826,6 +2826,60 @@ connect("blur", onWindowBlur)
 -- holdingModifiers (host.lua), ktory domyka nagrywanie przez vosPttUp.
 M.onRootKeydown = onRootKeydown
 
+-- F8/C1: klik w tlo (PARITY-v1 layers/outsideClick). Natywnie brak
+-- DOM: brak zdarzenia do preventDefault/stopPropagation (MP-PARITY-119/
+-- 120, wer §169) i brak etykiety tla (wer §181 G–I). Model przyjmuje
+-- jedynie decyzje domkniecia: warstwy tranzytne 1:1 ze zbiorem
+-- closeTransientLayers — zoom, emoji, menu, menu nosnika, picker Do:,
+-- picker reakcji, potwierdzenie kasowania wpisu, guard formularza,
+-- tryb confirmDelete — zawsze bez wywolywania akcji. Guard zamyka sie
+-- z porzuceniem odlozonej akcji, forma i jej szkic zostaja (dirtyGuard
+-- close-and-preserve-draft); confirmDelete cofa tryb bez usuwania
+-- kontaktu (contactDeleteConfirmation close-and-preserve-contact).
+-- Widoki pelne (settings, ttl, help, sas), forma add/edit, wiersz
+-- sciezki obrazu i nagrywanie NIE sa tranzytowe — nietknięte.
+-- Zwrot: wskazowka przemalowania dla hosta, NIE konsumpcja zdarzenia.
+function M.onOutsideClick()
+  local closed = false
+  local c = M.activeContact
+  if zoom.open then
+    M.closeZoom()
+    closed = true
+  end
+  if emojiOpen then
+    emojiOpen = false
+    emojiQuery = ""
+    closed = true
+  end
+  if menuOpen then
+    closeMenu()
+    closed = true
+  end
+  if bearerMenuOpen then
+    bearerMenuOpen = false
+    closed = true
+  end
+  if pickerOpen then
+    pickerOpen = false
+    closed = true
+  end
+  if reactPickerFor ~= nil or delConfirmEntry ~= nil then
+    reactPickerFor = nil
+    delConfirmEntry = nil
+    if c then renderHistory(c) end
+    closed = true
+  end
+  if inlineGuardShown then
+    M.removeInlineGuard()
+    closed = true
+  end
+  if inlineMode == "confirmDelete" then
+    M.cancelInline()
+    closed = true
+  end
+  return closed
+end
+
 -- autoGrow: 4 sciezki — input, obie sciezki sendText, emoji (multicast
 -- jedzie przez sendText; insertEmoji w sekcji emoji — 1 wywolanie)
 local function onComposerInput()

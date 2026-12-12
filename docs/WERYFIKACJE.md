@@ -9855,3 +9855,76 @@ Bramki po zmianach: lua 86/86, python 90 OK, node 106/106, higiena
 548 plików OK, build/XML OK. Manifest: ui.lua 127145 -> 128074 B.
 Natywny przebieg `--ui-batch-emoji`: `{"ok": true, "mudlet": "5.1.1",
 ...}` — wszystkie siedem stanów, w tym picker po resize 1100x800.
+
+### §196 — MP-08/2: partia MP-PARITY-121..123, klik w tlo / outsideClick (2026-12-12)
+
+Norma PARITY-v1.json#/layers/outsideClick: action
+close-transient-layers-without-invoking-action, dirtyGuard
+close-and-preserve-draft, contactDeleteConfirmation
+close-and-preserve-contact; preventDefault/stopPropagation false
+(119/120 zweryfikowane w §169). Natywnie brak DOM — model nie
+konsumuje zdarzenia: funkcja przyjmuje jedynie decyzję domknięcia
+(brak etykiety tła = klik w tło fizycznie niemożliwy, precedens §181
+G–I; oczekiwanie macierzy: model zweryfikowany, natywne warstwy
+tranzytne w partii runnera).
+
+RED (lokalnie, przed implementacją): `tests/lua/test_outside_click.lua`
+— `attempt to call field 'onOutsideClick' (a nil value)`,
+86 pass / 1 fail.
+
+Zmiany:
+1. `src/arkszept/ui.lua` — `M.onOutsideClick()`: w jednym wywołaniu
+   domyka pełny zbiór warstw tranzytnych 1:1 ze closeTransientLayers:
+   zoom (przez M.closeZoom — adapter sprząta kanoniczną kopię pliku),
+   emoji, menu, menu nośnika, picker Do:, picker reakcji i
+   potwierdzenie kasowania wpisu (wspólny stan z przemalowaniem
+   historii, renderHistory tylko przy aktywnym kontakcie), guard
+   formularza (removeInlineGuard — forma i szkic nietknięte, odłożona
+   akcja porzucona), tryb confirmDelete (cancelInline — kontakt
+   zachowany). Żadna gałąź nie wywołuje akcji. Widoki pełne
+   (settings, ttl, help, sas), forma add/edit, wiersz ścieżki obrazu
+   i nagrywanie NIE są tranzytowe — nietknięte. Zwrot to wskazówka
+   przemalowania (bool), nie konsumpcja zdarzenia. Przypisanie pola
+   tabeli M (limit 200 zmiennych lokalnych main chunku Lua 5.1).
+2. `tests/lua/test_outside_click.lua` — nowy plik, sześć scenariuszy:
+   tranzyty współistniejące (emoji + menu + picker reakcji +
+   potwierdzenie kasowania) zamknięte bez akcji (szpieg na
+   doDeleteRemote/removeEntry/sendReaction/mcDeleteAll/submitContact
+   Form — zero wywołań, wpis historii nietknięty), picker Do: i menu
+   nośnika jako osobne warstwy, zoom z fałszywym adapterem (close
+   dokładnie raz), gałąź renderHistory bez aktywnego kontaktu, guard
+   zachowuje szkic brudnej formy edit (forma dalej brudna, odłożona
+   akcja anulowana), confirmDelete zachowuje kontakt i maszynę,
+   widoki pełne i czysta forma nietknięte (zwrot false), pusty stan
+   no-op.
+3. `tests/native/runner.lua` — komenda `check_outside_click`: na żywym
+   procesie pełna ścieżka przez produkcyjne API (parowanie realnymi
+   kliknięciami w trybie partii): warstwy współistniejące + zoom z
+   natywnym adapterem hosta (plik sondy zapisany przez runnera —
+   adapter wymaga istniejącego h.image.path, saveImagePreview kopiuje
+   bajty), szpieg destrukcyjnych akcji logiki, guard z szkicem,
+   confirmDelete z zachowanym kontaktem, widoki pełne nietknięte.
+4. `tests/native/run_native.py` — tryb `--ui-batch-outside`: wariant
+   partii bez resize, JSON wyniku z sondą wersji Mudleta 5.1.1.
+
+Lekcje z natywnego przebiegu:
+- picker Do: i panel emoji są wzajemnie rozlączni, a otwarcie menu
+  nośnika zamyka menu ⋮ — scenariusz „wszystkie warstwy naraz" jest
+  fizycznie nieosiągalny; współistniejący zbiór to emoji + menu +
+  warstwy wiadomości, każdą rozlączną warstwę trzeba domykać osobno;
+- natywny adapter zoomu odmawia otwarcia bez istniejącego pliku pod
+  h.image.path (openZoom zwraca false i zoom zostaje zamknięty) —
+  syntetyczny wpis historii musi wskazywać realny plik sondy;
+- AppImage 5.1.1 wypakowywany do /tmp ginie między sesjami
+  (wycinek /tmp) — ekstrakcja z
+  work/native/m511/Mudlet-5.1.1-linux-x64.AppImage.tar przez
+  --appimage-extract; przebieg wymaga PATH z work/bin oraz
+  LD_LIBRARY_PATH=work/bin (libxdo.so.3 obok xdotool);
+- odczyt .done na montowaniu może raz na jakiś czas zwrócić EAGAIN
+  (wyścig z zapisem Mudleta) — ponowienie przebiegu wystarcza.
+
+Bramki po zmianach: lua 87/87, python 90 OK, node 106/106, higiena
+OK, build/XML OK. Manifest: ui.lua 128074 -> 129759 B. Natywny
+przebieg `--ui-batch-outside`: {"ok": true, "mudlet": "5.1.1",
+"requirements": ["MP-PARITY-121", "MP-PARITY-122", "MP-PARITY-123"]},
+wszystkie sześć stanów, realne wejścia: klik Sparuj + klik Akceptuj.

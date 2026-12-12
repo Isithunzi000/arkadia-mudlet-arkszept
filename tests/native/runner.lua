@@ -580,6 +580,111 @@ local function execute(id, command)
           return "composer=" .. tostring(ok and text or "ERR")
         end)
       end)
+    elseif action == "check_outside_click" then
+      -- MP-PARITY-121..123 na zywym procesie: klik w tlo (model
+      -- onOutsideClick) domyka warstwy tranzytne bez wywolywania akcji,
+      -- guard zachowuje szkic formy, a tryb confirmDelete zachowuje
+      -- kontakt. Pelne widoki i czysta forma NIE sa tranzytowe.
+      local ui = require("arkszept.ui")
+      local wiring = require("arkszept.wiring")
+      local arkszept = _G.arkszept
+      protected(id, function()
+        local c = contact()
+        ui.activeContact = c
+        -- szpieg destrukcyjnych akcji logiki (jak w tescie modelu):
+        local calls = {}
+        local base = arkszept.logic
+        local proxy = setmetatable({}, { __index = base })
+        for _, fn in ipairs({ "doDeleteRemote", "removeEntry",
+            "sendReaction", "mcDeleteAll", "deleteContact" }) do
+          if type(base[fn]) == "function" then
+            proxy[fn] = function(...)
+              calls[#calls + 1] = fn
+              return base[fn](...)
+            end
+          end
+        end
+        arkszept.logic = proxy
+        package.loaded["arkszept.logic"] = proxy
+        -- syntetyczny wpis historii dla warstw wiadomosci:
+        c.history = c.history or {}
+        c.history[#c.history + 1] = { dir = "out", text = "probe-outside",
+          ts = os.time() }
+        local idx = #c.history
+        -- 121: emoji + menu + picker reakcji + potwierdzenie kasowania
+        -- (warstwy wspolistniejace) zamkniete jednym wywolaniem, bez
+        -- akcji i bez utraty wpisu:
+        ui.onComposerEvent("emoji-toggle")
+        ui.toggleMenu()
+        ui.onHistoryEvent(c, "react-toggle", idx)
+        ui.onHistoryEvent(c, "msg-del", idx)
+        local vs = ui.viewState()
+        assert(vs.emojiOpen == true, "emoji otwarte przed kliknieciem")
+        assert(vs.menuOpen == true, "menu otwarte przed kliknieciem")
+        assert(vs.reactPickerFor ~= nil, "picker reakcji otwarty")
+        assert(vs.delConfirmEntry ~= nil, "potwierdzenie kasowania otwarte")
+        assert(ui.onOutsideClick() == true, "klik cos zamknal")
+        vs = ui.viewState()
+        assert(vs.emojiOpen == false, "emoji zamkniete kliknieciem")
+        assert(vs.menuOpen == false, "menu zamkniete kliknieciem")
+        assert(vs.reactPickerFor == nil, "picker reakcji zamkniety")
+        assert(vs.delConfirmEntry == nil, "potwierdzenie zamkniete")
+        assert(c.history[idx] ~= nil, "wpis historii nietkniety")
+        -- zoom (natywny adapter hosta — overlay label): klik w tlo
+        -- domyka model i sprzata kanoniczna kopie. Adapter wymaga
+        -- h.image.path na istniejacym pliku (saveImagePreview kopiuje
+        -- bajty do katalogu obrazow profilu); zawartosc bez znaczenia.
+        local probe = getMudletHomeDir() .. "/outside-zoom-probe.png"
+        local pf = assert(io.open(probe, "wb"))
+        pf:write("probe-zoom")
+        pf:close()
+        c.history[idx] = { dir = "in", text = "probe-outside",
+          ts = os.time(), image = { path = probe } }
+        ui.openZoom(c.history[idx])
+        assert(ui.zoomOpen() == true, "zoom otwarty przed kliknieciem")
+        assert(ui.onOutsideClick() == true, "klik zamknal zoom")
+        assert(ui.zoomOpen() == false, "zoom zamkniety kliknieciem")
+        -- 122: brudna forma + guard — klik zamyka guard, szkic zostaje:
+        ui.setInlineMode("edit")
+        ui.setInlineValues("edit", { name = c.name,
+          genitive = "xmodyfikowany", dative = c.dative or "" })
+        assert(ui.inlineDirty() == true, "forma brudna przed guardem")
+        ui.openSettingsView()
+        assert(ui.guardActive() == true, "guard otwarty nad brudna forma")
+        assert(ui.onOutsideClick() == true, "klik zamknal guard")
+        assert(ui.guardActive() == false, "guard zamkniety kliknieciem")
+        assert(ui.viewState().inlineMode == "edit", "forma edit nietknieta")
+        assert(ui.inlineDirty() == true, "szkic zachowany po kliknieciu")
+        ui.discardInlineChanges()
+        ui.cancelInline()
+        -- 123: tryb confirmDelete — klik cofa tryb, kontakt zostaje:
+        ui.setInlineMode("confirmDelete")
+        assert(ui.viewState().inlineMode == "confirmDelete",
+          "tryb confirmDelete aktywny")
+        assert(ui.onOutsideClick() == true, "klik zamknal confirmDelete")
+        assert(ui.viewState().inlineMode == nil, "tryb cofniety")
+        local found = false
+        for _, k in ipairs(wiring.findAll and wiring.findAll() or {}) do
+          if k == c then found = true break end
+        end
+        if not found and wiring.find(c.name) == c then found = true end
+        assert(found, "kontakt zachowany po kliknieciu w tlo")
+        -- widoki pelne i czysta forma NIE sa tranzytowe:
+        ui.openHelp()
+        assert(ui.onOutsideClick() == false, "klik nie zamyka widoku help")
+        assert(ui.viewState().helpOpen == true, "help nietkniety")
+        ui.closeHelp()
+        ui.setInlineMode("add")
+        ui.setInlineValues("add", {})
+        assert(ui.onOutsideClick() == false, "klik nie zamyka czystej formy")
+        assert(ui.viewState().inlineMode == "add", "forma add nietknieta")
+        ui.cancelInline()
+        assert(ui.onOutsideClick() == false, "pusty stan: brak przemalowania")
+        assert(#calls == 0, "destrukcyjne akcje nie wywolane")
+        package.loaded["arkszept.logic"] = nil
+        arkszept.logic = require("arkszept.logic")
+        finish(id, true, "outsideClick: tranzyty+guard+confirmDelete+widoki")
+      end)
     elseif action == "expect_emoji_after_resize" then
       -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
       -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).
