@@ -1247,6 +1247,9 @@ local function submitComposer(text)
   M.repaint()
 end
 
+-- Wskaznik odliczania IoS (MP-08/2) tyka poza repaintem klikniec;
+-- paintComposer siedzi przed definicja, wiec forward declaration.
+local scheduleVosRepaint
 local function paintComposer(x0, y, w)
   local zone = "comp"
   hideZone(zone)
@@ -1338,24 +1341,58 @@ local function paintComposer(x0, y, w)
     M.repaint()
   end)
   x = x + bw + 2
-  local im = ensureLabel(zone, WIN .. "/comp/img", x, y + 4, bw, 22, nil,
+  -- MP-08/2 (MP-PARITY-064..077): wskaznik odliczania cooldownu IoS
+  -- na przycisku obrazu (norma: span arkszept-img-cd z cdTxt). Pusty
+  -- tekst przy braku cooldownu; tooltip bramki z biezacym odliczaniem.
+  local iosLeft = 0
+  if type(ui.iosCdText) == "function" then
+    iosLeft = ui.viewState().iosCooldownLeft or 0
+  end
+  local iosCd = iosLeft > 0 and ui.iosCdText(iosLeft) or ""
+  -- Norma pokazuje cdTxt ZAMIAST ikony. resetBackgroundImage w Mudlet
+  -- 5.1.1 nie zdejmuje rastra z setBackgroundImage (dowod natywny:
+  -- ios_label_experiment zostawil ikone mimo echo+reset), wiec ikona
+  -- i odliczanie to dwie nakladajace sie etykiety przelaczane
+  -- show/hideWindow — jedyna zdeterminizowana przelaczka w 5.1.1.
+  local im = ensureLabel(zone, WIN .. "/comp/img", x, y + 4, bw, 22, "",
     qssButton(TOK.text, TOK.surface))
-  paintIcon(im, "image", "dim", 16,
-    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
-  setLabelToolTip(im, "Przygotuj obraz — konwersja i podgląd przed wysyłką")
-  setLabelClickCallback(im, function()
+  -- Padding 2px 6px z qssButton zostawilby w 26px etykiecie tylko 14px
+  -- na tekst ("1:45" ma ~21px) i ucinal ostatnia cyfre — odliczenanie
+  -- ma padding 2px 1px, inaczej identyczny wyglad guzika.
+  local imcd = ensureLabel(zone, WIN .. "/comp/imgcd", x, y + 4, bw, 22,
+    iosCd, qssButton(TOK.text, TOK.surface)
+      .. " QLabel{ font-size: 10px; padding: 2px 1px; }")
+  local imgClick = function()
     ui.onComposerEvent("img-pick")
     M.repaint()
-  end)
+  end
+  setLabelClickCallback(im, imgClick)
+  setLabelClickCallback(imcd, imgClick)
+  setLabelToolTip(im, iosCd ~= ""
+    and ("Obraz można wysyłać co 120 s — odczekaj " .. iosCd)
+    or "Przygotuj obraz — konwersja i podgląd przed wysyłką")
+  setLabelToolTip(imcd, "Obraz można wysyłać co 120 s — odczekaj " .. iosCd)
+  if iosCd == "" then
+    paintIcon(im, "image", "dim", 16,
+      qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
+    showWindow(im)
+    hideWindow(imcd)
+  else
+    echo(imcd, iosCd)
+    hideWindow(im)
+    showWindow(imcd)
+  end
   x = x + bw + 4
   local send = ensureLabel(zone, WIN .. "/comp/send", x, y + 4, sendW, 22,
     "Wyślij", qssButton(TOK.bg, TOK.accent))
   setLabelClickCallback(send, function() submitComposer() end)
+  -- Odliczanie IoS ma tykac co sekunde tak jak wskazniki VoS.
+  if iosLeft > 0 and scheduleVosRepaint then scheduleVosRepaint() end
 end
 
 -- VoS ma osobny wiersz, aby mikrofon i plik nie zabieraly szerokosci polu
 -- tekstowego. Podglad doklada wlasna sekcje dopiero po przygotowaniu PCM.
-local function scheduleVosRepaint()
+function scheduleVosRepaint()
   if vosTimerActive or type(tempTimer) ~= "function" then return end
   vosTimerActive = true
   tempTimer(0.25, function()
@@ -1363,7 +1400,8 @@ local function scheduleVosRepaint()
     if not attached or not winCreated or not M.isOpen() then return end
     local state = ui.viewState()
     if state.vosRecording or state.vosPreparing
-        or (state.vosCooldownLeft or 0) > 0 then
+        or (state.vosCooldownLeft or 0) > 0
+        or (state.iosCooldownLeft or 0) > 0 then
       M.repaint()
     end
   end)
@@ -2737,6 +2775,16 @@ function M.attach()
   })
   ui.onRepaint = function() M.repaint() end
   ui.onImageSendStatus = function() M.repaint() end
+  -- MP-08/2: odliczanie IoS startuje w logice, takze poza sciezka UI
+  -- (np. wysylka programowa), wiec samo malowanie kompozytora nie
+  -- wystarczy — bez repaintu po starcie cooldownu wskaznik m:ss nigdy
+  -- nie zostalby namalowany. Hook z logiki uzbraja ticker 0,25 s.
+  local lgCd = logicMod()
+  if lgCd then
+    lgCd.onIosCooldownChanged = function()
+      if openState then M.repaint() end
+    end
+  end
   -- MP-04/4: zoom obrazu jako warstwa modelu — host renderuje natywny
   -- overlay (klik zamyka zoom w modelu).
   ui.setZoomAdapter({ open = zoomOverlayOpen, close = zoomOverlayClose })

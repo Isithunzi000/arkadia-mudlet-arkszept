@@ -9681,3 +9681,55 @@ zdarzen wejscia X11 (klawiatura + mysz), 9 stanow
 ustawienia -> pomoc -> powrot), 9 zrzutow. Lokalny lancuch natywny
 (Xvfb + xdotool + syntetyczny Telnet/GMCP) zweryfikowany koncem do konca;
 partie runnera MP-08/2 moga startowac z szybkiego binarium.
+### §193 — MP-08/2: partia natywna MP-PARITY-064..077, wskaznik odliczania IoS (2026-12-12)
+
+Partia runnera natywnego zamykajaca 14 wymagan MP-PARITY-064..077
+(wskaznik odliczania cooldownu IoS na przycisku obrazu, format m:ss,
+tykanie co sekunde, bramka wysylki z komunikatem odliczania). Protokol
+red->green: RED #1 (red-batch-cd: initial-015 FAIL "brak ui.iosCdText"
+na kodzie przed implementacja), RED #2 (red-batch-cd2: dowod wizualny
+nie widzi odliczania), zielony finalny przebieg --ui-batch-cd (model:
+wektory iosCdText 6/6, bramka sendImage; wizualnie: zmiana przycisku
+wzgladem stanu ikony + jasne cyfry + tykanie na probkach pikselowych).
+
+Pieciu twardych lekcji z diagnozy (zielone przebiegi green7-green22):
+
+1. resetBackgroundImage w Mudlet 5.1.1 NIE zdejmuje rastra nalozonego
+   setBackgroundImage - echo + reset na tej samej etykiecie zostawia
+   ikone. Ikona i odliczanie to dwie nakladajace sie etykiety
+   (comp/img, comp/imgcd) przelaczane showWindow/hideWindow.
+2. Dwa procesy Mudleta = dwa okna o IDENTYCZNEJ nazwie "arkszeptPanel".
+   Sztywne offsety cropow z pelnego zrzutu oraz import -window <nazwa>
+   bez filtru PID trafialy na panel Boba (brak cooldownu), podczas gdy
+   paintComposer Alice renderowal odliczanie poprawnie - jedenascie
+   przebiegow debugow (green12-green20) szukalo przyczyny "niewidocznego"
+   wskaznika, ktory caly czas renderowal sie w zlym oknie. Weryfikacja
+   wizualna MUSI kotwiczyc geometrie po window_geometry okna
+   przefiltrowanego po PID roli (window_id w run_native.py), nigdy po
+   nazwie okna ani sztywnych offsetach z pelnego zrzutu.
+3. Padding 2px 6px z qssButton w 26px etykiecie zostawial 14px na tekst;
+   "1:45" (~21px przy 10px) bylo ucinane do "1:4". Etykieta odliczania
+   ma wlasny padding 2px 1px.
+4. OCR 10px czcionki po 400-500% upscale jest niestabilny ("1:45" czytane
+   jako "Sel", "1:4", pusto - zaleznie od wersji tesseract). Bramka
+   wizualna stanowi na pikselach: probka bazowa przycisku PRZED wysylka
+   (stan ikony), po wysylce tresc musi sie roznic od linii bazowej,
+   zawierac jasne neutralne piksele (cyfry) i tykac miedzy probkami
+   2 s apart. Sam przelicznik jasnosci nie rozstrzyga ikona-vs-cyfry:
+   przyciemniona ikona daje ~7% jasnych neutralnych pikseli, cyfry ~4%.
+   OCR z whitelistą cyfr zostaje dowodem uzupelniajacym (nie bramka).
+5. Selekcja "jasny neutralny" liczona na surowych sRGB z convert txt:
+   r-b <= 25 odcina pomaranczowy guzik "Wyslij" (r-b ~139), jasnosc
+   > 115 odcina ciemne tlo. Fx ImageMagicka nie nadaje sie do tego
+   w sposob przenosny (zagniezdzony ternary i skale kanalow zaleza
+   od wersji/quantum).
+
+Implementacja: ui.iosCdText (ceil sekund, split m:ss, pusty przy <=0,
+te same wektory co VoS), paintComposer maluje comp/imgcd zamiast ikony
+gdy cooldown > 0, ticker 0,25 s (scheduleVosRepaint) przemalowuje
+wskaznik co tykniecie, hook logic.onIosCooldownChanged uzbraja repaint
+po wysylce programowej poza sciezka UI. run_native.py: sonda wersji
+binarium (--version, regex 5.1.x) wpisywana do JSON-a wyniku; scenariusz
+--ui-batch-cd dowodzi: wektory formatu 6/6, wizualny wskaznik w ukladzie
+z linia bazowa, bramka sendImage (odrzut z komunikatem o odliczaniu),
+tykanie co sekunde (expect_ios_cd_tick).

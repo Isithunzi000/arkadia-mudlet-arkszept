@@ -418,6 +418,62 @@ local function execute(id, command)
         return not vs.vosRecording and not vs.vosPreparing and not vs.vosPreview
           and not vs.vosPttActive and M.vosIo and M.vosIo.state == "idle"
       end)
+    elseif action == "expect_ios_cooldown" then
+      waitFor(id, function() return logic().iosCooldownLeft() > 0 end, 60)
+    elseif action == "check_ios_cd_indicator" then
+      -- MP-08/2: wskaznik odliczania IoS (MP-PARITY-064..077). Format
+      -- musi byc m:ss na podstawie zywego cooldownu po realnej wysylce.
+      local ui = require("arkszept.ui")
+      if type(ui.iosCdText) ~= "function" then
+        error("brak ui.iosCdText: wskaznik odliczania IoS niezaimplementowany")
+      end
+      waitFor(id, function()
+        local left = logic().iosCooldownLeft()
+        if left <= 0 then return false end
+        local cd = tostring(ui.iosCdText(left))
+        if not cd:match("^%d+:%d%d$") then
+          error("format wskaznika IoS: " .. cd)
+        end
+        return true
+      end, 60)
+    elseif action == "expect_ios_cd_tick" then
+      -- Ta sama sekunda nie moze stac w miejscu: odliczanie ma tykac.
+      local ui = require("arkszept.ui")
+      assert(type(ui.iosCdText) == "function", "brak ui.iosCdText")
+      local before = tostring(ui.iosCdText(logic().iosCooldownLeft()))
+      waitFor(id, function()
+        local left = logic().iosCooldownLeft()
+        if left <= 0 then return false end
+        return tostring(ui.iosCdText(left)) ~= before
+      end, 45)
+    elseif action == "check_ios_cd_vectors" then
+      -- Wektory PARITY textAndMedia/iosCooldown w zywym procesie.
+      local ui = require("arkszept.ui")
+      assert(type(ui.iosCdText) == "function", "brak ui.iosCdText")
+      local vectors = {
+        {60001, "1:01"}, {60000, "1:00"}, {59999, "1:00"},
+        {1000, "0:01"}, {999, "0:01"}, {0, ""},
+      }
+      for _, v in ipairs(vectors) do
+        local got = ui.iosCdText(v[1])
+        assert(got == v[2],
+          string.format("iosCdText(%d)=%q, oczekiwano %q",
+            v[1], tostring(got), v[2]))
+      end
+      finish(id, true, "6 wektorow IoS")
+    elseif action == "check_ios_gate" then
+      -- Bramka I2 przez produkcyjna logike sendImage (bez helpera:
+      -- iosProcessFile z nieistniejaca sciezka blokuje synchronie na
+      -- procesie pomocnika). Przy cooldownie odrzuca przed transportem
+      -- kanonicznym komunikatem; zywy cooldown udowodniony wczesniej.
+      local L = logic()
+      local c = contact()
+      local result = L.sendImage(c, { format = "png", width = 1, height = 1,
+        caption = "", bytes = { 0 } })
+      assert(result and result.ok == false, "wysylka nie zostala zablokowana")
+      assert(tostring(result.reason):find("odliczania", 1, true) ~= nil,
+        "komunikat bramki: " .. tostring(result.reason))
+      finish(id, true, "gate")
     elseif action == "phase_fallback" then
       -- Po stopAll stan to "stopped"; usuniecie binarium trzeba zweryfikowac
       -- nowym probe, a nie czekac biernie na stan "unavailable".

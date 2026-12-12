@@ -556,21 +556,21 @@ end
             (262, "logic", "or", 0): ["short-circuit"],
             (267, "condition", None, 0): ["true"],
             (728, "logic", "and", 3): ["evaluated"],
-            (1254, "condition", None, 0): ["false"],
-            (1313, "logic", "or", 0): ["evaluated"],
-            (1316, "logic", "and", 2): ["evaluated"],
-            (1318, "logic", "and", 2): ["evaluated"],
-            (1321, "logic", "and", 0): ["evaluated"],
-            (1375, "condition", None, 0): ["false"],
-            (1430, "logic", "or", 0): ["short-circuit"],
-            (1682, "condition", None, 0): ["false"],
-            (1950, "for", None, 0): ["taken"],
-            (2029, "for", None, 0): ["taken"],
-            (2341, "condition", None, 0): ["false"],
-            (2686, "for", None, 0): ["taken"],
-            (2687, "for", None, 0): ["taken"],
-            (2688, "for", None, 0): ["taken"],
-            (2700, "for", None, 0): ["taken"],
+            (1257, "condition", None, 0): ["false"],
+            (1316, "logic", "or", 0): ["evaluated"],
+            (1319, "logic", "and", 2): ["evaluated"],
+            (1321, "logic", "and", 2): ["evaluated"],
+            (1324, "logic", "and", 0): ["evaluated"],
+            (1413, "condition", None, 0): ["false"],
+            (1468, "logic", "or", 0): ["short-circuit"],
+            (1720, "condition", None, 0): ["false"],
+            (1988, "for", None, 0): ["taken"],
+            (2067, "for", None, 0): ["taken"],
+            (2379, "condition", None, 0): ["false"],
+            (2724, "for", None, 0): ["taken"],
+            (2725, "for", None, 0): ["taken"],
+            (2726, "for", None, 0): ["taken"],
+            (2738, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -599,7 +599,7 @@ end
         unguarded = source.replace(
             "function M.repaint()", "paintComposer(0, 0, 0)\nfunction M.repaint()", 1)
         self.assertEqual([["true", "false"]], outcomes_at(
-            unguarded, 1254, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
+            unguarded, 1257, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
         optional_icon = source.replace(
             "-- =================== Layout ===================",
             'paintIcon("x", "x", "dim", nil, nil)\n'
@@ -609,12 +609,12 @@ end
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2029, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2067, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2029, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2067, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -628,7 +628,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2700, "for"), label)
+                    changed, 2738, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
@@ -636,7 +636,7 @@ end
             'if vs.vosRecording and not vosRecordingSince then\n'
             '    vosRecordingSince = nil', 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            broken_recording, 1430, "logic", "or"),
+            broken_recording, 1468, "logic", "or"),
             "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
             source, 126, "logic", "or"),

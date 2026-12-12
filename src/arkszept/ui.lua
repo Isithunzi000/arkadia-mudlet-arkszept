@@ -2442,6 +2442,17 @@ function M.vosCooldownTip(leftMs)
     .. math.floor(sec / 60) .. ":" .. string.format("%02d", sec % 60)
 end
 
+-- MP-08/2: odliczanie cooldownu IoS na przycisku obrazu (norma: span
+-- arkszept-img-cd z cdTxt w norm-panel.js). Ta sama regula co VoS:
+-- ceil calkowitych sekund, split m:ss; wektory PARITY
+-- textAndMedia/iosCooldown, pusty tekst przy <= 0 (MP-PARITY-064..077).
+function M.iosCdText(leftMs)
+  local ms = tonumber(leftMs) or 0
+  if ms <= 0 then return "" end
+  local sec = math.ceil(ms / 1000)
+  return math.floor(sec / 60) .. ":" .. string.format("%02d", sec % 60)
+end
+
 function M.setVosController(controller)
   vosController = controller
   vosRecording = false
@@ -3013,6 +3024,10 @@ function M.viewState()
     vosCooldownLeft = (function()
       local lg = logic()
       return lg and lg.vosCooldownLeft and lg.vosCooldownLeft() or 0
+    end)(),
+    iosCooldownLeft = (function()
+      local lg = logic()
+      return lg and lg.iosCooldownLeft and lg.iosCooldownLeft() or 0
     end)(),
   }
 end

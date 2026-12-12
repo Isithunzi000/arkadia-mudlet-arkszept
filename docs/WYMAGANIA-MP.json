@@ -1268,7 +1268,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1279,7 +1279,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1293,7 +1293,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1304,7 +1304,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1318,7 +1318,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1329,7 +1329,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1343,7 +1343,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1354,7 +1354,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1368,7 +1368,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1379,7 +1379,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1393,7 +1393,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1404,7 +1404,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1418,7 +1418,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1429,7 +1429,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1443,7 +1443,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1454,7 +1454,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1468,7 +1468,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1479,7 +1479,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1493,7 +1493,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1504,7 +1504,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1518,7 +1518,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1529,7 +1529,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1543,7 +1543,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1554,7 +1554,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1568,7 +1568,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1579,7 +1579,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },
@@ -1593,7 +1593,7 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_controller.lua",
     "tests/lua/test_ios.lua",
@@ -1604,7 +1604,7 @@
     "wer §173",
     "wer §175",
     "wer §188",
-    "oczekuje: model+roznicowe zweryfikowane; dowod natywny wskaznika w partii runnera"
+    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
    ],
    "physical": false
   },

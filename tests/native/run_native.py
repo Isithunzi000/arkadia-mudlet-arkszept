@@ -11,6 +11,7 @@ import configparser
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import struct
@@ -132,6 +133,20 @@ class NativeRun:
         self.helpers_source = helpers_source
         self.audio_environment: dict[str, str] = {}
         self.record_fault: str | None = None
+        self.mudlet_version = self._probe_version(mudlet)
+
+    @staticmethod
+    def _probe_version(mudlet: Path) -> str:
+        try:
+            probe = subprocess.run([str(mudlet), "--version"], text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+            match = re.search(r"mudlet\s+([0-9]+(?:\.[0-9]+)+)",
+                probe.stdout or "", re.IGNORECASE)
+            if match:
+                return match.group(1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return "unknown"
 
     def start_server(self) -> int:
         port_file = self.work / "server.port"
@@ -412,7 +427,7 @@ class NativeRun:
             "06-settings.png", "07-help.png", "08-returned.png",
         ]
         result = {
-            "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
             "package": self.package_name,
             "realInput": [
                 "keyboard:/arkszept", "mouse:negative-empty-list",
@@ -594,7 +609,7 @@ class NativeRun:
             "conversation-07-bottom.png",
         ]
         result = {
-            "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
             "package": self.package_name,
             "realInput": [
                 "keyboard:/arkszept", "keyboard:form-fields", "mouse:sparuj",
@@ -615,6 +630,184 @@ class NativeRun:
         }
         (self.work / "native-ui-conversation-result.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        print(json.dumps(result, ensure_ascii=False))
+
+    def crop_panel_rect(self, window: str, rel_x: int, rel_y: int,
+                        width: int, height: int, path: Path) -> None:
+        # Ciecie z roota po bezwzglednej geometrii okna panelu: dwa
+        # procesy Mudleta daja DWA okna o identycznej nazwie
+        # "arkszeptPanel", wiec import -window <nazwa> oraz sztywne
+        # offsety z pelnego zrzutu moga trafic na panel drugiej roli
+        # (weryfikacja green12-green18). Zakotwiczenie wzgledem
+        # geometry(panel roli) jest deterministyczne.
+        geometry = self.window_geometry(window)
+        crop_x = geometry["X"] + rel_x
+        crop_y = geometry["Y"] + rel_y
+        subprocess.run(["import", "-window", "root", "-crop",
+            f"{width}x{height}+{crop_x}+{crop_y}", str(path)], text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+            check=True)
+
+    def bright_ratio(self, path: Path) -> float:
+        # Odsetek jasnych, NEUTRALNYCH pikseli (cyfry odliczania).
+        # Selekcja na surowych wartosciach sRGB z convert txt: nasycenie
+        # (r-b > 25) odcina pomaranczowy guzik "Wyslij" (r-b ~139),
+        # jasnosc > 115 odcina ciemne tlo. Cyfry to szarosci r-b ~6-8
+        # o jasnosci 139-215 (pomiar zielony/niebieski: ~2-3% przy cd,
+        # ~0% przy przyciemnionej ikonie bez cooldownu). Bez PIL/fx:
+        # ImageMagick + parsowanie tekstowe, dostepne w CI.
+        result = subprocess.run(["convert", str(path), "txt:-"],
+            text=True, capture_output=True, timeout=30, check=True)
+        total, bright = 0, 0
+        for match in re.finditer(r"\((\d+),(\d+),(\d+)\)",
+                result.stdout):
+            r, g, b = (int(match.group(i)) for i in (1, 2, 3))
+            total += 1
+            if r - b <= 25 and (r + g + b) / 3 > 115:
+                bright += 1
+        if total == 0:
+            return 0.0
+        return bright / total
+
+    def crop_cd_button(self, window: str, path: Path) -> None:
+        # Geometria przycisku img wzgledem panelu (stale host.lua:
+        # STATUS_H=18, COMPOSER_H=32, VOS_BAR_H=30; przycisk 26x22
+        # w rzedzie kompozytora, klaster prawy; przesuniecie ~18 px
+        # dekoracji okna zmierzone natywnie): rect(WIDTH-92, HEIGHT-72,
+        # 28x28). Stan scenariusza: brak overlayu/imgPath/vosPreview.
+        geometry = self.window_geometry(window)
+        width, height = geometry["WIDTH"], geometry["HEIGHT"]
+        self.crop_panel_rect(window, width - 92, height - 72, 28, 28, path)
+
+    def composer_cd_evidence(self, window: str, baseline: Path) -> dict:
+        # Dowod wizualny wskaznika odliczania na przycisku obrazu.
+        # Glowna bramka: piksele w ukladzie z probka bazowa z tej samej
+        # roli PRZED wysylka (stan ikony): tresc musi sie roznic od
+        # linii bazowej (ikona zastapiona tekstem), zawierac jasne
+        # neutralne piksele (cyfry) i tykac miedzy probkami 2 s apart.
+        # Porownanie stan-vs-baseline rozstrzyga ikona-vs-cyfry, czego
+        # nie daje sam przelicznik jasnosci (przyciemniona ikona daje
+        # ~7% jasnych neutralnych pikseli, podobnie jak cyfry ~4%).
+        # OCR 10px czcionki po upscale jest wrazliwy na wersje
+        # tesseract — whitelist 0123456789: tylko jako dowod uzupelniajacy.
+        path1 = self.work / "cd-btn-1.png"
+        path2 = self.work / "cd-btn-2.png"
+        self.crop_cd_button(window, path1)
+        time.sleep(2)
+        self.crop_cd_button(window, path2)
+        bright1, bright2 = self.bright_ratio(path1), self.bright_ratio(path2)
+        same = path1.read_bytes() == path2.read_bytes()
+        changed = path1.read_bytes() != baseline.read_bytes()
+        # OCR uzupelniajacy na probce 1 (nie bramka).
+        strip = self.work / "cd-btn-1-ocr.png"
+        subprocess.run(["convert", str(path1), "-resize", "800%",
+            "-colorspace", "Gray", "-normalize", "-sharpen", "0x2",
+            str(strip)], text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=30, check=True)
+        try:
+            ocr = subprocess.run(["tesseract", str(strip), "stdout",
+                "--psm", "7", "-c",
+                "tessedit_char_whitelist=0123456789:"],
+                text=True, capture_output=True, timeout=30).stdout.strip()
+        except (FileNotFoundError, subprocess.SubprocessError):
+            # OCR to dowod uzupelniajacy — bramka stoi na pikselach.
+            ocr = ""
+        return {"bright1": bright1, "bright2": bright2, "unchanged": same,
+                "changedFromBaseline": changed, "ocr": ocr}
+
+    def run_ui_batch_cd(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        make_png(self.work / "fixture.png")
+        self.start_mudlet()
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        panels = {role: self.open_ui_panel(role) for role in self.roles}
+
+        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
+        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+
+        alice = panels["Alice"]
+        bob = panels["Bob"]
+        self.activate_window(alice)
+        self.click(alice, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.send_ui_pair_offer(alice)
+        bob_geometry = self.window_geometry(bob)
+        self.activate_window(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
+        self.command("Alice", "expect_ui_paired", 30)
+        self.command("Bob", "expect_ui_paired", 30)
+
+        # Realna wysylka obrazu przez produkcyjna sciezke startuje
+        # cooldown IoS (120 s) u nadawcy. Partia MP-PARITY-064..077
+        # dowodzi wskaznika odliczania: format m:ss, tykanie, bramka.
+        # Probka bazowa przycisku img PRZED wysylka (stan ikony) —
+        # kotwica porownan wizualnych dowodu cd.
+        baseline = self.work / "cd-btn-baseline.png"
+        self.activate_window(alice)
+        self.crop_cd_button(alice, baseline)
+        self.command("Alice", f"phase_image {self.work / 'fixture.png'}", 180)
+        self.command("Bob", "expect_image", 180)
+        self.command("Alice", "expect_ios_cooldown", 60)
+        # Zrzut i OCR NATYCHMIAST po starcie odliczania: cooldown trwa
+        # 120 s, a dalsze bramki (tick do 45 s) zdazylyby go wyczerpac
+        # przed dowodem wizualnym. Tykanie repainty ma 0,25 s, wiec 2 s
+        # wystarcza na kilka przemalowan wskaznika.
+        time.sleep(2)
+        self.activate_window(alice)
+        self.screenshot("batchcd-01-indicator.png")
+        evidence = self.composer_cd_evidence(alice, baseline)
+        # Bramka pikselowa: przycisk rozni sie od stanu ikony (przed
+        # wysylka), ma jasny neutralny tekst w obu probkach i tyka.
+        if evidence["bright1"] < 0.01 or evidence["bright2"] < 0.01:
+            raise RuntimeError(
+                "brak jasnego tekstu odliczania na przycisku obrazu: "
+                f"{evidence!r}")
+        if not evidence["changedFromBaseline"]:
+            raise RuntimeError(
+                "przycisk obrazu nie zmienil sie po wysylce "
+                "(identyczny ze stanem ikony): " f"{evidence!r}")
+        if evidence["unchanged"]:
+            raise RuntimeError(
+                "wskaznik odliczania nie tyka (identyczne probki 2 s apart): "
+                f"{evidence!r}")
+        match = re.search(r"\d\s*:\s*\d\d", evidence["ocr"])
+        cd_ocr = match.group(0).replace(" ", "") if match else ""
+        self.command("Alice", "check_ios_cd_vectors", 30)
+        self.command("Alice", "check_ios_cd_indicator", 60)
+        self.command("Alice", "check_ios_gate", 30)
+        self.command("Alice", "expect_ios_cd_tick", 45)
+
+        result = {
+            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
+            "package": self.package_name,
+            "requirements": ["MP-PARITY-064", "MP-PARITY-065", "MP-PARITY-066",
+                "MP-PARITY-067", "MP-PARITY-068", "MP-PARITY-069",
+                "MP-PARITY-070", "MP-PARITY-071", "MP-PARITY-072",
+                "MP-PARITY-073", "MP-PARITY-074", "MP-PARITY-075",
+                "MP-PARITY-076", "MP-PARITY-077"],
+            "realInput": [
+                "keyboard:/arkszept", "mouse:sparuj", "mouse:Akceptuj",
+                "image-send-by-production-path",
+            ],
+            "states": [
+                "paired-by-controls", "image-sent", "ios-cooldown-active",
+                "cd-vectors-6/6", "cd-indicator-format-m:ss", "cd-tick",
+                "cd-gate-blocks-preview",
+            ],
+            "ocrCountdown": cd_ocr,
+            "cdEvidence": evidence,
+            "screenshots": ["batchcd-01-indicator.png"],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-cd-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
         print(json.dumps(result, ensure_ascii=False))
 
     def record_states(self, role: str) -> list[dict]:
@@ -720,7 +913,7 @@ class NativeRun:
             self.both("save")
             self.close()
             result = {
-                "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+                "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
                 "realInput": ["mouse:Ustaw bind", "keyboard:F5-capture",
                               "mouse:PTT", "key:F5"],
                 "states": ["paired-by-controls", "ptt-configured",
@@ -785,7 +978,7 @@ class NativeRun:
         self.close()
 
         result = {
-            "ok": True, "mudlet": "5.1.1", "profiles": list(self.profiles),
+            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
             "package": self.package_name,
             "realInput": ["mouse:Ustaw bind", "keyboard:F5-capture",
                           "mouse:PTT", "keydown:F5", "keyup:F5", "mouse:Anuluj VoS",
@@ -854,7 +1047,7 @@ class NativeRun:
         self.close()
 
         result = {
-            "ok": True, "mudlet": "5.1.1", "profiles": list(PROFILES),
+            "ok": True, "mudlet": self.mudlet_version, "profiles": list(PROFILES),
             "phases": ["pair", "text", "image", "voice", "reaction", "ttl",
                        "restart", "post-restart-text", "queue", "wipe",
                        "fallback", "recovery"],
@@ -873,16 +1066,19 @@ def main() -> int:
     parser.add_argument("--ui-smoke", action="store_true")
     parser.add_argument("--ui-conversation", action="store_true")
     parser.add_argument("--ui-ptt", action="store_true")
+    parser.add_argument("--ui-batch-cd", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
     if args.record_fault and not args.ui_ptt:
         parser.error("--record-fault wymaga --ui-ptt")
-    if sum((args.ui_smoke, args.ui_conversation, args.ui_ptt)) > 1:
+    if sum((args.ui_smoke, args.ui_conversation, args.ui_ptt,
+            args.ui_batch_cd)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
-    native_ui = args.ui_smoke or args.ui_conversation or args.ui_ptt
+    native_ui = (args.ui_smoke or args.ui_conversation or args.ui_ptt
+        or args.ui_batch_cd)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -900,6 +1096,8 @@ def main() -> int:
             runner.run_ui_conversation()
         elif args.ui_ptt:
             runner.run_ui_ptt()
+        elif args.ui_batch_cd:
+            runner.run_ui_batch_cd()
         else:
             runner.run()
         return 0
