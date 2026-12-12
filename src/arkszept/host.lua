@@ -152,10 +152,19 @@ local function qssLabel(fg, bg, extra)
     .. " border: none; " .. (extra or "") .. " }"
 end
 
+local function hoverColor()
+  -- MP-08/2: token hoveru z kontraktu wizualnego modelu (MP-PARITY-135);
+  -- fallback kanoniczny przy deskryptorze bez tokena (straz typu).
+  local vc = ui.visualContract and ui.visualContract() or nil
+  local tok = vc and vc.contactHoverToken or "surface-2"
+  local key = string.gsub(tostring(tok), "%-", "")
+  return TOK[key] or TOK.surface2
+end
+
 local function qssButton(fg, bg)
   return "QLabel{ color: " .. fg .. "; background-color: " .. bg .. ";"
     .. " border: none; padding: 2px 6px; }"
-    .. "QLabel:hover{ background-color: " .. TOK.surface2 .. "; }"
+    .. "QLabel:hover{ background-color: " .. hoverColor() .. "; }"
 end
 
 -- decho: fg[:bg] jako "r,g,b[:r,g,b]"
@@ -600,7 +609,12 @@ local function paintList(y0, y1, x0, w)
       idx = idx + 1
       if y + ROW_H > y1 then break end
       local base = WIN .. "/list/" .. idx
-      local color = ui.AVATAR_COLORS[(idx - 1) % #ui.AVATAR_COLORS + 1]
+      -- MP-08/2: paleta awatara z kontraktu wizualnego modelu
+      -- (MP-PARITY-133); fallback lokalna paleta przy deskryptorze
+      -- bez avatarColors (straz typu).
+      local vcAv = ui.visualContract and ui.visualContract() or nil
+      local avColors = (vcAv and vcAv.avatarColors) or ui.AVATAR_COLORS
+      local color = avColors[(idx - 1) % #avColors + 1]
       local av = ensureLabel(zone, base .. "/av", x0 + 4, y + 3, 26, 26,
         string.upper(string.sub(c.name, 1, 1)),
         qssLabel(TOK.bg, color, "font-weight: bold; text-align: center;"))

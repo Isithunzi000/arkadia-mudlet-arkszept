@@ -10035,3 +10035,45 @@ host.lua 113258 -> 113812 B. Natywny przebieg `--ui-batch-guard`:
 {"ok": true, "mudlet": "5.1.1", "requirements": ["MP-PARITY-131",
 "MP-PARITY-132"]}, wszystkie sześć stanów, realne wejścia: klik Sparuj
 + klik Akceptuj.
+
+### §199 — MP-08/2: partia MP-PARITY-133..135, kontrakt wizualny awatarów i hoveru (2026-12-12)
+
+Zamknięcie wymagań wizualnych listy kontaktów: kanoniczny kontrakt
+z normy PARITY-v1.json (sekcja visualContract) jako jedyne źródło prawdy
+— paleta awatarów `["#d99a4e", "#6fbf73", "#9aa0ab", "#e6e8ec"]` z celem
+`letter` (litera nazwiska), token hoveru `surface-2` — oraz powiązanie
+malowania hosta z deskryptorem (model zamiast twardych odwołań).
+
+1. `tests/lua/test_visual_contract.lua` (nowy, 4 scenariusze): deskryptor
+   1:1 z normą (133: cztery barwy, 134: cel letter, 135: token);
+   świeża kopia (mutacja zwróconej palety nie zatruwa źródła); barwa
+   awatara z deskryptora przez produkcyjne malowanie listy (attach +
+   host.open + repaint — CSS awatara śledzi podmianę palety, fallback do
+   lokalnej stałej przy deskryptorze bez avatarColors); klauzula hover QSS
+   rozwija token z deskryptora przez słownik tokenów (podmiana tokenu
+   zmienia QSS, powrót po sprzątaniu). RED: `attempt to call field
+   'visualContract' (a nil value)`, 89/1; GREEN 90/90.
+2. `src/arkszept/ui.lua` — `M.visualContract()` zwracający świeżą tabelę
+   kontraktu (w tym kopię palety), obok M.AVATAR_COLORS.
+3. `src/arkszept/host.lua` — paintList: paleta awatara czytana z
+   deskryptora modelu z fallbackiem do lokalnej stałej; qssButton:
+   klauzula `:hover` rozwija token z deskryptora (hoverColor, fallback
+   kanoniczny `surface-2`). Dwie strefy wstawienia: +9 linii przed
+   qssButton, +5 w paintList.
+4. `tests/test_lua_coverage_mp01.py` — remap kotwic strukturalnych
+   host.lua dwustrefowy (+9 przed 728, +14 za paintList), zweryfikowany
+   empirycznie przez instrumentację (REMAP-OK dla wszystkich 22 kotwic).
+5. `tests/native/runner.lua` — komenda `check_visual_contract`: paleta
+   1:1 z normą na żywo, cel letter (litera z nazwy kontaktu), token
+   hoveru rozwiązany przez kanoniczny słownik ARKSZEPT_TOKENS. Wiazanie
+   malowania z deskryptorem weryfikuje stub lua — natywnie brak getterów
+   QSS/tekstu labeli.
+6. `tests/native/run_native.py` — tryb `--ui-batch-visual`: pełna ścieżka
+   partii (sparowanie realnymi kliknięciami) przed komendą.
+
+Bramki po zmianach: lua 90/90, python 90 OK, higiena OK (552 pliki),
+build/XML OK. Manifest: ui.lua 130934 -> 131429 B, host.lua 113812 ->
+114486 B. Natywny przebieg `--ui-batch-visual`: {"ok": true, "mudlet":
+"5.1.1", "requirements": ["MP-PARITY-133", "MP-PARITY-134",
+"MP-PARITY-135"]}, wszystkie pięć stanów, realne wejścia: klik Sparuj +
+klik Akceptuj.

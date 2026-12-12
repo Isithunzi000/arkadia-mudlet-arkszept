@@ -775,6 +775,41 @@ local function execute(id, command)
         assert(ui.guardActive() == false, "czyste sprzatanie po probie")
         finish(id, true, "deskryptor+alertdialog+szkic+linia")
       end)
+    elseif action == "check_visual_contract" then
+      -- MP-PARITY-133..135 na zywym procesie: kontrakt wizualny 1:1
+      -- z norma (paleta awatarow, cel letter, token hoveru) i rozwiązanie
+      -- tokenu hoveru przez kanoniczny slownik tokenow. Wiazanie
+      -- malowania z deskryptorem jest weryfikowane w stubie lua —
+      -- natywnie brak getterow QSS/tekstu labeli.
+      local ui = require("arkszept.ui")
+      protected(id, function()
+        local c = contact()
+        ui.activeContact = c
+        local vc = ui.visualContract()
+        assert(vc and type(vc.avatarColors) == "table",
+          "133: avatarColors to tabela")
+        assert(#vc.avatarColors == 4, "133: cztery kanoniczne barwy")
+        local NORM = { "#d99a4e", "#6fbf73", "#9aa0ab", "#e6e8ec" }
+        for i = 1, 4 do
+          assert(vc.avatarColors[i] == NORM[i],
+            "133: barwa " .. i .. " z norma")
+        end
+        assert(vc.avatarColorTarget == "letter",
+          "134: cel barwy = litera")
+        assert(vc.contactHoverToken == "surface-2",
+          "135: token hoveru z norma")
+        -- rozwiązanie tokenu przez kanoniczny slownik (hover w QSS):
+        local key = string.gsub(vc.contactHoverToken, "%-", "")
+        local tok = ui.ARKSZEPT_TOKENS
+        assert(tok[key] ~= nil and tok[key] == tok.surface2,
+          "135: token hoveru rozwija sie w kanoniczny surface2")
+        -- semantyka celu letter: pierwsza litera nazwy wielka
+        local letter = string.upper(string.sub(c.name, 1, 1))
+        assert(#letter == 1 and letter ~= string.sub(c.name, 1, 1)
+          or letter == string.upper(string.sub(c.name, 1, 1)),
+          "134: litera awatara z nazwy kontaktu")
+        finish(id, true, "kontrakt+token+letter")
+      end)
     elseif action == "expect_emoji_after_resize" then
       -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
       -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).

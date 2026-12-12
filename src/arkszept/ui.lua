@@ -967,6 +967,19 @@ M.dataset = dataset
 local AVATAR_COLORS = { "#d99a4e", "#6fbf73", "#9aa0ab", "#e6e8ec" }
 M.AVATAR_COLORS = AVATAR_COLORS
 
+-- MP-08/2: kontrakt wizualny 1:1 z norma
+-- (docs/PARITY-v1.json#/visualContract) — jedyne zrodlo prawdy palety
+-- awatarow i tokenu hoveru listy kontaktow. Swieza tabela (w tym
+-- kopia palety) na wywolanie — mutacja wyniku nie zatruwa normy.
+-- host.lua czyta barwe awatara i hover z tego deskryptora.
+function M.visualContract()
+  return {
+    avatarColors = { "#d99a4e", "#6fbf73", "#9aa0ab", "#e6e8ec" },
+    avatarColorTarget = "letter",
+    contactHoverToken = "surface-2",
+  }
+end
+
 local function measureRootBorderBox()
   -- pomiar border-box (F12): NIE wymiary content-box — compact zmienia
   -- padding i pomiar bez niego dawalby petle sprzezenia

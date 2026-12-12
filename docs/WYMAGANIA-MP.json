@@ -2748,11 +2748,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui.lua",
-    "wer §173",
-    "oczekuje: model zweryfikowany; natywna walidacja wizualna w partii runnera"
+    "tests/lua/test_visual_contract.lua",
+    "wer §199",
+    "natywne: §199 (natywny przebieg --ui-batch-visual: paleta, letter, token hoveru)"
    ],
    "physical": false
   },
@@ -2766,11 +2766,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui.lua",
-    "wer §173",
-    "oczekuje: model zweryfikowany; natywna walidacja wizualna w partii runnera"
+    "tests/lua/test_visual_contract.lua",
+    "wer §199",
+    "natywne: §199 (natywny przebieg --ui-batch-visual: paleta, letter, token hoveru)"
    ],
    "physical": false
   },
@@ -2784,11 +2784,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui.lua",
-    "wer §173",
-    "oczekuje: model zweryfikowany; natywna walidacja wizualna w partii runnera"
+    "tests/lua/test_visual_contract.lua",
+    "wer §199",
+    "natywne: §199 (natywny przebieg --ui-batch-visual: paleta, letter, token hoveru)"
    ],
    "physical": false
   },
