@@ -1013,6 +1013,50 @@ class NativeRun:
         self.close()
         print(json.dumps(result, ensure_ascii=False))
 
+    def run_ui_batch_guard(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        panels = {role: self.open_ui_panel(role) for role in self.roles}
+        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
+        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+        alice, bob = panels["Alice"], panels["Bob"]
+        self.activate_window(alice)
+        self.click(alice, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.send_ui_pair_offer(alice)
+        bob_geometry = self.window_geometry(bob)
+        self.activate_window(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
+        self.command("Alice", "expect_ui_paired", 30)
+        self.command("Bob", "expect_ui_paired", 30)
+        # MP-PARITY-131..132: dostepnosc guarda w zywym procesie —
+        # deskryptor 1:1 z norma, blokada modalna, Escape jako Wroc,
+        # szkic zachowany, linia komend nietknieta cyklem guarda.
+        self.command("Alice", "check_guard_accessibility", 60)
+        result = {
+            "ok": True, "mudlet": self.mudlet_version,
+            "profiles": list(self.profiles), "package": self.package_name,
+            "requirements": ["MP-PARITY-131", "MP-PARITY-132"],
+            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
+            "states": [
+                "paired-by-controls", "descriptor-1to1-with-norm",
+                "guard-blocks-navigation", "escape-closes-guard",
+                "draft-preserved", "command-line-preserved",
+            ],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-guard-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
+        print(json.dumps(result, ensure_ascii=False))
+
     def record_states(self, role: str) -> list[dict]:
         directory = (self.home / ".config" / "mudlet" / "profiles"
                      / f"F9A-{role}" / "arkszept" / "vos")
@@ -1274,6 +1318,7 @@ def main() -> int:
     parser.add_argument("--ui-batch-emoji", action="store_true")
     parser.add_argument("--ui-batch-outside", action="store_true")
     parser.add_argument("--ui-batch-zoom", action="store_true")
+    parser.add_argument("--ui-batch-guard", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
@@ -1282,14 +1327,14 @@ def main() -> int:
     if sum((args.ui_smoke, args.ui_conversation, args.ui_ptt,
             args.ui_batch_cd, args.ui_batch_recstart,
             args.ui_batch_emoji, args.ui_batch_outside,
-            args.ui_batch_zoom)) > 1:
+            args.ui_batch_zoom, args.ui_batch_guard)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
     native_ui = (args.ui_smoke or args.ui_conversation or args.ui_ptt
         or args.ui_batch_cd or args.ui_batch_recstart
         or args.ui_batch_emoji or args.ui_batch_outside
-        or args.ui_batch_zoom)
+        or args.ui_batch_zoom or args.ui_batch_guard)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -1317,6 +1362,8 @@ def main() -> int:
             runner.run_ui_batch_outside()
         elif args.ui_batch_zoom:
             runner.run_ui_batch_zoom()
+        elif args.ui_batch_guard:
+            runner.run_ui_batch_guard()
         else:
             runner.run()
         return 0

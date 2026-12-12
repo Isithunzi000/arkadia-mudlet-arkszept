@@ -2707,11 +2707,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne dialogi w partii runnera"
+    "tests/lua/test_guard_accessibility.lua",
+    "wer §198",
+    "natywne: §198 (natywny przebieg --ui-batch-guard: deskryptor, blokada, Escape, szkic, linia)"
    ],
    "physical": false
   },
@@ -2725,11 +2725,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne dialogi w partii runnera"
+    "tests/lua/test_guard_accessibility.lua",
+    "wer §198",
+    "natywne: §198 (natywny przebieg --ui-batch-guard: deskryptor, blokada, Escape, szkic, linia)"
    ],
    "physical": false
   },

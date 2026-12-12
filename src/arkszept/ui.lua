@@ -425,6 +425,18 @@ function M.guardAction()
   return inlineGuardAction
 end
 
+-- MP-08/2: deskryptor dostepnosci guarda 1:1 z norma
+-- (docs/PARITY-v1.json#/layers/dirtyGuardAccessibility). Swieza tabela
+-- na wywolanie — mutacja wyniku nie zatruwa zrodla prawdy. Natywnie
+-- brak ARIA na labelach (UI-MUDLET.md, wyjatek MP-04/4): etykiete
+-- realizuje tooltip paska guarda czytany z tego deskryptora.
+function M.guardAccessibility()
+  return {
+    role = "alertdialog",
+    ariaLabel = "Niezapisane zmiany",
+  }
+end
+
 -- F6/E3: bramka przejsc — brudno -> guard zamiast akcji (true = guard
 -- przejal); czysto -> false, wywolujacy wykonuje akcje normalnie
 -- (www guardDirtyForm 1627-1633).

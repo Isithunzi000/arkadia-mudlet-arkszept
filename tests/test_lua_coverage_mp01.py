@@ -564,13 +564,13 @@ end
             (1418, "condition", None, 0): ["false"],
             (1473, "logic", "or", 0): ["short-circuit"],
             (1725, "condition", None, 0): ["false"],
-            (1993, "for", None, 0): ["taken"],
-            (2072, "for", None, 0): ["taken"],
-            (2384, "condition", None, 0): ["false"],
-            (2729, "for", None, 0): ["taken"],
-            (2730, "for", None, 0): ["taken"],
-            (2731, "for", None, 0): ["taken"],
-            (2743, "for", None, 0): ["taken"],
+            (2003, "for", None, 0): ["taken"],
+            (2082, "for", None, 0): ["taken"],
+            (2394, "condition", None, 0): ["false"],
+            (2739, "for", None, 0): ["taken"],
+            (2740, "for", None, 0): ["taken"],
+            (2741, "for", None, 0): ["taken"],
+            (2753, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -609,12 +609,12 @@ end
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2072, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2082, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2072, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2082, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -628,7 +628,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2743, "for"), label)
+                    changed, 2753, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'

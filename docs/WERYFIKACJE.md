@@ -9990,3 +9990,48 @@ host.lua 112967 -> 113258 B. Natywny przebieg `--ui-batch-zoom`:
 "MP-PARITY-126", "MP-PARITY-127", "MP-PARITY-128", "MP-PARITY-129",
 "MP-PARITY-130"]}, wszystkie sześć stanów, realne wejścia: klik Sparuj
 + klik Akceptuj.
+
+### §198 — MP-08/2: partia MP-PARITY-131..132, dostępność guarda niezapisanych zmian (2026-12-12)
+
+Zamknięcie wymagań dostępności guarda formularza: kanoniczny deskryptor
+z normy PARITY-v1.json (sekcja layers.dirtyGuardAccessibility) jako
+jedyne źródło prawdy — `role = "alertdialog"`, `ariaLabel = "Niezapisane
+zmiany"` — oraz powiązanie tooltipu natywnego paska guarda z deskryptorem
+(model zamiast twardego literału; fallback kanoniczny przy deskryptorze
+bez ariaLabel, straż typu).
+
+1. `tests/lua/test_guard_accessibility.lua` (nowy, 4 scenariusze):
+   deskryptor 1:1 z normą; świeża kopia zwracanej tabeli; tooltip paska
+   guarda z deskryptora przez produkcyjne malowanie hosta (attach +
+   host.open + brudna forma edit + openSettingsView + repaint — tooltip
+   śledzi podmianę deskryptora, fallback bez ariaLabel); modalność
+   strukturalna — modalBlock true w czasie guarda, false po zamknięciu.
+   RED: `attempt to call field 'guardAccessibility' (a nil value)`,
+   88/1; GREEN 89/89.
+2. `src/arkszept/ui.lua` — `M.guardAccessibility()` zwracający świeżą
+   tabelę deskryptora (obok M.guardAction).
+3. `src/arkszept/host.lua` — paintForm: tooltip paska guarda czytany z
+   deskryptora modelu z fallbackiem kanonicznym; zamiast braku etykiety
+   (pasek guarda wcześniej nie miał tooltipu). Przesunięcie +10 linii
+   w pliku.
+4. `tests/test_lua_coverage_mp01.py` — remap kotwic strukturalnych
+   host.lua o +10 (7 kotwic za punktem wstawienia), zweryfikowany
+   empirycznie przez instrumentację `scripts/lua_coverage.py`
+   (REMAP-OK dla wszystkich 22 kotwic). Delta +10 ustalona
+   instrumentacją, nie arytmetyką liczenia linii bloku.
+5. `tests/native/runner.lua` — komenda `check_guard_accessibility`:
+   deskryptor na żywo, brudna forma edit + openSettingsView = guard,
+   blokada nawigacji (settingsOpen false) i modalBlock, Escape zamyka
+   guard, szkic zachowany (inlineDirty po cyklu), linia komend
+   nietknięta (getCmdLine przez pcall). Tooltip jako natywny zamiennik
+   aria-label jest weryfikowany w stubie — Mudlet nie ma gettera
+   tooltipów labeli.
+6. `tests/native/run_native.py` — tryb `--ui-batch-guard`: pełna ścieżka
+   partii (sparowanie realnymi kliknięciami) przed komendą.
+
+Bramki po zmianach: lua 89/89, python 90 OK, node 106/106, higiena
+OK (551 plików), build/XML OK. Manifest: ui.lua 130492 -> 130934 B,
+host.lua 113258 -> 113812 B. Natywny przebieg `--ui-batch-guard`:
+{"ok": true, "mudlet": "5.1.1", "requirements": ["MP-PARITY-131",
+"MP-PARITY-132"]}, wszystkie sześć stanów, realne wejścia: klik Sparuj
++ klik Akceptuj.

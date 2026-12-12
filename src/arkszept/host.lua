@@ -1907,9 +1907,19 @@ local function paintForm(x0, y0, w, mode)
       ui.removeInlineGuard()
       M.repaint()
     end, isEdit and "Edycja kontaktu" or "Dodaj kontakt")
-    ensureLabel(zone, WIN .. "/form/guard", x0 + 8, y0 + 40, w - 16, 22,
+    -- Kanoniczny lancuch dostepnosci normy (aria-label) zastapiony
+    -- natywnie tooltipem — UI-MUDLET.md: brak ARIA na labelach. Etykieta
+    -- czytana z deskryptora modelu (MP-PARITY-132); fallback kanoniczny,
+    -- gdy deskryptor nie dostarcza ariaLabel (straz typu, stara atrapa).
+    local guardA11y = ui.guardAccessibility and ui.guardAccessibility()
+      or nil
+    local guardA11yLabel = guardA11y and guardA11y.ariaLabel or nil
+    local guardBar = ensureLabel(zone, WIN .. "/form/guard",
+      x0 + 8, y0 + 40, w - 16, 22,
       "Masz niezapisane zmiany.",
       qssLabel(TOK.text, TOK.surface2, "font-size: 12px;"))
+    setLabelToolTip(guardBar, tostring(guardA11yLabel
+      or "Niezapisane zmiany"))
     local save = ensureLabel(zone, WIN .. "/form/guard-save", x0 + 8, y0 + 66,
       70, 22, "Zapisz", qssButton(TOK.bg, TOK.accent))
     setLabelToolTip(save, "Zapisz formularz i kontynuuj")

@@ -734,6 +734,47 @@ local function execute(id, command)
           .. tostring(okL and line or "ERR"))
         finish(id, true, "deskryptor+okno+modal+linia")
       end)
+    elseif action == "check_guard_accessibility" then
+      -- MP-PARITY-131..132 na zywym procesie: deskryptor dostepnosci
+      -- guarda 1:1 z norma (role alertdialog, ariaLabel); alertdialog
+      -- jako blokada modalna (modalBlock), Escape zamyka guard jak
+      -- Wroc, brudna forma zachowuje szkic, linia komend nietknieta.
+      -- Tooltip jako natywny rownowaznik aria-label jest weryfikowany
+      -- w stubie lua (Mudlet nie ma gettera tooltipow labeli).
+      local ui = require("arkszept.ui")
+      protected(id, function()
+        local c = contact()
+        ui.activeContact = c
+        local ga = ui.guardAccessibility()
+        assert(ga and ga.role == "alertdialog", "131: role alertdialog")
+        assert(ga.ariaLabel == "Niezapisane zmiany", "132: ariaLabel")
+        ui.setInlineMode("edit")
+        ui.setInlineValues("edit", { name = "Esk", genitive = "eska",
+          dative = "eskowi" })
+        assert(ui.inlineDirty() == true, "forma brudna przed guardem")
+        ui.openSettingsView()
+        assert(ui.guardActive() == true, "guard otwarty nad brudna forma")
+        assert(ui.viewState().settingsOpen == false,
+          "nawigacja zablokowana przez guard (alertdialog)")
+        assert(ui.modalBlock() == true, "blokada modalna przy guardzie")
+        local COMPOSER = "arkszeptPanel/composer/input"
+        if appendCmdLine then appendCmdLine(COMPOSER, "tlo-guard") end
+        assert(ui.onRootKeydown({ key = "Escape" }) == true,
+          "Escape zamyka guard jako wierzcholek stosu")
+        assert(ui.guardActive() == false, "guard zamkniety Escape")
+        assert(ui.modalBlock() == false, "blokada modalna zdjeta")
+        assert(ui.viewState().inlineMode == "edit",
+          "forma edit nietknieta po zamknieciu guarda")
+        assert(ui.inlineDirty() == true, "szkic zachowany po guardzie")
+        local okL, line = pcall(getCmdLine, COMPOSER)
+        assert(okL and tostring(line):find("tlo-guard", 1, true),
+          "linia komend nietknieta przez cykl guarda: "
+          .. tostring(okL and line or "ERR"))
+        ui.discardInlineChanges()
+        ui.cancelInline()
+        assert(ui.guardActive() == false, "czyste sprzatanie po probie")
+        finish(id, true, "deskryptor+alertdialog+szkic+linia")
+      end)
     elseif action == "expect_emoji_after_resize" then
       -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
       -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).
