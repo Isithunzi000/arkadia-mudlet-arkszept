@@ -83,6 +83,18 @@ local function findEntry(c, text, direction)
   return nil
 end
 
+local multipartExpected = nil
+local function multipartText()
+  -- Ponad CHUNK_SIZE (3736 B): 2+ fragmenty ramki na drucie. Treść
+  -- deterministyczna i identyczna po obu stronach (osobne procesy).
+  if not multipartExpected then
+    local body = string.rep("abcdefghijklmnopqrstuvwxyz0123456789", 118)
+    multipartExpected = "native-multipart-head " .. body
+      .. " native-multipart-tail"
+  end
+  return multipartExpected
+end
+
 local function sendLogin()
   if send then send("f9a-login " .. role, false) end
 end
@@ -977,6 +989,28 @@ local function execute(id, command)
       finish(id, true, action)
     elseif action == "expect_text" then
       waitFor(id, function() return findEntry(contact(), argument, "in") ~= nil end)
+    elseif action == "phase_multipart" then
+      -- F1-1: wiadomosc ponad CHUNK_SIZE (3736 B) na zywym drucie —
+      -- nadawca dostaje jeden wpis ze pelna trescia po echu.
+      local text = multipartText()
+      local result = L.sendText(contact(), text)
+      assert(result and result.ok, result and result.reason or "brak wyniku")
+      waitFor(id, function() return findEntry(contact(), text, "out") ~= nil end)
+    elseif action == "expect_multipart" then
+      -- Odbiorca sklada ramki z drutu w DOKŁADNIE jeden wpis 1:1
+      -- (wiersz 07 macierzy Dargotha: jedna notka, pelna tresc).
+      local text = multipartText()
+      waitFor(id, function()
+        local c = contact()
+        local found = 0
+        for _, entry in ipairs(c.history or {}) do
+          if entry.dir == "in" and entry.text == text then
+            found = found + 1
+          end
+        end
+        assert(found <= 1, "multipart rozpadl sie na " .. found .. " wpisy")
+        return found == 1
+      end, 60)
     elseif action == "phase_image" then
       sendImage(id, argument)
     elseif action == "expect_image" then

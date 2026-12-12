@@ -10183,3 +10183,49 @@ wejścia: klik Sparuj + klik Akceptuj. Zielono za pierwszym przebiegiem.
 
 Macierz po regeneracji: 219 verified / 0 in-progress / 1 open
 (MP-RELEASE-001) / 7 physical-open — część MP-08/2 domknięta w całości.
+
+
+### §202 — F1/1: partia pokrycia multipart, wiadomość ponad CHUNK_SIZE na żywym drucie (2026-12-13)
+
+Norma: wiersz 07 macierzy klienta Dargotha — wiadomość powyżej CHUNK_SIZE
+(3736 B, src/arkszept/wire.lua) przechodzi przez szyfr ramkowany i po stronie
+odbiorcy składa się z powrotem w dokładnie jeden wpis z pełną treścią. Ścieżka
+składa się natywnie w obu kierunkach już od dawna (wielowarstwowy kanał,
+audyt F1/0), brakowało jednak partii runnera z realnym AppImage i dwoma
+procesami Mudleta połączonymi przez syntetyczny serwer Telnet/GMCP. Wpis
+domyka tę lukę dowodową; bez zmian w src/.
+
+RED (dowód z API, nie z pamięci): kod bazowy (SHA ea7f51ec, zdalny main)
+ma 0 wystąpień „multipart", „phase_multipart", „expect_multipart" oraz
+„ui_batch_multipart"/„ui-batch-multipart" zarówno w tests/native/runner.lua,
+jak i w tests/native/run_native.py — pobranie obu plików z API dla SHA bazowego
+potwierdziło branżę punkt po punkcie; nieznana komenda pada w dispatchu
+runnera z error("nieznana komenda: ...").
+
+Zmiany (jeden commit):
+1. `tests/native/runner.lua` — generator `multipartText()`: treść
+   deterministyczna (literowo-cyfrowy wzór + znaczniki głowy i ogona),
+   długość ponad CHUNK_SIZE, identyczna w obu izolowanych procesach
+   (osobne HOME, brak współdzielonego stanu). Komenda `phase_multipart`:
+   wysyłka przez produkcyjne `L.sendText` po realnym sparowaniu, nadawca
+   dostaje po echu jeden wpis z pełną treścią. Komenda `expect_multipart`:
+   odbiorca widzi DOKŁADNIE jeden wpis przychodzący z pełną treścią
+   (asercja górna: rozpad na 2+ wpisy = błąd).
+2. `tests/native/run_native.py` — tryb `--ui-batch-multipart` (okablowanie
+   CLI w czterech miejscach). Metoda umieszczona PRZED `run_ui_conversation`
+   (wymóg kontraktu test_native_e2e.py: partie sparowania przez API logiki
+   nie mogą występować w wycinku między tymi znacznikami). Pełna ścieżka
+   partii: syntetyczny serwer → profile F9A-Alice/F9A-Bob → dwa procesy
+   Mudlet 5.1.1 → sparowanie przez API logiki → wysyłka → odbiór.
+
+Bramki po zmianach: higiena OK (553 pliki), lua 91/91, node 106/106,
+python 90 OK (1 istniejące pominięcie). Manifest bez ruchu (brak zmian
+w src/; pakiet deterministyczny). Bez remapu kotwic pokrycia.
+
+Natywny przebieg `--ui-batch-multipart` (AppImage 5.1.1 pod xvfb):
+{"ok": true, "mudlet": "5.1.1", "profiles": ["F9A-Alice", "F9A-Bob"],
+"states": ["paired-by-logic", "multipart-sent-over-wire",
+"multipart-received-as-single-entry"], "server": "synthetic Telnet/GMCP"}
+— zielono za pierwszym przebiegiem. Ramka ponad 3736 B poszła żywym
+szyfrowanym kanałem między dwoma prawdziwymi klientami i po stronie
+odbiorcy jest dokładnie jednym wpisem z pełną treścią.

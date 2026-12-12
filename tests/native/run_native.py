@@ -516,6 +516,36 @@ class NativeRun:
                 180, "click", button)
             time.sleep(0.12)
 
+    def run_ui_batch_multipart(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        # F1-1: wiadomość ponad CHUNK_SIZE na żywym drucie między dwoma
+        # prawdziwymi klientami — odbiorca składa ramki w DOKŁADNIE jeden
+        # wpis z pełną treścią (wiersz 07 macierzy klienta Dargotha).
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        self.both("phase_fallback")
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        self.both("phase_pair_prepare")
+        self.both("phase_pair")
+        self.command("Alice", "phase_multipart", 90)
+        self.command("Bob", "expect_multipart", 90)
+        result = {
+            "ok": True, "mudlet": self.mudlet_version,
+            "profiles": list(self.profiles), "package": self.package_name,
+            "states": ["paired-by-logic", "multipart-sent-over-wire",
+                       "multipart-received-as-single-entry"],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-multipart-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
+        print(json.dumps(result, ensure_ascii=False))
+
     def run_ui_conversation(self) -> None:
         if not os.environ.get("DISPLAY"):
             raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
@@ -1190,6 +1220,7 @@ class NativeRun:
         self.close()
         print(json.dumps(result, ensure_ascii=False))
 
+
     def record_states(self, role: str) -> list[dict]:
         directory = (self.home / ".config" / "mudlet" / "profiles"
                      / f"F9A-{role}" / "arkszept" / "vos")
@@ -1455,6 +1486,7 @@ def main() -> int:
     parser.add_argument("--ui-batch-visual", action="store_true")
     parser.add_argument("--ui-batch-canonical", action="store_true")
     parser.add_argument("--ui-batch-close", action="store_true")
+    parser.add_argument("--ui-batch-multipart", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
@@ -1465,7 +1497,7 @@ def main() -> int:
             args.ui_batch_emoji, args.ui_batch_outside,
             args.ui_batch_zoom, args.ui_batch_guard,
             args.ui_batch_visual, args.ui_batch_canonical,
-            args.ui_batch_close)) > 1:
+            args.ui_batch_close, args.ui_batch_multipart)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
@@ -1474,7 +1506,7 @@ def main() -> int:
         or args.ui_batch_emoji or args.ui_batch_outside
         or args.ui_batch_zoom or args.ui_batch_guard
         or args.ui_batch_visual or args.ui_batch_canonical
-        or args.ui_batch_close)
+        or args.ui_batch_close or args.ui_batch_multipart)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -1510,6 +1542,8 @@ def main() -> int:
             runner.run_ui_batch_canonical()
         elif args.ui_batch_close:
             runner.run_ui_batch_close()
+        elif args.ui_batch_multipart:
+            runner.run_ui_batch_multipart()
         else:
             runner.run()
         return 0
