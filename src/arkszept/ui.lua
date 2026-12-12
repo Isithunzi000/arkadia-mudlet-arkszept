@@ -1636,7 +1636,9 @@ local function renderComposerTools()
     '<button class="arkszept-tool arkszept-tool-active" title="Nośnik">',
     useIcon("dots"), "</button>",
     '<button class="arkszept-tool arkszept-tool-emoji" data-event="emoji-toggle"'
-      .. ' title="Wstaw emoji" aria-label="Wstaw emoji">',
+      .. ' title="Wstaw emoji" aria-label="Wstaw emoji"'
+      .. ' aria-controls="arkszept-emoji-panel" aria-expanded="'
+      .. (M.viewState().emojiOpen and "true" or "false") .. '">',
     useIcon("smile"), "</button>",
     renderMicGate(), renderImgGate(),
   })
@@ -1801,11 +1803,29 @@ end
 
 local function toggleEmojiPanel()
   if not emojiOpen and not M.activeContact then return end
+  -- MP-PARITY-109 (PARITY-v1 emoji/dirtyFormRequiresGuard): otwarcie
+  -- pickera nad brudna forma = guard z odlozonym otwarciem; zamykanie
+  -- otwartego pickera przechodzi bez guardu (jak menu w F6/E3).
+  if not emojiOpen then
+    if M.guardDirtyForm(function() toggleEmojiPanel() end) then return end
+  end
   emojiOpen = not emojiOpen
   emojiQuery = ""
   if emojiOpen then
     -- wzajemnie rozlaczny z pickerem Do: (U7c)
     pickerOpen = false
+    -- MP-PARITY-110 (PARITY-v1 emoji/closeOnOpen): otwarcie zamyka
+    -- pozostale warstwy — czysta forma inline, settings, help, ttl,
+    -- sas, contact-picker (wyzej), menu i bearer-menu.
+    if inlineMode == "add" or inlineMode == "edit" then
+      M.cancelInline()
+    end
+    settingsOpen = false
+    helpOpen = false
+    closeTtlView()
+    sasViewOpen = false
+    closeMenu()
+    bearerMenuOpen = false
   end
 end
 
@@ -1814,7 +1834,8 @@ end
 local function renderEmojiPanel()
   local c = M.activeContact
   if not emojiOpen or not c then return "" end
-  local parts = { '<div class="arkszept-emoji-panel">' }
+  local parts = { '<div class="arkszept-emoji-panel"'
+    .. ' id="arkszept-emoji-panel" role="dialog" aria-label="Wstaw emoji">' }
   parts[#parts + 1] = '<input class="arkszept-emoji-search"'
     .. ' data-event="emoji-search" placeholder="Szukaj emoji…" value="'
     .. (emojiQuery or "") .. '"/>'

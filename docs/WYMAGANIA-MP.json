@@ -2284,11 +2284,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },
@@ -2311,11 +2311,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },
@@ -2334,11 +2334,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },
@@ -2352,11 +2352,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },
@@ -2370,11 +2370,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },
@@ -2391,11 +2391,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },
@@ -2409,11 +2409,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_composer_dispatch.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywny picker emoji w partii runnera"
+    "tests/lua/test_emoji_picker.lua",
+    "wer §195",
+    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
    ],
    "physical": false
   },

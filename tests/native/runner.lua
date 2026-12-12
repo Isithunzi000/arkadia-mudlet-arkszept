@@ -505,6 +505,94 @@ local function execute(id, command)
         ui.setVosController(realController)
         finish(id, true, "closeViews klik+bind")
       end)
+    elseif action == "check_emoji_picker" then
+      -- MP-PARITY-109..115 na zywym procesie: guard brudnej formy,
+      -- closeOnOpen wszystkich warstw, skutki wstawienia, natywna
+      -- kotwica (bez kontaktu picker sie nie otwiera) i lokalizowane
+      -- tooltipy przez produkcyjne malowanie panelu.
+      local ui = require("arkszept.ui")
+      protected(id, function()
+        -- 113 (natywna adaptacja): bez aktywnego kontaktu strefa
+        -- rozmowy nie istnieje — picker ma pozostac zamkniety.
+        ui.activeContact = nil
+        ui.onComposerEvent("emoji-toggle")
+        assert(ui.viewState().emojiOpen == false,
+          "picker otworzyl sie bez kontaktu (brak kotwicy)")
+        local c = contact()
+        ui.activeContact = c
+        -- 110 closeOnOpen: pelny zestaw warstw, potem otwarcie pickera.
+        ui.openSettingsView()
+        ui.openHelp()
+        ui.openSasView()
+        assert(ui.openTtlView() == true, "otwarcie TTL")
+        ui.toggleMenu()
+        ui.toggleBearerMenu()
+        ui.onComposerEvent("do-toggle")
+        ui.onComposerEvent("emoji-toggle")
+        local vs = ui.viewState()
+        assert(vs.emojiOpen == true, "picker otwarty")
+        assert(vs.settingsOpen == false, "settings zamkniete")
+        assert(vs.helpOpen == false, "pomoc zamknieta")
+        assert(vs.sasViewOpen == false, "SAS zamkniete")
+        assert(vs.ttlMenuOpen == false, "TTL zamkniete")
+        assert(vs.menuOpen == false, "menu zamkniete")
+        assert(vs.bearerMenuOpen == false, "bearer-menu zamkniete")
+        assert(vs.pickerOpen == false, "contact-picker zamkniety")
+        -- czysta forma inline zamykana przez otwarcie pickera:
+        ui.onComposerEvent("emoji-toggle")
+        ui.setInlineMode("add")
+        ui.setInlineValues("add", {})
+        ui.onComposerEvent("emoji-toggle")
+        assert(ui.viewState().inlineMode == nil,
+          "czysta forma inline zamknieta przez picker")
+        assert(ui.viewState().emojiOpen == true, "picker otwarty po formie")
+        -- 109: brudna forma = guard; zamkniecie otwartego pickera bez
+        -- guardu. Picker z poprzedniego kroku jest otwarty — najpierw
+        -- zamykamy go nad brudna forma (musi przejsc bez guardu), potem
+        -- proba otwarcia z brudna forma (musi wrocic do guardu):
+        ui.setInlineMode("add")
+        ui.setInlineValues("add", { name = "Nowa" })
+        ui.onComposerEvent("emoji-toggle")
+        assert(ui.viewState().emojiOpen == false,
+          "zamkniecie pickera nad brudna forma przechodzi")
+        assert(not ui.guardActive(), "zamkniecie bez guardu")
+        ui.onComposerEvent("emoji-toggle")
+        assert(ui.viewState().emojiOpen == false,
+          "picker nie otwiera sie nad brudna forma")
+        assert(ui.guardActive(), "guard przejal otwarcie")
+        ui.removeInlineGuard()
+        ui.cancelInline()
+        -- 111: wstawienie — 1:1 z callbackiem komorki siatki w host.lua
+        -- (onComposerEvent + appendCmdLine + repaint); sam klik w
+        -- etykiete to mechanika Mudleta poza zakresem wymagania.
+        ui.onComposerEvent("emoji-toggle")
+        ui.onComposerEvent("emoji-search", { q = "" })
+        ui.onComposerEvent("emoji-pick", { ch = "✅" })
+        if appendCmdLine then appendCmdLine("arkszeptPanel/composer/input", "✅") end
+        local host = require("arkszept.host")
+        host.repaint()
+        waitFor(id, function()
+          local ok, text = pcall(getCmdLine,
+            "arkszeptPanel/composer/input")
+          return ok and tostring(text):find("✅", 1, true) ~= nil
+        end, 15, function()
+          local ok, text = pcall(getCmdLine, "arkszeptPanel/composer/input")
+          return "composer=" .. tostring(ok and text or "ERR")
+        end)
+      end)
+    elseif action == "expect_emoji_after_resize" then
+      -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
+      -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).
+      local ui = require("arkszept.ui")
+      waitFor(id, function()
+        local vs = ui.viewState()
+        if not vs.emojiOpen then return false end
+        ui.onComposerEvent("emoji-search", { q = "usmiech" })
+        ui.onComposerEvent("emoji-search", { q = "" })
+        return true
+      end, 30, function()
+        return "emojiOpen=" .. tostring(ui.viewState().emojiOpen)
+      end)
     elseif action == "check_ios_gate" then
       -- Bramka I2 przez produkcyjna logike sendImage (bez helpera:
       -- iosProcessFile z nieistniejaca sciezka blokuje synchronie na

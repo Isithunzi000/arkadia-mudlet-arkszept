@@ -146,11 +146,15 @@ local function t_panel_closed_passes_through()
 end
 
 -- --- wierzch stosu: emoji nad menu (norma: emoji przed menu) ---
+-- MP-08/2 (wer §195): po normie closeOnOpen otwarcie pickera emoji
+-- zamyka menu, wiec stan obu warstw osiaga sie w kolejnosci odwrotnej:
+-- najpierw emoji, potem menu (menu nie zamyka emoji). Kolejnosc stosu
+-- Escape bez zmian: emoji to wierzch.
 local function t_emoji_over_menu()
   openPanel()
-  ui.toggleMenu()
   ui.onComposerEvent("emoji-toggle")
-  assert(vs().menuOpen and vs().emojiOpen, "setup: menu + emoji")
+  ui.toggleMenu()
+  assert(vs().menuOpen and vs().emojiOpen, "setup: emoji + menu")
   esc()
   assert(not vs().emojiOpen and vs().menuOpen,
     "Escape najpierw zamyka emoji (wierzch stosu)")

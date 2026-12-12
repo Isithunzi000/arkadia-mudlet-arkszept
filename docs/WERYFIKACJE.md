@@ -9791,3 +9791,67 @@ Manifest PRODUKCJA-MP.json: ui.lua 126703 -> 127145 B (sha256
 zaktualizowane w miejscu). Natywny przebieg `--ui-batch-recstart`
 lokalnie: `{"ok": true, "mudlet": "5.1.1", ...}` — closeViews po kliki
 i po bindu w prawdziwym Mudlecie 5.1.1.
+
+### §195 — MP-08/2: partia MP-PARITY-109..115, panel emoji (2026-12-12)
+
+Norma: docs/PARITY-v1.json#/emoji — dirtyFormRequiresGuard, closeOnOpen
+[czyste formy inline, settings, help, ttl, sas, contact-picker, menu,
+bearer-menu], afterInsert [auto-grow, licznik telepatii, stan wysyłki,
+odświeżenie pickera], localizedTooltipNames, invalidAnchor lub za mało
+miejsca = close, reanchor przy auto-grow composera i resize okna,
+ariaControls. Model wcześniej zweryfikował tylko wzajemną rozlączność
+z pickerem multicastu i render siatki (§169) — guard, closeOnOpen,
+aria i skutki wstawienia były niepokryte.
+
+RED (lokalnie, przed implementacją, log `red-mp08-batch3-lua.log`):
+`tests/lua/test_emoji_picker.lua` — picker otwierał się nad brudną
+formą inline bez guardu (`true ~= false`). Dopiero potem implementacja.
+
+Zmiany:
+1. `src/arkszept/ui.lua` — `toggleEmojiPanel`: guard brudnej formy przy
+   otwieraniu (zamykanie otwartego pickera przechodzi bez guardu, jak
+   menu w F6/E3); przy otwarciu zamknięcie warstw closeOnOpen: czysta
+   forma inline (cancelInline), settings, help, ttl, sas, menu i
+   bearer-menu (contact-picker już był). `renderComposerTools`: przycisk
+   emoji z `aria-controls="arkszept-emoji-panel"` i `aria-expanded`
+   śledzącym stan; `renderEmojiPanel`: panel z id celu, `role="dialog"`
+   i `aria-label`.
+2. `tests/lua/test_emoji_picker.lua` — nowy plik, pięć scenariuszy:
+   guard (otwarcie nad brudną formą = guard, zamknięcie bez guardu),
+   closeOnOpen (każda warstwa osobno + czysta forma inline), skutki
+   wstawienia (tekst pola, auto-grow, sekcja Ostatnie od razu w
+   renderze, licznik telepatii, pick bez znaku bez skutków), lokalne
+   tooltipy (nazwy z modułu emoji), aria-controls z aria-expanded.
+3. `tests/lua/test_escape_layers.lua` — scenariusz „emoji nad menu"
+   skorygowany do closeOnOpen: stan obu warstw osiąga się w kolejności
+   emoji → menu (otwarcie pickera zamyka menu; menu nie zamyka
+   pickera). Kolejność stosu Escape bez zmian (emoji to wierzch).
+4. `tests/native/runner.lua` — komenda `check_emoji_picker`: na żywym
+   procesie bez kontaktu picker się nie otwiera (natywna adaptacja
+   braku kotwicy, MP-PARITY-113), closeOnOpen wszystkich warstw przez
+   produkcyjne API, guard brudnej formy w obu kierunkach, wstawienie
+   1:1 z callbackiem komórki siatki w host.lua (onComposerEvent +
+   appendCmdLine + repaint — sam klik w etykietę to mechanika Mudleta
+   poza zakresem wymagania) z asercją natywnego pola kompozera.
+   Komenda `expect_emoji_after_resize`: po resize okna głównego picker
+   zostaje otwarty i żywy (MP-PARITY-114; repaint na
+   sysWindowResizeEvent nie gubi stanu).
+5. `tests/native/run_native.py` — tryb `--ui-batch-emoji`: pełny wstęp
+   scenariuszowy (parowanie przez realne kliknięcia), resize głównego
+   okna Mudleta przez xdotool (1100x800), JSON wyniku z sondą wersji.
+   Helper `main_window(role)`: największe okno procesu = okno główne.
+
+Lekcje z natywnego przebiegu:
+- przebieg natywny używa `dist/*.mpackage` — po każdej zmianie pliku
+  źródłowego pakiet TRZEBA przebudować przed partią (przebieg ze starą
+  paczką zgłaszał błędy, których nie było w kodzie);
+- `readCmd` w host.lua to funkcja lokalna modułu — w runnerze dostępne
+  jest globalne `getCmdLine` (pcall);
+- zamykanie otwartego pickera nad brudną formą NIE wchodzi w guard
+  (scenariusz musi najpierw domknąć picker, dopiero potem próbować
+  otwarcia — inaczej toggle zamienia zamiar otwarcia w zamknięcie).
+
+Bramki po zmianach: lua 86/86, python 90 OK, node 106/106, higiena
+548 plików OK, build/XML OK. Manifest: ui.lua 127145 -> 128074 B.
+Natywny przebieg `--ui-batch-emoji`: `{"ok": true, "mudlet": "5.1.1",
+...}` — wszystkie siedem stanów, w tym picker po resize 1100x800.
