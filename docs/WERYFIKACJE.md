@@ -9928,3 +9928,65 @@ OK, build/XML OK. Manifest: ui.lua 128074 -> 129759 B. Natywny
 przebieg `--ui-batch-outside`: {"ok": true, "mudlet": "5.1.1",
 "requirements": ["MP-PARITY-121", "MP-PARITY-122", "MP-PARITY-123"]},
 wszystkie sześć stanów, realne wejścia: klik Sparuj + klik Akceptuj.
+
+### §197 — MP-08/2: partia MP-PARITY-125..130, dostępność podglądu zoomu (2026-12-12)
+
+Zamknięcie wymagań dostępności warstwy zoomu obrazu: kanoniczny deskryptor
+z normy PARITY-v1.json (sekcja layers.imageZoomAccessibility) jako jedyne
+źródło prawdy — pole `role = "dialog"`, `ariaModal = true`,
+`ariaLabel = "Podgląd obrazu"`, `initialFocus/focusTrap/restoreFocus = true`
+realizowane strukturalnie (R4/D7: brak API fokusu natywnie; nietknięta
+linia komend przez cykl otwarcia i zamknięcia = analog przeniesienia
+fokusu) — oraz powiązanie tooltipu natywnego okna podglądu z deskryptorem
+(model zamiast twardego literału; fallback kanoniczny przy deskryptorze
+bez ariaLabel, straż typu).
+
+1. `tests/lua/test_zoom_accessibility.lua` (nowy, 6 scenariuszy):
+   deskryptor 1:1 z normą; świeża kopia zwracanej tabeli (mutacja wyniku
+   nie zatruwa źródła); tooltip z deskryptora przez realny adapter hosta
+   (attach w stubie — bez attach adapter nil i openZoom jest no-op,
+   wcześniejsza pułapka z §-ów UI) z dokładnym łańcuchem
+   "Podgląd obrazu — kliknij, aby zamknąć", następnie podmiana
+   zoomAccessibility na etykietę testową (tooltip podąża) i deskryptor
+   bez ariaLabel (fallback); modalBlock false→true→false w cyklu zoomu.
+   RED: `attempt to call field 'zoomAccessibility' (a nil value)`,
+   87/1; GREEN 88/88.
+2. `src/arkszept/ui.lua` — `M.zoomAccessibility()` zwracający świeżą
+   tabelę deskryptora (tabela konstruowana w wywołaniu, nie współdzielona).
+3. `src/arkszept/host.lua` — `zoomOverlayOpen`: tooltip etykiety podglądu
+   czytany z deskryptora modelu (`ui.zoomAccessibility().ariaLabel`) z
+   fallbackiem kanonicznym; zamiast twardego literału. Przesunięcie +5
+   linii w pliku.
+4. `tests/test_lua_coverage_mp01.py` — remap kotwic strukturalnych
+   host.lua o +5 (wszystkie kotwice za punktem wstawienia), zweryfikowany
+   empirycznie przez instrumentację `scripts/lua_coverage.py`
+   (każda kotwica: linia, typ, indeks operatora, wyniki — REMAP-OK);
+   wyłącznie arytmetyczny remap byłby błędny: stara 1720 przeniosła się
+   na 1725, a nowa 1720 zawiera treść starej 1715 z wynikami true/false
+   (dopasowanie po linii jest treściowe, nie pozycyjne).
+5. `tests/native/runner.lua` — komenda `check_zoom_accessibility`:
+   deskryptor na żywo, prawdziwy PNG 1x1 (69 B, kanoniczne bajty
+   zweryfikowane z heksreferencją), appendCmdLine "tlo-zoom" przed
+   otwarciem, modalBlock w cyklu, Escape przez `ui.onRootKeydown`,
+   getCmdLine przez pcall (zachowana zawartość).
+6. `tests/native/run_native.py` — tryb `--ui-batch-zoom`: pełna ścieżka
+   partii (sparowanie realnymi kliknięciami) przed komendą, JSON wyniku
+   z sondą wersji Mudleta 5.1.1.
+
+Lekcje:
+- deskryptor dostępności jako funkcja zwracająca świeżą tabelę — mutacja
+  wyniku przez konsumenta nie zatruwa źródła normy (test na kopii);
+- tooltip natywny to kanoniczny zamiennik aria-label na labelach
+  (UI-MUDLET.md: brak ARIA na labelach, wyjątek zarejestrowany MP-04/4) —
+  wiązanie tooltipu z modelem zamiast literału w adapterze;
+- remap kotwic pokrycia po edycji pliku MUSI być weryfikowany
+  instrumentacją, nigdy samą arytmetyką (treść pod nowym numerem linii
+  może należeć do innej kotwicy).
+
+Bramki po zmianach: lua 88/88, python 90 OK, node 106/106, higiena
+OK (550 plików), build/XML OK. Manifest: ui.lua 129759 -> 130492 B,
+host.lua 112967 -> 113258 B. Natywny przebieg `--ui-batch-zoom`:
+{"ok": true, "mudlet": "5.1.1", "requirements": ["MP-PARITY-125",
+"MP-PARITY-126", "MP-PARITY-127", "MP-PARITY-128", "MP-PARITY-129",
+"MP-PARITY-130"]}, wszystkie sześć stanów, realne wejścia: klik Sparuj
++ klik Akceptuj.

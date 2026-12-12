@@ -2338,6 +2338,25 @@ M.closeZoom = function()
 end
 M.zoomOpen = function() return zoom.open end
 
+-- MP-PARITY-125..130 (PARITY-v1 layers/imageZoomAccessibility):
+-- kanoniczny deskryptor dostepnosci zoomu — zrodlo prawdy modelu.
+-- Natywnie brak ARIA i API fokusu na labelach (UI-MUDLET.md): role,
+-- ariaModal, initialFocus, focusTrap i restoreFocus sa realizowane
+-- strukturalnie (osobne okno labeli, modalBlock, brak fokusu do
+-- przeniesienia — linia komend nietknieta), a ariaLabel tooltipem
+-- labeli (host.lua zoomOverlayOpen czyta ja stad). Zwrot zawsze swieza
+-- kopia — deskryptor nie jest mutowalny z zewnatrz.
+function M.zoomAccessibility()
+  return {
+    role = "dialog",
+    ariaModal = true,
+    ariaLabel = "Podgląd obrazu",
+    initialFocus = true,
+    focusTrap = true,
+    restoreFocus = true,
+  }
+end
+
 function M.openZoom(entry)
   -- norma openZoom: closeTransientLayers przed otwarciem; kazda galaz
   -- tylko zamyka/anuluje — nigdy nie zatwierdza akcji.

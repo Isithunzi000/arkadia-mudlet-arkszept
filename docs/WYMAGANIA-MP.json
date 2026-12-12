@@ -2599,11 +2599,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne okna warstw w partii runnera"
+    "tests/lua/test_zoom_accessibility.lua",
+    "wer §197",
+    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
    ],
    "physical": false
   },
@@ -2617,11 +2617,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne okna warstw w partii runnera"
+    "tests/lua/test_zoom_accessibility.lua",
+    "wer §197",
+    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
    ],
    "physical": false
   },
@@ -2635,11 +2635,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne okna warstw w partii runnera"
+    "tests/lua/test_zoom_accessibility.lua",
+    "wer §197",
+    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
    ],
    "physical": false
   },
@@ -2653,11 +2653,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne okna warstw w partii runnera"
+    "tests/lua/test_zoom_accessibility.lua",
+    "wer §197",
+    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
    ],
    "physical": false
   },
@@ -2671,11 +2671,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne okna warstw w partii runnera"
+    "tests/lua/test_zoom_accessibility.lua",
+    "wer §197",
+    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
    ],
    "physical": false
   },
@@ -2689,11 +2689,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui_view_layers.lua",
-    "wer §169",
-    "oczekuje: model zweryfikowany; natywne okna warstw w partii runnera"
+    "tests/lua/test_zoom_accessibility.lua",
+    "wer §197",
+    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
    ],
    "physical": false
   },

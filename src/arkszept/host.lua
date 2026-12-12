@@ -1168,9 +1168,14 @@ local function zoomOverlayOpen(h)
   local lbl = ensureLabel(zone, WIN .. "/imgprev/preview",
     winW - w - 12, winH - COMPOSER_H - STATUS_H - hh - 12, w, hh, "",
     qssLabel(TOK.text, TOK.bg, "border: 1px solid " .. TOK.border .. ";"))
-  -- Kanoniczny lancuch dostepnosci normy (aria-label "Podglad obrazu")
-  -- zastapiony natywnie tooltipem — UI-MUDLET.md: brak ARIA na labelach.
-  setLabelToolTip(lbl, "Podgląd obrazu — kliknij, aby zamknąć")
+  -- Kanoniczny lancuch dostepnosci normy (aria-label) zastapiony
+  -- natywnie tooltipem — UI-MUDLET.md: brak ARIA na labelach. Etykieta
+  -- czytana z deskryptora modelu (MP-PARITY-127); fallback kanoniczny,
+  -- gdy deskryptor nie dostarcza ariaLabel (straż typu, stara atrapa).
+  local a11y = ui.zoomAccessibility and ui.zoomAccessibility() or nil
+  local a11yLabel = a11y and a11y.ariaLabel or nil
+  setLabelToolTip(lbl, tostring(a11yLabel or "Podgląd obrazu")
+    .. " — kliknij, aby zamknąć")
   setLabelClickCallback(lbl, function() ui.closeZoom() end)
   local ok = setBackgroundImage(lbl, overlayPath)
   if ok ~= false and getLabelSizeHint and h.image.width and h.image.height then

@@ -685,6 +685,55 @@ local function execute(id, command)
         arkszept.logic = require("arkszept.logic")
         finish(id, true, "outsideClick: tranzyty+guard+confirmDelete+widoki")
       end)
+    elseif action == "check_zoom_accessibility" then
+      -- MP-PARITY-125..130 na zywym procesie: deskryptor dostepnosci
+      -- zoomu 1:1 z norma; natywne rownowazniki — osobne okno labeli
+      -- (role dialog), blokada modalna (ariaModal), tooltip jako
+      -- ariaLabel, linia komend nietknieta (brak API fokusu:
+      -- initialFocus/focusTrap/restoreFocus realizowane
+      -- strukturalnie, R4/D7). Prawdziwy PNG 1x1 — setBackgroundImage
+      -- i getLabelSizeHint dowodza, ze okno labeli wstalo z obrazem.
+      local ui = require("arkszept.ui")
+      protected(id, function()
+        local c = contact()
+        ui.activeContact = c
+        local a11y = ui.zoomAccessibility()
+        assert(a11y and a11y.role == "dialog", "125: role dialog")
+        assert(a11y.ariaModal == true, "126: ariaModal true")
+        assert(a11y.ariaLabel == "Podgląd obrazu", "127: ariaLabel")
+        assert(a11y.initialFocus == true, "128: initialFocus true")
+        assert(a11y.focusTrap == true, "129: focusTrap true")
+        assert(a11y.restoreFocus == true, "130: restoreFocus true")
+        -- prawdziwy PNG 1x1 (69 B, RGB) — kanoniczne bajty z gory:
+        local png = string.char(
+          137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,
+          0,0,0,1,0,0,0,1,8,2,0,0,0,144,119,83,222,0,0,0,12,
+          73,68,65,84,120,156,99,248,207,192,0,0,3,1,1,0,
+          201,254,146,239,0,0,0,0,73,69,78,68,174,66,96,130)
+        local path = getMudletHomeDir() .. "/zoom-a11y.png"
+        local f = assert(io.open(path, "wb"))
+        f:write(png)
+        f:close()
+        local entry = { dir = "in", text = "obraz", ts = os.time(),
+          image = { path = path, width = 1, height = 1 } }
+        -- linia komend nietknieta przez otwarcie i zamkniecie zoomu
+        -- (brak fokusu do przeniesienia = rownowaznik initialFocus/
+        -- restoreFocus; getCmdLine natywnie przez pcall):
+        local COMPOSER = "arkszeptPanel/composer/input"
+        if appendCmdLine then appendCmdLine(COMPOSER, "tlo-zoom") end
+        assert(ui.openZoom(entry) == true, "zoom otwarty z prawdziwym PNG")
+        assert(ui.zoomOpen() == true, "zoom otwarty")
+        assert(ui.modalBlock() == true, "blokada modalna przy otwartym zoomie")
+        assert(ui.onRootKeydown({ key = "Escape" }) == true,
+          "Escape zamyka zoom jako wierzcholek stosu")
+        assert(ui.zoomOpen() == false, "zoom zamkniety Escape")
+        assert(ui.modalBlock() == false, "blokada modalna zdjeta")
+        local okL, line = pcall(getCmdLine, COMPOSER)
+        assert(okL and tostring(line):find("tlo-zoom", 1, true),
+          "linia komend nietknieta przez cykl zoomu: "
+          .. tostring(okL and line or "ERR"))
+        finish(id, true, "deskryptor+okno+modal+linia")
+      end)
     elseif action == "expect_emoji_after_resize" then
       -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
       -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).
