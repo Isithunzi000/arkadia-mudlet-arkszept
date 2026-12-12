@@ -483,6 +483,23 @@ test("powtarzane stop-y daja pojedynczy effective finish", function()
   eq(f.cancels, 0)
 end)
 
+-- MP-HOST-008: zamkniecie okna — pending start (powyzej, sygnal "close")
+-- to cichy abort; aktywne nagrywanie MUSI zostac domkniete do podgladu
+-- (finish z powodem "close", nie abort — norma windowClose www).
+test("zamkniecie okna przy aktywnym nagrywaniu domyka do podgladu", function()
+  local f = uiFixture()
+  ui.vosPttDown("F5", false)
+  f.controller.starting = false -- potwierdzony start: aktywne nagrywanie
+  eq(ui.viewState().vosRecording, true)
+  eq(ui.windowCloseOrder(), true, "model zezwala na zamkniecie")
+  eq(f.finishes, 1, "zamkniecie domyka nagrywanie")
+  eq(f.cancels, 0, "domkniecie do podgladu to nie abort")
+  eq(f.controller.preview ~= nil, true, "podglad zbudowany po zamknieciu")
+  eq(ui.viewState().vosRecording, false, "flaga nagrywania opada")
+  eq(ui.viewState().vosStarting, false)
+  eq(ui.status.text, f.statusBefore, "domkniecie bez statusu bledu")
+end)
+
 return function()
   local passed, failed = 0, 0
   for _, t in ipairs(tests) do

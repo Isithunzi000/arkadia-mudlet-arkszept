@@ -1146,6 +1146,50 @@ class NativeRun:
         self.close()
         print(json.dumps(result, ensure_ascii=False))
 
+    def run_ui_batch_close(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        panels = {role: self.open_ui_panel(role) for role in self.roles}
+        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
+        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+        alice, bob = panels["Alice"], panels["Bob"]
+        self.activate_window(alice)
+        self.click(alice, 16, 41)
+        self.command("Alice", "expect_contact_list", 30)
+        self.send_ui_pair_offer(alice)
+        bob_geometry = self.window_geometry(bob)
+        self.activate_window(bob)
+        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
+        self.command("Alice", "expect_ui_paired", 30)
+        self.command("Bob", "expect_ui_paired", 30)
+        # MP-HOST-008: natywne zamknięcie okna na żywym procesie —
+        # pending start przerywany cicho, aktywne nagrywanie domykane
+        # do podglądu (prawdziwa ścieżka host.close -> windowCloseOrder
+        # -> hideWindow, kontroler VoS instrumentowany przez model).
+        self.command("Alice", "check_native_close", 60)
+        result = {
+            "ok": True, "mudlet": self.mudlet_version,
+            "profiles": list(self.profiles), "package": self.package_name,
+            "requirements": ["MP-HOST-008"],
+            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
+            "states": [
+                "paired-by-controls", "window-closed-pending-start-aborted",
+                "window-reopened", "window-closed-active-finished-to-preview",
+            ],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-close-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
+        print(json.dumps(result, ensure_ascii=False))
+
     def record_states(self, role: str) -> list[dict]:
         directory = (self.home / ".config" / "mudlet" / "profiles"
                      / f"F9A-{role}" / "arkszept" / "vos")
@@ -1410,6 +1454,7 @@ def main() -> int:
     parser.add_argument("--ui-batch-guard", action="store_true")
     parser.add_argument("--ui-batch-visual", action="store_true")
     parser.add_argument("--ui-batch-canonical", action="store_true")
+    parser.add_argument("--ui-batch-close", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
@@ -1419,7 +1464,8 @@ def main() -> int:
             args.ui_batch_cd, args.ui_batch_recstart,
             args.ui_batch_emoji, args.ui_batch_outside,
             args.ui_batch_zoom, args.ui_batch_guard,
-            args.ui_batch_visual, args.ui_batch_canonical)) > 1:
+            args.ui_batch_visual, args.ui_batch_canonical,
+            args.ui_batch_close)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
@@ -1427,7 +1473,8 @@ def main() -> int:
         or args.ui_batch_cd or args.ui_batch_recstart
         or args.ui_batch_emoji or args.ui_batch_outside
         or args.ui_batch_zoom or args.ui_batch_guard
-        or args.ui_batch_visual or args.ui_batch_canonical)
+        or args.ui_batch_visual or args.ui_batch_canonical
+        or args.ui_batch_close)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -1461,6 +1508,8 @@ def main() -> int:
             runner.run_ui_batch_visual()
         elif args.ui_batch_canonical:
             runner.run_ui_batch_canonical()
+        elif args.ui_batch_close:
+            runner.run_ui_batch_close()
         else:
             runner.run()
         return 0

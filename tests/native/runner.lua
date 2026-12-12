@@ -839,6 +839,69 @@ local function execute(id, command)
           "142: token wygladu emoji 1:1 z norma")
         finish(id, true, "rejestr+zrodlo+emoji")
       end)
+    elseif action == "check_native_close" then
+      -- MP-HOST-008 na żywym procesie: natywne zamknięcie okna
+      -- (host.close -> windowCloseOrder -> hideWindow) przerywa pending
+      -- start (cichy abort) i domyka aktywne nagrywanie do podglądu
+      -- (finish, nie abort). Mikrofon poza zakresem — kontroler VoS
+      -- podmieniony przez produkcyjne ui.setVosController (to samo API
+      -- co wiring przy starcie); stan przywracany po przebiegu.
+      local ui = require("arkszept.ui")
+      local host = require("arkszept.host")
+      protected(id, function()
+        local c = contact()
+        if not ui.activeContact then ui.activeContact = c end
+        local realController = wiring().vosController
+        local fake = { cancels = 0, finishes = 0 }
+        function fake:startRecording(opts)
+          self.opts = opts; self.recording = true; self.starting = true
+          return { fake = true }
+        end
+        function fake:finishRecording(reason, cb)
+          if self.starting then
+            self.starting = false; self.recording = false
+            return nil, { code = "ABORTED", message = "przerwane" }
+          end
+          self.recording = false; self.finishes = self.finishes + 1
+          self.preview = { durationMs = 1000, caption = "",
+            pcmPath = "/profil/vos/close.wav" }
+          if cb then cb(self.preview, nil) end
+          return true
+        end
+        function fake:cancel()
+          self.starting = false; self.recording = false
+          self.preview = nil; self.preparing = false
+          self.cancels = self.cancels + 1
+          return true
+        end
+        -- Faza 1: pending start + zamknięcie okna = cichy abort.
+        ui.setVosController(fake)
+        local statusBefore = ui.status.text
+        assert(host.isOpen(), "panel otwarty przed zamknięciem")
+        assert(ui.vosPttDown("F9") == true, "start PTT w pending state")
+        assert(ui.viewState().vosStarting == true, "pending start widoczny")
+        host.close()
+        assert(not host.isOpen(), "okno zamknięte przez natywną ścieżkę")
+        assert(fake.cancels == 1, "zamknięcie przerywa pending start")
+        assert(fake.finishes == 0, "abort nie domyka do podglądu")
+        assert(fake.preview == nil, "brak podglądu po aborcie")
+        assert(ui.status.text == statusBefore,
+          "pending start: cichy abort bez statusu")
+        -- Faza 2: aktywne nagrywanie + zamknięcie okna = finish do podglądu.
+        host.open()
+        assert(host.isOpen(), "panel ponownie otwarty")
+        assert(ui.vosPttDown("F9") == true, "drugi start PTT")
+        fake.starting = false -- potwierdzony start: aktywne nagrywanie
+        host.close()
+        assert(not host.isOpen(), "okno zamknięte przy aktywnym nagraniu")
+        assert(fake.finishes == 1, "zamknięcie domyka nagrywanie")
+        assert(fake.cancels == 1, "domknięcie to nie abort")
+        assert(fake.preview ~= nil, "podgląd zbudowany po zamknięciu")
+        assert(ui.viewState().vosRecording == false,
+          "flaga nagrywania opada")
+        ui.setVosController(realController)
+        finish(id, true, "close: pending-abort + active-finish")
+      end)
     elseif action == "expect_emoji_after_resize" then
       -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
       -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).

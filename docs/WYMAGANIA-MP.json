@@ -4354,13 +4354,13 @@
     "native",
     "race"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
     "tests/lua/test_vos_abort.lua",
     "tests/lua/test_vos_controller.lua",
-    "wer §171",
     "wer §172",
-    "oczekuje: model zweryfikowany; natywne zamkniecie okna w partii runnera"
+    "wer §201",
+    "natywne: §201 (--ui-batch-close: check_native_close)"
    ],
    "physical": false
   },

@@ -10125,3 +10125,61 @@ build/XML OK. Manifest: ui.lua 131429 -> 132860 B, host.lua 114486 ->
 "mudlet": "5.1.1", "requirements": ["MP-PARITY-140", "MP-PARITY-141",
 "MP-PARITY-142"]}, wszystkie pięć stanów, realne wejścia: klik Sparuj +
 klik Akceptuj.
+
+
+### §201 — MP-08/2: partia MP-HOST-008, natywne zamknięcie okna a cykl nagrania VoS (2026-12-12)
+
+Norma: MP-HOST-008 (klasy pozytywna/negatywna/natywna/wyścigowa):
+„Zamknięcie natywnego okna przerywa pending start i kończy aktywne
+nagranie do podglądu." Strona modelowa wymagania została zamknięta
+wcześniej (§172: sygnał „close" w pętli pending start → cichy abort,
+status niezmieniony; powtarzane stop-y → pojedynczy finish). Brakującym
+dowodem pozostawało natywne zamknięcie okna w partii runnera —
+rozstrzygnięte tym wpisem. Bez zmian w src/ (model 1:1 z normą już
+istniał); zmiany wyłącznie w warstwie testów.
+
+RED (lokalnie, przed implementacją): uczciwie — nowy test modelowy
+„zamknięcie okna przy aktywnym nagrywaniu domyka do podglądu" przechodzi
+na starym kodzie, bo ścieżka `windowCloseOrder` -> `finishVosRecording
+("close")` istniała od §172 (strona modelowa nie wykazuje defektu, test
+to zamknięcie luki asercyjnej, 22 -> 23 przypadki w pliku). RED dla
+części natywnej: w kodzie bazowym (SHA bda90ae7) komenda
+`check_native_close` nie istnieje (0 wystąpień w dispatchu runnera),
+a nieznana komenda pada z `error("nieznana komenda: ...")` — pobranie
+pliku z API dla SHA bazowego potwierdziło branżę w obu punktach.
+
+Zmiany (jeden commit):
+1. `tests/lua/test_vos_abort.lua` — nowy przypadek: aktywne nagranie
+   (potwierdzony start) + `windowCloseOrder()` → dokładnie jeden
+   finish, zero canceli, podgląd zbudowany, flaga nagrywania opada,
+   status bez błędu; zamknięcie to finish z powodem „close", nie abort
+   (norma www windowClose: nagranie zostaje do wysłania).
+2. `tests/native/runner.lua` — komenda `check_native_close`: na żywym
+   procesie, po realnym sparowaniu profili, kontroler VoS
+   instrumentowany przez produkcyjne `ui.setVosController` (to samo
+   API co wiring; wzór z `check_recording_start_views`). Faza 1:
+   pending start (PTT F9, `starting=true`) + prawdziwe `host.close()`
+   → okno zamknięte (`host.isOpen()` false przez natywną ścieżkę
+   host.close -> windowCloseOrder -> hideWindow), jeden cancel,
+   zero finish, brak podglądu, status niezmieniony (cichy abort).
+   Faza 2: ponowne otwarcie, aktywne nagranie (`starting=false`) +
+   `host.close()` → jeden finish, canceli bez zmian, podgląd zbudowany,
+   flaga nagrywania opada. Kontroler produkcyjny przywrócony.
+3. `tests/native/run_native.py` — tryb `--ui-batch-close` (okablowanie
+   CLI w czterech miejscach): pełna ścieżka partii — sparowanie
+   realnymi kliknięciami (Sparuj + Akceptuj) przed komendą.
+
+Bramki po zmianach: higiena OK (553 pliki), build/XML OK, lua 91/91,
+node 106/106, python 90 OK (1 istniejące pominięcie). Manifest bez
+ruchu (brak zmian w src/; pakiet deterministyczny — identyczny sha256
+co w poprzedniej partii). Bez remapu kotwic pokrycia (host.lua/ui.lua
+nietknięte).
+
+Natywny przebieg `--ui-batch-close`: {"ok": true, "mudlet": "5.1.1",
+"requirements": ["MP-HOST-008"]}, wszystkie cztery stany
+(paired-by-controls, window-closed-pending-start-aborted,
+window-reopened, window-closed-active-finished-to-preview), realne
+wejścia: klik Sparuj + klik Akceptuj. Zielono za pierwszym przebiegiem.
+
+Macierz po regeneracji: 219 verified / 0 in-progress / 1 open
+(MP-RELEASE-001) / 7 physical-open — część MP-08/2 domknięta w całości.
