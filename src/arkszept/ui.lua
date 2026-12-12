@@ -433,7 +433,25 @@ end
 function M.guardAccessibility()
   return {
     role = "alertdialog",
-    ariaLabel = "Niezapisane zmiany",
+    -- MP-08/2: etykieta ze wspolnego zrodla kanonicznego
+    -- (MP-PARITY-141) — rejestr M.canonicalStrings, nie druga kopia.
+    ariaLabel = M.UI_TEXTS and M.UI_TEXTS.GUARD_ARIA or "Niezapisane zmiany",
+  }
+end
+
+-- MP-08/2: rejestr stringow kanonicznych 1:1 z norma
+-- (docs/PARITY-v1.json#/visualContract/canonicalStrings). Swieza tabela
+-- na wywolanie — mutacja wyniku nie zatruwa zrodla prawdy. Deskryptory
+-- dostepnosci (zoom/guard) i tooltipy hosta czytaja etykiety z tego
+-- samego zrodla (jedno brzmienie, jedno miejsce zmiany).
+function M.canonicalStrings()
+  return {
+    -- kanoniczne brzmienie z normy 1:1 (TTL_TOOL_RECORDING, dg 2974);
+    -- SETTINGS_RECORDING ma przedrostek powierzchniowy i nie jest tym samym stringiem
+    settingsUnavailableDuringRecording = M.UI_TEXTS.TTL_TOOL_RECORDING,
+    telepathyOvercapTooltip = M.UI_TEXTS.TELEPATHY_OVERCAP_TIP,
+    imageZoomAriaLabel = M.UI_TEXTS.IMG_OVERLAY_ARIA,
+    dirtyGuardAriaLabel = M.UI_TEXTS.GUARD_ARIA,
   }
 end
 
@@ -977,6 +995,8 @@ function M.visualContract()
     avatarColors = { "#d99a4e", "#6fbf73", "#9aa0ab", "#e6e8ec" },
     avatarColorTarget = "letter",
     contactHoverToken = "surface-2",
+    -- MP-08/2: token wygladu emoji 1:1 z norma (MP-PARITY-142).
+    emojiAppearance = "match-dargoth-size-layout-and-typography",
   }
 end
 
@@ -1618,6 +1638,10 @@ UI_TEXTS = {
   -- IoS: tooltipy (www panel.js:3509, 3731)
   IMG_TOOL_TELEPATHY = "Przez telepatię: max 2 linie",  -- dg 7346; www 3509
   IMG_OVERLAY_ARIA = "Podgląd obrazu",                  -- dg 7873; www 3731
+  -- MP-08/2: brzmienia kanoniczne z normy (visualContract/canonicalStrings)
+  GUARD_ARIA = "Niezapisane zmiany",
+  TELEPATHY_OVERCAP_TIP =
+    "Za długie na telepatię — skróć albo przełącz nośnik na szept",
   -- multicast: akcje na nodze (dg index.ts:3599; www 2475)
   MC_DELETE_LEG = "Usuń u odbiorcy",                    -- dg 3599; www 2475
   -- ustawienia: stopka i bind (dg index.ts:8355-8369, 5188-5229; www)
@@ -2375,7 +2399,9 @@ function M.zoomAccessibility()
   return {
     role = "dialog",
     ariaModal = true,
-    ariaLabel = "Podgląd obrazu",
+    -- MP-08/2: etykieta ze wspolnego zrodla kanonicznego
+    -- (MP-PARITY-140) — rejestr M.canonicalStrings, nie druga kopia.
+    ariaLabel = UI_TEXTS.IMG_OVERLAY_ARIA,
     initialFocus = true,
     focusTrap = true,
     restoreFocus = true,

@@ -10077,3 +10077,51 @@ build/XML OK. Manifest: ui.lua 130934 -> 131429 B, host.lua 113812 ->
 "5.1.1", "requirements": ["MP-PARITY-133", "MP-PARITY-134",
 "MP-PARITY-135"]}, wszystkie pięć stanów, realne wejścia: klik Sparuj +
 klik Akceptuj.
+
+### §200 — MP-08/2: partia MP-PARITY-140..142, stringi kanoniczne i typografia emoji (2026-12-12)
+
+Zamknięcie wymagań stringów kanonicznych: rejestr
+`docs/PARITY-v1.json#/visualContract/canonicalStrings` jako jedyne
+źródło prawdy brzmień — `imageZoomAriaLabel = "Podgląd obrazu"` (140),
+`dirtyGuardAriaLabel = "Niezapisane zmiany"` (141) — oraz token
+`emojiAppearance = "match-dargoth-size-layout-and-typography"` (142)
+w kontrakcie wizualnym.
+
+1. `tests/lua/test_canonical_strings.lua` (nowy, 5 scenariuszy): rejestr
+   1:1 z normą (4 stringi); świeża kopia; deskryptory dostępności
+   zoomu/guarda czytają etykiety z tego samego źródła co rejestr (jedno
+   brzmienie, jedno miejsce zmiany); token emoji 1:1; tooltip licznika
+   overcapu telepatii ze źródła kanonicznego przez produkcyjne malowanie
+   topbara (szkic 5000 znaków > próg ~4645 B — CHUNK_SIZE 3736),
+   tooltip śledzi podmianę rejestru, fallback kanoniczny przy braku
+   klucza. RED: `attempt to call field 'canonicalStrings' (a nil
+   value)`, 90/1; GREEN 91/91.
+2. `src/arkszept/ui.lua` — UI_TEXTS: `GUARD_ARIA` i
+   `TELEPATHY_OVERCAP_TIP` (wcześniej twarda kopia w host.lua);
+   `M.canonicalStrings()` zwracający świeżą tabelę 4 stringów;
+   `zoomAccessibility`/`guardAccessibility` czytają etykiety ze
+   wspólnego źródła; `visualContract` z polem `emojiAppearance`.
+   Pułapka zakresu: `UI_TEXTS` to local z forward-deklaracją — funkcje
+   zdefiniowane przed deklaracją widzą global (nil); rejestr czyta przez
+   `M.UI_TEXTS` (przypisane po załadowaniu chunka). Uwaga: normowe
+   `settingsUnavailableDuringRecording` = "Dostępne po zakończeniu
+   nagrywania" 1:1 odpowiada `TTL_TOOL_RECORDING` (dg 2974), nie
+   `SETTINGS_RECORDING` (ten ma przedrostek powierzchniowy).
+3. `src/arkszept/host.lua` — `telepathyTooltip()` czyta
+   `canonicalStrings().telepathyOvercapTooltip` z fallbackiem do stałej
+   (straż typu); tooltip licznika linii w topbarze przez funkcję.
+   Przesunięcie +9 linii.
+4. `tests/test_lua_coverage_mp01.py` — remap kotwic strukturalnych
+   host.lua o +9 (21 kotwic), zweryfikowany empirycznie przez
+   instrumentację (REMAP-OK dla wszystkich 22 kotwic).
+5. `tests/native/runner.lua` — komenda `check_canonical_strings`:
+   rejestr 1:1 na żywo, wspólne źródło deskryptorów, token emoji.
+6. `tests/native/run_native.py` — tryb `--ui-batch-canonical`: pełna
+   ścieżka partii (sparowanie realnymi kliknięciami) przed komendą.
+
+Bramki po zmianach: lua 91/91, python 90 OK, higiena OK (553 pliki),
+build/XML OK. Manifest: ui.lua 131429 -> 132860 B, host.lua 114486 ->
+114903 B. Natywny przebieg `--ui-batch-canonical`: {"ok": true,
+"mudlet": "5.1.1", "requirements": ["MP-PARITY-140", "MP-PARITY-141",
+"MP-PARITY-142"]}, wszystkie pięć stanów, realne wejścia: klik Sparuj +
+klik Akceptuj.

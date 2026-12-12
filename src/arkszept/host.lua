@@ -144,8 +144,17 @@ local TOK = ui.ARKSZEPT_TOKENS
 
 -- MP-04/2 (MP-PARITY-057/139): kanoniczny tooltip overcapu — ten sam
 -- string co w logice (powod odmowy) i w liczniku modelu.
-local TELEPATHY_TOOLTIP =
+-- MP-08/2: zrodlem kanonicznym jest rejestr modelu (M.canonicalStrings,
+-- MP-PARITY-140..141 — jedno brzmienie w jednym miejscu); stala ponizej
+-- to wylacznie fallback przy rejestrze bez klucza (straz typu).
+local TELEPATHY_TOOLTIP_FALLBACK =
   "Za długie na telepatię — skróć albo przełącz nośnik na szept"
+
+local function telepathyTooltip()
+  local cs = ui.canonicalStrings and ui.canonicalStrings() or nil
+  return tostring((cs and cs.telepathyOvercapTooltip)
+    or TELEPATHY_TOOLTIP_FALLBACK)
+end
 
 local function qssLabel(fg, bg, extra)
   return "QLabel{ color: " .. fg .. "; background-color: " .. bg .. ";"
@@ -460,7 +469,7 @@ local function paintTopbar()
       linesW, 24, "linie: " .. estL .. "/" .. maxL,
       qssButton(overL and TOK.danger or TOK.accent, TOK.bg)
         .. " QLabel{ font-size: 11px; }")
-    setLabelToolTip(linesChip, overL and TELEPATHY_TOOLTIP or "")
+    setLabelToolTip(linesChip, overL and telepathyTooltip() or "")
     chipLeft = lx - 4
     local back = ensureLabel(zone, WIN .. "/top/back", x, 3, 24, 24, nil,
       qssButton(TOK.text, TOK.bg))

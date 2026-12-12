@@ -2884,11 +2884,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ios_preview.lua",
-    "wer §142",
-    "oczekuje: model zweryfikowany; natywny podglad obrazu w partii runnera"
+    "tests/lua/test_canonical_strings.lua",
+    "wer §200",
+    "natywne: §200 (natywny przebieg --ui-batch-canonical: rejestr, zrodlo deskryptorow)"
    ],
    "physical": false
   },
@@ -2902,11 +2902,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ios_preview.lua",
-    "wer §142",
-    "oczekuje: model zweryfikowany; natywny podglad obrazu w partii runnera"
+    "tests/lua/test_canonical_strings.lua",
+    "wer §200",
+    "natywne: §200 (natywny przebieg --ui-batch-canonical: rejestr, zrodlo deskryptorow)"
    ],
    "physical": false
   },
@@ -2920,11 +2920,11 @@
     "negative",
     "native"
    ],
-   "status": "in-progress",
+   "status": "verified",
    "evidence": [
-    "tests/lua/test_ui.lua",
-    "wer §167",
-    "oczekuje: model zweryfikowany; natywny uklad typografia w partii runnera"
+    "tests/lua/test_canonical_strings.lua",
+    "wer §200",
+    "natywne: §200 (natywny przebieg --ui-batch-canonical: token wygladu emoji)"
    ],
    "physical": false
   },

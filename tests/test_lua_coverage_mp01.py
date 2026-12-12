@@ -550,27 +550,27 @@ end
         # trzeci and w linii 1142 i trzeci and w linii 1144.
         expected = {
             (110, "for", None, 0): ["taken"],
-            (223, "condition", None, 0): ["true"],
-            (236, "condition", None, 0): ["true"],
-            (264, "condition", None, 0): ["true"],
-            (271, "logic", "or", 0): ["short-circuit"],
-            (276, "condition", None, 0): ["true"],
-            (742, "logic", "and", 3): ["evaluated"],
-            (1276, "condition", None, 0): ["false"],
-            (1335, "logic", "or", 0): ["evaluated"],
-            (1338, "logic", "and", 2): ["evaluated"],
-            (1340, "logic", "and", 2): ["evaluated"],
-            (1343, "logic", "and", 0): ["evaluated"],
-            (1432, "condition", None, 0): ["false"],
-            (1487, "logic", "or", 0): ["short-circuit"],
-            (1739, "condition", None, 0): ["false"],
-            (2017, "for", None, 0): ["taken"],
-            (2096, "for", None, 0): ["taken"],
-            (2408, "condition", None, 0): ["false"],
-            (2767, "for", None, 0): ["taken"],
-            (2754, "for", None, 0): ["taken"],
-            (2755, "for", None, 0): ["taken"],
-            (2767, "for", None, 0): ["taken"],
+            (232, "condition", None, 0): ["true"],
+            (245, "condition", None, 0): ["true"],
+            (273, "condition", None, 0): ["true"],
+            (280, "logic", "or", 0): ["short-circuit"],
+            (285, "condition", None, 0): ["true"],
+            (751, "logic", "and", 3): ["evaluated"],
+            (1285, "condition", None, 0): ["false"],
+            (1344, "logic", "or", 0): ["evaluated"],
+            (1347, "logic", "and", 2): ["evaluated"],
+            (1349, "logic", "and", 2): ["evaluated"],
+            (1352, "logic", "and", 0): ["evaluated"],
+            (1441, "condition", None, 0): ["false"],
+            (1496, "logic", "or", 0): ["short-circuit"],
+            (1748, "condition", None, 0): ["false"],
+            (2026, "for", None, 0): ["taken"],
+            (2105, "for", None, 0): ["taken"],
+            (2417, "condition", None, 0): ["false"],
+            (2776, "for", None, 0): ["taken"],
+            (2763, "for", None, 0): ["taken"],
+            (2764, "for", None, 0): ["taken"],
+            (2776, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -599,22 +599,22 @@ end
         unguarded = source.replace(
             "function M.repaint()", "paintComposer(0, 0, 0)\nfunction M.repaint()", 1)
         self.assertEqual([["true", "false"]], outcomes_at(
-            unguarded, 1276, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
+            unguarded, 1285, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
         optional_icon = source.replace(
             "-- =================== Layout ===================",
             'paintIcon("x", "x", "dim", nil, nil)\n'
             "-- =================== Layout ===================", 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            optional_icon, 271, "logic", "or"), "jawny nil rozmiaru zachowuje fallback")
+            optional_icon, 280, "logic", "or"), "jawny nil rozmiaru zachowuje fallback")
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2096, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2105, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2096, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2105, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -628,7 +628,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2767, "for"), label)
+                    changed, 2776, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
@@ -636,7 +636,7 @@ end
             'if vs.vosRecording and not vosRecordingSince then\n'
             '    vosRecordingSince = nil', 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            broken_recording, 1487, "logic", "or"),
+            broken_recording, 1496, "logic", "or"),
             "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
             source, 126, "logic", "or"),
@@ -662,7 +662,7 @@ end
         for label, changed in registry_mutants:
             with self.subTest(label=label):
                 self.assertEqual([["true", "false"]], outcomes_at(
-                    changed, 223, "condition"), label)
+                    changed, 232, "condition"), label)
 
         self.assertEqual([["true", "false"]], outcomes_at(
             'local allGone = true\n'

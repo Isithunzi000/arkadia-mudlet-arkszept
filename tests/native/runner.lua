@@ -810,6 +810,35 @@ local function execute(id, command)
           "134: litera awatara z nazwy kontaktu")
         finish(id, true, "kontrakt+token+letter")
       end)
+    elseif action == "check_canonical_strings" then
+      -- MP-PARITY-140..142 na zywym procesie: rejestr stringow
+      -- kanonicznych 1:1 z norma, wspolne zrodlo deskryptorow
+      -- dostepnosci, token wygladu emoji. Wiazanie tooltipow z rejestrem
+      -- weryfikuje stub lua (natywnie brak getterow tooltipow).
+      local ui = require("arkszept.ui")
+      protected(id, function()
+        local cs = ui.canonicalStrings()
+        assert(cs and type(cs) == "table", "rejestr to tabela")
+        assert(cs.imageZoomAriaLabel == "Podgląd obrazu",
+          "140: etykieta zoomu kanoniczna")
+        assert(cs.dirtyGuardAriaLabel == "Niezapisane zmiany",
+          "141: etykieta guarda kanoniczna")
+        assert(cs.settingsUnavailableDuringRecording ==
+          "Dostępne po zakończeniu nagrywania",
+          "stringi: ustawienia niedostepne kanoniczne")
+        assert(cs.telepathyOvercapTooltip ==
+          "Za długie na telepatię — skróć albo przełącz nośnik na szept",
+          "stringi: overcap telepatii kanoniczny")
+        -- wspolne zrodlo: deskryptory czytaja etykiety z rejestru
+        assert(ui.zoomAccessibility().ariaLabel == cs.imageZoomAriaLabel,
+          "140: zoom ze zrodla kanonicznego")
+        assert(ui.guardAccessibility().ariaLabel == cs.dirtyGuardAriaLabel,
+          "141: guard ze zrodla kanonicznego")
+        assert(ui.visualContract().emojiAppearance ==
+          "match-dargoth-size-layout-and-typography",
+          "142: token wygladu emoji 1:1 z norma")
+        finish(id, true, "rejestr+zrodlo+emoji")
+      end)
     elseif action == "expect_emoji_after_resize" then
       -- MP-PARITY-114: po resize okna glownego picker zostaje otwarty
       -- i zywy (repaint na sysWindowResizeEvent nie gubi stanu).
