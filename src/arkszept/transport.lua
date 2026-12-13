@@ -69,9 +69,12 @@ local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]"
   .. "| ([Ss][Zz][Uu][Kk][Aa][Jj])(?: (.*))?)?$"
 
 -- Kontrakt transport->logika (M3-D2): M3 testuje ze stubami, M4 podstawia
--- implementacje bez zmiany sygnatur. Klucze: incoming(who, payload),
--- echo(who, payload, medium), teleRemote(who, payload),
--- teleLocal(who, payload), sendError(kind), panel().
+-- implementacje bez zmiany sygnatur. Klucze: incoming(who, payload, line),
+-- echo(who, payload, medium), teleRemote(who, payload, line),
+-- teleLocal(who, payload, line), sendError(kind), panel(). Trzeci
+-- argument line = pelny surowy tekst linii (matches[1], konwencja
+-- Mudleta) — reprint fail-open oddaje graczowi dokladnie linie gry
+-- (rp vendor/www/arkszept_logic.js:1317: ingestIncomingLine(..., line)).
 EXPORT.handlers = {}
 
 -- dispatch wywolywany z kodu triggera (globalne `matches` dostarcza
@@ -91,7 +94,7 @@ function EXPORT.dispatch(name)
   elseif def.handler == "echo" then
     h(m[2], m[3], def.medium)
   else
-    h(m[2], m[3])
+    h(m[2], m[3], m[1])
   end
 end
 

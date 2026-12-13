@@ -167,6 +167,8 @@ local function t_host_hover_from_descriptor()
   local tok = ui.ARKSZEPT_TOKENS
   contains(hoverOf(), tok.surface2,
     "hover z kanonicznego tokenu surface-2")
+  -- wzorzec do porownan: klauzula hover przy normatywnym deskryptorze
+  local normClause = hoverOf()
 
   -- wiazanie: podmiana tokenu hoveru w deskryptorze zmienia QSS
   local orig = ui.visualContract
@@ -176,6 +178,16 @@ local function t_host_hover_from_descriptor()
   end
   host.repaint()
   contains(hoverOf(), tok.text, "hover sledzi token z deskryptora")
+  -- galaz fallbacku: token spoza slownika -> kanoniczny surface-2
+  -- (hoverColor: TOK[klucz] lub TOK.surface2, straz typu); rendering
+  -- identyczny z normatywnym tokenem surface-2
+  ui.visualContract = function()
+    return { avatarColorTarget = "letter",
+      contactHoverToken = "nieznany-token" }
+  end
+  host.repaint()
+  eq(hoverOf(), normClause,
+    "hover: nieznany token -> rendering jak kanoniczny surface-2")
   ui.visualContract = orig
   host.repaint()
   contains(hoverOf(), tok.surface2,

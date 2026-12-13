@@ -561,16 +561,16 @@ end
             (1352, "logic", "and", 2): ["evaluated"],
             (1354, "logic", "and", 2): ["evaluated"],
             (1357, "logic", "and", 0): ["evaluated"],
-            (1446, "condition", None, 0): ["false"],
-            (1501, "logic", "or", 0): ["short-circuit"],
-            (1753, "condition", None, 0): ["false"],
-            (2031, "for", None, 0): ["taken"],
-            (2110, "for", None, 0): ["taken"],
-            (2422, "condition", None, 0): ["false"],
-            (2781, "for", None, 0): ["taken"],
-            (2768, "for", None, 0): ["taken"],
-            (2769, "for", None, 0): ["taken"],
-            (2781, "for", None, 0): ["taken"],
+            (1449, "condition", None, 0): ["false"],
+            (1504, "logic", "or", 0): ["short-circuit"],
+            (1756, "condition", None, 0): ["false"],
+            (2034, "for", None, 0): ["taken"],
+            (2113, "for", None, 0): ["taken"],
+            (2425, "condition", None, 0): ["false"],
+            (2784, "for", None, 0): ["taken"],
+            (2771, "for", None, 0): ["taken"],
+            (2772, "for", None, 0): ["taken"],
+            (2784, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -609,12 +609,12 @@ end
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2110, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2113, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2110, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2113, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -628,7 +628,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2781, "for"), label)
+                    changed, 2784, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
@@ -636,7 +636,7 @@ end
             'if vs.vosRecording and not vosRecordingSince then\n'
             '    vosRecordingSince = nil', 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            broken_recording, 1501, "logic", "or"),
+            broken_recording, 1504, "logic", "or"),
             "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
             source, 126, "logic", "or"),

@@ -722,15 +722,15 @@ end
 test("dekodowanie fail-open obejmuje wyjatek brak bajtow i zla ramke", function()
   local thrown = fixture(function(f) f.decodeThrows = true end)
   complete(thrown)
-  eq(thrown.echoes[#thrown.echoes], "oryginal")
+  eq(thrown.echoes[#thrown.echoes], "oryginal\n") -- kontrakt natywny: reprint z "\n" (F1/3)
   no(thrown.parseCalled, "wyjatek Base32 nie moze trafic do parseFrame2")
   local missing = fixture(function(f) f.decoded = nil end)
   complete(missing)
-  eq(missing.echoes[#missing.echoes], "oryginal")
+  eq(missing.echoes[#missing.echoes], "oryginal\n")
   no(missing.parseCalled, "brak bajtow nie moze trafic do parseFrame2")
   local malformed = fixture(function(f) f.frame = nil end)
   complete(malformed)
-  eq(malformed.echoes[#malformed.echoes], "oryginal")
+  eq(malformed.echoes[#malformed.echoes], "oryginal\n")
 end)
 
 test("legacy rozroznia dlugosc i znacznik wersji", function()
@@ -752,7 +752,7 @@ test("legacy rozroznia dlugosc i znacznik wersji", function()
     complete(f)
     eq(#named(f, "noteLegacyVersion"), case.legacy and 1 or 0,
       "legacy " .. case.n .. "/" .. case.first)
-    if not case.legacy then eq(f.echoes[#f.echoes], "oryginal") end
+    if not case.legacy then eq(f.echoes[#f.echoes], "oryginal\n") end
   end
 end)
 
@@ -885,8 +885,8 @@ test("reassembly ma timery timeout i porzadek sparse", function()
     [2] = { sender = "A", originalText = "drugi" },
     [1] = { sender = "A", originalText = "pierwszy" },
   })
-  eq(f.echoes[1], "pierwszy")
-  eq(f.echoes[2], "drugi")
+  eq(f.echoes[1], "pierwszy\n")
+  eq(f.echoes[2], "drugi\n")
   options.onTimeout("buffer", "key", {})
   options.onTimeout("buffer", "key", { [1] = false, [2] = {} })
   _G.echo = nil

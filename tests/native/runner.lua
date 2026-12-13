@@ -8,6 +8,27 @@ local peer = role == "Alice" and "Bob" or "Alice"
 local control = root .. "/" .. role
 local lastCommand, completed = "", {}
 local readyWritten = false
+
+-- Diagnostyka zjedzen linii (F1/3): owinięcie globalnego deleteLine
+-- licznikiem ze zrzutem bieżącej linii. Wiring wywołuje globalny
+-- deleteLine przy każdym zjedzeniu — wrapper łapie sprawcę po treści.
+do
+  local rawDelete = rawget(_G, "deleteLine")
+  if type(rawDelete) == "function" and not rawget(_G, "__f9aDeleteWrapped") then
+    _G.__f9aDeleteWrapped = true
+    _G.__f9aDeleteCount = 0
+    _G.deleteLine = function()
+      _G.__f9aDeleteCount = _G.__f9aDeleteCount + 1
+      local ok, cur = pcall(getCurrentLine)
+      local f = io.open(root .. "/deleteline-" .. role .. ".log", "ab")
+      if f then
+        f:write(tostring(_G.__f9aDeleteCount), " | ", tostring(ok and cur), "\n")
+        f:close()
+      end
+      return rawDelete()
+    end
+  end
+end
 local started = false
 local capturedScroll = nil
 
@@ -35,6 +56,26 @@ local function protected(id, fn)
   if not ok then finish(id, false, err) end
 end
 
+-- Bufor glownej konsoli gry (Mudlet API). Asercje widocznosci linii
+-- w grze: re-print szyfrogramu obcego (fail-open) i obce echo z
+-- markerem MUSZA tu trafic; zdeformowany marker NIE moze.
+-- UWAGA (F1/3, wykryte natywnie): getLineNumber() zwraca numer linii
+-- BIEZACEJ (kontekst triggera), nie ostatniej linii bufora — linie
+-- wyrenderowane po ostatnim triggerze/timerze sa przez nie niewidoczne.
+-- Do skanu bufora wymagane jest getLastLineNumber() (fallback: stara
+-- funkcja, w kontekscie poll-a z tempTimerem i tak zwieksza pokrycie).
+local function lastBufferLine()
+  if type(getLastLineNumber) == "function" then
+    local n = getLastLineNumber()
+    if n and n >= 1 then return n end
+  end
+  if type(getLineNumber) == "function" then
+    local n = getLineNumber()
+    if n and n >= 1 then return n end
+  end
+  return nil
+end
+
 local function waitFor(id, predicate, timeout, detail)
   local started = os.time()
   local function poll()
@@ -42,9 +83,21 @@ local function waitFor(id, predicate, timeout, detail)
     protected(id, function()
       if predicate() then finish(id, true, "wait") return end
       if os.time() - started > (timeout or 30) then
-        if type(getLines) == "function" and type(getLineNumber) == "function" then
-          local lines = getLines(math.max(0, getLineNumber() - 8), getLineNumber())
+        if type(getLines) == "function" then
+          local last = lastBufferLine()
+          local lines = last and getLines(math.max(0, last - 8), last) or {}
           for _, line in ipairs(lines or {}) do log("RECENT " .. tostring(line)) end
+          -- Pelny zrzut bufora do pliku diag — RECENT ogranicza sie do
+          -- 9 linii; przycinki tekstu (np. reprintu) wymagaja kontekstu
+          -- calego bufora, zeby rozroznic echo od zjedzenia.
+          local f = io.open(root .. "/buffer-dump-" .. role .. ".txt", "w")
+          if f then
+            local all = getLines(0, last)
+            for i, line in ipairs(all or {}) do
+              f:write(i, "\t", tostring(line), "\n")
+            end
+            f:close()
+          end
         end
         if detail then log("STAN_VOS " .. detail()) end
         error("timeout warunku natywnego; ingest=" .. tostring(arkszept.wiring.lastIngestError))
@@ -81,6 +134,32 @@ local function findEntry(c, text, direction)
     end
   end
   return nil
+end
+
+-- Skan bufora odporny na wrapowanie wyswietlenia: getLines zwraca
+-- wiersze EKRANU, a konsola pod xvfb zawija dlugie linie miedzy
+-- wierszami (F1/3: reprint obcej ramki zlozony z dwoch wierszy
+-- ekranu mimo pelnej linii logicznej). Normalizacja: laczymy wszystkie
+-- wiersze spacjami i zapadamy serie bialych znakow do jednej spacji —
+-- igla przechodzi przez dowolny punkt zawiniecia. Semantyka negatywnych
+-- asercji nieczula (zdeformowany marker) zachowana: krotki igly tez
+-- normalizujemy tak samo.
+local function bufferText()
+  if type(getLines) ~= "function" then return "" end
+  local last = lastBufferLine()
+  if not last then return "" end
+  local parts = {}
+  for _, line in ipairs(getLines(0, last) or {}) do
+    parts[#parts + 1] = tostring(line)
+  end
+  return table.concat(parts, " "):gsub("%s+", " ")
+end
+
+local function consoleHas(needle)
+  local hay = bufferText()
+  if hay == "" then return false end
+  return string.find(hay, (tostring(needle):gsub("%s+", " ")), 1, true)
+    ~= nil
 end
 
 local multipartExpected = nil
@@ -1065,6 +1144,41 @@ local function execute(id, command)
         end)
       end
       poll()
+    elseif action == "phase_foreign_frame" then
+      -- F1-3 (wiersz 11 macierzy Dargotha): pelny jednofragmentowy
+      -- szyfrogram od nieznanego nadawcy — sklada sie, nie daje sie
+      -- sparsowac -> re-print oryginalnej linii, widoczny w grze.
+      send("f9a-raw " .. role
+        .. " Czeslaw szepcze do ciebie: 123ABDZZZABABABCDABCD", false)
+      waitFor(id, function()
+        return consoleHas("Czeslaw szepcze do ciebie: 123ABDZZZABABABCDABCD")
+      end, 30)
+    elseif action == "phase_foreign_deformed" then
+      -- Marker zdeformowany (krotszy niz naglowek ramki) — znika
+      -- bez sladu: konsola nie moze pokazac "123ABDX" ani calej linii.
+      send("f9a-raw " .. role
+        .. " Czeslaw szepcze do ciebie: 123ABDX", false)
+      local deadline = os.time() + 10
+      local function poll()
+        if completed[id] then return end
+        protected(id, function()
+          if consoleHas("123ABDX") then
+            error("zdeformowany marker pokazany w grze")
+          end
+          if os.time() >= deadline then finish(id, true, "no-deformed")
+            return end
+          tempTimer(0.2, poll)
+        end)
+      end
+      poll()
+    elseif action == "phase_foreign_echo" then
+      -- Obce echo z markerem (brak pending) — zostaje widoczne w grze,
+      -- bez wpisu historii (dg test 11: keep-foreign).
+      send("f9a-raw " .. role
+        .. " Szepczesz do bartkowi: 123ABDQQQABABABCDABCD", false)
+      waitFor(id, function()
+        return consoleHas("Szepczesz do bartkowi: 123ABDQQQABABABCDABCD")
+      end, 30)
     elseif action == "phase_image" then
       sendImage(id, argument)
     elseif action == "expect_image" then

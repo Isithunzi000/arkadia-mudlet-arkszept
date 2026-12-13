@@ -64,6 +64,23 @@ class State:
             self.log("command_before_login", line=line)
             return
         self.log("command", sender=sender, line=line)
+        if line.startswith("f9a-raw "):
+            # Wtrys surowej linii gry do wybranego klienta (wiersz 11
+            # macierzy: szyfrogram obcy / zdeformowany marker / obce
+            # echo). Nadawca komendy to klient sterujacy, cel podany
+            # wprost — serwer tylko dostarcza linie jak z gry.
+            rest = line[len("f9a-raw "):]
+            target_name, _, raw_text = rest.partition(" ")
+            with self.lock:
+                target_sock = self.sockets.get(target_name)
+            if target_sock is None:
+                self.log("raw_target_missing", sender=sender,
+                         target=target_name)
+                return
+            self.send_line(target_sock, raw_text)
+            self.log("raw_injected", sender=sender, target=target_name,
+                     line=raw_text)
+            return
         target = None
         medium = "szept"
         if line.startswith("szepnij "):

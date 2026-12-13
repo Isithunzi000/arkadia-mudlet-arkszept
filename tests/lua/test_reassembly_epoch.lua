@@ -481,8 +481,8 @@ local function t_late_parts_after_epoch_change()
   assert(#fns == 1, "dokladnie jeden timer reassembly do wywolania")
   local echoedBefore = #echoed
   fns[1]()
-  assert(#echoed == echoedBefore + 1 and echoed[#echoed] == lines[2],
-    "timeout oddaje tylko fragment nowej epoki")
+  assert(#echoed == echoedBefore + 1 and echoed[#echoed] == lines[2] .. "\n",
+    "timeout oddaje tylko fragment nowej epoki (osobna linia, F1/3)")
 end
 
 -- czysta separacja kluczem: maszyna BEZ hooku onEpochChange (fixture

@@ -118,6 +118,21 @@ local function t_dirty_form_guard()
   eq(ui.viewState().emojiOpen, false, "picker nie otwiera sie nad brudna forma")
   yes(ui.guardActive(), "guard przejal otwarcie pickera")
 
+  -- kontynuacja po zapisie (sciezka Odrzuc: porzucenie zmian + akcja
+  -- odlozona) — odlozony callback faktycznie wykonuje odroczone
+  -- otwarcie pickera (norma: Zapisz/Odrzuc kontynuuja akcje)
+  local cont = ui.guardAction()
+  assert(type(cont) == "function", "guard trzyma akcje pickera")
+  ui.discardInlineChanges()
+  ui.cancelInline()
+  ui.removeInlineGuard()
+  cont()
+  eq(ui.viewState().emojiOpen, true,
+    "picker otwarty przez kontynuacje po guardzie")
+  -- sprzatanie: zamkniecie otwartego pickera nad forma juz czysta
+  ui.onComposerEvent("emoji-toggle")
+  eq(ui.viewState().emojiOpen, false, "picker zamkniety po kontynuacji")
+
   ui.removeInlineGuard()
   ui.cancelInline()
   eq(ui.viewState().inlineMode, nil, "forma add zamknieta po sprzataniu")

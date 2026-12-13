@@ -595,6 +595,44 @@ class NativeRun:
         self.close()
         print(json.dumps(result, ensure_ascii=False))
 
+    def run_ui_batch_foreign(self) -> None:
+        if not os.environ.get("DISPLAY"):
+            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
+        # F1-3: wiersz 11 macierzy klienta Dargotha — pelny szyfrogram
+        # od nieznanego nadawcy: sklada sie, nie daje sie sparsowac ->
+        # re-print (widoczny); zdeformowany marker: znika bez sladu;
+        # obce echo z markerem: zostaje widoczne. Wtrysk surowych linii
+        # przez komende f9a-raw syntetycznego serwera; asercje w buforze
+        # glownej konsoli Mudleta. Jedna para klientow wystarcza — scena
+        # nie zalezy od sparowania (nadawca obcy), profil Boba robi
+        # wyłącznie miejsce dla logowania i gotowości.
+        port = self.start_server()
+        self.prepare_profiles(port)
+        self.start_mudlet()
+        self.both("phase_fallback")
+        install_helpers(self.home, self.helpers_source)
+        self.both("phase_helper")
+        self.both("phase_pair_prepare")
+        self.both("phase_pair")
+        for who in ("Alice", "Bob"):
+            self.command(who, "phase_foreign_frame", 60)
+            self.command(who, "phase_foreign_deformed", 30)
+            self.command(who, "phase_foreign_echo", 60)
+        result = {
+            "ok": True, "mudlet": self.mudlet_version,
+            "profiles": list(self.profiles), "package": self.package_name,
+            "states": ["foreign-frame-reprinted",
+                       "deformed-marker-vanished",
+                       "foreign-echo-visible"],
+            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
+            "physicalPlayback": False,
+        }
+        (self.work / "native-ui-batch-foreign-result.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
+        self.both("save")
+        self.close()
+        print(json.dumps(result, ensure_ascii=False))
+
     def run_ui_conversation(self) -> None:
         if not os.environ.get("DISPLAY"):
             raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
@@ -1537,6 +1575,7 @@ def main() -> int:
     parser.add_argument("--ui-batch-close", action="store_true")
     parser.add_argument("--ui-batch-multipart", action="store_true")
     parser.add_argument("--ui-batch-plain", action="store_true")
+    parser.add_argument("--ui-batch-foreign", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
@@ -1548,7 +1587,7 @@ def main() -> int:
             args.ui_batch_zoom, args.ui_batch_guard,
             args.ui_batch_visual, args.ui_batch_canonical,
             args.ui_batch_close, args.ui_batch_multipart,
-            args.ui_batch_plain)) > 1:
+            args.ui_batch_plain, args.ui_batch_foreign)) > 1:
         parser.error("wybierz tylko jeden tryb UI")
     work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
     work.mkdir(parents=True, exist_ok=True)
@@ -1558,7 +1597,7 @@ def main() -> int:
         or args.ui_batch_zoom or args.ui_batch_guard
         or args.ui_batch_visual or args.ui_batch_canonical
         or args.ui_batch_close or args.ui_batch_multipart
-        or args.ui_batch_plain)
+        or args.ui_batch_plain or args.ui_batch_foreign)
     runner = NativeRun(args.mudlet.resolve(), work.resolve(),
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
@@ -1598,6 +1637,8 @@ def main() -> int:
             runner.run_ui_batch_multipart()
         elif args.ui_batch_plain:
             runner.run_ui_batch_plain()
+        elif args.ui_batch_foreign:
+            runner.run_ui_batch_foreign()
         else:
             runner.run()
         return 0

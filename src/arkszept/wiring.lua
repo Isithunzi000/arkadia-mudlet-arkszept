@@ -178,10 +178,14 @@ end
 
 -- Fail-open: zlozenie/odszyfrowanie nie powiodlo sie — oddajemy oryginalne
 -- linie na ekran, zeby szept nie przepadl bez sladu (rp reprintLines).
+-- Kontrakt natywny Mudlet 5.1.1 (dowod eksperymentem natywnym F1/3):
+-- echo MUSI wyjsc PO deleteLine() — echo przed zjedzeniem linii ginie
+-- razem z nia (nawet z "\n"); dopiero echo po deleteLine zostaje w grze.
+-- Stad kolejnosc w ingestIncomingLine: zjedzenie przed skladaniem.
 local function reprintLines(recs)
   for _, rec in ipairs(recs) do
     if rec and rec.originalText and type(echo) == "function" then
-      echo(rec.originalText)
+      echo(rec.originalText .. "\n")
     end
   end
 end
@@ -603,7 +607,10 @@ end
 -- Jawny szept: lustro do popupu tylko przy wylaczonym szyfrowaniu;
 -- zdeformowany marker: zjedzony na zawsze; pelny marker: fragment do
 -- reassembly i linia zjedzona (fail-open zwraca ja przy awarii).
-function M.ingestIncomingLine(sender, text, bearer)
+-- Czwarty argument = pelna surowa linia gry 1:1 z rp
+-- (vendor/www/arkszept_logic.js:1282: originalLine ?? text) — reprint
+-- fail-open ma oddac graczowi DOKLADNIE to, co pokazalaby gra.
+function M.ingestIncomingLine(sender, text, bearer, originalLine)
   local ok, err = pcall(function()
     stirEntropy("in")
     local hdr = wire.matchHeader2(text)
@@ -626,13 +633,17 @@ function M.ingestIncomingLine(sender, text, bearer)
     end
     -- obrona nosnika: telepatia niesie wylacznie 1-2 linie (cap nadawcy)
     if bearer == "telepatia" and hdr.partCount > 2 then
-      printGame(wire.noticeTelepathyInvalid(sender))
+      -- Kolejnosc twarde: najpierw zjedzenie linii, potem notka.
+      -- Kontrakt natywny Mudlet 5.1.1 (dowod eksperymentem natywnym
+      -- F1/3): echo przed deleteLine ginie razem z linia triggera,
+      -- echo po deleteLine zostaje w grze.
       if type(deleteLine) == "function" then deleteLine() end
+      printGame(wire.noticeTelepathyInvalid(sender))
       return
     end
     local rec = {
       sender = tostring(sender),
-      originalText = tostring(text),
+      originalText = tostring(originalLine or text),
       bearer = bearer or "szept",
     }
     ensureReassembly()
@@ -644,12 +655,21 @@ function M.ingestIncomingLine(sender, text, bearer)
     local contact = findContactCi(rec.sender)
     local owner = contact and contact.characterGeneration or currentOwner()
     local epoch = contact and contact.machine.session.epoch or "bez-kontaktu"
-    reassembly.ingest(wire.bufferKey(rec.sender, hdr.msgId,
-      { owner = owner, epoch = epoch, bearer = rec.bearer }),
-      hdr.partIdx, hdr.partCount, hdr.fragment, rec)
-    -- linia szyfrogramu znika z gry; po zlozeniu wpada notka do popupu,
-    -- przy awarii reprint oryginalow (fail-open)
+    -- Kolejnosc twarde: najpierw zjedzenie linii, potem skladanie.
+    -- Kontrakt natywny Mudlet 5.1.1 (dowod eksperymentem natywnym
+    -- F1/3): echo przed deleteLine ginie razem z linia triggera,
+    -- echo po deleteLine zostaje w grze — reprint fail-open i notki
+    -- musza wyjsc po zjedzeniu. Wyjatek skladania: oddajemy linie
+    -- reprintem (fail-open na awarii zamiast utraty wiadomosci).
     if type(deleteLine) == "function" then deleteLine() end
+    local okAss, errAss = pcall(reassembly.ingest,
+      wire.bufferKey(rec.sender, hdr.msgId,
+        { owner = owner, epoch = epoch, bearer = rec.bearer }),
+      hdr.partIdx, hdr.partCount, hdr.fragment, rec)
+    if not okAss then
+      reprintLines({ rec })
+      error(errAss, 0)
+    end
   end)
   -- rp: wyjatek w handlerze = linia zostaje w grze (fail-open na awarii);
   -- blad zapamietywany do diagnostyki (rp: console.error)
@@ -852,10 +872,10 @@ function M.attach()
     -- M7a2: przychodzace linie przez wspolna sciezke odbioru szyfrogramu
     -- (rp ingestIncomingLine); transport ma gag=false — zjedzenie linii
     -- robi wiring (deleteLine po rozpoznaniu markera).
-    transport.handlers.incoming = function(who, text)
-      M.ingestIncomingLine(who, text, "szept")
+    transport.handlers.incoming = function(who, text, line)
+      M.ingestIncomingLine(who, text, "szept", line)
     end
-    transport.handlers.teleRemote = function(who, text)
+    transport.handlers.teleRemote = function(who, text, line)
       -- linia zdalna niesie DOPEŁNIACZ ("glos adala:"); rozstrzyganie
       -- 1:1 z normą (TELEPATHY_REMOTE_RE -> findByGenitive): jedyny
       -- kandydat zastępuje surowy tekst PRZED ingestem — bez tego
@@ -863,10 +883,10 @@ function M.attach()
       -- (sciezka kontrolek nie ma pętli D4 i ramka ginęła cicho).
       local cands = logic.findByGenitive(who)
       local name = #cands == 1 and cands[1].name or who
-      M.ingestIncomingLine(name, text, "telepatia")
+      M.ingestIncomingLine(name, text, "telepatia", line)
     end
-    transport.handlers.teleLocal = function(who, text)
-      M.ingestIncomingLine(who, text, "telepatia")
+    transport.handlers.teleLocal = function(who, text, line)
+      M.ingestIncomingLine(who, text, "telepatia", line)
     end
     transport.handlers.onIncoming = onIncoming
     -- fix M10c: transport.dispatch czyta handlers.echo (klucz z DEFS),

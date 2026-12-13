@@ -122,6 +122,20 @@ local function t_descriptor_fresh_copy()
     "ariaLabel nietknieta przez mutacje kopii")
 end
 
+-- 132: galaz fallbacku — deskryptor czyta przez M.UI_TEXTS (straz typu);
+-- rejestr niedostepny -> kanoniczne brzmienie z twardej kopii
+local function t_fallback_without_registry()
+  local orig = ui.UI_TEXTS
+  ui.UI_TEXTS = nil
+  local a = ui.guardAccessibility()
+  eq(a.ariaLabel, "Niezapisane zmiany",
+    "132: fallback kanoniczny przy braku rejestru UI_TEXTS")
+  eq(a.role, "alertdialog", "132: role bez rejestru")
+  ui.UI_TEXTS = orig
+  eq(ui.guardAccessibility().ariaLabel, orig.GUARD_ARIA,
+    "132: rejestr przywrocony po sprzataniu")
+end
+
 -- ============ 132 natywny rownowaznik: tooltip z deskryptora ==========
 local function t_host_tooltip_from_descriptor()
   makeDirtyGuard()
@@ -167,6 +181,7 @@ end
 local function run()
   t_descriptor_norm()
   t_descriptor_fresh_copy()
+  t_fallback_without_registry()
   t_host_tooltip_from_descriptor()
   t_alertdialog_modal_analog()
   _G.lfs = ORIG_LFS

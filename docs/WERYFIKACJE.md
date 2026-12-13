@@ -10299,3 +10299,106 @@ testu, nie produktu — komenda expect_text przyjmuje samą treść (kierunek
 (diagnoza zrzutem stanu runnera), asercja szukała tekstu z przedrostkiem.
 Poprawka w partii, bez zmian produktu. Wnioskowa reguła: przed użyciem
 komendy runnera czytać jej dispatch, nie przenosić kontraktu z expect_ui_text.
+
+### §204 — F1/3: partia natywna szyfrogramu obcego i zdeformowanego markera (2026-12-13)
+
+Wiersz 11 macierzy klienta Dargotha (dg arkszept.spec.ts test 11):
+kompletny jednofragmentowy szyfrogram od nieznanego nadawcy — składa
+się, nie daje się sparsować → re-print (widoczny); zdeformowany marker —
+znika bez śladu; obce echo z markerem — zostaje widoczne. Partia
+wykryła DWA prawdziwe defekty produktu i DWA defekty dyscypliny pomiaru
+— pierwotna diagnoza „luka wyłącznie natywna, bez zmian w src" okazała
+się fałszywa i została skorygowana niniejszym wpisem.
+
+Dowód RED (z API, baza 7a83d79a): 0 wystąpień f9a-raw / foreign /
+obcy / szyfrogram w tests/native/fake_arkadia.py, runner.lua,
+run_native.py — brak jakiejkolwiek sceny wtrysku surowych linii.
+
+Zmiany w infrastrukturze natywnej:
+1. `tests/native/fake_arkadia.py` — komenda sterująca `f9a-raw <cel>
+   <linia>`: serwer dostarcza podaną linię do gniazda wybranego klienta
+   jak zwykłą linię gry (log raw_injected / raw_target_missing).
+2. `tests/native/runner.lua` — helper consoleHas (skan bufora głównej
+   konsoli) oraz komendy: phase_foreign_frame (re-print widoczny,
+   oczekiwany pełny tekst linii), phase_foreign_deformed (negatywna
+   asercja, deadline 10 s — "123ABDX" nie może pojawić się w konsoli),
+   phase_foreign_echo (obce echo widoczne). Wtrysk do własnego profilu:
+   send("f9a-raw <rola> <linia>", false). Diagnostyka stała: owinięcie
+   globalnego deleteLine licznikiem ze zrzutem zjadanej linii
+   (deleteline-<rola>.log) oraz pełny zrzut bufora przy timeout
+   (buffer-dump-<rola>.txt).
+3. `tests/native/run_native.py` — tryb --ui-batch-foreign (okablowanie
+   CLI w czterech miejscach, metoda przed run_ui_conversation — wymóg
+   kontraktu test_native_e2e.py). Scena niezależna od sparowania
+   (nadawca "Czeslaw" obcy) — wykonana u obu profili dla pewności.
+
+Treści testowe 1:1 z dg test 11: "123ABDZZZABABABCDABCD" (msgId ZZZ,
+partIdx/partCount dec2("AB")=1, fragment ABCDABCD — dekoduje się,
+parseFrame2 odrzuca → fail-open reprint), "123ABDX" (krótsze niż
+nagłówek 13 znaków → matchHeader2 invalid → zjedzony), echo
+"Szepczesz do bartkowi: 123ABDQQQABABABCDABCD" (brak pending →
+handleEcho keep-foreign → bez deleteLine).
+
+Defekt produktu nr 1 — kolejność deleteLine/echo (kontrakt natywny
+Mudlet 5.1.1). Eksperyment izolowany na prawdziwym AppImage (minimalny
+profil + syntetyczny serwer): echo("X\n") a potem deleteLine() w
+triggerze → echo ginie razem z linią triggera; deleteLine() a potem
+echo("X\n") → tekst zostaje w grze. Pierwszy przebieg --ui-batch-foreign
+potwierdził defekt na produkcie: reprint fail-open szedł synchronicznie
+przez reassembly.ingest PRZED trailing deleteLine(), więc reprint
+szyfrogramu obcego znikał bez śladu. Fix w `src/arkszept/wiring.lua`
+(dwa miejsca): ścieżka główna robi deleteLine() PRZED pcall(reassembly.
+ingest), a przy wyjątku składania oddaje linię reprintem i dopiero
+rzuca dalej (fail-open i lastIngestError zachowane); ścieżka overcapu
+telepatii też zjada linię przed notką. Komentarze kodują kontrakt
+natywny. Test modelowy t_ing_timeout_reprint domknął kontrakt „\n" już
+wcześniej; tu domknięto kolejność.
+
+Defekt produktu nr 2 — reprint niósł fragment zamiast pełnej linii
+(luka parytetowa). Norma www (vendor/www/arkszept_logic.js:1282):
+`rec.originalText = originalLine ?? text`, a onLine podaje pełną surową
+linię jako czwarty argument (tamże :1317). Port trzymał się
+`originalText = text`, gdzie text = captures[2] po dopasowaniu triggera
+— reprint fail-open oddawał sam szyfrogram bez „Ktoś szepcze do
+ciebie: ". Fix 1:1 z normą: `M.ingestIncomingLine(sender, text, bearer,
+originalLine)` + `originalText = tostring(originalLine or text)`;
+`transport.dispatch` przekazuje matches[1] (pełne dopasowanie, konwencja
+Mudleta) do incoming/teleRemote/teleLocal; attach() przepuszcza linię.
+Test RED: t_ing_original_line_reprint w test_ingest.lua (padał na
+starym kodzie, 91/1; po fixie 92/0; scenariusz fallbacku bez czwartego
+argumentu = dotychczasowy t_ing_timeout_reprint).
+
+Defekt dyscypliny pomiaru nr 1 — getLineNumber() ≠ koniec bufora.
+Diagnostyka (pułapka triggerowa + owinięcie deleteLine) wykazała, że
+obca linia echo dociera do warstwy triggerów i NIE jest zjadana, lecz
+getLineNumber() zwraca numer linii BIEŻEJ (kontekst triggera), nie
+ostatniej linii bufora — linie wyrenderowane po ostatnim triggerze/
+timerze są dla skanera niewidoczne. Fix: lastBufferLine() używa
+getLastLineNumber() z fallbackiem do getLineNumber().
+
+Defekt dyscypliny pomiaru nr 2 — getLines zwraca wiersze WYŚWIETLENIA.
+Konsola pod xvfb zawija długie linie; reprint obcej ramki u Boba leżał
+na dwóch wierszach ekranu mimo pełnej linii logicznej. Fix: consoleHas
+skleja bufor spacjami i zapada serie białych znaków do jednej spacji
+(po obu stronach igły) — asercje odporne na dowolny punkt zawinięcia.
+
+Dług pokrycia z długiem MP-08: pomiar cov-f23 po zmianach src —
+bramka complete:true (linie 9198/9198, funkcje 1087/1087, gałęzie
+9428/9428; pliki lua 92, stanowiska 262/9, hitFiles 3, SAS 1/0;
+measuredHitsSha256 0a0df03e…, rawReportSha256 d9b41280…,
+staticSha256 4862cd30…). Uwaga kalibracyjna: domyślne
+--expected-fixtures skryptu to 250 (epoka starsza od MP-08); aktualna
+zgodna wartość z logu to 262 — walidacja jawna parametrem, bez zmian
+skryptu.
+
+Bramki po zmianach: higiena OK (554 pliki), lua 92/92, node 106/106,
+python 90 OK (1 istniejące pominięcie), build deterministyczny,
+przebieg natywny --ui-batch-foreign zielony (AppImage 5.1.1 pod xvfb,
+2 procesy, syntetyczny serwer): {"ok": true, "states":
+["foreign-frame-reprinted", "deformed-marker-vanished",
+"foreign-echo-visible"]} po obu profilach (9/9 komend u Alice i Boba).
+
+Uzupełnienie §203: pierwotny commit partii F1-2 (8da889e3) nie
+przeszedł strażnika komunikatów CI (kod fali w komunikacie); wysłano
+poprawkę tym samym drzewiem — HEAD partii to 7a83d79a. Wpis §203 celowo
+nie cytuje SHA, zatem korekta referencji okazała się zbędna.

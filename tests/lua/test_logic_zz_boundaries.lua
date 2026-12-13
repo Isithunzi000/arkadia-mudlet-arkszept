@@ -2650,6 +2650,20 @@ test("handleImage zachowuje odbior bez hooka i pusty podpis", function()
   end)
 end)
 
+test("handleImage dekoduje poprawny podpis UTF-8 z bajtow", function()
+  -- Galaz short-circuit utf8.decode(...) or "" (decode zwraca string):
+  -- pokrycie wyniku true operatora or w logice odbioru obrazu.
+  local f = fixture()
+  local c = contact()
+  withModule("arkszept.ios", imageIosStub(), nil, function()
+    local entry = f.logic.handleImage(c, { format = 1, width = 2, height = 3,
+      caption = { 65, 108, 97 }, bytes = { 1 } }, 7, nil, "szept")
+    eq(entry.image.caption, "Ala")
+    eq(entry.bearer, "szept")
+    contains(c.history[#c.history].text, "Ala")
+  end)
+end)
+
 test("sniffImage rozstrzyga PNG i wszystkie markery JPEG", function()
   local f = fixture()
   eq(f.logic.sniffImage(nil), nil)

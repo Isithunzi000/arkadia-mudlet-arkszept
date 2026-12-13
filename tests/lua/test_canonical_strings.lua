@@ -148,6 +148,12 @@ local function t_host_overcap_tooltip()
   eq(tooltip(LINES_CHIP),
     "Za długie na telepatię — skróć albo przełącz nośnik na szept",
     "fallback do kanonicznego brzmienia przy braku klucza")
+  -- galaz fallbacku: rejestr niedostepny (nil) -> kanoniczne brzmienie
+  ui.canonicalStrings = nil
+  host.repaint()
+  eq(tooltip(LINES_CHIP),
+    "Za długie na telepatię — skróć albo przełącz nośnik na szept",
+    "fallback przy braku rejestru (canonicalStrings = nil)")
   ui.canonicalStrings = orig
   ui.activeContact = nil
   ui.contacts = {}

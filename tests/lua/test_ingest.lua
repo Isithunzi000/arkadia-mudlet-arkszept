@@ -401,8 +401,33 @@ local function t_ing_timeout_reprint()
   for k, f in pairs(timerCbs) do key, fn = k, f end
   assert(fn, "timer reassembly zarejestrowany")
   fn()
-  assert(#echoed == 1 and echoed[1] == lines[1],
-    "timeout: oryginalna linia z powrotem na ekranie")
+  -- Kontrakt natywny Mudleta: reprint idzie echo(tekst .. "\n") —
+  -- bez znaku nowej linii echo dokleja do bieżącej linii triggera i
+  -- deleteLine() kasuje reprint razem z nią (defekt wykryty natywnie
+  -- w F1/3: reprint szyfrogramu obcego znikał bez śladu).
+  assert(#echoed == 1 and echoed[1] == lines[1] .. "\n",
+    "timeout: oryginalna linia z powrotem na ekranie (osobna linia)")
+end
+
+local function t_ing_original_line_reprint()
+  -- Parytet z norma www (vendor/www/arkszept_logic.js:1282):
+  -- rec.originalText = originalLine ?? text — reprint fail-open nosi
+  -- PELNA surowa linie gry ("Ktos szepcze do ciebie: <ramka>"), nie sam
+  -- fragment po dopasowaniu triggera (F1/3 wykrylo natywnie: reprint
+  -- pokazywal sam szyfrogram bez przedrostka rozmowy).
+  local wiring, timerCbs, _, A, B = mkWorld()
+  local sealed = B.session.seal(textInner(string.rep("y", 2400)))
+  local lines = wire.armorPayload(sealed.frame, wire.msgIdFromCounter(0))
+  assert(#lines == 2, "fixture: ramka dwuliniowa")
+  local full = "Alojzy szepcze do ciebie: " .. lines[1]
+  wiring.ingestIncomingLine("Alojzy", lines[1], "szept", full)
+  assert(deletedLines == 1, "linia zjedzona")
+  local fn = nil
+  for _, f in pairs(timerCbs) do fn = f end
+  assert(fn, "timer reassembly zarejestrowany")
+  fn()
+  assert(#echoed == 1 and echoed[1] == full .. "\n",
+    "reprint nosi pelna surowa linie gry (norma www originalLine ?? text)")
 end
 
 local function t_ing_dup_silent()
@@ -510,6 +535,7 @@ local tests = {
   t_ing_deformed_eaten,
   t_ing_telepatia_cap,
   t_ing_timeout_reprint,
+  t_ing_original_line_reprint,
   t_ing_dup_silent,
   t_ing_desync_failopen,
   t_ing_legacy_v1,

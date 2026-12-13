@@ -1379,7 +1379,10 @@ local function paintComposer(x0, y, w)
   -- tekst przy braku cooldownu; tooltip bramki z biezacym odliczaniem.
   local iosLeft = 0
   if type(ui.iosCdText) == "function" then
-    iosLeft = ui.viewState().iosCooldownLeft or 0
+    -- viewState gwarantuje liczbe (iosCooldownLeft z logiki lub 0),
+    -- wiec dodatkowy fallback "or 0" byl martwa galazia — usuniety
+    -- zgodnie z precedensem MP-06/2 (pokrycie wykrylo).
+    iosLeft = ui.viewState().iosCooldownLeft
   end
   local iosCd = iosLeft > 0 and ui.iosCdText(iosLeft) or ""
   -- Norma pokazuje cdTxt ZAMIAST ikony. resetBackgroundImage w Mudlet

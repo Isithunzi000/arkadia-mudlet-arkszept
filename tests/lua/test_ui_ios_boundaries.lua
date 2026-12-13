@@ -410,9 +410,40 @@ local function t_image_label()
   label.hide = hide
 end
 
+local function t_ios_cd_render()
+  -- Pokrycie modelowe natywnej sciezki odliczania IoS (MP-PARITY-064..077):
+  -- iosCdText (format m:ss, pusty tekst przy <= 0) oraz galaz cd
+  -- kompozera w hoście — zamiast ikony etykieta imgcd z odliczaniem
+  -- (norma: cdTxt zamiast ikony; natywnie weryfikowane --ui-batch-cd).
+  assert(ui.iosCdText(nil) == "", "iosCdText nil = pusty tekst")
+  assert(ui.iosCdText(-5) == "", "iosCdText ujemne = pusty tekst")
+  assert(ui.iosCdText(0) == "", "iosCdText zero = pusty tekst")
+  assert(ui.iosCdText(500) == "0:01", "iosCdText zaokragla w gore")
+  assert(ui.iosCdText(60000) == "1:00", "iosCdText pelna minuta")
+  assert(ui.iosCdText(65000) == "1:05", "iosCdText minuty i sekundy")
+  local c = pairedWorld("Probetau", "probetau", "probetau", 182, 2)
+  ui.switchTo(c.name)
+  local host = loaded.host
+  local realLeft = logic.iosCooldownLeft
+  logic.iosCooldownLeft = function() return 65000 end
+  host.open()
+  host.repaint()
+  logic.iosCooldownLeft = realLeft
+  local saw = false
+  for _, e in ipairs(stub.echoesOf("arkszeptPanel/comp/imgcd")) do
+    if e == "1:05" then saw = true end
+  end
+  assert(saw, "etykieta imgcd dostaje tekst odliczania 1:05")
+  local im = stub.state().widgets.byName["arkszeptPanel/comp/img"]
+  local imcd = stub.state().widgets.byName["arkszeptPanel/comp/imgcd"]
+  assert(im and im.visible == false, "ikona ukryta podczas odliczania")
+  assert(imcd and imcd.visible == true, "etykieta cd widoczna")
+end
+
 return function()
   local controller = newController()
   t_entry_guards(controller)
   t_operation_results(controller)
   t_image_label()
+  t_ios_cd_render()
 end

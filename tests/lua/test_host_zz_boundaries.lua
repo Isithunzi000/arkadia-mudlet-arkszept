@@ -2971,6 +2971,43 @@ test("MP-06/5: zdarzenia scrolla historii na wheelu i obserwatorze", function()
   end)
 end)
 
+test("hook odliczania IoS: repaint przy otwartym, spokoj przy zamknietym, brak logiki nie blokuje attach", function()
+  -- (1) attach uzbraja logic.onIosCooldownChanged na instancji logiki;
+  -- wywolanie hooka przy otwartym panelu robi repaint (galaz true),
+  -- przy zamknietym jest bezczynne (galaz false)
+  isolated(function()
+    local logic = { loadTtlSec = function() return nil end }
+    local host = openedHost({ logic = logic })
+    eq(type(logic.onIosCooldownChanged), "function",
+      "attach uzbraja hook onIosCooldownChanged na instancji logiki")
+    yes(host.isOpen(), "panel otwarty przed hookiem")
+    logic.onIosCooldownChanged()
+    yes(host.isOpen(), "hook przy otwartym: repaint bez zmiany stanu")
+    host.close()
+    no(host.isOpen(), "panel zamkniety")
+    logic.onIosCooldownChanged()
+    no(host.isOpen(), "hook przy zamknietym nie otwiera panelu")
+  end)
+  -- (2) brak modulu logiki: attach przechodzi, hook nieuzbrajany
+  -- (galaz lgCd == nil nie zglasza bledu)
+  isolated(function()
+    stub.install()
+    _G.arkszept = { crypto = {} }
+    local u = newUi()
+    package.loaded["arkszept.ui"] = nil
+    package.loaded["arkszept.host"] = nil
+    package.loaded["arkszept.logic"] = nil
+    package.preload["arkszept.ui"] = function() return u end
+    package.preload["arkszept.logic"] = function() error("brak logiki") end
+    package.preload["arkszept.transport"] = function() return {} end
+    package.preload["arkszept.ios_preview"] = function()
+      return { IOS_TEXTS = u.IOS_TEXTS }
+    end
+    local host = assert(loadfile(HOST_SOURCE))()
+    eq(host.attach(), true, "attach bez logiki przechodzi (hook opcjonalny)")
+  end)
+end)
+
 return function()
   for _, item in ipairs(tests) do item.fn() end
   print("HOST BOUNDARIES OK: " .. #tests .. " grup")
