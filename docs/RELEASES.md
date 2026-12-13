@@ -5,6 +5,34 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.4.1
+
+Data wydania: 2026-12-14.
+
+- Naprawa uruchamiania helpera audio po instalacji paczki: klient zapisuje
+  plik helpera w profilu bez prawa uruchomienia, co blokowało nagrywanie
+  i odsłuch wiadomości głosowych. Paczka sama nadaje prawo uruchomienia
+  przy pierwszym starcie, więc wiadomości głosowe działają od razu po
+  instalacji bez ręcznej ingerencji.
+- Helper wrzucony własnoręcznie do katalogu profilu ma pierwszeństwo
+  przed wersją dostarczoną z paczką — jawny wybór gracza nie jest
+  nadpisywany przez zawartość paczki.
+- Uzupełnienia wewnętrznych testów i dokumentacji technicznej.
+
+## v1.4.1
+
+Data wydania: 2026-12-14.
+
+- Naprawa uruchamiania helpera audio po instalacji paczki: klient zapisuje
+  plik helpera w profilu bez prawa uruchomienia, co blokowało nagrywanie
+  i odsłuch wiadomości głosowych. Paczka sama nadaje prawo uruchomienia
+  przy pierwszym starcie, więc wiadomości głosowe działają od razu po
+  instalacji bez ręcznej ingerencji.
+- Helper wrzucony własnoręcznie do katalogu profilu ma pierwszeństwo
+  przed wersją dostarczoną z paczką — jawny wybór gracza nie jest
+  nadpisywany przez zawartość paczki.
+- Uzupełnienia wewnętrznych testów i dokumentacji technicznej.
+
 ## v1.4.0
 
 Data wydania: 2026-12-12.
