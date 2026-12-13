@@ -3,7 +3,7 @@
  "baseTree": "5badb874d7292ac236f8ef619602ac0b3da3caf6",
  "files": [
   {
-   "bytes": 7545,
+   "bytes": 7913,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -15,7 +15,7 @@
    "path": "src/arkszept/audio/loader.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "09e35ce5bb0f5a85b9ce7eb0c72b206fa0734829c02b995cb5c835abe8919c0d"
+   "sha256": "31c8a26e91ce1708c76fc59bdf7bab9b8ddfc7c5ea2baf7ac77d758d80f4d84d"
   },
   {
    "bytes": 10039,

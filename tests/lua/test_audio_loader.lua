@@ -31,10 +31,17 @@ test("kandydaci macOS i bezpieczne sciezki paczki", function()
   local mac = loader.candidates("mac")
   eq(#mac, 2); eq(mac[1].id, "macos-arm64"); eq(mac[2].id, "macos-x86_64")
   local paths = loader.paths("/profil ze spacjami", mac[1])
-  eq(paths[1], "/profil ze spacjami/arkadia_mudlet_arkszept/helper/macos-arm64/arkszept-audio")
-  eq(paths[2], "/profil ze spacjami/helper/macos-arm64/arkszept-audio")
+  eq(paths[1], "/profil ze spacjami/helper/macos-arm64/arkszept-audio")
+  eq(paths[2], "/profil ze spacjami/arkadia_mudlet_arkszept/helper/macos-arm64/arkszept-audio")
   local win = loader.candidates("windows")[1]
   assert(loader.paths("C:/profil", win)[1]:match("arkszept%-audio%.exe$"))
+end)
+
+test("drop-in helper w profilu ma pierwszenstwo przed bundlowanym", function()
+  local selected = loader.candidates("linux")[1]
+  local paths = loader.paths("/profil", selected)
+  eq(paths[1], "/profil/helper/linux-x86_64/arkszept-audio")
+  eq(paths[2], "/profil/arkadia_mudlet_arkszept/helper/linux-x86_64/arkszept-audio")
 end)
 
 test("validate wymaga zgodnego probe i rzeczywistych capabilities", function()
@@ -336,7 +343,8 @@ end
 test("domyslne argumenty i asercje sciezek", function()
   eq(loader.artifactFor(nil, nil), nil)
   local selected = loader.candidates("linux")[1]
-  assert(loader.paths(nil, selected)[1]:match("^%./arkadia_mudlet_arkszept/"))
+  assert(loader.paths(nil, selected)[1]:match("^%./helper/"))
+  assert(loader.paths(nil, selected)[2]:match("^%./arkadia_mudlet_arkszept/"))
   eq(pcall(loader.paths, ".", nil), false)
   eq(pcall(loader.paths, ".", {}), false)
 end)

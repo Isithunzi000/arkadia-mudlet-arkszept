@@ -59,7 +59,7 @@ test("probe uruchamia prawdziwy nadzor i publikuje tylko capabilities helpera", 
   eq(f.runtime:start(), true)
   eq(#f.calls, 1)
   local call = f.calls[1]
-  eq(call.path, "/profil ze spacjami/arkadia_mudlet_arkszept/helper/linux-x86_64/arkszept-audio")
+  eq(call.path, "/profil ze spacjami/helper/linux-x86_64/arkszept-audio")
   eq(call.args[1], "probe"); eq(call.options.operation, "probe")
   assert(call.options.timeout > 0)
   call.callback(probeResult())
@@ -128,7 +128,7 @@ test("odmowa uprawnien POSIX wykonuje chmod i ponawia spawn", function()
   eq(calls, 2)
   eq(#chmodCommands, 1)
   eq(chmodCommands[1],
-    "chmod +x '/profil ze spacjami/arkadia_mudlet_arkszept/helper/linux-x86_64/arkszept-audio'"
+    "chmod +x '/profil ze spacjami/helper/linux-x86_64/arkszept-audio'"
     .. " >/dev/null 2>&1")
 end)
 
@@ -174,7 +174,7 @@ test("sciezka z apostrofem jest bezpiecznie cytowana w chmod", function()
   rt:start()
   eq(rt.state, "unavailable")
   eq(#chmodCommands, 2)
-  local relative = "/arkadia_mudlet_arkszept/helper/linux-x86_64/arkszept-audio"
+  local relative = "/helper/linux-x86_64/arkszept-audio"
   local expected = "chmod +x '" .. (home .. relative):gsub("'", "'\\''")
     .. "' >/dev/null 2>&1"
   eq(chmodCommands[1], expected)
@@ -427,7 +427,7 @@ test("domyslny katalog obsluguje brak i niepoprawne odpowiedzi API", function()
       local r = runtimeModule.new({ osName = "linux", supervisor = supervisor })
       r:start()
       eq(r.state, "ready", case.label); eq(#calls, 1, case.label)
-      local prefix = case.expected .. "/arkadia_mudlet_arkszept/helper/"
+      local prefix = case.expected .. "/helper/"
       eq(calls[1]:sub(1, #prefix), prefix, case.label)
     end)
   end

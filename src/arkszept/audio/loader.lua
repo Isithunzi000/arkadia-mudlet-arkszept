@@ -53,9 +53,14 @@ function M.paths(home, selected)
     "niepoprawny kandydat helpera")
   local base = tostring(home or "."):gsub("/+$", "")
   local relative = "/helper/" .. selected.id .. "/" .. selected.executable
+  -- Kolejnosc: drop-in w katalogu profilu wygrywa z bundlowanym helperem
+  -- paczki. Bundlowany binaria przychodzi z zipa bez bitow wykonywalnych
+  -- (0644); naprawa chmod w probe (fixPermissions) podnioslaby go do 0755
+  -- i retry tej samej sciezki zaciemnilby nowszy helper wrzucony recznie
+  -- do profilu. Drop-in traktujemy jak jawny nadpisujacy wybor usera.
   return {
-    base .. "/arkadia_mudlet_arkszept" .. relative,
     base .. relative,
+    base .. "/arkadia_mudlet_arkszept" .. relative,
   }
 end
 

@@ -10465,3 +10465,59 @@ bez zmiany semantyki) zamknięte testami doprecyzowującymi.
 Bramki po zmianach: higiena OK (554 pliki), lua 92/92, node 106/106,
 python 90 OK (1 istniejące pominięcie), build deterministyczny,
 przebiegi natywne plain i normalny zielone.
+### §206 — CI po naprawie uprawnień: pierwszeństwo helpera drop-in przed bundlowanym (2026-12-13)
+
+Tło: commit naprawy HELPER_PERMISSION (§205) dwukrotnie nie przeszedł
+natywnego e2e w CI — timeout fazy oczekiwania na podgląd VOS u Alice.
+Lokalna diagnoza na Mudlet 5.1.1 z helperem w wariancie testowym
+pokazała, że sam fix uprawnień działa (przebieg --helpers-plain przechodzi
+wszystkie 12 faz z helperem 0644), lecz w CI naprawa chmodem podnosiła
+bundlowany helper paczki zamiast helpera wskazanego przez --helpers-dir.
+
+Przyczyna mechaniczna: kolejność kandydatów w loader.paths stawiała
+bundlowaną ścieżkę paczki
+(<profil>/arkadia_mudlet_arkszept/helper/<id>/<bin>) przed ścieżką
+bezpośrednią (<profil>/helper/<id>/<bin>). Przy instalacji przez
+--helpers-dir helper testowy trafia do ścieżki bezpośredniej, a
+bundlowany binaria (wariant bez haków testowych) pozostaje w paczce.
+Ekstraktor paczki zrzuca bity wykonywalne, więc bundlowany helper ma
+0644; adapter naprawy z §205 chmodował właśnie jego (pierwszy kandydat),
+po czym retry uruchamiał wariant OFF — nagranie dźwięku dawało ciszę,
+faza oczekiwania na podgląd kończyła się timeoutem. Przy odwróconej
+kolejności test przebiegał, bo kandydat z --helpers-dir w CI budowany
+jest z bitami wykonywalnymi.
+
+Zmiana semantyczna: ścieżka bezpośrednia (helper wrzucony ręcznie do
+profilu, m.in. instalacja --helpers-dir) ma pierwszeństwo przed
+bundlowaną ścieżką paczki. W produkcji drop-in nie istnieje, zatem
+kolejność kandydatów sprowadza się do dotychczasowego zachowania;
+zmiana dotyczy wyłącznie sytuacji jawnego nadpisania helpera przez
+użytkownika.
+
+Testy RED najpierw: nowa grupa w test_audio_loader.lua (drop-in helper
+w profilu ma pierwszeństwo przed bundlowanym — na starym kodzie
+zestawienie ścieżek padało różnicą kolejności) oraz doprecyzowane
+asercje ścieżek w dwóch istniejących grupach loadera (kandydaci macOS,
+domyślne argumenty) i w czterech miejscach test_audio_runtime.lua
+(wzorce drop-in zamiast bundlowanych). Po zmianie loader.lua wszystkie
+grupy zielone.
+
+Manifest: loader.lua 7913 B (sha 31c8a26e…), runtime.lua bez zmian
+(6500 B, sha 2f94317a…).
+
+Dowód natywny: przebieg --helpers-plain na Mudlet 5.1.1 przechodzi
+12 faz z helperem 0644 (naprawa uprawnień działa); przebieg z
+--helpers-dir uruchamia wariant testowy z hakami. Przebieg normalny
+bez zmian.
+
+Dług pokrycia: pomiar cov-afix4 — bramka status ok (linie
+9234/9234, funkcje 1091/1091, gałęzie 9472/9472; pliki lua 92,
+stanowiska 262/9 bez zmian względem cov-afix3, hitFiles 3, SAS 1/0;
+hitsSha256 898dee05…). loader.lua w całości pokryty wraz z nową
+kolejnością kandydatów.
+
+Bramki po zmianach: higiena OK (554 pliki), lua 92/92, node 106/106,
+python 90 OK (1 istniejące pominięcie; dwa pozorne niepowodzenia
+testów focus pomiaru pokrycia w pierwszym przebiegu wynikały z braku
+lua5.1 w PATH po restarcie środowiska, nie ze zmiany kodu), build
+deterministyczny.
