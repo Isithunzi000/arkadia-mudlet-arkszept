@@ -93,8 +93,16 @@ function M.validate(selected, result)
 end
 
 -- run(selected, path, done) wykonuje jedno `probe --result PLIK`.
--- done(result, err) oddaje wynik juz sparsowany. BAD_DATA/TIMEOUT/BUSY itd.
--- koncza od razu; SPAWN pozwala przejsc do innej sciezki lub architektury.
+-- done(result, err) oddaje wynik juz sparsowany. BAD_DATA/BUSY itd.
+-- koncza od razu; SPAWN/PROCESS_EXIT/TIMEOUT przechodza do innej sciezki
+-- lub architektury. Wyjatek: po odmowie uprawnien lub po cichej porazce
+-- procesu (zakonczenie bez wyniku / brak wyniku w limicie) loader moze
+-- sprobowac naprawy: opcjonalne fixPermissions(path, done), co najwyzej
+-- raz na sciezke; done(true) powoduje jeden ponowny spawn na tej samej
+-- sciezce, done(false) przechodzi do kolejnej sciezki. Wywolanie naprawy
+-- ustawia kod odmowy dla wyczerpanych prob (naprawa chmod implikuje
+-- podejrzenie braku bitu wykonywalnego). Adapter musi wywolac done
+-- dokladnie raz (produkcja: synchroniczny chmod z os.execute).
 function M.probe(options, callback)
   assert(type(options) == "table" and type(options.run) == "function",
     "loader wymaga runnera probe")
@@ -113,6 +121,7 @@ function M.probe(options, callback)
   local finished = false
   local permissionDenied = false
   local lastSpawnError = nil
+  local attemptRun
   local function nextAttempt()
     if finished then return end
     index = index + 1
@@ -129,14 +138,46 @@ function M.probe(options, callback)
       end
       return
     end
+    attemptRun(attempt)
+  end
+  attemptRun = function(attempt)
+    if finished then return end
     local called = false
     local function done(result, err)
       if called or finished then return end
       called = true
       if err then
-        if err.code == "SPAWN" then
+        local code = err.code
+        if code == "SPAWN" or code == "PROCESS_EXIT" or code == "TIMEOUT" then
           lastSpawnError = tostring(err.message or "nieznany blad")
           if isPermissionError(err) then permissionDenied = true end
+          -- Naprawa bitu wykonywalnego: po wyraznej odmowie (EACCES) albo
+          -- po cichej porazce procesu. Mudlet przy instalacji paczki zrzuca
+          -- bity POSIX z zipa (binaria jako 0644); zaleznie od wersji/OS
+          -- spawn zglasza wowczas EACCES albo proces umiera bez wyniku.
+          -- Dla ENOENT chmod nie ma sensu — plik nie istnieje.
+          local fixable = (code == "SPAWN" and isPermissionError(err))
+            or code == "PROCESS_EXIT" or code == "TIMEOUT"
+          local fix = options.fixPermissions
+          if fixable and type(fix) == "function" and not attempt.fixed then
+            attempt.fixed = true
+            permissionDenied = true
+            local fixDone = false
+            local okFix, fixError = pcall(fix, attempt.path, function(fixed)
+              if fixDone then return end
+              fixDone = true
+              if fixed == true then
+                attemptRun(attempt)
+              else
+                nextAttempt()
+              end
+            end)
+            if not okFix then
+              fixDone = true
+              nextAttempt()
+            end
+            return
+          end
           nextAttempt()
         else
           finished = true

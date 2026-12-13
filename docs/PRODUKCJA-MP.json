@@ -3,7 +3,7 @@
  "baseTree": "5badb874d7292ac236f8ef619602ac0b3da3caf6",
  "files": [
   {
-   "bytes": 5645,
+   "bytes": 7545,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -15,7 +15,7 @@
    "path": "src/arkszept/audio/loader.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "8900cb8b395203bc2717dd9359220c0ab825b1a0ef6981605b6a74607e0db7b5"
+   "sha256": "09e35ce5bb0f5a85b9ce7eb0c72b206fa0734829c02b995cb5c835abe8919c0d"
   },
   {
    "bytes": 10039,
@@ -33,7 +33,7 @@
    "sha256": "56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f"
   },
   {
-   "bytes": 4975,
+   "bytes": 6500,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -45,7 +45,7 @@
    "path": "src/arkszept/audio/runtime.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "19164df1d473f9aaae22aa340f1a03907dc9760cdcd140c567a20a966d6f3f5f"
+   "sha256": "2f94317a372c45f57d0989e907536b8f9d3043c63697c2c9000ee81e27fa1c0f"
   },
   {
    "bytes": 2459,

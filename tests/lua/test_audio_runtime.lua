@@ -102,6 +102,209 @@ test("odmowa uprawnien ma konkretny kod i komunikat degradacji", function()
   eq(f.runtime:supports("record"), false)
 end)
 
+test("odmowa uprawnien POSIX wykonuje chmod i ponawia spawn", function()
+  local calls = 0; local chmodCommands = {}
+  local supervisor = {}
+  function supervisor:start(path, args, options, callback)
+    calls = calls + 1
+    if calls == 1 then
+      callback(nil, { code = "SPAWN", message = "EACCES: permission denied" })
+      return nil
+    end
+    callback(probeResult())
+    return { resultPath = "/p/wynik.json" }
+  end
+  function supervisor:stopAll() return 0 end
+  local rt = runtimeModule.new({
+    osName = "linux", home = "/profil ze spacjami", supervisor = supervisor,
+    osExecute = function(command)
+      chmodCommands[#chmodCommands + 1] = command
+      return 0
+    end,
+  })
+  local info = rt:start()
+  eq(rt.state, "ready")
+  eq(info.version, "f4-runtime")
+  eq(calls, 2)
+  eq(#chmodCommands, 1)
+  eq(chmodCommands[1],
+    "chmod +x '/profil ze spacjami/arkadia_mudlet_arkszept/helper/linux-x86_64/arkszept-audio'"
+    .. " >/dev/null 2>&1")
+end)
+
+test("naprawa uprawnien niedostepna na Windows", function()
+  local calls = 0; local chmodCommands = {}
+  local supervisor = {}
+  function supervisor:start(path, args, options, callback)
+    calls = calls + 1
+    callback(nil, { code = "SPAWN", message = "Access is denied" })
+    return nil
+  end
+  function supervisor:stopAll() return 0 end
+  local rt = runtimeModule.new({
+    osName = "windows", home = "C:/profil", supervisor = supervisor,
+    osExecute = function(command)
+      chmodCommands[#chmodCommands + 1] = command
+      return 0
+    end,
+  })
+  rt:start()
+  eq(rt.state, "unavailable")
+  eq(rt.error.code, "HELPER_PERMISSION")
+  eq(#chmodCommands, 0)
+  eq(calls, 2, "Windows: spawn bez retry, po jednym na sciezke")
+end)
+
+test("sciezka z apostrofem jest bezpiecznie cytowana w chmod", function()
+  local chmodCommands = {}
+  local supervisor = {}
+  function supervisor:start(path, args, options, callback)
+    callback(nil, { code = "SPAWN", message = "EACCES" })
+    return nil
+  end
+  function supervisor:stopAll() return 0 end
+  local home = "/profil'z'apostrofami"
+  local rt = runtimeModule.new({
+    osName = "linux", home = home, supervisor = supervisor,
+    osExecute = function(command)
+      chmodCommands[#chmodCommands + 1] = command
+      return 0
+    end,
+  })
+  rt:start()
+  eq(rt.state, "unavailable")
+  eq(#chmodCommands, 2)
+  local relative = "/arkadia_mudlet_arkszept/helper/linux-x86_64/arkszept-audio"
+  local expected = "chmod +x '" .. (home .. relative):gsub("'", "'\\''")
+    .. "' >/dev/null 2>&1"
+  eq(chmodCommands[1], expected)
+end)
+
+test("chmod zwracajace niezero nie powtarza spawnu", function()
+  local calls = 0
+  local supervisor = {}
+  function supervisor:start(path, args, options, callback)
+    calls = calls + 1
+    callback(nil, { code = "SPAWN", message = "EACCES" })
+    return nil
+  end
+  function supervisor:stopAll() return 0 end
+  local rt = runtimeModule.new({
+    osName = "linux", home = "/p", supervisor = supervisor,
+    osExecute = function() return 1 end,
+  })
+  rt:start()
+  eq(rt.state, "unavailable")
+  eq(rt.error.code, "HELPER_PERMISSION")
+  eq(calls, 2, "druga sciezka bez retry po nieudanym chmod")
+end)
+
+test("aliasy POSIX macos darwin osx uzywaja chmod", function()
+  for _, osName in ipairs({ "macos", "darwin", "osx" }) do
+    local commands = {}
+    local supervisor = {}
+    function supervisor:start(path, args, options, callback)
+      callback(nil, { code = "SPAWN", message = "EACCES" })
+      return nil
+    end
+    function supervisor:stopAll() return 0 end
+    local rt = runtimeModule.new({
+      osName = osName, home = "/p", supervisor = supervisor,
+      osExecute = function(command)
+        commands[#commands + 1] = command
+        return 0
+      end,
+    })
+    rt:start()
+    eq(rt.state, "unavailable")
+    assert(#commands > 0, osName .. ": chmod musi byc wywolany")
+    for _, command in ipairs(commands) do
+      eq(command:sub(1, 9), "chmod +x ", osName)
+    end
+  end
+end)
+
+test("brak globalnej tabeli os wylacza adapter naprawy", function()
+  local originalOs = _G.os
+  local calls = 0
+  local observed = {}
+  local okRun, runError = pcall(function()
+    _G.os = nil
+    local supervisor = {}
+    function supervisor:start(path, args, options, callback)
+      calls = calls + 1
+      callback(nil, { code = "SPAWN", message = "EACCES" })
+      return nil
+    end
+    function supervisor:stopAll() return 0 end
+    local rt = runtimeModule.new({
+      osName = "linux", home = "/p", supervisor = supervisor,
+      now = function() return 0 end,
+      onStatus = function(state, info, err)
+        observed[#observed + 1] = { state = state, err = err }
+      end,
+    })
+    rt:start()
+    eq(rt.state, "unavailable")
+    eq(rt.error.code, "HELPER_PERMISSION")
+    eq(calls, 2, "brak retry bez adaptera")
+  end)
+  _G.os = originalOs
+  assert(okRun, tostring(runError))
+end)
+
+test("os bez execute wylacza adapter naprawy", function()
+  local originalOs = _G.os
+  local calls = 0
+  local okRun, runError = pcall(function()
+    _G.os = {}
+    local supervisor = {}
+    function supervisor:start(path, args, options, callback)
+      calls = calls + 1
+      callback(nil, { code = "SPAWN", message = "EACCES" })
+      return nil
+    end
+    function supervisor:stopAll() return 0 end
+    local rt = runtimeModule.new({
+      osName = "linux", home = "/p", supervisor = supervisor,
+      now = function() return 0 end,
+    })
+    rt:start()
+    eq(rt.state, "unavailable")
+    eq(rt.error.code, "HELPER_PERMISSION")
+    eq(calls, 2)
+  end)
+  _G.os = originalOs
+  assert(okRun, tostring(runError))
+end)
+
+test("wstrzykniete fixPermissions ma pierwszenstwo przed chmod", function()
+  local calls = 0; local fixedPaths = {}
+  local supervisor = {}
+  function supervisor:start(path, args, options, callback)
+    calls = calls + 1
+    if calls == 1 then
+      callback(nil, { code = "SPAWN", message = "EACCES" })
+      return nil
+    end
+    callback(probeResult())
+    return { resultPath = "/p/wynik.json" }
+  end
+  function supervisor:stopAll() return 0 end
+  local rt = runtimeModule.new({
+    osName = "linux", home = "/p", supervisor = supervisor,
+    fixPermissions = function(path, callback)
+      fixedPaths[#fixedPaths + 1] = path
+      callback(true)
+    end,
+  })
+  local info = rt:start()
+  eq(rt.state, "ready")
+  eq(info.version, "f4-runtime")
+  eq(calls, 2)
+  eq(#fixedPaths, 1)
+end)
+
 test("cleanup uniewaznia pozny probe, a restart odtwarza runner", function()
   local f = fixture(); f.runtime:start()
   local stale = f.calls[1].callback

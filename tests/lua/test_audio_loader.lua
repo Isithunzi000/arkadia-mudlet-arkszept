@@ -111,6 +111,219 @@ test("odmowa uprawnien nie jest zglaszana jako brak pliku", function()
   end
 end)
 
+test("naprawa uprawnien po odmowie umozliwia ponowny spawn na tej samej sciezce", function()
+  local runs = 0; local chmodCalls = 0; local seenPaths = {}
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      seenPaths[runs] = path
+      if runs == 1 then
+        return done(nil, { code = "SPAWN", message = "EACCES: permission denied" })
+      end
+      done(probeResult("linux", "x86_64"))
+    end,
+    fixPermissions = function(path, callback)
+      chmodCalls = chmodCalls + 1
+      eq(path, seenPaths[1])
+      callback(true)
+      callback(true) -- drugie wywolanie callbacku jest ignorowane
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  assert(info, tostring(failure))
+  eq(info.id, "linux-x86_64")
+  eq(info.path, seenPaths[1])
+  eq(chmodCalls, 1); eq(runs, 2)
+end)
+
+test("pozny callback naprawy po zakonczonym probe jest ignorowany", function()
+  local fixCallback; local runs = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      if runs == 1 then
+        return done(nil, { code = "SPAWN", message = "EACCES" })
+      end
+      done(probeResult("linux", "x86_64"))
+    end,
+    fixPermissions = function(path, callback)
+      fixCallback = callback
+      callback(true)
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  assert(info, tostring(failure))
+  eq(runs, 2)
+  fixCallback(true) -- probe juz zakonczony: retry nie moze ruszyc
+  eq(runs, 2)
+end)
+
+test("naprawa jest probowana co najwyzej raz na sciezke", function()
+  local runs = 0; local chmodPaths = {}
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      done(nil, { code = "SPAWN", message = "EACCES" })
+    end,
+    fixPermissions = function(path, callback)
+      chmodPaths[#chmodPaths + 1] = path
+      callback(true)
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "HELPER_PERMISSION")
+  eq(runs, 4) -- dwie sciezki, kazda ze spawnem i jednym retry
+  eq(#chmodPaths, 2)
+  assert(chmodPaths[1] ~= chmodPaths[2], "kazda sciezka ma wlasna naprawe")
+end)
+
+test("nieudana naprawa uprawnien przechodzi do kolejnej sciezki bez retry", function()
+  local runs = 0; local chmodCalls = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      done(nil, { code = "SPAWN", message = "EACCES" })
+    end,
+    fixPermissions = function(path, callback)
+      chmodCalls = chmodCalls + 1
+      callback(false)
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "HELPER_PERMISSION")
+  eq(runs, 2); eq(chmodCalls, 2)
+end)
+
+test("blad adaptera naprawy nie zawiesza probe", function()
+  local runs = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      done(nil, { code = "SPAWN", message = "EACCES" })
+    end,
+    fixPermissions = function() error("adapter naprawy nie dziala") end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "HELPER_PERMISSION")
+  eq(runs, 2)
+end)
+
+test("naprawa nie jest wywolywana gdy plik nie istnieje", function()
+  local chmodCalls = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      done(nil, { code = "SPAWN", message = "No such file or directory" })
+    end,
+    fixPermissions = function() chmodCalls = chmodCalls + 1 end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "MISSING_HELPER")
+  eq(chmodCalls, 0)
+end)
+
+test("timeout procesu wywoluje naprawe i ponawia spawn", function()
+  local runs = 0; local chmodCalls = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      if runs == 1 then
+        return done(nil, { code = "TIMEOUT", message = "Przekroczono limit czasu helpera" })
+      end
+      done(probeResult("linux", "x86_64"))
+    end,
+    fixPermissions = function(path, callback)
+      chmodCalls = chmodCalls + 1
+      callback(true)
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  assert(info, tostring(failure))
+  eq(chmodCalls, 1); eq(runs, 2)
+end)
+
+test("zakonczenie procesu bez wyniku wywoluje naprawe i ponawia spawn", function()
+  local runs = 0; local chmodCalls = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      if runs == 1 then
+        return done(nil, { code = "PROCESS_EXIT", message = "Helper zakonczyl sie bez wyniku" })
+      end
+      done(probeResult("linux", "x86_64"))
+    end,
+    fixPermissions = function(path, callback)
+      chmodCalls = chmodCalls + 1
+      callback(true)
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  assert(info, tostring(failure))
+  eq(chmodCalls, 1); eq(runs, 2)
+end)
+
+test("ponowny timeout po naprawie nie zapetla probe", function()
+  local runs = 0; local chmodCalls = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      done(nil, { code = "TIMEOUT", message = "Przekroczono limit czasu helpera" })
+    end,
+    fixPermissions = function(path, callback)
+      chmodCalls = chmodCalls + 1
+      callback(true)
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil)
+  eq(failure.code, "HELPER_PERMISSION", "naprawa probana: kod odmowy")
+  eq(runs, 4) -- dwie sciezki, kazda ze spawnem i jednym retry
+  eq(chmodCalls, 2)
+end)
+
+test("timeout bez adaptera naprawy przechodzi do kolejnej sciezki", function()
+  local runs = 0
+  local info, failure
+  loader.probe({
+    os = "linux", home = "/p",
+    run = function(candidate, path, done)
+      runs = runs + 1
+      done(nil, { code = "TIMEOUT", message = "Przekroczono limit czasu helpera" })
+    end,
+  }, function(result, err)
+    info, failure = result, err
+  end)
+  eq(info, nil); eq(failure.code, "MISSING_HELPER")
+  eq(runs, 2)
+  assert(failure.message:find("Przekroczono limit czasu helpera", 1, true))
+end)
+
 local function upvalue(fn, wanted)
   for index = 1, 100 do
     local name, value = debug.getupvalue(fn, index)
@@ -187,9 +400,13 @@ test("wewnetrzne granice uprawnien i zakonczonej kolejki", function()
   eq(permission({ code = "OTHER" }), false)
   eq(permission({ code = "SPAWN", message = "EACCES" }), true)
   local nextAttempt = upvalue(captured, "nextAttempt")
+  local attemptRun = upvalue(captured, "attemptRun")
+  local attempts = upvalue(nextAttempt, "attempts")
   captured(probeResult("linux", "x86_64"))
   eq(callbacks, 1); eq(runs, 1)
   nextAttempt()
+  eq(callbacks, 1); eq(runs, 1)
+  attemptRun(attempts[1]) -- probe zakonczony: ponowny run nie rusza
   eq(callbacks, 1); eq(runs, 1)
 end)
 

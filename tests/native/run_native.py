@@ -78,7 +78,13 @@ def helper_target(home: Path, profile: str) -> Path:
     return home / ".config" / "mudlet" / "profiles" / profile / "helper" / HELPER_ID
 
 
-def install_helpers(home: Path, source: Path | None = None) -> None:
+def install_helpers(home: Path, source: Path | None = None, *,
+                    plain: bool = False) -> None:
+    # plain=True odtwarza realna instalacje paczki .mpackage: Mudlet przy
+    # ekstrakcji zrzuca bity wykonywalne POSIX, wiec binaria przychodzi
+    # jako 0644 (defekt HELPER_PERMISSION zgloszony przez ownera). Normalny
+    # przebieg nadal nadaje 0755 recznie; tryb plain weryfikuje naprawe
+    # chmod w probe na drodze end-to-end.
     source = source or ROOT / "helper-artifacts" / HELPER_ID
     for profile in PROFILES:
         target = helper_target(home, profile)
@@ -86,7 +92,8 @@ def install_helpers(home: Path, source: Path | None = None) -> None:
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(source, target, dirs_exist_ok=True)
-        (target / "arkszept-audio").chmod(0o755)
+        if not plain:
+            (target / "arkszept-audio").chmod(0o755)
 
 
 def remove_helpers(home: Path) -> None:
@@ -116,7 +123,8 @@ def wait_file(path: Path, timeout: float = 90) -> None:
 class NativeRun:
     def __init__(self, mudlet: Path, work: Path, profiles: tuple[str, ...] = PROFILES,
                  package_name: str = "arkadia_mudlet_arkszept.xml",
-                 direct_display: bool = False, helpers_source: Path | None = None):
+                 direct_display: bool = False, helpers_source: Path | None = None,
+                 helpers_plain: bool = False):
         self.mudlet = mudlet
         self.work = work
         self.home = work / "home"
@@ -131,6 +139,7 @@ class NativeRun:
         self.package_name = package_name
         self.direct_display = direct_display
         self.helpers_source = helpers_source
+        self.helpers_plain = helpers_plain
         self.audio_environment: dict[str, str] = {}
         self.record_fault: str | None = None
         self.mudlet_version = self._probe_version(mudlet)
@@ -526,7 +535,7 @@ class NativeRun:
         self.prepare_profiles(port)
         self.start_mudlet()
         self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         self.both("phase_pair_prepare")
         self.both("phase_pair")
@@ -560,7 +569,7 @@ class NativeRun:
         self.prepare_profiles(port)
         self.start_mudlet()
         self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         self.both("phase_pair_prepare")
         self.both("phase_pair")
@@ -610,7 +619,7 @@ class NativeRun:
         self.prepare_profiles(port)
         self.start_mudlet()
         self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         self.both("phase_pair_prepare")
         self.both("phase_pair")
@@ -839,7 +848,7 @@ class NativeRun:
         self.prepare_profiles(port)
         make_png(self.work / "fixture.png")
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
 
@@ -933,7 +942,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -990,7 +999,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1043,7 +1052,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1089,7 +1098,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1136,7 +1145,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1180,7 +1189,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1225,7 +1234,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1269,7 +1278,7 @@ class NativeRun:
         port = self.start_server()
         self.prepare_profiles(port)
         self.start_mudlet()
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
         self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
@@ -1381,7 +1390,7 @@ class NativeRun:
             self.audio_environment["ARKSZEPT_TEST_RECORD_FAULT"] = self.record_fault
         port = self.start_server()
         self.prepare_profiles(port)
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.start_mudlet()
         self.both("phase_helper")
         panels = {role: self.open_ui_panel(role) for role in self.roles}
@@ -1507,7 +1516,7 @@ class NativeRun:
         self.start_mudlet()
 
         self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         self.both("phase_pair_prepare")
         self.both("phase_pair")
@@ -1539,7 +1548,7 @@ class NativeRun:
         self.both("stop_helper")
         remove_helpers(self.home)
         self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source)
+        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
         self.both("phase_helper")
         self.both("save")
         self.close()
@@ -1577,6 +1586,9 @@ def main() -> int:
     parser.add_argument("--ui-batch-plain", action="store_true")
     parser.add_argument("--ui-batch-foreign", action="store_true")
     parser.add_argument("--helpers-dir", type=Path)
+    parser.add_argument("--helpers-plain", action="store_true",
+        help="instaluj helper bez bitu wykonywalnego (symulacja realnej "
+             "instalacji paczki; weryfikacja naprawy chmod w probe)")
     parser.add_argument("--record-fault", choices=("permission",))
     args = parser.parse_args()
     if args.record_fault and not args.ui_ptt:
@@ -1602,7 +1614,8 @@ def main() -> int:
         profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
         package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
             else "arkadia_mudlet_arkszept.xml",
-        direct_display=native_ui, helpers_source=args.helpers_dir)
+        direct_display=native_ui, helpers_source=args.helpers_dir,
+        helpers_plain=args.helpers_plain)
     runner.record_fault = args.record_fault
     try:
         version = subprocess.run(["xvfb-run", "-a", str(args.mudlet), "--version"], text=True,

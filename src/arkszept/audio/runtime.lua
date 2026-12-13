@@ -45,6 +45,37 @@ local function defaultDecode()
     and yajl.to_value or nil
 end
 
+-- Adapter naprawy bitow wykonywalnych POSIX. Mudlet przy instalacji paczki
+-- zrzuca bity z zipa (binaria helpera przychodzi jako 0644 zamiast 0755),
+-- wiec spawn dostaje EACCES i loader nie ma szans na probe. Naprawa:
+-- chmod +x i jeden ponowny spawn (retry decyduje loader). Windows spawn
+-- nie sprawdza bitow wykonywalnych, wiec tam adapter pozostaje niedostepny.
+local function defaultFixPermissions(osName, osExecute)
+  -- tostring(nil) daje "nil" — poza lista aliasow POSIX, wiec brak
+  -- zmiennej srodowiskowej konczy sie po prostu brakiem adaptera.
+  local name = string.lower(tostring(osName))
+  if name ~= "linux" and name ~= "mac" and name ~= "macos"
+      and name ~= "darwin" and name ~= "osx" then
+    return nil
+  end
+  local execute = osExecute
+  if type(execute) ~= "function" then
+    local osTable = rawget(_G, "os")
+    if type(osTable) == "table" then
+      execute = osTable.execute
+    end
+  end
+  if type(execute) ~= "function" then return nil end
+  return function(path, callback)
+    -- Pojedyncze cudzyslowy, apostrofy przez '\'' — bez powloki
+    -- i sklejania argumentow (ten sam standard co w process.lua).
+    local quoted = "'" .. tostring(path):gsub("'", "'\\''") .. "'"
+    local ok = execute("chmod +x " .. quoted .. " >/dev/null 2>&1")
+    -- Lua 5.1 (Mudlet) zwraca kod wyjscia; nowsze runty true/false.
+    callback(ok == 0 or ok == true)
+  end
+end
+
 function M.new(dependencies)
   local deps = type(dependencies) == "table" and dependencies or {}
   local runtime = {
@@ -106,14 +137,17 @@ function M.new(dependencies)
     end
     local supervisor = supervisorOrError
 
+    local osName = deps.osName or defaultOs()
     loader.probe({
-      os = deps.osName or defaultOs(),
+      os = osName,
       home = deps.home or defaultHome(),
       run = function(selected, path, done)
         return supervisor:start(path, { "probe" }, {
           operation = "probe", timeout = deps.probeTimeout or 10,
         }, done)
       end,
+      fixPermissions = deps.fixPermissions
+        or defaultFixPermissions(osName, deps.osExecute),
     }, function(info, err)
       if generation ~= self._generation then return end
       if info then setState("ready", info, nil) else

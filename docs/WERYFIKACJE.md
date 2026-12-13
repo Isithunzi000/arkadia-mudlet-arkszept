@@ -10402,3 +10402,66 @@ Uzupełnienie §203: pierwotny commit partii F1-2 (8da889e3) nie
 przeszedł strażnika komunikatów CI (kod fali w komunikacie); wysłano
 poprawkę tym samym drzewiem — HEAD partii to 7a83d79a. Wpis §203 celowo
 nie cytuje SHA, zatem korekta referencji okazała się zbędna.
+
+### §205 — Naprawa HELPER_PERMISSION: adapter naprawy uprawnień helpera (2026-12-13)
+
+Przyczyna pierwotna: paczka .mpackage niesie binarię helpera z
+uprawnieniami 0755 (build ustawia external_attr zipa), lecz ekstraktor
+paczek Mudleta zrzuca bity wykonywalne POSIX — plik helpera w profilu
+gracza ląduje jako 0644. Pierwszy spawn kończy się błędem odmowy
+uprawnień (EACCES na maszynie docelowej; w sandboxie pod Mudlet
+5.1.2/xvfb obserwowany jako cichy TIMEOUT zamiast EACCES — tryb
+awarii zależy od środowiska, kontrakt obsługuje oba).
+
+Kontrakt loader.probe rozszerzono o opcjonalny adapter naprawy
+(options.fixPermissions(path, done)): po błędach SPAWN z odmową
+uprawnień, PROCESS_EXIT albo TIMEOUT loader może wywołać adapter —
+co najwyżej raz na ścieżkę; done(true) uruchamia dokładnie jeden
+ponowny spawn na tej samej ścieżce, done(false)/wyjątek/ brak
+wywołania przechodzi do kolejnej ścieżki. Wywołanie naprawy ustawia
+znacznik odmowy uprawnień (kod HELPER_PERMISSION przy wyczerpaniu
+ścieżek). TIMEOUT i PROCESS_EXIT od tej zmiany przechodzą do kolejnej
+ścieżki (wcześniej TIMEOUT był terminalny); BAD_DATA i BUSY pozostają
+terminalne.
+
+src/arkszept/audio/runtime.lua dostarcza adapter domyślny: tylko
+POSIX (linux/mac/macos/darwin/osx, dopasowanie po małych literach,
+tostring(nil) poza listą aliasów — brak zmiennej środowiskowej daje
+po prostu brak adaptera). Naprawa wykonuje chmod +x przez os.execute
+z cytowaniem ścieżki pojedynczymi cudzysłowami i apostrofami przez
+'\''; Lua 5.1 zwraca kod wyjścia (0 = sukces), nowsze zwracają
+true/false — callback przyjmuje oba warianty. Adapter wstrzyknięty
+przez deps.fixPermissions ma pierwszeństwo przed domyślnym.
+
+Testy RED najpierw: nowe grupy w test_audio_loader.lua (naprawa po
+odmowie z podwójnym callbackiem, limit jednej naprawy na ścieżkę,
+nieudana naprawa, błąd adaptera w pcall, brak naprawy dla ENOENT,
+TIMEOUT i PROCESS_EXIT prowadzące do naprawy, ponowny TIMEOUT bez
+zapętlenia — 4 uruchomienia/2 chmod z końcowym HELPER_PERMISSION,
+TIMEOUT bez adaptera, spóźniony callback po zakończeniu, wywołanie
+attemptRun po zakończeniu) i w test_audio_runtime.lua (chmod z retry
+w POSIX z dokładną asercją komendy, Windows bez chmod, cytowanie
+apostrofów, chmod różny od zera bez retry, aliasy macOS, brak
+_G.os, _G.os bez execute, pierwszeństwo adaptera wstrzykniętego).
+
+Manifest: loader.lua 7545 B (sha 09e35ce5…), runtime.lua 6500 B
+(sha 2f94317a…), oba coverageRequired z metrykami linie/funkcje/
+gałęzie; odświeżone po każdej mutacji.
+
+Dowód natywny: przebieg --helpers-plain (helper instalowany jako
+0644, odtworzenie realnej instalacji z paczki) na Mudlet 5.1.2
+pod xvfb przechodzi wszystkie 12 faz — paczka sama naprawia sobie
+bity wykonywalne chmodem z poziomu Lua. Przebieg normalny (binaria
+0755) również zielony, regresji brak.
+
+Dług pokrycia: pomiar cov-afix3 — bramka status ok (linie
+9234/9234, funkcje 1091/1091, gałęzie 9472/9472; pliki lua 92,
+stanowiska 262/9, hitFiles 3, SAS 1/0; measuredHitsSha256
+7d4c0c3f…, rawReportSha256 ccdec862…, staticSha256 b2562c8b…).
+Dwie wcześniejsze iteracje pomiaru (cov-afix: 9469/9476 gałęzi;
+cov-afix2: 9473/9474 — martwa alternatywa or "" w tostring, usunięta
+bez zmiany semantyki) zamknięte testami doprecyzowującymi.
+
+Bramki po zmianach: higiena OK (554 pliki), lua 92/92, node 106/106,
+python 90 OK (1 istniejące pominięcie), build deterministyczny,
+przebiegi natywne plain i normalny zielone.
