@@ -67,8 +67,12 @@ M.IOS_PRESETS = {
   webp = {
     color = { { 640, 30 }, { 640, 20 }, { 480, 40 }, { 480, 30 },
               { 400, 40 }, { 320, 40 } },
+    -- gray WebP przemierzone 2026-12-14 (rp ios.js:254-279, ten sam
+    -- harness): chroma po grayscale(1) jest stala, wiec dwa ostatnie
+    -- rungi gray dostaja +10 jakosci w budzecie color (400/q40 -> q50,
+    -- 320/q40 -> q50).
     gray = { { 640, 30 }, { 640, 20 }, { 480, 40 }, { 480, 30 },
-             { 400, 40 }, { 320, 40 } },
+             { 400, 50 }, { 320, 50 } },
   },
 }
 

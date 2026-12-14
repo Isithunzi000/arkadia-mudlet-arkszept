@@ -88,6 +88,13 @@ local function t_i1_ios_presety()
     "webp: pierwszy rung [640,30]")
   assert(avif.color[10][1] == 480 and avif.color[10][2] == 20,
     "avif: ostatni rung [480,20]")
+  -- gray WebP przemierzone 2026-12-14 (rp ios.js:254-279): chroma po
+  -- grayscale(1) stala, wiec dwa ostatnie rungi gray dostaja +10 jakosci
+  -- w budzecie color (400/q40 -> q50, 320/q40 -> q50).
+  assert(webp.gray[5][1] == 400 and webp.gray[5][2] == 50,
+    "webp: gray rung 5 [400,50]")
+  assert(webp.gray[6][1] == 320 and webp.gray[6][2] == 50,
+    "webp: gray rung 6 [320,50]")
   -- rungi scisle malejace po wymiarze (drabinka auto-doboru 15.4)
   for _, t in ipairs({ avif.color, avif.gray, webp.color, webp.gray }) do
     for i = 2, #t do
