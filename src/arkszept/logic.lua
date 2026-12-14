@@ -706,6 +706,16 @@ local function findByDative(dative)
   return out
 end
 
+-- L2-8: gra odpowiada na szept ecm "Szepczesz do <dopelniacz>", a rejestr
+-- trzyma celownik. Jednoznaczny dopełniacz daje miejscownik do drugiej
+-- proby korelacji echa; wieloznacznosc lub brak kontaktu = brak drugiej
+-- proby (rp dativeByGenitive, patch 19b4a222).
+local function dativeByGenitive(genitiveRaw)
+  local cands = findByGenitive(genitiveRaw)
+  if #cands ~= 1 then return "" end
+  return cands[1].dative or ""
+end
+
 -- A1: klucz pending dla msgId z echa. Najpierw proba rozpoznania
 -- wlasciciela po dopełniaczu/miejscowniku celu z linii echa; gdy sie nie
 -- uda — skan kluczy po sufiksie ":msgId", ale wylacznie gdy trafienie
@@ -921,11 +931,16 @@ local function mcWalkLegs(legs, visit)
 end
 
 -- Blad gry po wlasnej wysylce (okno SEND_ERROR_WINDOW_MS). Wpis od razu
--- "niedostarczono" (bez czekania na timeout echa); poza oknem — zero
--- reakcji. Zwraca true gdy blad przypisany (linia zjedzona przez gag).
+-- "niedostarczono" (bez czekania na timeout echa). Odmowa bez zywej
+-- rejestracji (np. skonsumowanej echem) nigdy nie wraca surowa i nie
+-- milknie: linie zjada trigger, a gracz dostaje status z rodzaju bledu
+-- (norma index.ts v4.2.4 L2-5). Zwraca true gdy blad przypisany.
 function M.handleSendError(errKind, bearer)
   local sentRef = sendErrors.matchError(bearer or "szept")
-  if not sentRef then return false end
+  if not sentRef then
+    M.setStatus(SEND_ERROR_MSGS[errKind] or SEND_ERROR_MSGS.generic, "error")
+    return false
+  end
   lastSentRef = sentRef
   sentRef.failed = true
   local contactName = sentRef.contactName
@@ -1090,6 +1105,17 @@ function M.handleEcho(echoTarget, payload, medium)
         recipient = echoTarget,
         bearer = medium or "szept",
       }, controlEchoCurrent) then return "hide" end
+    -- L2-8: echo linii gry niesie dopełniacz, rejestr celownik — druga
+    -- proba wyłącznie przy jednoznacznym dopasowaniu formy (rp handleEcho,
+    -- patch 19b4a222). Nosnik i aktualnosc operacji nadal wymuszone.
+    local dative = dativeByGenitive(echoTarget)
+    if dative ~= "" then
+      if controlEcho.matchEcho(ctlKey(msgId), {
+          payload = tUpper,
+          recipient = dative,
+          bearer = medium or "szept",
+        }, controlEchoCurrent) then return "hide" end
+    end
     -- A1: kontrolka PRZED pendingSends i klucz per kontakt — zderzenie
     -- dwoch rozmow na tym samym msgId obsluguje resolvePendingKey
     local pKey = resolvePendingKey(msgId, echoTarget)
