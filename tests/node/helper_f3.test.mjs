@@ -52,7 +52,21 @@ test('F3: macierz buduje cztery artefakty bez release', () => {
   assert.match(workflow, /\$env:CC = 'gcc'/);
   assert.match(workflow, /\$env:CXX = 'g\+\+'/);
   assert.match(workflow, /--cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic'/);
-  assert.match(workflow, /vcpkg install libwebp libavif libpng libjpeg-turbo --triplet x64-mingw-dynamic/);
+  // Instalacja vcpkg rozbita na dwa kroki: libjpeg-turbo na MinGW nie
+  // generuje libjpeg.pc (pc tylko na hostach UNIX), a port libavif wymaga
+  // go w vcpkg_fixup_pkgconfig — shim libjpeg.pc dopinany miedzy krokami.
+  assert.match(workflow, /vcpkg install @names --triplet x64-mingw-dynamic/);
+  assert.match(workflow, /function Install-VcpkgPkgs\(\[string\[\]\]\$names\)/);
+  assert.match(workflow, /Install-VcpkgPkgs @\('libjpeg-turbo'\)/);
+  assert.match(workflow, /Install-VcpkgPkgs @\('libwebp', 'libavif', 'libpng'\)/);
+  assert.match(workflow, /libjpeg\.pc/);
+  assert.match(workflow, /installed\/x64-mingw-dynamic\/lib\/pkgconfig/);
+  assert.match(workflow, /installed\/x64-mingw-dynamic\/debug\/lib\/pkgconfig/);
+  assert.ok(
+    workflow.indexOf("Install-VcpkgPkgs @('libjpeg-turbo')") !== -1 &&
+    workflow.indexOf("Install-VcpkgPkgs @('libjpeg-turbo')") <
+      workflow.indexOf("Install-VcpkgPkgs @('libwebp', 'libavif', 'libpng')"),
+    'libjpeg-turbo musi byc zainstalowany przed libavif (shim libjpeg.pc)');
   assert.match(workflow, /build-ci\/arkszept-audio\.exe/);
   assert.match(workflow, /installed\/x64-mingw-dynamic\/bin\/\*\.dll/);
   assert.match(workflow, /libstdc\+\+-6\.dll/);
@@ -125,3 +139,4 @@ test('F3/F4: zamkniecia HA1 i HA2 maja komplet dowodow', () => {
     assert.ok(verification.includes(evidence), `brak dowodu F4: ${evidence}`);
   }
 });
+
