@@ -261,33 +261,36 @@ local function t_menu()
   assert(ui.activeContact == nil, "brak aktywnego po usunieciu")
 end
 
--- --- H7b: pozycja "Usuń parowanie lokalnie" — widoczność przy desync
--- i delegacja do logiki przez confirm Tak/Nie (MP-03/6) ---
-local function t_menu_unpair_local()
+-- --- H7b: pozycja "Usuń parowanie" (zdalna, jedyna) — widoczność przy
+-- desync i delegacja do logiki przez confirm Tak/Nie; lokalna wycofana
+-- z normy (MP-08/3e) ---
+local function t_menu_unpair_remote()
   wiring.addContact("Zosia", "zosi", "zosi")
   host.repaint()
   assert(stub.click("arkszeptPanel/list/1/name"), "klik wiersza Zosi")
   local c = ui.activeContact
   assert(c and c.name == "Zosia", "Zosia aktywna")
   c.desync = true
-  local origLocal = logic.doUnpairLocalClick
-  local localCalls = 0
-  logic.doUnpairLocalClick = function(cc)
-    localCalls = localCalls + 1
+  local orig = logic.doUnpairClick
+  local calls = 0
+  logic.doUnpairClick = function(cc)
+    calls = calls + 1
     assert(cc == c, "delegacja z aktywnym kontaktem")
     return true
   end
   stub.click("arkszeptPanel/top/menu")
   host.repaint()
-  local rec = W().byName["arkszeptPanel/menu/unpair-local"]
-  assert(rec and rec.visible, "pozycja lokalna widoczna przy desync")
-  assert(stub.click("arkszeptPanel/menu/unpair-local"), "klik lokalnej")
+  local rec = W().byName["arkszeptPanel/menu/unpair"]
+  assert(rec and rec.visible, "pozycja zdalna widoczna przy desync")
+  assert(not W().byName["arkszeptPanel/menu/unpair-local"],
+    "pozycja lokalna nie istnieje")
+  assert(stub.click("arkszeptPanel/menu/unpair"), "klik zdalnej")
   host.repaint()
   assert(W().byName["arkszeptPanel/menu/yes"].visible, "confirm Tak")
   stub.click("arkszeptPanel/menu/yes")
   host.repaint()
-  logic.doUnpairLocalClick = origLocal
-  assert(localCalls == 1, "delegacja do logiki po Tak, jest: " .. localCalls)
+  logic.doUnpairClick = orig
+  assert(calls == 1, "delegacja do logiki po Tak, jest: " .. calls)
   c.desync = false
   -- sprzatanie: usuniecie Zosi, zeby dalsze grupy widzialy pusta liste
   wiring.deleteContact("Zosia")
@@ -633,7 +636,7 @@ end
 
 return function()
   t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
-  t_menu(); t_menu_unpair_local(); t_form_add(); t_form_edit(); t_ttl()
+  t_menu(); t_menu_unpair_remote(); t_form_add(); t_form_edit(); t_ttl()
   t_banner()
   t_banner_offer(); t_emoji(); t_teardown(); t_restart_revives_machine()
   t_history_persists_each_mutation(); t_audio_exit_and_uninstall()

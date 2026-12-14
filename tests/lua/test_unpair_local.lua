@@ -1,16 +1,10 @@
--- Testy MP-03/6 — lokalne usunięcie parowania i widoczność pozycji UNPAIR
--- (MP-TRANSPORT-024: „Lokalne usunięcie parowania niczego nie wysyła i jest
--- wyraźnie rozróżnione"; MP-TRANSPORT-022: zdalny UNPAIR zachowuje
--- kolejność seal → persist → wysyłka → teardown — strona negatywna lokalna
--- musi być od niego wyraźnie oddzielona). Norma: arkszept_logic.js
--- unpairLocal (osobna operacja: bez gateForms, bez ramki, bez komendy;
--- sukces = dokładny tekst historii i statusu „Parowanie usunięte lokalnie —
--- nie wysłano żadnej komendy"; c.desync = false; porażka = status błędu,
--- klucze nietknięte) oraz arkszept_panel.js renderMenu (obie pozycje
--- „Usuń parowanie" / „Usuń parowanie lokalnie" widoczne tylko gdy
--- paired || c.desync; tooltip lokalnej: „Kasuje klucze wyłącznie u Ciebie —
--- bez wysyłania komendy"). Klasy testowe: positive, negative.
--- Runner: tests/lua/run.lua.
+-- Testy MP-08/3e — wycofanie lokalnego rozparowania (unpairLocal).
+-- Norma dg 4.2.4 / www 1.7.6 (skan 2026-12-15): zero odwolan na
+-- unpairLocal/unpair-local — operacja zniknela z pluginow wzorcowych.
+-- Port kasuje M.doUnpairLocalClick, pozycje menu i tooltip; zdalny UNPAIR
+-- (doUnpairClick: seal -> persist -> wysylka -> teardown) zostaje bez
+-- zmian i jest jedyna kasacja parowania. Klasy: structural (brak sladow),
+-- behavioral (menu i dispatch), positive/negative. Runner: tests/lua/run.lua.
 
 package.path = "./src/?.lua;./src/?/init.lua;" .. package.path
 
@@ -58,123 +52,65 @@ _G.arkszept.crypto.aes_gcm = _G.arkszept.crypto.aes_gcm or loadCrypto("aes_gcm.l
 _G.arkszept.crypto.x25519 = _G.arkszept.crypto.x25519 or loadCrypto("x25519.lua")
 _G.arkszept.base32 = _G.arkszept.base32 or assert(loadfile("src/arkszept/base32.lua"))()
 _G.arkszept.utf8 = _G.arkszept.utf8 or assert(loadfile("src/arkszept/utf8.lua"))()
-if not package.loaded["arkszept.wire"] then
-  package.loaded["arkszept.wire"] = assert(loadfile("src/arkszept/wire.lua"))()
-end
 
--- ============ logika ============
+-- uchwycone przed grupami UI (uiFixture podmienia _G.arkszept)
+local CRYPTO, BASE32, UTF8 = _G.arkszept.crypto, _G.arkszept.base32,
+  _G.arkszept.utf8
 
 local function logicFixture()
-  local f = { statuses = {}, calls = {} }
-  f.transport = {}
-  function f.transport.sendFrameLines(...)
-    f.calls[#f.calls + 1] = { kind = "frame", args = { ... } }
-    return f.sendResult or
-      { ok = true, status = "wyslano", sentLines = 1, totalLines = 1 }
-  end
-  function f.transport.sendConscious(...)
-    f.calls[#f.calls + 1] = { kind = "conscious", args = { ... } }
-    return true
-  end
-  function f.transport.send(...)
-    f.calls[#f.calls + 1] = { kind = "send", args = { ... } }
-    return true
-  end
-  package.loaded["arkszept.transport"] = f.transport
+  local calls = {}
+  _G.arkszept = { crypto = CRYPTO, base32 = BASE32, utf8 = UTF8 }
+  _G.arkszept.transport = { sendFrameLines = function(_, frame)
+    calls[#calls + 1] = { frame = frame } return { ok = true } end }
+  package.loaded["arkszept.transport"] = _G.arkszept.transport
+  package.preload["arkszept.transport"] = function()
+    return _G.arkszept.transport end
+  package.loaded["arkszept.wire"] = assert(loadfile("src/arkszept/wire.lua"))()
+  _G.arkszept.wire = package.loaded["arkszept.wire"]
+  package.preload["arkszept.wire"] = function() return _G.arkszept.wire end
   package.loaded["arkszept.logic"] = nil
+  package.preload["arkszept.logic"] = function()
+    return assert(loadfile("src/arkszept/logic.lua"))() end
+  local f = { calls = calls, statuses = {}, prints = {} }
   local logic = require("arkszept.logic")
-  assert(type(logic.doUnpairClick) == "function", "fixture: pelny modul logiki")
-  logic.contacts = {}
-  logic.setStatus = function(text, kind)
-    f.statuses[#f.statuses + 1] = { text = text, kind = kind }
-  end
+  assert(type(logic.sendText) == "function", "fixture: pelny modul logiki")
   f.logic = logic
+  logic.contacts = {}
+  logic.setStatus = function(text, kind) f.statuses[#f.statuses + 1] = { text = text, kind = kind } end
+  logic.onContactsPersist = function() f.persisted = (f.persisted or 0) + 1 end
+  logic.printGame = function(text) f.prints[#f.prints + 1] = text end
   return f
 end
 
-local function pairedContact()
-  return {
-    name = "Beta", genitive = "bety", dative = "becie",
-    history = {}, unseenCount = 0, encryptOut = true, bearer = "szept",
-    desync = true,
-    machine = {
-      state = "sparowany",
-      session = { active = true },
-    },
-  }
+local SRC = {
+  logic = (function()
+    local fh = assert(io.open("src/arkszept/logic.lua", "rb"))
+    local s = fh:read("*a") fh:close() return s
+  end)(),
+  ui = (function()
+    local fh = assert(io.open("src/arkszept/ui.lua", "rb"))
+    local s = fh:read("*a") fh:close() return s
+  end)(),
+}
+
+-- ============ structural: zero sladow wycofanej operacji ============
+
+local function t_logic_no_local_unpair()
+  notContains(SRC.logic, "doUnpairLocalClick",
+    "logika: brak wycofanej operacji lokalnej")
+  contains(SRC.logic, "function M.doUnpairClick",
+    "zdalny UNPAIR zostaje w logice")
+  contains(SRC.logic, "removePairingLocally",
+    "teardown po stronie maszyny zostaje (uzywa go zdalny UNPAIR)")
 end
 
--- positive: lokalne UNPAIR — zero transportu, zero bramek, zero entropii,
--- dokładny tekst historii i statusu, desync skasowany
-local function t_local_unpair_positive()
-  local f = logicFixture()
-  local c = pairedContact()
-  local removals = 0
-  function c.machine:removePairingLocally()
-    removals = removals + 1
-    return { ok = true }
-  end
-  local gates, stirs = 0, 0
-  f.logic.gateForms = function() gates = gates + 1 return true end
-  f.logic.stirEntropy = function() stirs = stirs + 1 end
-  local r = f.logic.doUnpairLocalClick(c)
-  yes(r, "lokalne unpair zwraca sukces")
-  eq(removals, 1, "teardown wywolany dokladnie raz")
-  eq(#f.calls, 0, "zero jakichkolwiek wysylek (ramka ani komenda)")
-  eq(gates, 0, "zero bramek form — operacja nie przygotowuje komendy")
-  eq(stirs, 0, "zero mieszania entropii — bez ramki nie ma pracy crypta")
-  eq(#c.history, 1, "dokladnie jeden wpis historii")
-  eq(c.history[1].text, "Parowanie usunięte lokalnie — nie wysłano żadnej komendy",
-    "tekst historii 1:1 z norma")
-  eq(c.history[1].kind, "info", "wpis informacyjny")
-  eq(c.history[1].dir, "info", "kierunek informacyjny")
-  eq(f.statuses[#f.statuses].text,
-    "Parowanie usunięte lokalnie — nie wysłano żadnej komendy",
-    "status 1:1 z norma")
-  eq(f.statuses[#f.statuses].kind, "info", "status informacyjny")
-  eq(c.desync, false, "desync skasowany po sukcesie")
-end
-
--- negative: brak kontaktu / maszyny; odmowa teardown zachowuje klucze
--- i pozwala ponowic
-local function t_local_unpair_negative()
-  local f = logicFixture()
-  eq(f.logic.doUnpairLocalClick(nil), nil, "nil kontakt")
-  eq(f.logic.doUnpairLocalClick({}), nil, "kontakt bez maszyny")
-  eq(#f.statuses, 0, "odmowy wejscia bez komunikatu statusu")
-
-  local c = pairedContact()
-  function c.machine:removePairingLocally()
-    return { ok = false, reason = "sesja zamknieta" }
-  end
-  eq(f.logic.doUnpairLocalClick(c), nil, "odmowa teardown = brak sukcesu")
-  eq(c.machine.state, "sparowany", "klucze nietknięte po odmowie")
-  eq(c.desync, true, "desync nietknięty po odmowie")
-  eq(#c.history, 0, "porażka nie dopisuje sukcesu do historii")
-  eq(#f.calls, 0, "porażka też nic nie wysyła")
-  eq(f.statuses[#f.statuses].kind, "error", "status rodzaju error")
-  contains(f.statuses[#f.statuses].text, "Nie usunięto parowania: ",
-    "status porażki 1:1 z norma")
-  contains(f.statuses[#f.statuses].text, "sesja została zamknięta",
-    "powód przetłumaczony jak w zdalnym unpair")
-
-  function c.machine:removePairingLocally() return { ok = true } end
-  yes(f.logic.doUnpairLocalClick(c), "ponowienie po naprawie przechodzi")
-  eq(#c.history, 1, "sukces dopisany dopiero po faktycznym teardown")
-  eq(c.desync, false, "desync skasowany przy ponowieniu")
-end
-
--- negative: zwracanie nil zamiast wyniku przez maszynę traktuj jak odmowę
-local function t_local_unpair_nil_result()
-  local f = logicFixture()
-  local c = pairedContact()
-  function c.machine:removePairingLocally() return nil end
-  eq(f.logic.doUnpairLocalClick(c), nil, "nil z maszyny = brak sukcesu")
-  eq(c.desync, true, "desync nietknięty")
-  eq(#c.history, 0, "historia bez wpisu sukcesu")
-  eq(f.statuses[#f.statuses].kind, "error", "status error przy nil")
-  contains(f.statuses[#f.statuses].text, "Nie usunięto parowania: ",
-    "tekst porażki bez panic")
+local function t_ui_no_local_unpair()
+  notContains(SRC.ui, '"unpair-local"', "ui: brak akcji unpair-local")
+  notContains(SRC.ui, "unpair%-local", "ui: brak dispatch unpair-local")
+  notContains(SRC.ui, "Usuń parowanie lokalnie", "ui: brak etykiety")
+  notContains(SRC.ui, "Kasuje klucze wyłącznie u Ciebie",
+    "ui: brak tooltipu lokalnego")
+  contains(SRC.ui, 'action = "unpair"', "ui: pozycja zdalna zostaje")
 end
 
 -- ============ UI ============
@@ -208,63 +144,58 @@ local function withLogicFn(ui, replacement, action)
   assert(ok, err)
 end
 
--- positive: sparowany widzi obie pozycje z właściwymi tooltipami;
--- lokalna ma tooltip ją wyraźnie odróżniający od zdalnej
-local function t_menu_paired_shows_both()
+-- behavioral: sparowany widzi wylacznie zdalna pozycje z tooltipiem i
+-- oznaczeniem danger; sladow lokalnej brak
+local function t_menu_paired_remote_only()
   local ui = uiFixture()
   local c = uiContact(true)
   local html = ui.renderContactMenu(c)
   contains(html, 'data-menu-action="unpair"', "pozycja zdalna widoczna")
-  contains(html, 'data-menu-action="unpair-local"', "pozycja lokalna widoczna")
-  contains(html, "Usuń parowanie lokalnie", "etykieta 1:1 z norma")
-  contains(html, "Kasuje klucze wyłącznie u Ciebie — bez wysyłania komendy",
-    "tooltip lokalny 1:1 z norma")
+  notContains(html, 'data-menu-action="unpair-local"',
+    "pozycja lokalna nie istnieje")
+  notContains(html, "Usuń parowanie lokalnie", "etykieta lokalna nie istnieje")
   contains(html, "Kasuje klucze szyfrowania po obu stronach",
-    "tooltip zdalny bez zmian")
-  -- obie pozycje oznaczone jako niebezpieczne (danger)
+    "tooltip zdalny 1:1 z norma")
   local clsRemote = html:match('class="(.-)" title="[^"]*" data%-menu%-action="unpair"')
-  local clsLocal = html:match('class="(.-)" title="[^"]*" data%-menu%-action="unpair%-local"')
   yes(clsRemote and string.find(clsRemote, "danger", 1, true),
     "zdalna pozycja niebezpieczna")
-  yes(clsLocal and string.find(clsLocal, "danger", 1, true),
-    "lokalna pozycja niebezpieczna")
 end
 
--- negative: niesparowany bez desync nie widzi żadnej z dwóch pozycji
-local function t_menu_unpaired_hides_both()
+-- behavioral: niesparowany bez desync nie widzi zadnej pozycji unpair
+local function t_menu_unpaired_hides_remote()
   local ui = uiFixture()
   local c = uiContact(false)
   local html = ui.renderContactMenu(c)
   notContains(html, 'data-menu-action="unpair"',
     "zdalna ukryta bez parowania")
   notContains(html, 'data-menu-action="unpair-local"',
-    "lokalna ukryta bez parowania")
-  -- reszta menu nietknięta
+    "lokalna nie istnieje")
   contains(html, 'data-menu-action="settings"', "ustawienia zostaja")
   contains(html, 'data-menu-action="delete-contact"', "usuniecie kontaktu zostaje")
 end
 
--- positive: desync bez aktywnej sesji pokazuje obie pozycje (norma:
--- paired || c.desync)
-local function t_menu_desync_shows_both()
+-- behavioral: desync bez aktywnej sesji pokazuje wylacznie zdalna
+local function t_menu_desync_remote_only()
   local ui = uiFixture()
   local c = uiContact(false)
   c.desync = true
   local html = ui.renderContactMenu(c)
   contains(html, 'data-menu-action="unpair"', "desync pokazuje zdalna")
-  contains(html, 'data-menu-action="unpair-local"', "desync pokazuje lokalna")
+  notContains(html, 'data-menu-action="unpair-local"',
+    "desync nie pokazuje lokalnej (nie istnieje)")
 end
 
--- negative: strazniki widocznosci menuItemVisible — nil kontakt, braki
+-- behavioral: strazniki widocznosci pozycji zdalnej — nil kontakt, braki
 -- maszyny/sesji, logika niedostepna (rozwidlenia wyjatkow normy musza byc
 -- osiagalne i odwracalne, nie martwe)
-local function t_menu_visibility_nil_guards()
+local function t_menu_visibility_nil_guards_remote()
   local ui = uiFixture()
   local item = nil
   for _, it in ipairs(ui.MENU_ITEMS) do
-    if it.action == "unpair-local" then item = it end
+    if it.action == "unpair" then item = it end
   end
-  yes(item ~= nil, "fixture: pozycja lokalna istnieje")
+  yes(item ~= nil, "fixture: pozycja zdalna istnieje")
+  yes(item.confirm == true, "pozycja zdalna wymaga potwierdzenia")
   yes(not ui.menuItemVisible(item, nil), "nil kontakt = ukryta")
   yes(not ui.menuItemVisible(item, {}), "brak maszyny = ukryta")
   yes(not ui.menuItemVisible(item, { machine = {} }), "brak sesji = ukryta")
@@ -284,47 +215,61 @@ local function t_menu_visibility_nil_guards()
   end)
 end
 
--- positive/negative: onAction deleguje do logiki i zamyka SAS tylko przy sukcesie
-local function t_on_action_delegates()
+-- behavioral/negative: wycofana akcja nie deleguje nawet gdy logika ja
+-- udostepnia (martwa nazwa z normy nie moze niczego wykonac)
+local function t_on_action_withdrawn_no_delegation()
   local ui = uiFixture()
   local c = uiContact(true)
   ui.activeContact = c
   ui.contacts = { c }
-  local called = nil
+  local called = 0
   withLogicFn(ui, {
     sessionActive = _G.arkszept.logic.sessionActive,
-    doUnpairLocalClick = function(cc) called = cc return true end,
+    doUnpairLocalClick = function() called = called + 1 return true end,
   }, function()
-    ui.openSasView(c)
-    eq(ui.onAction(c, "unpair-local"), true, "akcja wykonana")
-    eq(called, c, "delegacja z kontaktem")
-    eq(ui.viewState().sasViewOpen, false, "sukces zamyka SAS")
+    eq(ui.onAction(c, "unpair-local"), nil, "wycofana akcja = brak wyniku")
+    eq(called, 0, "zero delegacji do logiki")
   end)
-  withLogicFn(ui, nil, function()
-    eq(ui.onAction(c, "unpair-local"), nil, "brak logiki = brak akcji")
-  end)
-  withLogicFn(ui, {
-    sessionActive = _G.arkszept.logic.sessionActive,
-    doUnpairLocalClick = function() return nil end,
-  }, function()
-    ui.openSasView(c)
-    eq(ui.onAction(c, "unpair-local"), nil, "porażka logiki = nil")
-    eq(ui.viewState().sasViewOpen, true, "porażka zostawia SAS otwarty")
-    ui.closeSasView()
-  end)
+end
+
+-- positive: zdalny UNPAIR nadal dziala kontraktowo (teardown po wysylce,
+-- dokladny tekst statusu) — jedyna kasacja parowania w porcie
+local function t_remote_unpair_still_contract()
+  local f = logicFixture()
+  local c = {
+    name = "Gamma", genitive = "gamma", dative = "gamie",
+    history = {}, unseenCount = 0, desync = true,
+    machine = {
+      state = "sparowany",
+      fp8 = { 0, 15, 255 },
+      session = { active = true },
+      clickUnpair = function()
+        return { ok = true, frame = { 0x07 } }
+      end,
+      removePairingLocally = function()
+        return { ok = true }
+      end,
+    },
+  }
+  f.logic.contacts = { c }
+  local r = f.logic.doUnpairClick(c)
+  yes(r, "zdalny unpair zwraca sukces")
+  eq(#f.calls, 1, "dokladnie jedna wysylka ramki UNPAIR")
+  eq(f.statuses[#f.statuses].text, "Parowanie usunięte", "status 1:1 z norma")
+  eq(c.desync, false, "desync skasowany po sukcesie")
 end
 
 -- ============ run ============
 
 local tests = {
-  t_local_unpair_positive,
-  t_local_unpair_negative,
-  t_local_unpair_nil_result,
-  t_menu_paired_shows_both,
-  t_menu_unpaired_hides_both,
-  t_menu_desync_shows_both,
-  t_menu_visibility_nil_guards,
-  t_on_action_delegates,
+  t_logic_no_local_unpair,
+  t_ui_no_local_unpair,
+  t_menu_paired_remote_only,
+  t_menu_unpaired_hides_remote,
+  t_menu_desync_remote_only,
+  t_menu_visibility_nil_guards_remote,
+  t_on_action_withdrawn_no_delegation,
+  t_remote_unpair_still_contract,
 }
 
 return function()

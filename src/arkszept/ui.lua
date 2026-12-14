@@ -774,12 +774,6 @@ function M.onAction(c, action)
     local r = logic() and logic().doUnpairClick(c)
     if r then M.closeSasView() end
     return r
-  elseif action == "unpair-local" then
-    -- lokalna kasacja kluczy: bez komendy; po sukcesie SAS znika
-    -- (parowanie skasowane — jak przy zdalnym UNPAIR)
-    local r = logic() and logic().doUnpairLocalClick(c)
-    if r then M.closeSasView() end
-    return r
   elseif action == "reset-notify" then
     -- dg 4606: po sukcesie widok SAS znika (klucze skasowane)
     local r = logic() and logic().doResetNotifyClick(c)
@@ -1374,8 +1368,6 @@ local MENU_ITEMS = {
   { action = "wipe", label = "Wyczyść rozmowę", confirm = true },
   { action = "unpair", label = "Usuń parowanie", confirm = true,
     pairedOnly = true },
-  { action = "unpair-local", label = "Usuń parowanie lokalnie",
-    confirm = true, pairedOnly = true },
   { action = "reset-notify", label = "Napraw szyfrowanie" },
   { action = "ttl", label = "Znikające wiadomości" },
   { action = "edit", label = "Edytuj kontakt" },
@@ -1392,7 +1384,6 @@ local MENU_TOOLTIPS = {
   sas = "Otwiera widok kodu bezpieczeństwa",
   wipe = "Czyści historię rozmowy u Ciebie i u rozmówcy",
   unpair = "Kasuje klucze szyfrowania po obu stronach",
-  ["unpair-local"] = "Kasuje klucze wyłącznie u Ciebie — bez wysyłania komendy",
   ttl = "Nowe wiadomości znikają po wybranym czasie od odczytania",
   edit = "Zmień dopełniacz lub celownik (np. po zmianie odmiany imienia przez MG)",
   ["delete-contact"] = "Usuń kontakt z listy",

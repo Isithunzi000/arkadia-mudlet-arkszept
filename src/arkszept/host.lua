@@ -1615,7 +1615,6 @@ local function execMenuAction(c, action)
   elseif action == "wipe" then
     if lg and lg.doWipeHistory then lg.doWipeHistory(c) end
   elseif action == "unpair" then ui.onAction(c, "unpair")
-  elseif action == "unpair-local" then ui.onAction(c, "unpair-local")
   elseif action == "reset-notify" then ui.onAction(c, "reset-notify")
   elseif action == "ttl" then ui.openTtlView()
   elseif action == "edit" then ui.setInlineMode("edit")

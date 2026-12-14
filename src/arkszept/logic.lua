@@ -345,24 +345,9 @@ function M.doUnpairClick(c)
   return frame
 end
 
--- "Usuń parowanie lokalnie" (MP-TRANSPORT-024): osobna operacja czysto
--- lokalna 1:1 z unpairLocal (arkszept_logic.js) — bez gateForms, bez
--- ramki, bez jakiejkolwiek wysyłki. Nazwa i status wyraźnie różnią ją
--- od zdalnego UNPAIR; porażka teardown zachowuje klucze i pozwala
--- ponowić. Sukces kasuje też desync (klucze i tak znikają lokalnie).
-function M.doUnpairLocalClick(c)
-  if not c or not c.machine then return nil end
-  local removed = c.machine.removePairingLocally()
-  if not removed or removed.ok == false then
-    M.setStatus("Nie usunięto parowania: " .. humanizeSealReason(removed and removed.reason), "error")
-    return nil
-  end
-  M.appendHistory(c, { ts = os.time(), dir = "info", kind = "info",
-    text = "Parowanie usunięte lokalnie — nie wysłano żadnej komendy" })
-  M.setStatus("Parowanie usunięte lokalnie — nie wysłano żadnej komendy", "info")
-  c.desync = false
-  return true
-end
+-- Lokalne rozparowanie (unpairLocal) wycofane 1:1 z norma dg 4.2.4 /
+-- www 1.7.6 (skan 2026-12-15: zero odwolan) — jedyna kasacja parowania
+-- to zdalny UNPAIR (doUnpairClick powyzej).
 
 function M.doResetNotifyClick(c)
   if not c or not c.machine then return nil end

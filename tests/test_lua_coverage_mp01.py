@@ -463,15 +463,15 @@ end
         # ma oba wyniki osiagalne, wiec analizator domyslnie wymaga
         # [true, false] i nie istnieje nieosiagalny wynik „zero".
         walker = next(site for site in record["sites"]
-                      if site["line"] == 927 and site.get("branchType") == "condition")
+                      if site["line"] == 912 and site.get("branchType") == "condition")
         self.assertEqual(["true", "false"], walker["outcomes"])
         loops = {site["line"]: site for site in record["sites"]
                  if site.get("branchType") == "for"}
-        self.assertNotIn(1614, loops)
-        self.assertNotIn(1775, loops)
-        self.assertNotIn(1840, loops)
+        self.assertNotIn(1599, loops)
+        self.assertNotIn(1760, loops)
+        self.assertNotIn(1825, loops)
         infinite = next(site for site in record["sites"]
-                        if site["line"] == 1477 and site.get("branchType") == "condition")
+                        if site["line"] == 1462 and site.get("branchType") == "condition")
         self.assertEqual(["true"], infinite["outcomes"])
 
     def test_literal_ipairs_tables_do_not_require_impossible_zero_outcome(self):
@@ -563,14 +563,14 @@ end
             (1357, "logic", "and", 0): ["evaluated"],
             (1449, "condition", None, 0): ["false"],
             (1504, "logic", "or", 0): ["short-circuit"],
-            (1756, "condition", None, 0): ["false"],
-            (2034, "for", None, 0): ["taken"],
-            (2113, "for", None, 0): ["taken"],
-            (2425, "condition", None, 0): ["false"],
-            (2784, "for", None, 0): ["taken"],
+            (1755, "condition", None, 0): ["false"],
+            (2033, "for", None, 0): ["taken"],
+            (2112, "for", None, 0): ["taken"],
+            (2424, "condition", None, 0): ["false"],
+            (2783, "for", None, 0): ["taken"],
+            (2770, "for", None, 0): ["taken"],
             (2771, "for", None, 0): ["taken"],
-            (2772, "for", None, 0): ["taken"],
-            (2784, "for", None, 0): ["taken"],
+            (2783, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -609,12 +609,12 @@ end
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2113, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2112, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2113, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2112, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -628,7 +628,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2784, "for"), label)
+                    changed, 2783, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
