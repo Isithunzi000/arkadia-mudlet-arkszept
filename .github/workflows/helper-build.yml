@@ -51,14 +51,41 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # F8.5: chwilowe bledy sieci (SSL mirrorow) nie maja przerywac buildu.
-          $installed = $false
-          for ($i = 1; $i -le 3; $i++) {
-            vcpkg install libwebp libavif libpng libjpeg-turbo --triplet x64-mingw-dynamic
-            if ($LASTEXITCODE -eq 0) { $installed = $true; break }
-            Write-Host "vcpkg install: proba $i nieudana (kod $LASTEXITCODE), ponawiam"
-            Start-Sleep -Seconds 20
+          function Install-VcpkgPkgs([string[]]$names) {
+            for ($i = 1; $i -le 3; $i++) {
+              vcpkg install @names --triplet x64-mingw-dynamic
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Host ("vcpkg install " + ($names -join ' ') + ": proba $i nieudana (kod $LASTEXITCODE), ponawiam")
+              Start-Sleep -Seconds 20
+            }
+            throw "vcpkg install nie powiodl sie po 3 probach: $($names -join ' ')"
           }
-          if (-not $installed) { throw 'vcpkg install nie powiodl sie po 3 probach' }
+          # libjpeg-turbo na MinGW nie generuje libjpeg.pc (pc tylko na hostach
+          # UNIX), a port libavif wymaga go w vcpkg_fixup_pkgconfig
+          # (Requires: libjpeg) - dopinujemy shim obok instalacji, deterministycznie.
+          Install-VcpkgPkgs @('libjpeg-turbo')
+          $pcDirs = @(
+            "$env:VCPKG_INSTALLATION_ROOT/installed/x64-mingw-dynamic/lib/pkgconfig",
+            "$env:VCPKG_INSTALLATION_ROOT/installed/x64-mingw-dynamic/debug/lib/pkgconfig"
+          )
+          $pcLines = @(
+            'prefix=${pcfiledir}/../..',
+            'exec_prefix=${prefix}',
+            'libdir=${prefix}/lib',
+            'includedir=${prefix}/include',
+            '',
+            'Name: libjpeg',
+            'Description: JPEG image codec library (libjpeg API z libjpeg-turbo)',
+            'Version: 3.2.1',
+            'Libs: -L${libdir} -ljpeg',
+            'Cflags: -I${includedir}'
+          )
+          $pcBody = ($pcLines -join "`n") + "`n"
+          foreach ($pcDir in $pcDirs) {
+            New-Item -ItemType Directory -Force -Path $pcDir | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $pcDir 'libjpeg.pc'), $pcBody, [System.Text.Encoding]::ASCII)
+          }
+          Install-VcpkgPkgs @('libwebp', 'libavif', 'libpng')
 
       - name: Zaleznosci przypiete (fetch_deps, proby ponowne)
         if: runner.os != 'Windows'
