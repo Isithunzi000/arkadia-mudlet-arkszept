@@ -893,6 +893,16 @@ local function newEchoTracker(opts)
     local bucket = pending[id]
     if not bucket then return false end
     local recipient = string.lower(trimEdges(tostring(expected.recipient)))
+    -- autokorekta gry (opcja postaci): echo bywa konczone zdaniowa
+    -- kropka, ktorej armor base32 nigdy nie nosi — porownanie dopuszcza
+    -- jedna koncowa kropke po stronie echa; bez tego wlasna ramka
+    -- kontrolna spadala do sciezki obcego echa i szyfrogram ladowal
+    -- na ekranie (norma wire.js v4.2.4, 2026-12-14).
+    local expectedRaw = tostring(expected.payload)
+    local expectedPayload = expectedRaw
+    if string.sub(expectedRaw, -1) == "." then
+      expectedPayload = string.sub(expectedRaw, 1, -2)
+    end
     local hits = {}
     -- skan next()/while zamiast pairs()+for: wiadra wg niezmiennika sa
     -- niepuste, wiec petla for mialaby nieosiagalny wynik „zero" (§149);
@@ -901,7 +911,7 @@ local function newEchoTracker(opts)
     local operationId, entry = next(bucket)
     while operationId ~= nil do
       local meta = entry.meta
-      if meta.payload == expected.payload then
+      if meta.payload == expectedRaw or meta.payload == expectedPayload then
         if string.lower(trimEdges(tostring(meta.recipient))) == recipient then
           if meta.bearer == expected.bearer then
             if not isCurrent or isCurrent(meta) then
@@ -1014,6 +1024,15 @@ local function newSendErrorTracker(opts)
     prune()
     local recipient = string.lower(trim(echo.recipient))
     local payload = trim(echo.payload)
+    -- autokorekta gry (opcja postaci): echo bywa konczone zdaniowa
+    -- kropka, ktorej armor base32 nigdy nie nosi — porownanie dopuszcza
+    -- jedna koncowa kropke po stronie echa dla kazdego nosnika; bez tego
+    -- kropkowane echo nie zamykaloby korelacji i pozniejszy blad gry
+    -- poszedlby na niewlasciwa operacje (norma wire.js v4.2.4).
+    local dotted = payload
+    if string.sub(payload, -1) == "." then
+      dotted = string.sub(payload, 1, -2)
+    end
     local hit = nil
     for i, record in ipairs(records) do
       if record.bearer == echo.bearer and record.recipient == recipient then
@@ -1021,7 +1040,8 @@ local function newSendErrorTracker(opts)
         if record.bearer == "telepatia" and string.sub(expected, -1) ~= "." then
           expected = expected .. "."
         end
-        if record.payload == payload or expected == payload then
+        if record.payload == payload or expected == payload
+            or record.payload == dotted then
           if hit then return false end
           hit = i
         end
