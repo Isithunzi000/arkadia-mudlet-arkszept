@@ -409,9 +409,17 @@ local function execute(id, command)
       end)
     elseif action == "capture_history_scroll" then
       local state = require("arkszept.host").historyViewState()
+      log(string.format("scroll_state top=%s lines=%s rows=%s max=%s bottom=%s",
+        tostring(state.scrollTop), tostring(state.lineCount),
+        tostring(state.rowCount), tostring(state.maxScrollTop),
+        tostring(state.atBottom)))
       assert(state.lineCount > state.rowCount, "historia nie przekracza viewportu")
       assert(not state.atBottom and state.scrollTop > 0,
-        "do kontroli wymagana pozycja powyzej zera i powyzej dolu")
+        string.format("do kontroli wymagana pozycja powyzej zera i powyzej dolu"
+          .. " (top=%s lines=%s rows=%s max=%s bottom=%s)",
+          tostring(state.scrollTop), tostring(state.lineCount),
+          tostring(state.rowCount), tostring(state.maxScrollTop),
+          tostring(state.atBottom)))
       capturedScroll = state.scrollTop
       log(string.format("scroll_capture top=%d lines=%d rows=%d max=%d",
         state.scrollTop, state.lineCount, state.rowCount, state.maxScrollTop))
