@@ -1139,17 +1139,6 @@ local function paintHistory(c, x0, y0, w, h)
   -- zejscie na dol po przywroceniu zeruje nieprzeczytane. paintHistory
   -- maluje tylko bez modala; podglady blokuja zerowanie jak w capture.
   local after = nativeHistoryMetrics()
-  -- Spojnosc widoku: bufor moze byc krotszy niz pozycja widoku —
-  -- minikonsole nie domyka pozycji po clearWindow namalowanym podczas
-  -- odsuniecia od dolu (widok zostaje z duchem linii poza koncem).
-  -- Czytania getScroll wtedy wykraczaja ponad maxTop i wszystkie metryki
-  -- klama (falszywy dol, martwe klikniecia kólka). Sciagamy widok na
-  -- ostatnia legalna pozycje; warunek gasnie po jednym przejsciu.
-  if after and after.scrollTop > after.maxScrollTop
-      and type(scrollDown) == "function" then
-    scrollDown(cons, after.scrollTop - after.maxScrollTop)
-    after = nativeHistoryMetrics()
-  end
   if after then
     if after.atBottom then
       c.scrollTop = -1

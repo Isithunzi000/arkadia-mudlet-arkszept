@@ -637,46 +637,6 @@ test("historia zachowuje przewijanie, onboarding i limit dwustu wpisow", functio
   end)
 end)
 
-test("historia sciaga widok z ducha linii poza koncem bufora", function()
-  isolated(function()
-    local host, u = openedHost({ logic = richLogic() })
-    local c = { name = "Alfa", history = {},
-      machine = { state = "sparowany" } }
-    for i = 1, 10 do c.history[i] = { dir = "in", text = tostring(i) } end
-    u.activeContact = c
-    -- duch linii: pozycja widoku (8) wykracza poza maxTop = 10 - 5 = 5;
-    -- minikonsole przyklejona do scrollu nie domyka sie po skroceniu
-    -- bufora (clearWindow podczas odsuniecia od dolu) i kazde czytanie
-    -- metryk klama (pozytywny prog dolna, przekroczony zakres).
-    local pos = 8
-    _G.getScroll = function() return pos end
-    _G.getLineCount = function() return 10 end
-    _G.getRowCount = function() return 5 end
-    local downCalls = {}
-    _G.scrollDown = function(name, n)
-      downCalls[#downCalls + 1] = { name = name, n = n }
-      pos = math.max(0, pos - n)
-    end
-    _G.scrollTo = function(...) end
-    _G.enableScrollBar = function() return true end
-    host.repaint()
-    eq(downCalls[1] and downCalls[1].n, 3,
-      "widok sciagniety o nadmiar ponad koniec bufora")
-    eq(pos, 5, "pozycja domknieta do ostatniej legalnej")
-    eq(c.scrollTop, -1, "domkniecie do konca kotwiczy pozycje")
-    local metrics = host.historyViewState()
-    eq(metrics.scrollTop, 5)
-    eq(metrics.atBottom, true)
-    -- brak scrollDown: duch bez sciagniecia (skrocenie drugiego and);
-    -- pozycja zostaje, a skoro nadal wykracza, dol jest liczony falszywie
-    _G.scrollDown = nil
-    pos = 8
-    host.repaint()
-    eq(pos, 8, "bez scrollDown pozycja zostaje")
-    eq(c.scrollTop, -1, "wykraczajaca pozycja dalej liczy sie jako dol")
-  end)
-end)
-
 test("podglad obrazu tworzy kopie, sygnalizuje blad i usuwa pliki", function()
   isolated(function()
     local host = newHost()
