@@ -532,37 +532,40 @@ class NativeRun:
             "bottom": value[2] == "true"}
 
     def wheel_buttons(self, role: str, panel: str) -> tuple[int, int]:
-        # Znak kierunku kólka zalezy od srodowiska — wykrywamy go dwoma
-        # probnymi tykami i porownaniem delt pozycji (zawsze wykonalne,
-        # bo bufor przekracza viewport: jeden z przyciskow rusza w gore).
-        s0 = self.history_state(role)
+        # Wykrycie kierunku kólka na czystym stanie: po zakotwiczeniu na
+        # dole tyk "w strone szczytu" zmniejsza top, tyk "w strone dolu"
+        # zostawia je na max. Zdarzenie kólka ma zalezny od srodowiska
+        # zwrot delta — dlatego probnik, nie zalozenie.
+        self.command(role, "history_anchor_bottom", 30)
+        st0 = self.history_state(role)
         self.wheel(panel, 4, 1)
-        s1 = self.history_state(role)
-        self.wheel(panel, 5, 1)
-        s2 = self.history_state(role)
-        up = 4 if s1["top"] - s0["top"] > s2["top"] - s1["top"] else 5
-        return up, 9 - up
+        st1 = self.history_state(role)
+        if st1["top"] < st0["top"]:
+            return 5, 4  # przycisk 4 = w strone szczytu
+        return 4, 5      # przycisk 4 = w strone dolu
 
     def scroll_history_to(self, role: str, panel: str, target: str,
                           buttons: tuple[int, int] | None = None) -> None:
-        up, down = buttons or self.wheel_buttons(role, panel)
         if target == "bottom":
-            for _ in range(80):
-                if self.history_state(role)["bottom"]:
-                    return
-                self.wheel(panel, down, 1)
-        elif target == "top":
-            for _ in range(80):
+            self.command(role, "history_anchor_bottom", 30)
+            return
+        to_top, to_bottom = buttons or self.wheel_buttons(role, panel)
+        if target == "top":
+            for _ in range(120):
                 if self.history_state(role)["top"] == 0:
                     return
-                self.wheel(panel, up, 1)
-        elif target == "mid":
-            self.scroll_history_to(role, panel, "bottom", (up, down))
-            # cztery tyki w gore zostawiaja pozycje posrednia (3 linie na
-            # tyk; sprawdzone pomiarowo: viewport ~17 wierszy, zapas bufora
-            # >= 20 linii dla kazdej realnej wysokosci wiersza)
+                self.wheel(panel, to_top, 1)
+            raise RuntimeError("scroll top: brak konwergencji")
+        if target == "mid":
+            self.command(role, "history_anchor_bottom", 30)
+            # cztery tyki w strone szczytu: pozycja posrednia (3 linie na
+            # tyk; zapas bufora >= 20 linii dla kazdej realnej wysokosci
+            # wiersza, wiec top laduje > 0 i daleko od progu dolu 48 px)
             for _ in range(4):
-                self.wheel(panel, up, 1)
+                self.wheel(panel, to_top, 1)
+            st = self.history_state(role)
+            if not (0 < st["top"] <= st["max"]):
+                raise RuntimeError(f"scroll mid: nielegalna pozycja {st}")
             return
         raise RuntimeError(f"nieznany cel scrollu: {target}")
 

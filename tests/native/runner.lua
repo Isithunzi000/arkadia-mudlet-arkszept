@@ -407,6 +407,17 @@ local function execute(id, command)
         local entry = findEntry(contact(), text, direction)
         return entry and entry.reactions and #entry.reactions > 0
       end)
+    elseif action == "history_anchor_bottom" then
+      -- Natywne przyklejenie widoku do prawdziwego dolu bufora: zdejmuje
+      -- "ducha" linii (pozycje widoku wykraczajace poza zawartosc po
+      -- przemalowaniu podczas odsuniecia od dolu), po ktorym odczyty
+      -- metryk i kierunek kólka sa wiarygodne. Bez tego stan startowy
+      -- scenariusza zalezy od historii przemalowan.
+      if type(scrollTo) == "function" then
+        scrollTo("arkszeptPanel/hist/console")
+      end
+      require("arkszept.host").repaint()
+      finish(id, true, "anchored")
     elseif action == "log_history_scroll" then
       local state = require("arkszept.host").historyViewState()
       log(string.format("scroll_state top=%s lines=%s rows=%s max=%s bottom=%s",
