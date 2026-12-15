@@ -5,6 +5,24 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.5.0
+
+Data wydania: 2026-12-15.
+
+- Zgodność z aktualną normą zachowania wtyczek: wersja przeglądarkowa
+  1.7.6 i wersja kliencka Dargoth 4.2.4 — pięć usterek z testów na
+  żywo poprawionych w tym wydaniu.
+- Odmowy serwera (brak słuchu, nieznana postać) są maskowane zawsze —
+  wcześniej przy braku zarejestrowanego kontaktu przechodziła surowa linia
+  zamiast komunikatu o statusie.
+- Korelacja echa własnej ramki: dopasowanie także po miejscowniku kontaktu,
+  gdy echo gry niesie dopełniacz; poprawiona też tolerancja kropki
+  autokorekty w końcówce ramki.
+- Rozmiary szarych odbitek obrazów dostrojone po pomiarze — mniejsze
+  odbitki przy tej samej czytelności.
+- Usunięta pozycja „Usuń parowanie lokalnie” z menu kontaktu — rozparowanie
+  zawsze wysyła komendę do gry i usuwa parowanie u obu stron.
+
 ## v1.4.1
 
 Data wydania: 2026-12-14.

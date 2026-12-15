@@ -10521,3 +10521,42 @@ python 90 OK (1 istniejące pominięcie; dwa pozorne niepowodzenia
 testów focus pomiaru pokrycia w pierwszym przebiegu wynikały z braku
 lua5.1 w PATH po restarcie środowiska, nie ze zmiany kodu), build
 deterministyczny.
+
+## §169 — MP-08/3: domknięcie wydania 1.5.0 (2026-12-15)
+
+Norma podniesiona decyzją użytkownika z 2026-12-14: wersja
+przeglądarkowa 1.7.2 → 1.7.6 (commit 830a7be380577d8b25331a8c31170b00be785597,
+drzewo edf521a27c80901ac7c315f98c2d6bfcabba2495) i wersja kliencka
+Dargoth 4.2.2 → 4.2.4 (commit 600ee23690136d70a6b9d2d46003f3c3801114a3,
+drzewo f134a93dc3c2ab0b519ad3b3dedf910ecb4e3307). Fala MP-08
+zrealizowana już względem nowej normy; trzy strażniki dokumentacji
+(plan_mp, macierz_f7, plan_fale) przepięte na nowe skróty i wersje.
+
+Poprawki z testów na żywo 2026-12-13 załączone w tym wydaniu (3a–3e):
+maskowanie odmów serwera przy braku zarejestrowanego kontaktu
+(db dca286f, naprawa 63bd1b099 — incydent: puste commity manifestu,
+CI czerwone, odtworzenie z weryfikacją ścieżek drzewa bajt w bajt),
+korelacja echa po miejscowniku przy dopełniaczu w echo gry
+(63729bc1f + 1e53ccc2f), doprecyzowana tolerancja kropki autokorekty,
+rozmiary szarych odbitek obrazów po pomiarze, usunięcie pozycji
+rozparowania lokalnego z menu kontaktu (rozparowanie zawsze przez grę).
+
+Zgłoszenie 3f (alias /arkszept nie otwiera okna u użytkownika):
+brak reprodukcji w trzech konfiguracjach natywnych — Mudlet 5.0.1
+z bieżącą paczką, Mudlet 5.1.2 z bieżącą paczką, Mudlet 5.1.2 z
+dokładnym artefaktem 1.4.1. We wszystkich: alias istnieje, klawiatura
+/arkszept otwiera panel, okno renderuje się (zrzuty ekranu).
+Wnioskowana przyczyna u użytkownika: środowisko lokalne (profil,
+inne paczki, geometria okna poza ekranem). Odroczone: testy na żywo
+przez użytkownika po wydaniu 1.5.0.
+
+Dług pokrycia: nowa grupa w test_echo_miejscownik.lua (kontakt bez
+miejscownika — druga próba korelacji nie jest wydawana przy pustym
+wyprowadzonym miejscowniku; licznik wywołań matchEcho jako obserwator).
+Pomiar cov-150: linie 9237/9237, funkcje 1091/1091, skoki 9474/9474
+(100.00% wszystkie osie), pliki z pełnym pokryciem 35/35, rc 0.
+
+Bramki po zmianach: higiena OK (557 plików), XML poprawny dla obu
+formatów, lua 95/95 (nowa grupa włączona), node 106/106, python 90 OK
+(1 istniejące pominięcie), build deterministyczny. Wersja w src
+1.5.0; manifest produkcji przepięty (1 z 186 wpisów, version.lua).

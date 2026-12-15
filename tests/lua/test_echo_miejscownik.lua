@@ -138,6 +138,29 @@ local function run()
   assert(res ~= "hide",
     "druga proba nie pomija kontroli nosnika (telepatia vs szept), jest: "
       .. tostring(res))
+
+  -- --- kontakt bez miejscownika: druga proba nie zostaje wydana ---
+  -- Rejestr zapisal pusty celownik (np. starszy zapis bez tego pola);
+  -- dopełniacz jest jednoznaczny, ale wyprowadzony miejscownik jest pusty,
+  -- wiec proba z pustym odbiorca nie jest wydawana wcale.
+  logic.controlEcho.clear()
+  local bare = mkContact("Alfa", "alfy", nil)
+  logic.contacts = { bare }
+  local idF = wire.msgIdFromCounter(106)
+  registerCtl(bare, idF)
+  local calls = 0
+  local realMatch = logic.controlEcho.matchEcho
+  logic.controlEcho.matchEcho = function(...)
+    calls = calls + 1
+    return realMatch(...)
+  end
+  res = logic.handleEcho("alfy", echoLine(idF), "szept")
+  logic.controlEcho.matchEcho = realMatch
+  assert(res ~= "hide",
+    "pusty miejscownik nie daje ukrycia, jest: " .. tostring(res))
+  assert(calls == 1,
+    "pusty wyprowadzony miejscownik = jedna proba korelacji, jest: "
+      .. tostring(calls))
 end
 
 return run

@@ -44,16 +44,19 @@ Normą zachowania są najnowsze wydania WWW i Dargoth, nie dawna macierz F0:
 
 | Repozytorium | Wersja | Commit | Drzewo |
 |---|---:|---|---|
-| `Isithunzi000/www-arkadia_arkszept` | 1.7.2 | `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `de00e748fcc60f425bd7065216adff9f80dda01e` |
-| `Isithunzi000/arkadia-dargoth-arkszept` | 4.2.2 | `0deb174dc78e79ce6fc55443bfe8488e80aefef5` | `d8e9d58f4c1adea62ceed7bab8e06f26f454fa40` |
+| `Isithunzi000/www-arkadia_arkszept` | 1.7.6 | `830a7be380577d8b25331a8c31170b00be785597` | `edf521a27c80901ac7c315f98c2d6bfcabba2495` |
+| `Isithunzi000/arkadia-dargoth-arkszept` | 4.2.4 | `600ee23690136d70a6b9d2d46003f3c3801114a3` | `f134a93dc3c2ab0b519ad3b3dedf910ecb4e3307` |
 | `Isithunzi000/arkadia-dargoth-testy` | norma testowa | `a5c73f326c8dd823ab6cfc4202e93b83bfe04244` | `11e8229c93c52e2ddfae5e925827a97f11e30a68` |
 | `Isithunzi000/arkadia-mudlet-arkszept` | 1.3.1, baza prac | `e63059245658e7525c34d10c635a751b0a601873` | `5badb874d7292ac236f8ef619602ac0b3da3caf6` |
+
+Norma WWW i Dargoth podniesiona 2026-12-14 (decyzja użytkownika):
+1.7.2/4.2.2 → 1.7.6/4.2.4; fala MP-08 zrealizowana już względem nowej normy.
 
 Wszystkie cztery commity bazowe mają zielone kontrole przypisane do ich pełnych
 SHA. Kontakt kanoniczny to `docs/PARITY-v1.json` z normy WWW, uzupełniony o
 reguły transportu z `docs/ZASADY-TRANSPORTU.md` oraz wymagania specyficzne dla
 Mudleta. `docs/PARYTET-F0.md` pozostaje dokumentem historycznym dla Dargotha
-4.0.15 i nie stanowi dowodu zgodności z normą 1.7.2/4.2.2.
+4.0.15 i nie stanowi dowodu zgodności z normą 1.7.6/4.2.4.
 
 Zmiana normy WWW lub Dargoth w trakcie prac wymaga nowej inwentaryzacji różnic.
 Nie wolno po cichu mieszać zachowań z różnych wersji.
