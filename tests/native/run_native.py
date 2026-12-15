@@ -683,7 +683,11 @@ class NativeRun:
         self.screenshot("conversation-03-reaction.png")
 
         # Kazdy wpis historii ponizej powstaje z osobnej wysylki przez UI.
-        for number in range(2, 36):
+        # MP-09: domyslny rozmiar okna 1:1 z norma W29 (360x560, F2 #5)
+        # daje wyzszy viewport niz stary 45%/60% — 35 wpisow nie tworzy
+        # juz pozycji posredniej (scroll znika). 60 wpisow daje zapas
+        # ~20+ linii poza viewportem dla kazdej realnej wysokosci wiersza.
+        for number in range(2, 61):
             text = f"native-ui-{number:03d}"
             self.send_ui_text("Alice", alice, text)
             self.command("Bob", f"expect_ui_text in {text}", 30)
