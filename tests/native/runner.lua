@@ -413,7 +413,8 @@ local function execute(id, command)
         tostring(state.scrollTop), tostring(state.lineCount),
         tostring(state.rowCount), tostring(state.maxScrollTop),
         tostring(state.atBottom)))
-      finish(id, true, tostring(state.scrollTop))
+      finish(id, true, string.format("%d %d %s", state.scrollTop,
+        state.maxScrollTop, tostring(state.atBottom)))
     elseif action == "capture_history_scroll" then
       local state = require("arkszept.host").historyViewState()
       log(string.format("scroll_state top=%s lines=%s rows=%s max=%s bottom=%s",

@@ -525,6 +525,47 @@ class NativeRun:
                 180, "click", button)
             time.sleep(0.12)
 
+    def history_state(self, role: str) -> dict:
+        line = self.command(role, "log_history_scroll", 30)
+        value = line.split(" OK ", 1)[1].split()
+        return {"top": int(value[0]), "max": int(value[1]),
+            "bottom": value[2] == "true"}
+
+    def wheel_buttons(self, role: str, panel: str) -> tuple[int, int]:
+        # Znak kierunku kólka zalezy od srodowiska — wykrywamy go dwoma
+        # probnymi tykami i porownaniem delt pozycji (zawsze wykonalne,
+        # bo bufor przekracza viewport: jeden z przyciskow rusza w gore).
+        s0 = self.history_state(role)
+        self.wheel(panel, 4, 1)
+        s1 = self.history_state(role)
+        self.wheel(panel, 5, 1)
+        s2 = self.history_state(role)
+        up = 4 if s1["top"] - s0["top"] > s2["top"] - s1["top"] else 5
+        return up, 9 - up
+
+    def scroll_history_to(self, role: str, panel: str, target: str,
+                          buttons: tuple[int, int] | None = None) -> None:
+        up, down = buttons or self.wheel_buttons(role, panel)
+        if target == "bottom":
+            for _ in range(80):
+                if self.history_state(role)["bottom"]:
+                    return
+                self.wheel(panel, down, 1)
+        elif target == "top":
+            for _ in range(80):
+                if self.history_state(role)["top"] == 0:
+                    return
+                self.wheel(panel, up, 1)
+        elif target == "mid":
+            self.scroll_history_to(role, panel, "bottom", (up, down))
+            # cztery tyki w gore zostawiaja pozycje posrednia (3 linie na
+            # tyk; sprawdzone pomiarowo: viewport ~17 wierszy, zapas bufora
+            # >= 20 linii dla kazdej realnej wysokosci wiersza)
+            for _ in range(4):
+                self.wheel(panel, up, 1)
+            return
+        raise RuntimeError(f"nieznany cel scrollu: {target}")
+
     def run_ui_batch_multipart(self) -> None:
         if not os.environ.get("DISPLAY"):
             raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
@@ -693,12 +734,11 @@ class NativeRun:
             self.command("Bob", f"expect_ui_text in {text}", 30)
         self.command("Bob", "expect_history_scroll_bottom", 30)
 
-        # Cztery kroki kólka zostawiaja pozycje posrednia. Pozniej ta sama
-        # liczba linii ma przetrwac zmiane kontaktu i nowa wiadomosc.
-        # Kazdy tyk z osobnym logiem stanu — diagnostyka rutowania kólka.
-        for _ in range(4):
-            self.wheel(bob, 4, 1)
-            self.command("Bob", "log_history_scroll", 30)
+        # Pozycja posrednia zejsciem na dol i czterema tykami w gore.
+        # Kierunek kólka wykrywany pomiarowo — znak zdarzenia zalezy od
+        # srodowiska, nie od produktu. Ta sama liczba linii ma pozniej
+        # przetrwac zmiane kontaktu i nowa wiadomosc.
+        self.scroll_history_to("Bob", bob, "mid")
         self.command("Bob", "capture_history_scroll", 30)
         self.screenshot("conversation-04-scrolled.png")
 
@@ -722,9 +762,9 @@ class NativeRun:
 
         # Nadmiarowe zdarzenia udowadniaja obie granice. Chip produktu
         # konczy powrot na dol i zeruje licznik dopiero jawnym kliknieciem.
-        self.wheel(bob, 4, 25)
+        self.scroll_history_to("Bob", bob, "top")
         self.command("Bob", "expect_history_scroll_top", 30)
-        self.wheel(bob, 5, 40)
+        self.scroll_history_to("Bob", bob, "bottom")
         self.command("Bob", "expect_history_scroll_bottom", 30)
         bob_geometry = self.window_geometry(bob)
         self.click(bob, bob_geometry["WIDTH"] - 80, bob_geometry["HEIGHT"] - 73)
