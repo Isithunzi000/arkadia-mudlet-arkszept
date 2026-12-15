@@ -413,9 +413,15 @@ local function decodeAndDispatch(b32, recs)
   local sender = (recs[1] and recs[1].sender) or ""
   local bearer = (recs[1] and recs[1].bearer) or "szept"
   if frame.type ~= "msg" then
-    -- ramki poza sesja (OFFER/ACCEPT/RESET): cicho od nieznajomych
+    -- ramki poza sesja (OFFER/ACCEPT/RESET): od nieznajomych oferta
+    -- dostaje notke na ekran gry (L1-3a dg 1547), reszta cicho
     local c = sender ~= "" and findContactCi(sender) or nil
-    if not c then return end
+    if not c then
+      if sender ~= "" and frame.type == "offer" and frame.pub then
+        printGame(wire.noticeUnknownOffer(sender))
+      end
+      return
+    end
     stirEntropy("control")
     logic.handleControlFrame2(c, frame.pub, {
       kind = frame.type, caps = frame.caps, echo = frame.echo,

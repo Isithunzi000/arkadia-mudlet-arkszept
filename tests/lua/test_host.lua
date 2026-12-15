@@ -128,10 +128,10 @@ local function t_open()
   local names = createdNames()
   assert(names["arkszeptPanel"], "okno userwindow")
   local win = W().byName["arkszeptPanel"]
-  assert(win.w == 540 and win.h == 480,
-    "natywny rozmiar 540x480, jest: " .. tostring(win.w) .. "x" .. tostring(win.h))
-  assert(win.x == 330 and win.y == 40,
-    "natywne polozenie 330,40, jest: " .. tostring(win.x) .. "," .. tostring(win.y))
+  assert(win.w == 360 and win.h == 560,
+    "natywny rozmiar 360x560 (norma W29), jest: " .. tostring(win.w) .. "x" .. tostring(win.h))
+  assert(win.x == 420 and win.y == 40,
+    "natywne polozenie 420,40, jest: " .. tostring(win.x) .. "," .. tostring(win.y))
   local opened = false
   for _, entry in ipairs(W().log) do
     if entry.fn == "openUserWindow" and entry.name == "arkszeptPanel"
@@ -186,6 +186,29 @@ local function t_composer()
   assert(#stub.state().sends == 0, "tekst NIE poszedl do gry bezposrednio")
 end
 
+-- --- MP-09 F3 (#11): przychodzacy wpis historii przemalowuje okno live
+-- (bez recznej akcji uzytkownika; 1:1 z www, gdzie DOM aktualizuje sie
+-- po kazdej zmianie modelu) ---
+local function t_live_refresh()
+  local c = ui.activeContact
+  assert(c, "kontakt aktywny z H3")
+  host.repaint()
+  local repaints = 0
+  local origRepaint = host.repaint
+  host.repaint = function() repaints = repaints + 1 return origRepaint() end
+  logic.appendHistory(c, { ts = 1, dir = "in", kind = "msg",
+    text = "LiveRefreshProbe" })
+  host.repaint = origRepaint
+  assert(repaints > 0,
+    "appendHistory przemalowuje natywne okno (bez akcji recznej)")
+  local echoes = stub.echoesOf("arkszeptPanel/hist/console")
+  local found = false
+  for _, e in ipairs(echoes) do
+    if string.find(e, "LiveRefreshProbe", 1, true) then found = true break end
+  end
+  assert(found, "nowy wpis widoczny w konsoli historii po przemalowaniu")
+end
+
 -- --- H5: prefs — roundtrip przez table.save/load ---
 local function t_prefs()
   assert(type(loadPrefs) == "function" and type(savePrefs) == "function",
@@ -223,8 +246,38 @@ local function t_icons()
 end
 
 -- --- H7: menu ⋮ — pozycje 1:1 z MENU_ITEMS, confirm Tak/Nie ---
+local function eq(a, b, msg)
+  assert(a == b, (msg or "rownosc") .. ": " .. tostring(a)
+    .. " ~= " .. tostring(b))
+end
 local function t_menu()
   assert(ui.activeContact, "aktywny kontakt z H3")
+  -- MP-09 F4 (#10): menu ROZMOWY 1:1 z norma dg U2/UI-v3 (index.ts
+  -- renderMenu L4829-4833): wylacznie akcje rozmowy — pair/reset-notify/
+  -- ttl/bearer/add przeniesione do banera, chipa topbaru, ikony kompozera
+  -- i stopki listy. Wipe i sas w sekcji sparowanej (pairedOnly jak
+  -- unpair — www renderMenu 1456-1470).
+  local expected = {
+    { action = "settings", label = "Ustawienia" },
+    { action = "sas", label = "Zweryfikuj", pairedOnly = true },
+    { action = "wipe", label = "Wyczyść rozmowę",
+      confirm = true, pairedOnly = true },
+    { action = "edit", label = "Edytuj kontakt" },
+    { action = "delete-contact", label = "Usuń kontakt", confirm = true },
+    { action = "unpair", label = "Usuń parowanie",
+      confirm = true, pairedOnly = true },
+    { action = "help", label = "Pomoc" },
+  }
+  eq(#ui.MENU_ITEMS, #expected, "liczba pozycji menu 1:1 z norma")
+  for i, item in ipairs(ui.MENU_ITEMS) do
+    eq(item.action, expected[i].action, "akcja " .. i .. " 1:1 z norma")
+    eq(item.label, expected[i].label, "etykieta " .. i .. " 1:1 z norma")
+    eq(item.pairedOnly or false, expected[i].pairedOnly or false,
+      "widocznosc sparowana " .. i)
+    eq(item.confirm or false, expected[i].confirm or false,
+      "potwierdzenie " .. i)
+  end
+
   stub.click("arkszeptPanel/top/menu")
   host.repaint()
   local names = createdNames()
@@ -319,9 +372,11 @@ local function t_form_add()
   assert(c.genitive == "zenona" and c.dative == "zenonowi",
     "formy zapisane lowercase")
   assert(ui.activeContact == c, "przelaczenie na nowy kontakt")
-  -- walidacja: polskie znaki odrzucane
-  ui.toggleMenu() host.repaint()
-  stub.click("arkszeptPanel/menu/add")
+  -- walidacja: polskie znaki odrzucane. Wejscie do formularza 1:1 z
+  -- dg U2/UI-v3 pkt 3 to stopka listy — w waskim oknie z aktywna
+  -- rozmowa lista jest schowana, wiec drugie otwarcie idzie prosto do
+  -- modelu (sciezka ze stopki przechodzi w pierwszym kroku H8)
+  ui.setInlineMode("add")
   host.repaint()
   stub.pressCmdLine("arkszeptPanel/form/name", "Grzegórz")
   stub.pressCmdLine("arkszeptPanel/form/gen", "grzegórza")
@@ -359,10 +414,12 @@ local function t_form_edit()
     "status 1:1, jest: " .. tostring(ui.status.text))
 end
 
--- --- H10: TTL view — presety i zapis ---
+-- --- H10: TTL view — wejscie ikona w kompozerze (MP-09 F4 #8/#9),
+-- presety i zapis ---
 local function t_ttl()
-  ui.toggleMenu() host.repaint()
-  stub.click("arkszeptPanel/menu/ttl")
+  -- MP-09 F4 (#8/#9): 1:1 z dg U2/UI-v3 pkt 7 — ikona zegara w rzedzie
+  -- narzedzi kompozera otwiera widok TTL (menu rozmowy pozycji nie nosi)
+  assert(stub.click("arkszeptPanel/comp/ttl"), "ikona TTL w kompozerze")
   host.repaint()
   local names = createdNames()
   for _, p in ipairs(ui.TTL_PRESETS) do
@@ -444,6 +501,13 @@ local function t_emoji()
     if string.find(r.name, "/emoji/Uśmiechy/0", 1, true) then cell = r.name break end
   end
   assert(cell, "komorka emoji w siatce")
+  -- MP-09 F2 (#4): glyphy emoji sa szersze niz 14px, wiec poziomy padding
+  -- guzika (6px+6px) w komorce 26px obcinal prawy brzeg glyphu — komorka
+  -- musi miec styl bez poziomego paddingu.
+  local css = W().styles[cell]
+  assert(css, "komorka emoji ma przypisany styl")
+  assert(not string.find(css, "padding", 1, true),
+    "styl komorki emoji bez paddingu (glyph nieobcinany), jest: " .. css)
   local before = #stub.state().sends
   stub.click(cell)
   assert(#stub.state().sends == before, "emoji NIE wysyla do gry")
@@ -635,7 +699,7 @@ local function t_audio_exit_and_uninstall()
 end
 
 return function()
-  t_lazy(); t_open(); t_switch(); t_composer(); t_prefs(); t_icons()
+  t_lazy(); t_open(); t_switch(); t_composer(); t_live_refresh(); t_prefs(); t_icons()
   t_menu(); t_menu_unpair_remote(); t_form_add(); t_form_edit(); t_ttl()
   t_banner()
   t_banner_offer(); t_emoji(); t_teardown(); t_restart_revives_machine()

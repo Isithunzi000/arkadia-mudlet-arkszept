@@ -111,6 +111,7 @@ local function fixture(configure)
     noticeIncoming = function(n) return "IN:" .. tostring(n) end,
     noticeTelepathy = function(n) return "TELE:" .. tostring(n) end,
     noticeTelepathyInvalid = function(n) return "BADTELE:" .. tostring(n) end,
+    noticeUnknownOffer = function(n) return "UNKNOWN:" .. tostring(n) end,
     noticeEcho = function(n) return "OUT:" .. tostring(n) end,
   }
   f.wire = wire
@@ -756,10 +757,18 @@ test("legacy rozroznia dlugosc i znacznik wersji", function()
   end
 end)
 
-test("ramka kontrolna od nieznanego nadawcy jest cicha", function()
+test("ramka kontrolna od nieznanego nadawcy: oferta z notka L1-3a, reszta cicho", function()
+  -- L1-3a (dg index.ts:1547): oferta od postaci spoza kontaktow dostaje
+  -- notke na ekran gry; ACCEPT/RESET od nieznajomych bez zmian — cicho.
   local f = fixture(function(f) f.frame = { type = "offer", pub = "P", caps = 3 } end)
   complete(f)
   eq(#named(f, "handleControlFrame2"), 0)
+  eq(#f.echoes, 1)
+  eq(f.echoes[1], "UNKNOWN:Nadawca\n")
+  local noPub = fixture(function(f) f.frame = { type = "offer", caps = 3 } end)
+  complete(noPub)
+  eq(#named(noPub, "handleControlFrame2"), 0)
+  eq(#noPub.echoes, 0, "oferta bez pub: bez notki")
   local known = fixture(function(f) f.frame = { type = "accept", pub = "P", caps = 4 } end)
   known.wiring.addContact("Nadawca")
   complete(known)
@@ -767,6 +776,7 @@ test("ramka kontrolna od nieznanego nadawcy jest cicha", function()
   local empty = fixture(function(f) f.frame = { type = "reset" } end)
   complete(empty, {})
   eq(#named(empty, "handleControlFrame2"), 0)
+  eq(#empty.echoes, 0, "reset od nieznanego: cicho")
 end)
 
 test("odbior sesyjny znajduje kontakt zapasowy i obsluguje dup", function()

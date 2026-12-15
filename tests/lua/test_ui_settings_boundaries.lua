@@ -175,6 +175,10 @@ end
 
 local function t_menu_settings_and_ttl(c)
   ui.switchTo(c.name)
+  -- MP-09 F4 (#10): sas i wipe zyja w sekcji sparowanej (dg U2/UI-v3,
+  -- www renderMenu 1456-1470) — fixture musi miec aktywna sesje, inaczej
+  -- lista menu jest zgodna z norma i pozycji po prostu nie ma
+  c.machine = { state = "sparowany", session = { active = true } }
   ui.toggleMenu()
   assert(ui.viewState().menuOpen == true, "menu kontaktu otwiera sie")
   local menu = ui.renderContactMenu(c)

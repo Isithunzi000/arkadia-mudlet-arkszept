@@ -5,6 +5,31 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.6.0
+
+Data wydania: 2026-12-15.
+
+- Wybór pliku obrazu oknem systemowym — nowy przycisk „Plik…” przy polu
+  obrazka otwiera systemowe okno wyboru; wcześniej jedyną drogą było
+  ręczne wpisanie ścieżki albo obraz ze schowka.
+- Notka w konsoli gry, gdy nieznajoma postać zaprasza do tajemniczej
+  rozmowy — komunikat podpowiada dodanie nadawcy do kontaktów i sparowanie;
+  wcześniej taka oferta była po cichu ignorowana.
+- Widok wysyłki zbiorczej rozbudowany do pełnej listy kontaktów: lista jest
+  przewijana kółkiem myszy i strzałkami, poukładana alfabetycznie, z
+  licznikiem „wybrano: N — sparowani”; wcześniej pokazywała tylko bieżący
+  kontakt i ręcznie wskazane osoby.
+- Menu rozmowy uporządkowane do pozycji zgodnych z wersją przeglądarkową
+  i kliencką — bez pozycji spoza normy; czas znikających wiadomości ma
+  teraz ikonę zegara w polu pisania, jak w pozostałych klientach.
+- Poprawione czyszczenie starych definicji przy starcie paczki — warunek
+  w Lua traktował wartość zero jako prawdę, więc mechanizm czyszczenia
+  działał w niepożądanym momencie cyklu życia.
+- Emotki: siatka wyboru nie ucina już kolumn przy wąskim oknie, a okno
+  rozmowy otwiera się w rozmiarze zgodnym z normą.
+- Wewnętrznie: pełne pokrycie kodu testami — 100% linii, funkcji
+  i rozgałęzień potwierdzone pomiarem.
+
 ## v1.5.0
 
 Data wydania: 2026-12-15.

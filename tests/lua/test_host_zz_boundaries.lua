@@ -332,14 +332,17 @@ end)
 
 test("rozmiar okna ma domyslne wartosci, clampy i trzy tryby layoutu", function()
   isolated(function()
+    -- MP-09 F2/#5: domyslny rozmiar zgodny z norma W29 360x560 (dawniej
+    -- proporcjonalny 45%/60% ucinal pasek statusu). Degenerate odczyt ma
+    -- fallback 1000x700; przy vh=h clamp y schodzi do 0.
     local cases = {
-      { size = nil, w = 450, h = 420, x = 275 },
+      { size = nil, w = 360, h = 560, x = 320, y = 40 },
       -- MP-06/4 G-J: degenerate odczyt 0 ma fallback 1000x700 (viewportSize
       -- jak w normie), a clamp W29 nie dopuszcza ujemnych wspolrzednych
-      { size = { 0, 800 }, w = 450, h = 420, x = 275 },
-      { size = { "zle", 800 }, w = 450, h = 420, x = 275 },
-      { size = { 600, 400 }, w = 350, h = 300, x = 125 },
-      { size = { 1600, 1000 }, w = 700, h = 600, x = 450 },
+      { size = { 0, 800 }, w = 360, h = 560, x = 320, y = 40 },
+      { size = { "zle", 800 }, w = 360, h = 560, x = 320, y = 40 },
+      { size = { 600, 400 }, w = 360, h = 400, x = 120, y = 0 },
+      { size = { 1600, 1000 }, w = 360, h = 560, x = 620, y = 40 },
     }
     for _, case in ipairs(cases) do
       local host = newHost()
@@ -353,7 +356,7 @@ test("rozmiar okna ma domyslne wartosci, clampy i trzy tryby layoutu", function(
       eq(win.w, case.w, "szerokosc okna")
       eq(win.h, case.h, "wysokosc okna")
       eq(win.x, case.x, "wycentrowanie okna")
-      eq(win.y, 40, "pionowa pozycja okna")
+      eq(win.y, case.y, "pionowa pozycja okna")
     end
 
     local host = newHost()
@@ -448,9 +451,11 @@ test("lista obsluguje filtr, kontakty, szyfrowanie, wyciszenie i stopke", functi
     local logic = { ttl = 60 }
     function logic.loadTtlSec() return logic.ttl end
     local host, u = openedHost({ logic = logic })
-    local paired = { name = "Alfa", machine = { state = "sparowany" },
+    local paired = { name = "Alfa", machine = { state = "sparowany",
+        session = { active = true } },
       bearer = "telepatia", voiceMuted = false, unseenCount = 3, preview = "wpis" }
-    local plain = { name = "Beta", machine = { state = "sparowany" },
+    local plain = { name = "Beta", machine = { state = "sparowany",
+        session = { active = true } },
       bearer = "szept", encryptOut = false, voiceMuted = true }
     local unpaired = { name = "Cel", machine = { state = "brak" } }
     u.contacts = { paired, plain, unpaired }
@@ -810,8 +815,11 @@ test("menu wykonuje wszystkie akcje oraz potwierdzenia Tak i Nie", function()
     u.view.menuOpen = true
     u.MENU_CONFIRM_TEXT = "Potwierdz akcje"
     u.MENU_TOOLTIPS = { wipe = "Usun historie", help = "Pomoc" }
-    local actions = { "settings", "pair", "sas", "wipe", "unpair",
-      "reset-notify", "ttl", "edit", "bearer", "add", "delete-contact", "help" }
+    -- MP-09 F4 (#10): menu rozmowy 1:1 z dg U2/UI-v3 — syntetyczny
+    -- zestaw ograniczony do akcji normowych (pair/reset-notify/ttl/
+    -- bearer/add jada banerem, ikona kompozera, chip i stopka)
+    local actions = { "settings", "sas", "wipe", "unpair",
+      "edit", "delete-contact", "help" }
     u.MENU_ITEMS = {}
     for _, action in ipairs(actions) do
       u.MENU_ITEMS[#u.MENU_ITEMS + 1] = { action = action, label = action,
@@ -826,8 +834,8 @@ test("menu wykonuje wszystkie akcje oraz potwierdzenia Tak i Nie", function()
     yes(stub.click("arkszeptPanel/menu/yes"))
     eq(logic.wipes, 1, "potwierdzenie wipe")
 
-    for _, action in ipairs({ "settings", "pair", "sas", "unpair",
-      "reset-notify", "ttl", "edit", "bearer", "add", "help" }) do
+    for _, action in ipairs({ "settings", "sas", "unpair",
+      "edit", "help" }) do
       yes(stub.click("arkszeptPanel/menu/" .. action), action)
     end
     yes(stub.click("arkszeptPanel/menu/delete-contact"))
@@ -841,10 +849,8 @@ test("menu wykonuje wszystkie akcje oraz potwierdzenia Tak i Nie", function()
     yes(stub.click("arkszeptPanel/menu/yes"))
     eq(logic.wipes, 1, "potwierdzenie bez kontaktu nie wykonuje akcji")
     eq(called(u, "openSettingsView")[1].name, "openSettingsView")
-    eq(called(u, "onAction")[1].args[2], "pair")
+    eq(called(u, "onAction")[1].args[2], "unpair")
     eq(#called(u, "openSasView"), 1)
-    eq(#called(u, "openTtlView"), 1)
-    eq(#called(u, "toggleBearerMenu"), 1)
     eq(#called(u, "openHelp"), 1)
   end)
 end)
@@ -1064,8 +1070,10 @@ end)
 test("picker multicast wybiera tryb, kontakty, druzyne i lokacje", function()
   isolated(function()
     local host, u = openedHost()
-    local c = { name = "Alfa", history = {}, machine = { state = "sparowany" } }
-    local other = { name = "Beta", machine = { state = "sparowany" } }
+    local c = { name = "Alfa", history = {}, machine = { state = "sparowany",
+      session = { active = true } } }
+    local other = { name = "Beta", machine = { state = "sparowany",
+      session = { active = true } } }
     local plain = { name = "Cel", machine = { state = "brak" } }
     u.activeContact, u.contacts = c, { c, other, plain }
     u.view.pickerOpen = true
@@ -1153,6 +1161,51 @@ test("przygotowanie obrazu obsluguje sciezke, podglad, podpis i wysylke", functi
     u.view.iosPreview = preview
     u.view.iosGrayRecalc = false
     host.repaint()
+  end)
+end)
+
+test("przycisk Plik wybiera obraz przez invokeFileDialog i go wysyla", function()
+  -- MP-09 #6: brak natywnego wyboru pliku — norma www/dg ma picker;
+  -- adaptacja Mudlet: invokeFileDialog(true, tytul) -> sciezka albo ""
+  isolated(function()
+    local host, u = openedHost()
+    local c = { name = "Alfa", history = {}, machine = {} }
+    u.activeContact = c
+    u.view.imgPathOpen = true
+    host.repaint()
+    local asked = {}
+    _G.invokeFileDialog = function(fileOrFolder, title)
+      asked[#asked + 1] = { fof = fileOrFolder, title = title }
+      return "/tmp/wybrany.png"
+    end
+    yes(stub.click("arkszeptPanel/imgp/file"))
+    eq(#asked, 1, "dialog otwarty dokladnie raz")
+    eq(asked[1].fof, true, "tryb wyboru pliku")
+    eq(type(asked[1].title), "string", "tytul dialogu")
+    local evs = called(u, "onComposerEvent")
+    eq(evs[#evs - 1].args[1], "img-path", "sciezka do kompozera")
+    eq(evs[#evs - 1].args[2].text, "/tmp/wybrany.png")
+    eq(evs[#evs].args[1], "img-send", "wysylka po wyborze")
+
+    -- anulowanie dialogu: brak zdarzen wysylki
+    _G.invokeFileDialog = function() return "" end
+    local before = #called(u, "onComposerEvent")
+    yes(stub.click("arkszeptPanel/imgp/file"))
+    eq(#called(u, "onComposerEvent"), before,
+      "pusty wynik dialogu nie wysyla")
+
+    -- brak API dialogu w srodowisku: klik bez wyjatku i bez zdarzen
+    _G.invokeFileDialog = nil
+    yes(stub.click("arkszeptPanel/imgp/file"),
+      "klik bez API dialogu nie wywala")
+    eq(#called(u, "onComposerEvent"), before,
+      "brak API dialogu nie wysyla")
+    -- wynik nienapisowy (nil): ignorowany, bez wyjatku
+    _G.invokeFileDialog = function() return nil end
+    yes(stub.click("arkszeptPanel/imgp/file"),
+      "klik z nil z dialogu nie wywala")
+    eq(#called(u, "onComposerEvent"), before,
+      "nil z dialogu nie wysyla")
   end)
 end)
 
@@ -1906,6 +1959,35 @@ test("emoji domyka puste dane, pelny wiersz i granice wysokosci", function()
   end)
 end)
 
+-- MP-09 F2 (#4): norma W29 to okno 360px = 13 kolumn siatki emoji;
+-- przy sekcji dluzszej niz wiersz stara nazwa komorki "/<kolumna>"
+-- nadpisywala pierwszy wiersz i klik w "/0" wstawial zly glyph.
+test("emoji wielowierszowy ma unikalne komorki i klik /0 daje pierwszy element", function()
+  isolated(function()
+    local host, u = newHost()
+    stub.state().config.mainW = 1200
+    stub.state().config.mainH = 800
+    local c = { name = "Alfa", history = {}, machine = {} }
+    u.activeContact, u.contacts = c, { c }
+    u.view.emojiOpen = true
+    _G.loadPrefs = nil
+    local items = {}
+    for i = 1, 20 do items[i] = { ch = "E" .. i, name = "emoji " .. i } end
+    installModule("arkszept.emoji",
+      { EMOJI_SECTIONS = { { name = "Szeroka", items = items } } })
+    _G.getCmdLine = function(name) return stub.cmdText(name) end
+    host.open()
+    host.repaint()
+    yes(stub.state().widgets.byName["arkszeptPanel/emoji/Szeroka/0"],
+      "pierwsza komorka pierwszego wiersza")
+    yes(stub.state().widgets.byName["arkszeptPanel/emoji/Szeroka/13"],
+      "pierwsza komorka drugiego wiersza nie jest nadpisana")
+    yes(stub.click("arkszeptPanel/emoji/Szeroka/0"))
+    eq(stub.cmdText("arkszeptPanel/composer/input"), "E1",
+      "klik /0 wstawia pierwszy element sekcji")
+  end)
+end)
+
 test("multicast obsluguje pusta i przepelniona liste bez maszyny", function()
   isolated(function()
     local host, u = newHost()
@@ -1938,6 +2020,207 @@ test("multicast obsluguje pusta i przepelniona liste bez maszyny", function()
     host.repaint()
     eq(stub.state().widgets.byName["arkszeptPanel/mc/team"].visible, false,
       "wysoki podglad obrazu nie zostawia miejsca na akcje zbiorcze")
+  end)
+end)
+
+-- MP-09 #7: checklista przewijana 1:1 z dg (dolne wiersze zawsze
+-- osiagalne). Sortowanie alfabetyczne, strzalki i kolo myszy przesuwaja
+-- offset, licznik "wybrano: N" widoczny.
+test("picker multicast przewija dluga liste zamiast ucinac", function()
+  isolated(function()
+    local host, u = newHost()
+    stub.state().config.mainW = 700
+    stub.state().config.mainH = 300
+    local c = { name = "Zulu", history = {}, bearer = "szept",
+      machine = { state = "sparowany", session = { active = true } } }
+    u.activeContact = c
+    u.contacts = { c }
+    for i = 1, 15 do
+      u.contacts[#u.contacts + 1] = { name = string.format("K%02d", i),
+        machine = { state = "sparowany", session = { active = true } } }
+    end
+    -- niealfabetyczna kolejnosc wejsciowa: posortowana ma stac na czele
+    u.view.pickerOpen = true
+    u.view.mcMode = "picked"
+    host.open()
+    -- sortowanie: Zulu jest ostatni alfabetycznie, K01 pierwszy
+    local bg = stub.state().widgets.byName["arkszeptPanel/mc/listbg"]
+    yes(bg, "tlo listy istnieje")
+    local function hidden(name)
+      local r = stub.state().widgets.byName[name]
+      return r == nil or r.visible == false
+    end
+    local first = stub.state().widgets.byName["arkszeptPanel/mc/pick/K01"]
+    local last = stub.state().widgets.byName["arkszeptPanel/mc/pick/Zulu"]
+    yes(first, "pierwszy alfabetycznie (K01) widoczny od razu")
+    yes(first.visible ~= false, "K01 widoczny")
+    yes(hidden("arkszeptPanel/mc/pick/Zulu"), "ostatni (Zulu) poza pierwszym widokiem")
+    eq(first.y < bg.y + bg.h, true, "widoczne wiersze w obrebie listy")
+    -- kolo myszy w dol: lista przesuwa sie, dolne wiersze osiagalne
+    local wheel = stub.state().widgets.wheels["arkszeptPanel/mc/listbg"]
+    yes(wheel and wheel.fn, "kolo myszy podpiete pod liste")
+    for i = 1, 30 do wheel.fn({ angleDeltaY = -120 }) end
+    local zulu = stub.state().widgets.byName["arkszeptPanel/mc/pick/Zulu"]
+    yes(zulu and zulu.visible ~= false, "po scrollu w dol Zulu osiagalny")
+    yes(hidden("arkszeptPanel/mc/pick/K01"),
+      "po scrollu w dol K01 poza widokiem")
+    -- clamp: dalszy scroll nie wyjezdza poza zakres
+    for i = 1, 30 do wheel.fn({ angleDeltaY = -120 }) end
+    zulu = stub.state().widgets.byName["arkszeptPanel/mc/pick/Zulu"]
+    yes(zulu and zulu.visible ~= false,
+      "clamp: ostatni wiersz trzyma sie konca")
+    -- strzalka w gore krok po kroku dochodzi do poczatku (offset=0:
+    -- klik nieklikalny, wiec petla sama staje)
+    for i = 1, 40 do
+      if not stub.click("arkszeptPanel/mc/up") then break end
+    end
+    first = stub.state().widgets.byName["arkszeptPanel/mc/pick/K01"]
+    yes(first and first.visible ~= false,
+      "po przewinieniu w gore K01 z powrotem widoczny")
+    yes(hidden("arkszeptPanel/mc/pick/Zulu"),
+      "na poczatku Zulu poza widokiem")
+    -- licznik 1:1 z dg pick-count
+    u.view.mcPicked = { Zulu = true }
+    host.repaint()
+    local echoes = stub.echoesOf("arkszeptPanel/mc/count")
+    eq(echoes[#echoes], "wybrano: 1 — sparowani", "licznik zaznaczonych")
+    -- brak miejsca (wysoki podglad obrazu): lista i CTA znikaja
+    u.view.imgPathOpen = true
+    u.view.iosPreparing = true
+    host.repaint()
+    local t = stub.state().widgets.byName["arkszeptPanel/mc/team"]
+    eq(t and t.visible, false,
+      "wysoki podglad zabiera miejsce na akcje zbiorcze")
+  end)
+end)
+
+test("picker multicast brzegi kola, strzalki i klamp przy kurczeniu listy", function()
+  isolated(function()
+    local host, u = newHost()
+    stub.state().config.mainW = 700
+    stub.state().config.mainH = 300
+    local mk = function(name)
+      return { name = name, history = {}, bearer = "szept",
+        machine = { state = "sparowany", session = { active = true } } }
+    end
+    local c = mk("Zulu")
+    u.activeContact = c
+    u.contacts = { c }
+    for i = 1, 15 do u.contacts[#u.contacts + 1] = mk(string.format("K%02d", i)) end
+    u.view.pickerOpen = true
+    u.view.mcMode = "picked"
+    host.open()
+    local function hidden(name)
+      local r = stub.state().widgets.byName[name]
+      return r == nil or r.visible == false
+    end
+    local wheel = stub.state().widgets.wheels["arkszeptPanel/mc/listbg"]
+    yes(wheel and wheel.fn, "kolo podpiete pod liste")
+    -- zdarzenia spoza kontraktu: brak zwiechy, offset bez zmian
+    wheel.fn(nil)
+    wheel.fn("x")
+    wheel.fn({})
+    wheel.fn({ angleDeltaY = 0 })
+    local first = stub.state().widgets.byName["arkszeptPanel/mc/pick/K01"]
+    yes(first and first.visible ~= false,
+      "puste zdarzenia kola nie ruszaja offsetu")
+    -- scroll w gore kolem (delta > 0): sciezka odwrotna, bez wyjazdu < 0
+    for i = 1, 3 do wheel.fn({ angleDeltaY = 120 }) end
+    first = stub.state().widgets.byName["arkszeptPanel/mc/pick/K01"]
+    yes(first and first.visible ~= false, "scroll w gore trzyma poczatek")
+    -- strzalka w dol: klikalna przy scrollowalnej liscie, przesuwa liste
+    yes(stub.click("arkszeptPanel/mc/down"), "strzalka w dol klikalna")
+    yes(hidden("arkszeptPanel/mc/pick/K01"),
+      "po strzalce w dol K01 poza widokiem")
+    -- kurczenie listy: klamp offsetu do nowego maxOffset przy malowaniu
+    u.contacts = { c, mk("K01") }
+    host.repaint()
+    first = stub.state().widgets.byName["arkszeptPanel/mc/pick/K01"]
+    yes(first and first.visible ~= false,
+      "klamp po kurczeniu listy przywraca poczatek")
+    -- brak API kola w srodowisku: wiersze maluja sie bez rejestracji
+    _G.setLabelWheelCallback = nil
+    host.repaint()
+    first = stub.state().widgets.byName["arkszeptPanel/mc/pick/K01"]
+    yes(first and first.visible ~= false, "lista maluje sie bez API kola")
+  end)
+end)
+
+test("lista kontaktow znosi maszyne bez sesji i z pusta sesja", function()
+  isolated(function()
+    local host, u = newHost()
+    local noSession = { name = "BezSesji", history = {},
+      machine = { state = "sparowany" } }
+    local emptySession = { name = "PustaSesja", history = {},
+      machine = { state = "sparowany", session = {} } }
+    local plain = { name = "Jawny", history = {} }
+    -- bez aktywnego kontaktu lista jest widoczna tez w trybie 1-panelu
+    u.activeContact = nil
+    u.contacts = { noSession, emptySession, plain }
+    host.open()
+    host.repaint()
+    -- brak wyjatku + wszystkie trzy wiersze namalowane; brak sesji
+    -- (nie tylko brak aktywnosci) = brak pigulki "sparowany"
+    for i = 1, 3 do
+      local row = stub.state().widgets.byName["arkszeptPanel/list/" .. i .. "/name"]
+      yes(row and row.visible ~= false, "wiersz " .. i .. " namalowany")
+    end
+    -- brak sesji (nie tylko brak aktywnosci) = pigulka "sparuj",
+    -- nie wyjatek ani zawieszenie wiersza
+    for i = 1, 3 do
+      local sp = stub.state().widgets.byName["arkszeptPanel/list/" .. i .. "/sparuj"]
+      yes(sp and sp.visible ~= false, "wiersz " .. i .. " dalej sparowalny")
+    end
+  end)
+end)
+
+test("lista i kompozer znosi brak logiki TTL oraz brak openTtlView", function()
+  isolated(function()
+    local host, u = newHost()
+    local logic = richLogic()
+    -- Alfa: brak presetu (nil), Beta: preset 30 s — dowodzi, ze stub
+    -- pracuje w paintList, a brak loadTtlSec w ogole nie jest
+    -- mylony z pustym wynikiem funkcji
+    logic.loadTtlSec = function(name)
+      if name == "Beta" then return 30 end
+      return nil
+    end
+    installModule("arkszept.logic", logic)
+    local mk = function(name)
+      return { name = name, history = {}, encryptOut = true,
+        machine = { state = "sparowany", session = { active = true } } }
+    end
+    local c = mk("Alfa")
+    u.activeContact = nil
+    u.contacts = { c, mk("Beta") }
+    host.open()
+    host.repaint()
+    eq(stub.state().widgets.byName["arkszeptPanel/list/1/ttlclk"], nil,
+      "Alfa bez presetu: brak zegarka na liscie")
+    local betaClk = stub.state().widgets.byName["arkszeptPanel/list/2/ttlclk"]
+    yes(betaClk and betaClk.visible ~= false,
+      "Beta z presetem: zegarek namalowany (stub pracuje)")
+    -- faza 2: logika calkowicie bez loadTtlSec — straznik lg.loadTtlSec
+    -- zamyka sie bez wywolania funkcji
+    installModule("arkszept.logic", richLogic())
+    host.repaint()
+    local betaClk2 = stub.state().widgets.byName["arkszeptPanel/list/2/ttlclk"]
+    eq(betaClk2 == nil or betaClk2.visible == false, true,
+      "bez loadTtlSec zegarki znikaja")
+    -- faza 3: modul logiki niedostepny w ogole (require zglasza blad) —
+    -- malowanie listy sparowanej nadal bez wyjatku, bez zegarkow
+    installModule("arkszept.logic", function() error("brak logiki") end)
+    host.repaint()
+    local alfaRow = stub.state().widgets.byName["arkszeptPanel/list/1/name"]
+    yes(alfaRow and alfaRow.visible ~= false,
+      "lista maluje sie przy niedostepnej logice")
+    -- kompozer: brak openTtlView w UI — klik ikony TTL bez wyjatku
+    u.activeContact = c
+    host.repaint()
+    u.openTtlView = nil
+    yes(stub.click("arkszeptPanel/comp/ttl"),
+      "klik TTL bez openTtlView w UI")
+    eq(#called(u, "openTtlView"), 0, "niezdefiniowane openTtlView nie wywolane")
   end)
 end)
 
@@ -2626,35 +2909,52 @@ test("MP-06/4: blur bramkowany otwarciem i geometria okna 1:1 z norma", function
     wipeGeom()
 
     -- (c) G-J1 strażnik: uszkodzony zapis (brak liczb) = fallback
-    -- computeSize (1200x800 stub: 540x480), wycentrowanie normy W29
+    -- MP-09 F2 (#5): fallback = domyslny rozmiar normy W29 360x560
+    -- (rp WIN_DEFAULT_W/H), wycentrowanie jak w porcie
     wipeGeom()
     savePrefs(GEOM_KEY, { w = "x" })
     host, u = newHost()
     host.open()
     rz = lastWinCall("resizeWindow")
-    eq(rz.w, 540, "fallback: szerokosc z computeSize")
-    eq(rz.h, 480, "fallback: wysokosc z computeSize")
+    eq(rz.w, 360, "fallback: szerokosc domyslna normy")
+    eq(rz.h, 560, "fallback: wysokosc domyslna normy")
     mv = lastWinCall("moveWindow")
-    eq(mv.x, 330, "fallback: wycentrowanie")
+    eq(mv.x, 420, "fallback: wycentrowanie")
     eq(mv.y, 40, "fallback: y normy")
     wipeGeom()
 
     -- (d) G-J2: clamp do viewportu na resize okna glownego
-    -- (rp clampWindowToViewport na resize); ruch API tylko przy zmianie
+    -- (rp clampWindowToViewport na resize); ruch API tylko przy zmianie.
+    -- MP-09 F2 (#5): domyslne okno normy 360x560 na (420,40); viewport
+    -- 500x400 daje w=min(500,360)=360, h=400, x=min(420,500-360)=140,
+    -- y=min(40,400-400)=0
     host, u = openedHost()
     local cfg = stub.state().config
     cfg.mainW, cfg.mainH = 500, 400
     stub.emitEvent("sysWindowResizeEvent")
     rz = lastWinCall("resizeWindow")
-    eq(rz.w, 500, "clamp: szerokosc do viewportu")
+    eq(rz.w, 360, "clamp: szerokosc do viewportu")
     eq(rz.h, 400, "clamp: wysokosc do viewportu")
     mv = lastWinCall("moveWindow")
-    eq(mv.x, 0, "clamp: x do viewportu")
+    eq(mv.x, 140, "clamp: x do viewportu")
     eq(mv.y, 0, "clamp: y do viewportu")
     local moves = countWinCalls("moveWindow")
     cfg.mainW, cfg.mainH = 2000, 1200
     stub.emitEvent("sysWindowResizeEvent")
     eq(countWinCalls("moveWindow"), moves, "resize bez zmiany geometrii bez ruchu API")
+    -- MP-09 F2: zawezenie viewportu ponizej szerokosci okna zmienia
+    -- wylacznie szerokosc — wewnetrzny or w clampie wykonuje
+    -- short-circuit (pokrycie galezi; wysokosc i y nietknięte)
+    -- (stan geometrii po krokach powyzej: 360x400@(140,0) — h=400 z
+    -- viewportu 500x400; zwężenie do 300 zmienia wylacznie szerokosc)
+    cfg.mainW, cfg.mainH = 300, 800
+    stub.emitEvent("sysWindowResizeEvent")
+    rz = lastWinCall("resizeWindow")
+    eq(rz.w, 300, "clamp: szerokosc ponizej okna")
+    eq(rz.h, 400, "wysokosc bez zmiany przy zwężeniu")
+    mv = lastWinCall("moveWindow")
+    eq(mv.x, 0, "clamp: x przy zerowym luzie viewportu")
+    eq(mv.y, 0, "y nietkniety przy zwężeniu")
     cfg.mainW, cfg.mainH = 1200, 800
 
     -- (e) G-J4: resize okna uzytkownika aktualizuje stan i persistuje;

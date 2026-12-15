@@ -123,6 +123,27 @@ local function t_picker_escape()
   assertIn('ev.key == "Escape"', body, "picker_escape (Escape)")
 end
 
+-- ============ MP-09 #7: natywny paintMc 1:1 z dg U3/www ============
+-- (1) checklista sortowana alfabetycznie (dg mcSortedContacts
+-- localeCompare "pl"); (2) isPaired wymaga session.active (dg/www);
+-- (3) lista przewijana jak .arkszept-root overflow-y:auto (dg 3061:
+-- dolne wiersze osiagalne) — natywnie kolo myszy + strzalki, bez
+-- ucinania; (4) licznik "wybrano: N" pod checklista (dg pick-count).
+
+local function t_picker_native_norm()
+  SRC.host = read("src/arkszept/host.lua")
+  local body = fnBody(SRC.host, "paintMcPicker")
+  assertIn("table.sort", body, "paintMcPicker (sortowanie checklisty)")
+  assertIn("sessionActive", body, "paintMcPicker (isPaired z session.active)")
+  assertIn("mcScroll", body, "paintMcPicker (stan przewijania)")
+  assertIn("setLabelWheelCallback", body, "paintMcPicker (kolo myszy)")
+  assertIn("wybrano: ", body, "paintMcPicker (licznik)")
+  -- ucinanie listy (break po wysokosci) zabronione: dolne wiersze maja
+  -- byc osiagalne przez scroll, nieusuwane z renderu
+  assert(not string.find(body, "then break end", 1, true),
+    "paintMcPicker nie moze ucinac listy odbiorcow")
+end
+
 return function()
   t_do_button()
   t_picker()
@@ -132,4 +153,5 @@ return function()
   t_mc_send_guards()
   t_destroy_resets_mc_state()
   t_picker_escape()
+  t_picker_native_norm()
 end

@@ -311,11 +311,20 @@ function M.install()
     return state.nextId
   end
   _G.exists = function(name, itype)
-    if itype == "trigger" and state.groups[name] then return true end
-    for _, a in ipairs(state.aliases) do
-      if a.name == name then return true end
+    -- jak w Mudlet: liczba elementow danego typu o tej nazwie
+    -- (0 gdy brak; uwaga: 0 jest truthy w Lua)
+    local n = 0
+    if itype == "trigger" then
+      if state.groups[name] then n = n + 1 end
+      for _, t in ipairs(state.triggers) do
+        if t.name == name then n = n + 1 end
+      end
+    elseif itype == "alias" then
+      for _, a in ipairs(state.aliases) do
+        if a.name == name then n = n + 1 end
+      end
     end
-    return false
+    return n
   end
   _G.killTrigger = function(name)
     -- jak w Mudlet: zabicie grupy zabija jej dzieci

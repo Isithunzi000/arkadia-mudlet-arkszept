@@ -53,6 +53,63 @@ local function t_init_idempotent()
   assert(#S().aliases == 1, "po ponownym init nadal 1 alias")
 end
 
+-- --- T1b: init sprzata resztki po starych wersjach (MP-09 F1) ---
+-- Stare wersje deweloperskie zostawialy w profilu triggery/aliasy o
+-- znanych nazwach poza biezaca grupa (uninstall paczki ich nie usuwa,
+-- bo perm* tworzy elementy PROFILU, nie paczki). init() ma likwidowac
+-- WSZYSTKIE instancje znanych nazw i odtwarzac dokladnie po jednym.
+local function t_init_cleans_legacy_strays()
+  -- resztki: trigger o nazwie wzorca poza grupa + zduplikowany alias
+  table.insert(S().triggers,
+    {id = 991, name = "INCOMING", parentName = "", patterns = {"x"},
+     code = "stary kod"})
+  table.insert(S().triggers,
+    {id = 992, name = "ECHO", parentName = "inna_grupa", patterns = {"y"},
+     code = "stary kod"})
+  table.insert(S().aliases,
+    {id = 993, name = "arkszept_alias", parentName = "", regex = "^/x$",
+     code = "stary kod"})
+  T.init()
+  assert(#S().triggers == 9,
+    "po init dokladnie 9 triggerow (stray wyczyszczony), jest "
+      .. #S().triggers)
+  for _, tr in ipairs(S().triggers) do
+    assert(tr.parentName == "arkszept",
+      "po init wszystkie triggery w grupie: " .. tostring(tr.name)
+        .. " parent=" .. tostring(tr.parentName))
+    assert(tr.code ~= "stary kod",
+      "po init zaden trigger nie jest starym kodem")
+  end
+  assert(#S().aliases == 1,
+    "po init dokladnie 1 alias (duplikat wyczyszczony), jest "
+      .. #S().aliases)
+  assert(S().aliases[1].code ~= "stary kod",
+    "po init alias nie jest starym kodem")
+end
+
+local function t_init_clean_profile_no_kill_calls()
+  -- MP-09 F1: czysty profil (brak grupy, wzorcow i aliasu) — exists()
+  -- zwraca 0 i killTrigger/killAlias NIE sa wywolywane; init tworzy
+  -- dokladnie jeden komplet. Brak tego przebiegu zostawial galezie
+  -- false removeOld odkryte (pomiar MP-09).
+  local kills = 0
+  local origKill = _G.killTrigger
+  local origKillAlias = _G.killAlias
+  -- czysty profil: pusty rejestr triggerow/aliasow/grup (wczesniejsze
+  -- testy zostawily pelny komplet — MP-09 F1 bylaby glucha)
+  S().triggers = {}
+  S().aliases = {}
+  S().groups = {}
+  _G.killTrigger = function() kills = kills + 1 return true end
+  _G.killAlias = function() kills = kills + 1 return true end
+  T.init()
+  _G.killTrigger = origKill
+  _G.killAlias = origKillAlias
+  assert(kills == 0, "czysty profil: zero wywolan kill*, jest " .. kills)
+  assert(#S().triggers == 9, "czysty profil: 9 triggerow po init")
+  assert(#S().aliases == 1, "czysty profil: 1 alias po init")
+end
+
 -- --- helper: handler capture ---
 local function cap()
   local c = {}
@@ -573,6 +630,8 @@ end
 return function()
   t_init()
   t_init_idempotent()
+  t_init_cleans_legacy_strays()
+  t_init_clean_profile_no_kill_calls()
   t_incoming()
   t_echo()
   t_tele_echo()

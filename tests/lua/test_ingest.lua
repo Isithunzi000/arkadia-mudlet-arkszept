@@ -486,6 +486,43 @@ local function t_ing_control_frame()
     "ramka oferty")
 end
 
+local function t_ing_offer_unknown_note()
+  -- L1-3a (dg index.ts:1547): oferta parowania od postaci SPOZA kontaktow
+  -- dostaje notke na ekran gry (panel moze byc zamkniety); tresc 1:1 z
+  -- dg — styl [nazwa] jak imperium_cal, ASCII. ACCEPT/RESET od
+  -- nieznajomych pozostaja ciche (bez notki).
+  local wiring = mkWorld()
+  local C = mkMachine(11)
+  local echoesBefore = #echoed
+  local offer = C.clickPair().frame
+  local lines = wire.armorPayload(offer, "AAA")
+  for _, ln in ipairs(lines) do
+    local ok = wiring.ingestIncomingLine("Mirek", ln, "szept")
+    assert(ok, "ingest bez wyjatku: " .. tostring(wiring.lastIngestError))
+  end
+  assert(#logicStub.controlNotes == 0,
+    "nieznajomy nie trafia do handleControlFrame2")
+  assert(#echoed == echoesBefore + 1, "dokladnie jedna notka na ekran")
+  assert(echoed[#echoed]
+    == "[ArkSzept] Mirek zaprasza Cie do tajemniczej rozmowy"
+    .. " - dodaj Mirek do kontaktow i sparujcie sie.\n",
+    "tresc notki 1:1 z dg, mamy: " .. tostring(echoed[#echoed]))
+  -- accept od nieznajomego: wciaz bez notki (maszyna musi miec oferte
+  -- do zaakceptowania, inaczej clickAccept zwraca ok=false bez ramki)
+  local C2, D = mkMachine(13), mkMachine(15)
+  local dOffer = assert(wire.parseFrame2(D.clickPair().frame))
+  C2.rxOffer(dOffer.pub, dOffer.caps)
+  local acc = assert(C2.clickAccept().frame)
+  local accLines = wire.armorPayload(acc, "AAB")
+  local echoesAfterOffer = #echoed
+  for _, ln in ipairs(accLines) do
+    local ok = wiring.ingestIncomingLine("Mirek", ln, "szept")
+    assert(ok, "ingest accept bez wyjatku")
+  end
+  assert(#echoed == echoesAfterOffer,
+    "accept od nieznajomego bez notki")
+end
+
 local function t_ing_delete_dispatch()
   local wiring, _, contact, A, B = mkWorld()
   -- ramka DELETE (szyfrowana): dispatchInner -> deleteIncoming
@@ -540,6 +577,7 @@ local tests = {
   t_ing_desync_failopen,
   t_ing_legacy_v1,
   t_ing_control_frame,
+  t_ing_offer_unknown_note,
   t_ing_delete_dispatch,
   t_ing_voice_roundtrip_autoplay_and_wipe,
 }

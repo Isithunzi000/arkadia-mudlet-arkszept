@@ -247,11 +247,26 @@ function EXPORT.sendFrameLines(c, frame, msgId, forceBearer, sentRef)
   return { ok = true, status = "wyslano", sentLines = sentLines, totalLines = totalLines }
 end
 
+-- MP-09 F1: sprzatanie resztek po starych wersjach. Uninstall paczki
+-- nie usuwa elementow perm* (to elementy PROFILU, nie paczki), wiec
+-- wielokrotne instalacje zostawialy duplikaty triggerow poza grupa.
+-- Kazda znana nazwa jest likwidowana w calosci (kill po nazwie zbiera
+-- wszystkie instancje), po czym init odtwarza dokladnie po jednym
+-- egzemplarzu. Duplikaty obcej paczki o tej samej nazwie sa zjadywane
+-- razem z naszymi — nazwy DEFS naleza do domeny arkszept, wiec ryzyko
+-- kolizji z cudzym kodem jest pomijalne.
 local function removeOld()
-  if exists(GROUP_NAME, "trigger") then
+  -- MP-09 F1: exists() zwraca LICZBE (0 gdy brak), a 0 jest truthy
+  -- w Lua — warunek musi byc porownaniem, inaczej kill* leci zawsze.
+  if exists(GROUP_NAME, "trigger") > 0 then
     pcall(killTrigger, GROUP_NAME)
   end
-  if exists(ALIAS_NAME, "alias") then
+  for _, d in ipairs(DEFS) do
+    if exists(d.name, "trigger") > 0 then
+      pcall(killTrigger, d.name)
+    end
+  end
+  if exists(ALIAS_NAME, "alias") > 0 then
     pcall(killAlias, ALIAS_NAME)
   end
 end

@@ -351,13 +351,12 @@ local function saveWinGeom()
   return true
 end
 
+-- MP-09 F2 (#5): domyslny rozmiar 1:1 z norma W29 (rp WIN_DEFAULT_W/H
+-- L720-722: 360x560; www .wrap L183, szerokosc 1:1 z dg initialWidth).
+-- Wczesniejszy rozmiar proporcjonalny (45%/60% viewportu) dawal na
+-- typowych ekranach za niskie okno startowe — pasek stanu byl obciany.
 local function computeSize()
-  local mw, mh = viewportSize()
-  local w = math.floor(mw * 0.45)
-  if w < 350 then w = 350 elseif w > 700 then w = 700 end
-  local h = math.floor(mh * 0.6)
-  if h < 300 then h = 300 end
-  return w, h
+  return 360, 560
 end
 
 local function ensureWindow()
@@ -597,6 +596,20 @@ local function contactMatches(c)
     ~= nil
 end
 
+-- MP-09 #7: sparowany 1:1 z dg isPaired (index.ts) — stan sparowany I
+-- aktywna sesja. Kontrakt modelu portu: session.active to funkcja;
+-- testy/fixture i norma dg: bool — helper ujednolica oba.
+local function sessionActive(machine)
+  -- wywolujacy czytaja machine.state przed wywolaniem (wiersz listy,
+  -- picker multicastu), wiec machine jest zawsze tabela; brak sesji
+  -- albo sesja bez aktywnosci jest dopuszczalny i daje false.
+  if type(machine.session) ~= "table" then return false end
+  local act = machine.session.active
+  if act == true then return true end
+  if type(act) == "function" then return act() == true end
+  return false
+end
+
 local function paintList(y0, y1, x0, w)
   local zone = "list"
   hideZone(zone)
@@ -627,7 +640,10 @@ local function paintList(y0, y1, x0, w)
       local av = ensureLabel(zone, base .. "/av", x0 + 4, y + 3, 26, 26,
         string.upper(string.sub(c.name, 1, 1)),
         qssLabel(TOK.bg, color, "font-weight: bold; text-align: center;"))
-      local paired = c.machine and c.machine.state == "sparowany"
+      -- MP-09 #7: sparowany 1:1 z dg renderContactList (isPaired
+      -- index.ts); sam stan bez aktywnej sesji = pigulka "sparuj".
+      local paired = c.machine ~= nil and c.machine.state == "sparowany"
+        and sessionActive(c.machine)
       local nm = ensureLabel(zone, base .. "/name", x0 + 36, y + 3,
         w - 120, 26, c.name, qssButton(TOK.text, TOK.surface))
       setLabelClickCallback(nm, function()
@@ -1419,6 +1435,23 @@ local function paintComposer(x0, y, w)
     showWindow(imcd)
   end
   x = x + bw + 4
+  -- MP-09 F4 (#8/#9): ikona TTL w rzedzie narzedzi kompozera 1:1 z dg
+  -- U2/UI-v3 pkt 7 (ttlBtn index.ts L7649, montaz w composerRow L7892;
+  -- www 1062-1072). Zegar otwiera widok presetow — bramki jak w
+  -- openTtlView (kontakt, guard formy, brak nagrywania); tooltip
+  -- jak www 3305 przy wylaczonym szyfrowaniu.
+  local ttlB = ensureLabel(zone, WIN .. "/comp/ttl", x, y + 4, bw, 22, "",
+    qssButton(TOK.text, TOK.surface))
+  paintIcon(ttlB, "clock", "dim", 16,
+    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 13px; }")
+  setLabelToolTip(ttlB, encOn
+    and "Znikające wiadomości — wybierz czas"
+    or "Znikające wiadomości wymagają szyfrowania — włącz „Szyfruj szepty”")
+  setLabelClickCallback(ttlB, function()
+    if ui.openTtlView then ui.openTtlView() end
+    M.repaint()
+  end)
+  x = x + bw + 2
   local send = ensureLabel(zone, WIN .. "/comp/send", x, y + 4, sendW, 22,
     "Wyślij", qssButton(TOK.bg, TOK.accent))
   setLabelClickCallback(send, function() submitComposer() end)
@@ -1607,19 +1640,18 @@ end
 
 -- --- Menu rozmowy (⋮) + potwierdzenia (host-side Tak/Nie) ---
 
+-- MP-09 F4 (#10): wylacznie akcje menu rozmowy 1:1 z dg U2/UI-v3 —
+-- pair/reset-notify maja drogi banera (ui.onAction wprost), ttl ikone
+-- w kompozerze, bearer chip w naglowku, add stope listy (ich obsluga
+-- nie przechodzi juz przez menu).
 local function execMenuAction(c, action)
   local lg = logicMod()
   if action == "settings" then ui.openSettingsView()
-  elseif action == "pair" then ui.onAction(c, "pair")
   elseif action == "sas" then ui.openSasView(c)
   elseif action == "wipe" then
     if lg and lg.doWipeHistory then lg.doWipeHistory(c) end
   elseif action == "unpair" then ui.onAction(c, "unpair")
-  elseif action == "reset-notify" then ui.onAction(c, "reset-notify")
-  elseif action == "ttl" then ui.openTtlView()
   elseif action == "edit" then ui.setInlineMode("edit")
-  elseif action == "bearer" then ui.toggleBearerMenu()
-  elseif action == "add" then ui.setInlineMode("add")
   elseif action == "delete-contact" then ui.deleteActiveContact()
   elseif action == "help" then ui.openHelp()
   end
@@ -2109,20 +2141,29 @@ local function paintEmojiPanel(x0, y0, w, h)
         label, qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
       y = y + 18
       local col = 0
+      -- MP-09 F2 (#4): indeks w nazwie komorki jest liczony po pozycjach
+      -- (nie kolumnach) — przy perRow mniejszym niz sekcja drugi wiersz
+      -- nadpisywal komorki "/0..k" pierwszego i glyphy znikaly/zamienialy
+      -- sie (ukryte przez szerokie okno testowe 450px, norma 360px = 13
+      -- kolumn obnazyla kolizje).
+      local idx = 0
       for _, it in ipairs(items) do
         if y + colW > y0 + h then return end
         local ch = type(it) == "table" and it.ch or it
         local tip = type(it) == "table" and it.name or it
         local cell = ensureLabel(zone,
-          WIN .. "/emoji/" .. label .. "/" .. col, x0 + 4 + col * colW, y,
-          colW, colW, ch, qssButton(TOK.text, TOK.bg)
-          .. " QLabel{ font-size: 14px; }")
+          WIN .. "/emoji/" .. label .. "/" .. idx, x0 + 4 + col * colW, y,
+          colW, colW, ch,
+          "QLabel{ color: " .. TOK.text .. "; background-color: " .. TOK.bg
+          .. "; border: none; font-size: 14px; }"
+          .. "QLabel:hover{ background-color: " .. hoverColor() .. "; }")
         setLabelToolTip(cell, tip)
         setLabelClickCallback(cell, function()
           ui.onComposerEvent("emoji-pick", { ch = ch })
           if appendCmdLine then appendCmdLine(CMD_COMPOSER, ch) end
           M.repaint()
         end)
+        idx = idx + 1
         col = col + 1
         if col >= perRow then col = 0 y = y + colW end
       end
@@ -2152,6 +2193,11 @@ end
 
 -- --- Picker odbiorcow multicast (U3) ---
 
+-- MP-09 #7: stan przewijania checklisty odbiorcow (trwaly miedzy
+-- przemalowaniami otwartego pickera — jak pozycja scrolla DOM w dg;
+-- kasowany przy zamknieciu pickera / przejsciu na Biezacy kontakt).
+local mcScrollOffset = 0
+
 local function paintMcPicker(x0, y0, w, h)
   local zone = "mc"
   hideZone(zone)
@@ -2175,15 +2221,63 @@ local function paintMcPicker(x0, y0, w, h)
   radio("picked", "Wybrani:", "Wysyłka do zaznaczonych sparowanych kontaktów",
     x0 + w / 2, w / 2 - 12)
   y = y + 26
+  if vs.mcMode ~= "picked" then mcScrollOffset = 0 end
   if vs.mcMode == "picked" then
-    for _, k in ipairs(ui.contacts) do
-      -- CTA druzyny/lokacji maja zarezerwowane miejsce takze przy dlugiej
-      -- liscie; dg przewija liste, natywny host ogranicza widoczne wiersze.
-      if y + 22 + 24 > y0 + h then break end
-      local paired = k.machine and k.machine.state == "sparowany"
+    -- MP-09 #7: checklista 1:1 z dg U3/www — sortowanie alfabetyczne
+    -- (dg mcSortedContacts, index.ts), isPaired = stan sparowany I
+    -- aktywna sesja (dg/www), przewijanie zamiast ucinania (dg
+    -- scrolluje caly .arkszept-root overflow-y:auto — dolne wiersze
+    -- musza byc zawsze osiagalne; natywnie: kolo myszy + strzalki),
+    -- licznik "wybrano: N" (dg pick-count).
+    local sorted = {}
+    for _, k in ipairs(ui.contacts) do sorted[#sorted + 1] = k end
+    table.sort(sorted, function(a, b)
+      return tostring(a.name) < tostring(b.name)
+    end)
+    local function isPaired(k)
+      return k.machine ~= nil and k.machine.state == "sparowany"
+        and sessionActive(k.machine)
+    end
+    local rowH = 22
+    local noteH = vs.mcAutoNote and 30 or 0
+    -- stopka: CTA druzyna/lokacja (24) + licznik (18) + notka auto
+    local footerH = 24 + 2 + 18 + 2 + noteH
+    -- brak miejscu = lista i CTA nie renderowane (kontrakt jak przed
+    -- MP-09 #7: wysoki podglad obrazu zabiera miejsce na akcje zbiorcze)
+    if y0 + h - y >= footerH + rowH then
+    local listH = y0 + h - y - footerH
+    local maxVisible = math.max(1, math.floor(listH / rowH))
+    local maxOffset = math.max(0, #sorted - maxVisible)
+    -- Klamp dolny jest niepotrzebny: offset pisza wylacznie scrollBy
+    -- (math.max(0, ...)) i reset do 0 — wartosc ujemna jest niemozliwa.
+    -- Gorne przy malowaniu zostaje: lista moze sie skrocic miedzy
+    -- przemalowaniami (klamp przy kurczeniu listy).
+    if mcScrollOffset > maxOffset then mcScrollOffset = maxOffset end
+    local function scrollBy(d)
+      mcScrollOffset = math.max(0, math.min(mcScrollOffset + d, maxOffset))
+      M.repaint()
+    end
+    local function wheelScroll(event)
+      local delta = type(event) == "table"
+        and tonumber(event.angleDeltaY) or nil
+      if not delta or delta == 0 then return end
+      scrollBy(delta > 0 and -1 or 1)
+    end
+    -- tlo listy: kolo myszy tez poza wierszami
+    local listBg = ensureLabel(zone, WIN .. "/mc/listbg", x0 + 8, y,
+      w - 16, listH, "", qssLabel(TOK.text, TOK.bg))
+    if type(setLabelWheelCallback) == "function" then
+      setLabelWheelCallback(listBg, wheelScroll)
+    end
+    local first = mcScrollOffset + 1
+    local last = math.min(#sorted, mcScrollOffset + maxVisible)
+    for i = first, last do
+      local k = sorted[i]
+      local paired = isPaired(k)
       local checked = paired and vs.mcPicked and vs.mcPicked[k.name] == true
-      local row = ensureLabel(zone, WIN .. "/mc/pick/" .. k.name, x0 + 16, y,
-        w - 24, 20, (checked and "[x] " or "[ ] ") .. k.name,
+      local row = ensureLabel(zone, WIN .. "/mc/pick/" .. k.name, x0 + 16,
+        y + (i - first) * rowH, w - 32, 20,
+        (checked and "[x] " or "[ ] ") .. k.name,
         qssButton(checked and TOK.accent or (paired and TOK.text or TOK.textDim),
           TOK.surface))
       setLabelToolTip(row, not paired and "Sparuj najpierw" or nil)
@@ -2193,28 +2287,54 @@ local function paintMcPicker(x0, y0, w, h)
           M.repaint()
         end
       end)
-      y = y + 22
+      if type(setLabelWheelCallback) == "function" then
+        setLabelWheelCallback(row, wheelScroll)
+      end
     end
-    if y + 24 <= y0 + h then
-      local team = ensureLabel(zone, WIN .. "/mc/team", x0 + 16, y, 110, 20,
-        "Cała drużyna", qssButton(TOK.text, TOK.surface2))
-      setLabelToolTip(team, "Zaznacz sparowane kontakty z aktualnej drużyny")
-      setLabelClickCallback(team, function()
-        ui.onComposerEvent("pick-team")
-        M.repaint()
-      end)
-      local loc = ensureLabel(zone, WIN .. "/mc/loc", x0 + 132, y, 140, 20,
-        "Wszyscy na lokacji", qssButton(TOK.text, TOK.surface2))
-      setLabelToolTip(loc, "Zaznacz sparowane kontakty obecne na lokacji")
-      setLabelClickCallback(loc, function()
-        ui.onComposerEvent("pick-location")
-        M.repaint()
-      end)
-      y = y + 24
+    if maxOffset > 0 then
+      local up = ensureLabel(zone, WIN .. "/mc/up", x0 + w - 24, y, 18, 18,
+        "▲", qssButton(mcScrollOffset > 0 and TOK.text or TOK.textDim, TOK.bg))
+      setLabelToolTip(up, "Przewiń listę w górę")
+      if mcScrollOffset > 0 then
+        setLabelClickCallback(up, function() scrollBy(-1) end)
+      end
+      local dn = ensureLabel(zone, WIN .. "/mc/down", x0 + w - 24,
+        y + listH - 18, 18, 18, "▼",
+        qssButton(mcScrollOffset < maxOffset and TOK.text or TOK.textDim, TOK.bg))
+      setLabelToolTip(dn, "Przewiń listę w dół")
+      if mcScrollOffset < maxOffset then
+        setLabelClickCallback(dn, function() scrollBy(1) end)
+      end
+    end
+    y = y + listH + 2
+    -- CTA druzyny/lokacji zarezerwowane zawsze (dg ma je pod lista)
+    local team = ensureLabel(zone, WIN .. "/mc/team", x0 + 16, y, 110, 20,
+      "Cała drużyna", qssButton(TOK.text, TOK.surface2))
+    setLabelToolTip(team, "Zaznacz sparowane kontakty z aktualnej drużyny")
+    setLabelClickCallback(team, function()
+      ui.onComposerEvent("pick-team")
+      M.repaint()
+    end)
+    local loc = ensureLabel(zone, WIN .. "/mc/loc", x0 + 132, y, 140, 20,
+      "Wszyscy na lokacji", qssButton(TOK.text, TOK.surface2))
+    setLabelToolTip(loc, "Zaznacz sparowane kontakty obecne na lokacji")
+    setLabelClickCallback(loc, function()
+      ui.onComposerEvent("pick-location")
+      M.repaint()
+    end)
+    y = y + 24
+    local n = 0
+    if vs.mcPicked then
+      for _ in pairs(vs.mcPicked) do n = n + 1 end
+    end
+    ensureLabel(zone, WIN .. "/mc/count", x0 + 16, y + 2, w - 32, 18,
+      "wybrano: " .. n .. " — sparowani",
+      qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+    y = y + 20
     end
   end
   if vs.mcAutoNote then
-    ensureLabel(zone, WIN .. "/mc/note", x0 + 16, y, w - 24, 30,
+    ensureLabel(zone, WIN .. "/mc/note", x0 + 16, y + 2, w - 24, 30,
       vs.mcAutoNote, qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
   end
 end
@@ -2224,7 +2344,11 @@ end
 local function paintImgPath(x0, y0, w, vs)
   local zone = "imgp"
   hideZone(zone)
-  local pathW = math.max(80, w - 166)
+  -- MP-09 #6: przycisk Plik z natywnym pickerm (invokeFileDialog) —
+  -- adaptacja pickera www/dg (input[type=file]); bez API w srodowisku
+  -- przycisk jest, ale wyszarzony i bez akcji.
+  local pickerOk = type(invokeFileDialog) == "function"
+  local pathW = math.max(60, w - 224)
   ensureCmdLine(zone, CMD_IMGPATH, x0 + 4, y0 + 4, pathW, 20,
     "QPlainTextEdit{ color: " .. TOK.text .. "; background-color: "
     .. TOK.surface .. "; border: 1px solid " .. TOK.border .. "; }")
@@ -2236,13 +2360,29 @@ local function paintImgPath(x0, y0, w, vs)
       M.repaint()
     end)
   end
-  local clip = ensureLabel(zone, WIN .. "/imgp/clip", x0 + pathW + 8, y0 + 4,
+  local pick = ensureLabel(zone, WIN .. "/imgp/file", x0 + pathW + 8, y0 + 4,
+    48, 20, "Plik…", pickerOk and qssButton(TOK.text, TOK.surface2)
+    or qssButton(TOK.bg, TOK.surface2))
+  setLabelToolTip(pick, pickerOk
+    and "Wybierz obraz z dysku oknem systemowym"
+    or "Wybór pliku niedostępny w tym środowisku — wpisz ścieżkę ręcznie")
+  setLabelClickCallback(pick, function()
+    if type(invokeFileDialog) ~= "function" then return end
+    local path = invokeFileDialog(true,
+      "ArkSzept: wybierz obraz do wysłania")
+    if type(path) == "string" and path ~= "" then
+      ui.onComposerEvent("img-path", { text = path })
+      ui.onComposerEvent("img-send")
+    end
+    M.repaint()
+  end)
+  local clip = ensureLabel(zone, WIN .. "/imgp/clip", x0 + pathW + 60, y0 + 4,
     58, 20, "Schowek", qssButton(TOK.text, TOK.surface2))
   setLabelToolTip(clip, "Przetwórz obraz ze schowka przez ten sam podgląd")
   setLabelClickCallback(clip, function()
     ui.onComposerEvent("img-clipboard"); M.repaint()
   end)
-  local prepare = ensureLabel(zone, WIN .. "/imgp/send", x0 + pathW + 70, y0 + 4,
+  local prepare = ensureLabel(zone, WIN .. "/imgp/send", x0 + pathW + 122, y0 + 4,
     62, 20, "Podgląd", qssButton(TOK.bg, TOK.accent))
   setLabelToolTip(prepare, "Dekoduj i skompresuj; jeszcze nic nie wysyła")
   setLabelClickCallback(prepare, function()
@@ -2250,7 +2390,7 @@ local function paintImgPath(x0, y0, w, vs)
     ui.onComposerEvent("img-send")
     M.repaint()
   end)
-  local close = ensureLabel(zone, WIN .. "/imgp/x", x0 + pathW + 136, y0 + 4,
+  local close = ensureLabel(zone, WIN .. "/imgp/x", x0 + pathW + 188, y0 + 4,
     24, 20, "×", qssButton(TOK.text, TOK.surface2))
   setLabelClickCallback(close, function()
     ui.onComposerEvent("img-pick"); M.repaint()

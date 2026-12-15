@@ -1358,33 +1358,36 @@ local CONFIRM_NO = '"Nie"'
 -- dodatkowe lokale tekstowe przekraczaja limit po instrumentacji.
 local UI_TEXTS -- forward: definicja tabeli w sekcji komunikatow nizej
 
+-- MP-09 F4 (#10): menu ROZMOWY 1:1 z dg U2/UI-v3 (index.ts renderMenu
+-- L4829-4833): wylacznie akcje rozmowy. Przeniesione poza menu 1:1 z
+-- norma: Dodaj kontakt -> stopka listy (U1/U2), Sparuj -> baner amber
+-- (empty state i oferta), Nosnik -> chip w naglowku, Znikajace wiadomosci
+-- -> ikona TTL w kompozerze (F4 #8/#9), Napraw szyfrowanie -> baner
+-- desync. Sekcja sparowana (sas/wipe) jak unpair: paired || desync
+-- (www renderMenu 1456-1470, W26-5).
 local MENU_ITEMS = {
   -- 4.0.12 (rp index.ts:4217-4233): "Ustawienia" na pierwszej pozycji
   -- menu rozmowy — w trybie 1-panel stopka listy z gearem znika i z
   -- rozmowy nie bylo jak wejsc w ustawienia (1:1 z www W22)
   { action = "settings", label = "Ustawienia" },
-  { action = "pair", label = "Sparuj" },
-  { action = "sas", label = "Zweryfikuj" },
-  { action = "wipe", label = "Wyczyść rozmowę", confirm = true },
+  { action = "sas", label = "Zweryfikuj", pairedOnly = true },
+  { action = "wipe", label = "Wyczyść rozmowę", confirm = true,
+    pairedOnly = true },
+  { action = "edit", label = "Edytuj kontakt" },
+  { action = "delete-contact", label = "Usuń kontakt", confirm = true },
   { action = "unpair", label = "Usuń parowanie", confirm = true,
     pairedOnly = true },
-  { action = "reset-notify", label = "Napraw szyfrowanie" },
-  { action = "ttl", label = "Znikające wiadomości" },
-  { action = "edit", label = "Edytuj kontakt" },
-  { action = "bearer", label = "Nośnik" },
-  { action = "add", label = "Dodaj kontakt" },
-  { action = "delete-contact", label = "Usuń kontakt", confirm = true },
   { action = "help", label = "Pomoc" },
 }
 
--- Tooltipy pozycji menu 1:1 z dg (index.ts:4217-4289); portowe pozycje
--- poza zbiorem dg (pair/reset-notify/bearer/add) zostaja bez tooltipu.
+-- Tooltipy pozycji menu 1:1 z dg (index.ts:4217-4289). MP-09 F4 (#10):
+-- zbiorczy zestaw pozycji czysto rozmowych (U2/UI-v3) — TTL przeniesione
+-- do ikony w kompozerze ma tooltip wlasny w hoscie.
 local MENU_TOOLTIPS = {
   settings = "Ustawienia",
   sas = "Otwiera widok kodu bezpieczeństwa",
   wipe = "Czyści historię rozmowy u Ciebie i u rozmówcy",
   unpair = "Kasuje klucze szyfrowania po obu stronach",
-  ttl = "Nowe wiadomości znikają po wybranym czasie od odczytania",
   edit = "Zmień dopełniacz lub celownik (np. po zmianie odmiany imienia przez MG)",
   ["delete-contact"] = "Usuń kontakt z listy",
   help = "Co daje parowanie, po co kod bezpieczeństwa, jak działają akcje kasujące",
@@ -1963,8 +1966,11 @@ local function mcAutoSelect(names, emptyNote)
     -- POPRAWNE; wracamy na Biezacy kontakt i pokazujemy notke (cicha
     -- porazka zakazana)
     mcMode = "current"
+    -- MP-09 #7: dopisek 1:1 z dg (index.ts mcAutoSelect) — 0 trafien to
+    -- poprawny wynik przy opisach z gry rozniacych sie od imion kontaktow
     mcAutoNote = string.upper(string.sub(emptyNote, 1, 1))
       .. string.sub(emptyNote, 2)
+      .. " — wybrano: 0 (opisy z gry ≠ imiona kontaktów)"
       .. " — wybrano: 0 (opisy z gry ≠ imiona kontaktów)"
   else
     mcMode = "picked"

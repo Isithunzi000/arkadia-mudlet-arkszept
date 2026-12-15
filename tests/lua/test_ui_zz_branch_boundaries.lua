@@ -774,6 +774,22 @@ test("kontrakt widoku obsluguje braki kontaktu adapterow i logiki", function()
   ui.setIosController(nil)
 end)
 
+test("pozycja menu bez tooltipu dostaje pusty title i renderuje sie", function()
+  -- MP-09 F4: MENU_ITEMS jest rejestrem 1:1 z dg, ale render jest
+  -- defensywny — pozycja bez wpisu w MENU_TOOLTIPS nie wywala sklejania.
+  local c = contact()
+  resetSurface(c)
+  ui.MENU_ITEMS[#ui.MENU_ITEMS + 1] = { action = "custom-x", label = "Testowa" }
+  local html = ui.renderContactMenu(c)
+  ui.MENU_ITEMS[#ui.MENU_ITEMS] = nil
+  contains(html, 'data-menu-action="custom-x">Testowa</button>',
+    "pozycja renderowana bez title")
+  notContains(html, 'data-menu-action="custom-x" title=',
+    "brak pustego atrybutu title")
+  contains(html, 'title="Ustawienia" data-menu-action="settings"',
+    "pozycje z tooltipem bez zmian")
+end)
+
 test("formularze i usuwanie zachowuja dane przy awarii modulow", function()
   local okFields = ui.validateContactFields({})
   eq(okFields, true, "pusta lista pol")

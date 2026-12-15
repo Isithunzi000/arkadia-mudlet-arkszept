@@ -1092,6 +1092,15 @@ local function noticeTelepathyInvalid(sender)
   return "Telepatia od " .. tostring(sender) .. ": niezgodna wiadomość (zignorowano)"
 end
 
+-- L1-3a (dg index.ts:1547): oferta parowania od postaci spoza kontaktow
+-- — notka w konsoli gry (panel moze byc zamkniety). Styl [nazwa] jak
+-- imperium_cal, tresc 1:1 z dg, ASCII.
+local function noticeUnknownOffer(sender)
+  local s = tostring(sender)
+  return "[ArkSzept] " .. s .. " zaprasza Cie do tajemniczej rozmowy"
+    .. " - dodaj " .. s .. " do kontaktow i sparujcie sie."
+end
+
 -- Pula entropii (rp EntropyPool2): addytywna, niedestrukcyjna.
 -- Zdarzenie: pula = SHA-256(pula || skladnik); pobor: SHA-256(pula ||
 -- numer_poboru 8B BE) — unikalny, nie zmienia puli; potem rotacja:
@@ -1982,6 +1991,7 @@ local EXPORT = {
   noticeTelepathy = noticeTelepathy,
   noticeTelepathyEcho = noticeTelepathyEcho,
   noticeTelepathyInvalid = noticeTelepathyInvalid,
+  noticeUnknownOffer = noticeUnknownOffer,
   ENTROPY_MIN_EVENTS = ENTROPY_MIN_EVENTS,
   newEntropyPool = newEntropyPool,
   makeKeygen2 = makeKeygen2,
