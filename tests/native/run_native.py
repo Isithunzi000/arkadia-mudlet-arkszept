@@ -541,8 +541,8 @@ class NativeRun:
         self.wheel(panel, 4, 1)
         st1 = self.history_state(role)
         if st1["top"] < st0["top"]:
-            return 5, 4  # przycisk 4 = w strone szczytu
-        return 4, 5      # przycisk 4 = w strone dolu
+            return 4, 5  # przycisk 4 = w strone szczytu
+        return 5, 4      # przycisk 4 = w strone dolu
 
     def scroll_history_to(self, role: str, panel: str, target: str,
                           buttons: tuple[int, int] | None = None) -> None:
@@ -559,13 +559,14 @@ class NativeRun:
         if target == "mid":
             self.command(role, "history_anchor_bottom", 30)
             # cztery tyki w strone szczytu: pozycja posrednia (3 linie na
-            # tyk; zapas bufora >= 20 linii dla kazdej realnej wysokosci
-            # wiersza, wiec top laduje > 0 i daleko od progu dolu 48 px)
+            # tyk; getScroll w Mudlecie 5.1.x to cursorY = dolny widoczny
+            # wiersz, wiec dol to top == liczba linii — cztery tyki daja
+            # wyrazny odjazd od dolu, daleko ponad prog 48 px)
             for _ in range(4):
                 self.wheel(panel, to_top, 1)
             st = self.history_state(role)
-            if not (0 < st["top"] <= st["max"]):
-                raise RuntimeError(f"scroll mid: nielegalna pozycja {st}")
+            if not (0 < st["top"] and not st["bottom"]):
+                raise RuntimeError(f"scroll mid: brak odjazdu od dolu {st}")
             return
         raise RuntimeError(f"nieznany cel scrollu: {target}")
 
