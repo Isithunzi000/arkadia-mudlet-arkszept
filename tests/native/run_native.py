@@ -695,7 +695,10 @@ class NativeRun:
 
         # Cztery kroki kólka zostawiaja pozycje posrednia. Pozniej ta sama
         # liczba linii ma przetrwac zmiane kontaktu i nowa wiadomosc.
-        self.wheel(bob, 4, 4)
+        # Kazdy tyk z osobnym logiem stanu — diagnostyka rutowania kólka.
+        for _ in range(4):
+            self.wheel(bob, 4, 1)
+            self.command("Bob", "log_history_scroll", 30)
         self.command("Bob", "capture_history_scroll", 30)
         self.screenshot("conversation-04-scrolled.png")
 

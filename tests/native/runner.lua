@@ -407,6 +407,13 @@ local function execute(id, command)
         local entry = findEntry(contact(), text, direction)
         return entry and entry.reactions and #entry.reactions > 0
       end)
+    elseif action == "log_history_scroll" then
+      local state = require("arkszept.host").historyViewState()
+      log(string.format("scroll_state top=%s lines=%s rows=%s max=%s bottom=%s",
+        tostring(state.scrollTop), tostring(state.lineCount),
+        tostring(state.rowCount), tostring(state.maxScrollTop),
+        tostring(state.atBottom)))
+      finish(id, true, tostring(state.scrollTop))
     elseif action == "capture_history_scroll" then
       local state = require("arkszept.host").historyViewState()
       log(string.format("scroll_state top=%s lines=%s rows=%s max=%s bottom=%s",
