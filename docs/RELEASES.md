@@ -28,7 +28,9 @@ Data wydania: 2026-12-15.
 - Stabilniejsze przewijanie historii rozmowy: po odświeżeniu widoku przy
   odsunięciu od końca widok mógł zostawać z „duchowymi” liniami poza
   końcem bufora, co psuło odczyt pozycji i liczenie dołu — widok jest
-  teraz domykany do ostatniej legalnej pozycji przy każdym malowaniu.
+  teraz domykany do ostatniej legalnej pozycji przy każdym malowaniu,
+  a samo czyszczenie bufora wykonuje się z widoku zaczepionego na dole,
+  więc duchy linii w ogóle nie powstają.
 - Emotki: siatka wyboru nie ucina już kolumn przy wąskim oknie, a okno
   rozmowy otwiera się w rozmiarze zgodnym z normą.
 - Wewnętrznie: pełne pokrycie kodu testami — 100% linii, funkcji

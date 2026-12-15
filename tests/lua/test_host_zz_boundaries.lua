@@ -677,6 +677,46 @@ test("historia sciaga widok z ducha linii poza koncem bufora", function()
   end)
 end)
 
+test("historia kotwiczy widok na dole przed czyszczeniem bufora", function()
+  isolated(function()
+    local host, u = openedHost({ logic = richLogic() })
+    local c = { name = "Alfa", history = {},
+      machine = { state = "sparowany" } }
+    for i = 1, 10 do c.history[i] = { dir = "in", text = tostring(i) } end
+    u.activeContact = c
+    local CONS = "arkszeptPanel/hist/console"
+    local order = {}
+    local origClear = _G.clearWindow
+    _G.clearWindow = function(name)
+      order[#order + 1] = "clear:" .. tostring(name)
+      return origClear(name)
+    end
+    _G.scrollTo = function(name)
+      order[#order + 1] = "scrollTo:" .. tostring(name)
+    end
+    _G.getScroll = function() return 3 end
+    _G.getLineCount = function() return 10 end
+    _G.getRowCount = function() return 5 end
+    _G.enableScrollBar = function() return true end
+    host.repaint()
+    -- duch linii powstaje, gdy clearWindow wykonuje sie przy widoku
+    -- odsunietym od dolu; kotwiczenie na dole przed czyszczeniem czyni
+    -- czyszczenie wiernym, a pozycje odtwarza restoreHistoryScroll.
+    local clearPos
+    for i, entry in ipairs(order) do
+      if entry == "clear:" .. CONS then
+        clearPos = i
+        break
+      end
+    end
+    yes(clearPos, "bufor historii czyszczony podczas malowania")
+    if clearPos then
+      eq(order[clearPos - 1], "scrollTo:" .. CONS,
+        "kotwiczenie na dole bezposrednio przed czyszczeniem bufora")
+    end
+  end)
+end)
+
 test("podglad obrazu tworzy kopie, sygnalizuje blad i usuwa pliki", function()
   isolated(function()
     local host = newHost()

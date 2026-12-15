@@ -1105,6 +1105,11 @@ local function paintHistory(c, x0, y0, w, h)
   local cons = ensureConsole(zone, HISTORY_CONSOLE, x0, y0, w, h)
   historyGeomH = h
   if type(enableScrollBar) == "function" then enableScrollBar(cons) end
+  -- Kotwiczenie przed czyszczeniem: minikonsole przewinieta w gore zostaje
+  -- z duchem linii po clearWindow (odczyty klama, kolo pozornie martwe).
+  -- Na dole czyszczenie jest wierne; pozycje przywraca restoreHistoryScroll
+  -- ponizej, wiec uzytkownik nie traci miejsca w historii.
+  if type(scrollTo) == "function" then scrollTo(cons) end
   clearWindow(cons)
   local n = #c.history
   local from = 1
