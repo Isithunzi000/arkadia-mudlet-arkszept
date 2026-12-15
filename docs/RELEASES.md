@@ -25,6 +25,11 @@ Data wydania: 2026-12-15.
 - Poprawione czyszczenie starych definicji przy starcie paczki — warunek
   w Lua traktował wartość zero jako prawdę, więc mechanizm czyszczenia
   działał w niepożądanym momencie cyklu życia.
+- Poprawione wykrywanie dołu historii rozmowy w kliencie Mudlet —
+  pasek „nowe poniżej” i zerowanie licznika nieprzeczytanych reagują
+  dopiero przy realnym zejściu na dół; wcześniejsze liczenie traktowało
+  pozycję przewinięcia jak w wersji przeglądarkowej, co przy przewinięciu
+  o mniej niż wysokość okna zgłaszało fałszywy dół.
 - Emotki: siatka wyboru nie ucina już kolumn przy wąskim oknie, a okno
   rozmowy otwiera się w rozmiarze zgodnym z normą.
 - Wewnętrznie: pełne pokrycie kodu testami — 100% linii, funkcji

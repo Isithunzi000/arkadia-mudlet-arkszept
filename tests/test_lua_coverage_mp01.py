@@ -564,20 +564,20 @@ end
             (280, "logic", "or", 0): ["short-circuit"],
             (285, "condition", None, 0): ["true"],
             (767, "logic", "and", 3): ["evaluated"],
-            (1306, "condition", None, 0): ["false"],
-            (1365, "logic", "or", 0): ["evaluated"],
-            (1368, "logic", "and", 2): ["evaluated"],
+            (1308, "condition", None, 0): ["false"],
+            (1367, "logic", "or", 0): ["evaluated"],
             (1370, "logic", "and", 2): ["evaluated"],
-            (1373, "logic", "and", 0): ["evaluated"],
-            (1482, "condition", None, 0): ["false"],
-            (1537, "logic", "or", 0): ["short-circuit"],
-            (1787, "condition", None, 0): ["false"],
-            (2065, "for", None, 0): ["taken"],
-            (2150, "for", None, 0): ["taken"],
-            (2564, "condition", None, 0): ["false"],
-            (2923, "for", None, 0): ["taken"],
-            (2910, "for", None, 0): ["taken"],
-            (2911, "for", None, 0): ["taken"],
+            (1372, "logic", "and", 2): ["evaluated"],
+            (1375, "logic", "and", 0): ["evaluated"],
+            (1484, "condition", None, 0): ["false"],
+            (1539, "logic", "or", 0): ["short-circuit"],
+            (1789, "condition", None, 0): ["false"],
+            (2067, "for", None, 0): ["taken"],
+            (2152, "for", None, 0): ["taken"],
+            (2566, "condition", None, 0): ["false"],
+            (2925, "for", None, 0): ["taken"],
+            (2912, "for", None, 0): ["taken"],
+            (2913, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -606,7 +606,7 @@ end
         unguarded = source.replace(
             "function M.repaint()", "paintComposer(0, 0, 0)\nfunction M.repaint()", 1)
         self.assertEqual([["true", "false"]], outcomes_at(
-            unguarded, 1306, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
+            unguarded, 1308, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
         optional_icon = source.replace(
             "-- =================== Layout ===================",
             'paintIcon("x", "x", "dim", nil, nil)\n'
@@ -616,12 +616,12 @@ end
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2150, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2152, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2150, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2152, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -635,7 +635,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2921, "for"), label)
+                    changed, 2923, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
@@ -643,7 +643,7 @@ end
             'if vs.vosRecording and not vosRecordingSince then\n'
             '    vosRecordingSince = nil', 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            broken_recording, 1537, "logic", "or"),
+            broken_recording, 1539, "logic", "or"),
             "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
             source, 126, "logic", "or"),

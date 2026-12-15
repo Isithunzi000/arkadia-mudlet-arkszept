@@ -968,20 +968,22 @@ local function nativeHistoryMetrics()
       and type(lines) == "number" and type(rows) == "number") then
     return nil
   end
-  local maxTop = math.max(0, lines - rows)
-  -- MP-06/2 (rp atBottomFn L3253-3255): prog 48 px tlumaczony na
-  -- jednostki natywne — wysokosc wiersza z ostatniego malowania
-  -- konsoli (historyGeomH). Bez geometrii albo bez wierszy zostaje
-  -- dokladny dol (0 px), jak przed zmiana.
-  local atBottom = top >= maxTop
+  -- Semantyka getScroll w Mudlecie 5.1.x (Host::windowScroll zwraca
+  -- buffer.mCursorY; TTextEdit::imageTopLine: widok = cursorY - rows ..
+  -- cursorY): zwrot to numer DOLNEGO widocznego wiersza bufora, nie
+  -- pierwszego. Dol to cursorY == lastLine; prog 48 px (rp atBottomFn
+  -- L3253-3255) liczy sie od konca bufora — pozycja w obrebie samego
+  -- viewportu nie jest dolem. Bez geometrii albo bez wierszy zostaje
+  -- dokladny dol (0 px).
+  local atBottom = top >= lines
   if not atBottom and historyGeomH and rows > 0 then
-    atBottom = (maxTop - top) * (historyGeomH / rows) <= 48
+    atBottom = (lines - top) * (historyGeomH / rows) <= 48
   end
   return {
     scrollTop = top,
     lineCount = lines,
     rowCount = rows,
-    maxScrollTop = maxTop,
+    maxScrollTop = lines,
     atBottom = atBottom,
   }
 end

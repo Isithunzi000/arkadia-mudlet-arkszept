@@ -613,13 +613,14 @@ test("historia zachowuje przewijanie, onboarding i limit dwustu wpisow", functio
     _G.scrollTo = function(...) scrollCalls[#scrollCalls + 1] = { ... } end
     _G.enableScrollBar = function() return true end
     local metrics = host.historyViewState()
-    eq(metrics.maxScrollTop, 5)
+    eq(metrics.maxScrollTop, 10,
+      "maksymalna pozycja cursorY to koniec bufora, nie koniec viewportu")
     eq(metrics.atBottom, false)
     eq(metrics.newBelow, true)
     host.repaint()
     eq(c.scrollTop, 2, "pozycja przed przemalowaniem")
     eq(scrollCalls[#scrollCalls][2], 2, "przywrocenie pozycji")
-    _G.getScroll = function() return 5 end
+    _G.getScroll = function() return 10 end
     host.repaint()
     eq(#scrollCalls[#scrollCalls], 1, "dol historii przewija bez jawnej pozycji")
     eq(c.scrollTop, -1, "dol historii jest zapamietywany jako -1")
@@ -2264,7 +2265,8 @@ test("historia i metryki domykaja puste kontakty oraz bledne API", function()
     u.activeContact, u.contacts = c, { c }
     u.replayOk, u.replayErr = true, nil
     u.status = { text = "status niepusty" }
-    _G.getScroll = function() return 5 end
+    -- dol wg semantyki cursorY: getScroll == lastLine
+    _G.getScroll = function() return 10 end
     _G.getLineCount = function() return 10 end
     _G.getRowCount = function() return 5 end
     _G.scrollTo = function() return true end
@@ -2540,7 +2542,7 @@ test("pill „nowe poniżej” wg normy 1c: strzałka bez licznika po odsunięci
     eq(host.historyViewState().newBelow, true,
       "metryki 1c: widocznosc takze bez nieprzeczytanych")
 
-    top = 5
+    top = 10 -- dol wg semantyki cursorY: getScroll == lastLine
     host.repaint()
     no(pillVisible(), "na dole bez nieprzeczytanych: brak paska")
     eq(host.historyViewState().newBelow, false,
@@ -2575,9 +2577,42 @@ test("pill „nowe poniżej” wg normy 1c: strzałka bez licznika po odsunięci
     eq(called(u, "markRead")[#called(u, "markRead")].args[1], c,
       "klik przechodzi przez model markRead")
     eq(c.unseenCount, 0, "klik zeruje nieprzeczytane")
-    top = 5
+    top = 10 -- zejscie na dol wg semantyki cursorY
     host.repaint()
     no(pillVisible(), "po kliku i zejsciu na dol: brak paska")
+  end)
+end)
+
+-- Semantyka getScroll w Mudlecie 5.1.x (Host::windowScroll zwraca
+-- buffer.mCursorY; TTextEdit::imageTopLine: widok = cursorY - rows ..
+-- cursorY): zwrot to numer DOLNEGO widocznego wiersza bufora, nie
+-- pierwszego. Dol to cursorY == lastLine, a prog 48 px (rp atBottomFn
+-- L3253-3255) liczy sie od konca bufora — pozycja w obrebie ostatniego
+-- viewportu nie jest dolem, inaczej pill ginie przy drobnym scrollu.
+test("historia dol wg semantyki cursorY: koniec bufora, nie koniec viewportu", function()
+  isolated(function()
+    local host, u = openedHost({ logic = richLogic() })
+    local c = { name = "Alfa", history = {}, unseenCount = 0,
+      machine = { state = "sparowany" } }
+    for i = 1, 30 do c.history[i] = { dir = "in", text = tostring(i) } end
+    u.activeContact = c
+    host.repaint()
+    _G.getLineCount = function() return 63 end
+    _G.getRowCount = function() return 21 end
+    _G.scrollTo = function() return true end
+    _G.enableScrollBar = function() return true end
+    _G.getScroll = function() return 63 end
+    local m0 = host.historyViewState()
+    eq(m0.atBottom, true, "cursorY na ostatniej linii to dol")
+    eq(m0.maxScrollTop, 63, "maksymalna legalna pozycja cursorY to koniec bufora")
+    _G.getScroll = function() return 53 end -- 10 wierszy od konca
+    local m1 = host.historyViewState()
+    eq(m1.atBottom, false,
+      "10 wierszy od konca bufora to odjazd od dolu, nie dol")
+    eq(m1.scrollTop, 53, "pozycja poza dolem zapisana bez zaciskania")
+    _G.getScroll = function() return 61 end -- 2 wiersze od konca (~42 px)
+    eq(host.historyViewState().atBottom, true,
+      "2 wiersze od konca bufora mieszcza sie w progu 48 px")
   end)
 end)
 
@@ -2600,17 +2635,19 @@ test("MP-06/2: scroll 48px, zero unseen na dole i powrót z modala", function()
     _G.getScroll = function() return top end
     _G.getLineCount = function() return stubLines end
     _G.getRowCount = function() return rows end
+    -- Semantyka 5.1.x: scrollTo zaciska pozycje cursorY do [0, lastLine]
+    -- (scrollConsoleBy: min(from +/- lines, lastLine)).
     _G.scrollTo = function(_, target)
       if target then
-        top = math.min(target, math.max(0, stubLines - rows))
+        top = math.min(target, stubLines)
       end
       return true
     end
     _G.enableScrollBar = function() return true end
     host.repaint()
 
-    -- (a) próg 48 px: jeden drobny wiersz ponizej dna (~4 px) to dol
-    top = 899 -- maxTop = 900
+    -- (a) prog 48 px: 10 wierszy ponizej konca bufora (~45 px) to dol
+    top = 990 -- lastLine = 1000, distance 10 wierszy
     eq(host.historyViewState().atBottom, true,
       "48px: odleglosc jednego wiersza ponizej progu liczy sie jako dol")
 
@@ -2624,14 +2661,14 @@ test("MP-06/2: scroll 48px, zero unseen na dole i powrót z modala", function()
 
     -- (c) zejscie na dol zeruje nieprzeczytane na granicy repaint
     c.unseenCount = 3
-    top = 900
+    top = 1000
     host.repaint()
     eq(c.unseenCount, 0,
       "repaint przy dole zeruje nieprzeczytane (rp onHistoryScrollFn)")
 
     -- (d) guard modala: modal zastepujacy historie blokuje zerowanie
     c.unseenCount = 2
-    top = 900
+    top = 1000
     u.view.settingsOpen = true
     host.repaint()
     eq(c.unseenCount, 2, "modal blokuje zerowanie (rp guard L3323)")
@@ -2681,7 +2718,7 @@ test("MP-06/2: scroll 48px, zero unseen na dole i powrót z modala", function()
     -- (g) zamkniecie przy dole zeruje licznik bez repaint (capture w
     -- M.close) — observowalne dopiero bez przemalowania historii
     c.unseenCount = 5
-    top = 900
+    top = 1000 -- dol wg semantyki cursorY przed zamknieciem
     host.close()
     eq(c.unseenCount, 0,
       "zamkniecie przy dole zeruje licznik (capture w M.close)")
@@ -2692,7 +2729,7 @@ test("MP-06/2: scroll 48px, zero unseen na dole i powrót z modala", function()
     stubLines = 1000
     _G.getLineCount = function() return stubLines end
     rows = 100
-    top = 900
+    top = 1000 -- dol wg semantyki cursorY
     u.viewState = function() return nil end
     c.unseenCount = 6
     host.close()
@@ -2701,6 +2738,7 @@ test("MP-06/2: scroll 48px, zero unseen na dole i powrót z modala", function()
     u.viewState = function() return u.view end
     host.open()
     u.viewState = nil
+    c.scrollTop = -1 -- zamkniecie przy dole (capture juz bez metryk)
     c.unseenCount = 7
     host.close()
     eq(c.unseenCount, 0,
@@ -3078,12 +3116,15 @@ test("MP-06/5: zdarzenia scrolla historii na wheelu i obserwatorze", function()
     -- rows=10: wiersz ~30 px, wiec krok kola 3 linie (~90 px) wyraznie
     -- przekracza prog 48 px — odjazd od dolu jest wykrywalny (rp atBottom)
     local top, rows, lines = 0, 10, 1000
-    local maxTop = function() return math.max(0, lines - rows) end
+    -- Semantyka 5.1.x: getScroll = cursorY = DOLNY widoczny wiersz;
+    -- dol bufora to lines, nie lines - rows (TTextEdit::imageTopLine).
+    local maxTop = function() return lines end
     _G.getScroll = function() return top end
     _G.getLineCount = function() return lines end
     _G.getRowCount = function() return rows end
     _G.scrollTo = function(_, target)
       if target then
+        -- scrollConsoleBy zaciska do lastLine
         top = math.min(target, maxTop())
       else
         -- natywne scrollTo(cons) bez celu = dol bufora
