@@ -111,7 +111,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.7.0")
+        self.assertEqual(self.version, "1.8.0")
 
 
 class TestThirdPartyNotices(unittest.TestCase):

@@ -5,6 +5,23 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.8.0
+
+Data wydania: 2026-12-18.
+
+- Wiadomości głosowe kodowane są teraz tak samo jak w klientach
+  przeglądarkowym i klienckim: jakość pasma dobierana jest automatycznie
+  do długości nagrania i dostępnego miejsca w wiadomości, zamiast
+  wcześniejszego sztywnego podziału na progi; wysyłka wybiera najlepsze
+  możliwe pasmo dla każdego rozmówcy, a przy plikach dźwiękowych obowiązuje
+  dolne pasmo 12 kb/s z przycięciem długości zamiast odmowy.
+- Nagranie zbyt krótkie lub niedokończone odrzucane jest jednoznacznym
+  komunikatem „Nagranie jest za krótkie lub niekompletne — spróbuj
+  ponownie” — wcześniej taka sytuacja mogła dawać niejasny błąd przetwarzania.
+- Odświeżona norma zgodności: dokumenty i silnik odniesień zsynchronizowane
+  z biblioteką rdzenną arkszept-js v1.3.3 oraz wersjami 1.11.0
+  (przeglądarkowa) i 4.6.0 (kliencka).
+
 ## v1.7.0
 
 Data wydania: 2026-12-16.

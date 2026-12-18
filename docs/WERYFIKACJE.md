@@ -10615,3 +10615,76 @@ measuredHitsSha256 fa9be4f7cc377b77808f5d499f1aa1b487357b05e784481610e15f1f67105
 rawReportSha256 0b54d17110e6eb7cf1c9acfef72e1c8beb3cdf518938c9f4ae53dd6471b93184.
 Wersja w src 1.7.0; manifest produkcji przepiety (logic.lua, version.lua,
 sync_pin.py: bajty + sha256).
+
+
+### §208 — norma trójwarstwowa i drabinka VoS w porcie, wydanie 1.8.0 (2026-12-19)
+
+Fala zatwierdzona zielonym swiatlem 2026-12-18, dokończona 2026-12-19
+(po wstrzymaniu: utrata kopi roboczej /tmp miedzy przebiegami; wszystkie
+zmiany utrwalane w /mnt/agents/work/port/repo). Dwa cele: (1) re-aim
+normy na uklad trójwarstwowy — arkszept_logic.js z www-arkadia_arkszept
+@49ce096240af542e5fc7ca5aab127784a0d16620 (1.11.0) + 8 modulów rdzennych
+z biblioteki arkszept-js @2871037a5992a32fdac25ea891af3698ec972113
+(v1.3.3, tarball z tagu, weryfikacja sha256 z IMPORT-MANIFEST fail-closed;
+wire, vos, webm, ios, ios_state, profile, storage, character_context —
+bajtowo identyczne z kontraktem PARITY) + dg 4.6.0 (43875e80700b1ce3)
+jako norma zachowania; (2) port drabinki VoS v1.10–1.12 (spec 16.5):
+jedna drabinka best-fit zamiast diety per-tier.
+
+Zmiana protokolu glosowego (1:1 z vos.js v1.3.3): rungi Opus CBR
+24k/12k/8k/6k (caps bit5), potem Codec2 3200/2400; 1300 i 700C
+wylacznie odbiorcze. Tor plikowy: rungi [24k, 12k], cap pliku = cap
+podlogi 12k (obcinanie zamiast odmowy). Cap nagrywania =
+min(twardy stop trybu, cap najgorszego rungu); solo-telepatia
+2 linie = 15 460 ms. Dobor analityczny bez dietBytes z probnego enkodu;
+plan wysylki liczy warianty z dlugosci. Wysylka lancuchem rungChain
+(best-fit -> podloga): reuse diety z podgladu pasujacej do budzetu,
+dedupe po codecId, wyczerpany lancuch bez awarii = odmowa
+SHORT_OR_INCOMPLETE („Nagranie jest za krotkie lub niekompletne —
+sprobuj ponownie"), z awariami = ENCODE_FAILED. Kandydat Opus enkodowany
+PO trimie analitycznie (best-fit rung), awaria enkodera = zejscie o
+schodek w rungach Opus. Zlote wektory wyliczone z produkcyjnego vos.js
+v1.3.3; diff-golden harness przeliczony na node z nowym vendorem.
+
+Dowod RED lokalny przed implementacja: kaskada voiceDietPlan w ui.lua
+(8 plikow), brak ladderPlan w kontrolerze, brak voiceBitstreamComplete
+w vos.lua — wszystkie potwierdzone lokalnie na starym kodzie.
+
+Naprawa pokrycia po pierwszym przebiegu (pomiar wykazal 3 niepokryte
+linie i 42 niepokryte skoki w plikach fali): helpery sparametryzowane
+pod puste drabinki — ladderCapsFor, firstOpusFit, firstC2Fit,
+buildRungs, chainFromRungs (vos.lua), rungIndex (vos_controller.lua),
+findFirstOpusEligible (ui.lua); martwy guard tokenu na wejsciu tryRung
+usuniety (precedens §149 wire.lua — wszystkie sciezki wywolujace
+weryfikuja generacje wczesniej, synchronicznie); voiceBitstreamComplete
+przepisany na jawne if po pcall (and/or mialo nieosiagalny wynik);
+chainFromRungs na jeden pelny skan (best-fit + podloga), bo pętla
+podlogi miala strukturalnie nieosiagalny wynik „zero" za wczesnym
+returnem. Nowe grupy testowe: 19 w test_vos_ladder, 25 w
+test_vos_ladder_wiring (w tym asynchroniczne spoznione wyniki,
+dedupe w obrebie wywolania, brak planu, readFile padajacy/pusty),
+2 w test_vos_send ( komunikat SHORT z lancucha, variantCodecs
+decyduje o codecId), isCurrent w test_wire (newEchoTracker),
+helper ui z pusta lista celow. Kotwice pokrycia: vos.lua for 52->58
+(petla trimu), kotwica or z diety usunieta — zastapiona realnym
+konstruktem host.lua:2003 (okR and nil or err).
+
+Bramki na finalnym drzewie (wszystkie sekwencyjnie): higiena OK
+(559 plikow), XML poprawny (build + walidacja), lua 96/96 w
+instrumentowanym pomiarze, node 106/106, python 90/90 (1 istniejace
+pominiecie), PIN rp 5 + www 9, publikacja 9/9 (w tym podwojny build:
+mpackage 343129e3de31646a2f8ed1b46159b55e327b35784797015c0e96b255d672c8f3
+dwa razy identyczny). Pokrycie: 9437/9437 linii, 1121/1121 funkcji,
+9672/9672 skokow — 100% wszystkie osie, pliki pelne 35/35; logic.lua
+1397/1397 linii, 109/109 funkcji, 1573/1573 skokow. Pomiar:
+validate RC=0 (96/96 lua, 262/262 stanowiska fixture, SAS 1/1,
+3 pliki trafien), staticSha256
+9f682c1705d71155a68c572fbde044ade3c435a803b078b79066b7b8cf8c9e95,
+measuredHitsSha256
+c2ac3b21cece065d83f17e436ec11098231ed89fa837846a0e388e4b962d8f78,
+rawReportSha256
+ede7421fc1716fd41f048f93515b2129088691030af9eab1db2e3d885f1a936f.
+Wersja w src 1.8.0; manifest produkcji przepiety (vos.lua,
+vos_controller.lua, ui.lua, version.lua: bajty + sha256). F9B
+(mikrofon/PTT/odsłuch na żywej Arkadii) pozostaje do wykonania
+przez uzytkownika po wydaniu — wpis w PLAN-FALE MP-09.
