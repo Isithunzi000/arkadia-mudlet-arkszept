@@ -10560,3 +10560,58 @@ Bramki po zmianach: higiena OK (557 plików), XML poprawny dla obu
 formatów, lua 95/95 (nowa grupa włączona), node 106/106, python 90 OK
 (1 istniejące pominięcie), build deterministyczny. Wersja w src
 1.5.0; manifest produkcji przepięty (1 z 186 wpisów, version.lua).
+
+
+### §207 — norma-1.8.0: gag echa kontrolnego i wydanie 1.7.0 (2026-12-18)
+
+Kontekst: wstrzymanie fali 2026-12-16 wstrzymalo prace po przygotowaniu
+cala; wznowienie 2026-12-18 po zamknieciu zmian protokolu w klientach
+normy (tylko glos: drabinka VoS, tekst/krypto/transport/kontrola echa
+nietkniete na main — zweryfikowane diffem). Fala domknieta pod norma
+1.8.0/4.3.1; re-aim na biblioteke rdzenna i drabinka w porcie jako
+osobne, kolejne fale.
+
+Fix (norma zatwierdzona 2026-12-15): korelacja echa kontrolnego
+WYlacZNIE po payload+odbiorca+nosnik — bez predykatu epoki sesji,
+istnienia kontaktu i generacji postaci. funkcja controlEchoCurrent
+usunieta w calosci; oba wywolania matchEcho bez predykatu; resetRuntime
+NIE czysci rejestru echa (wpisy wygasaja wlasnym timeoutem). Klasa luk
+W1–W4: wlasny unpair przed powrotem echa, cudzy unpair/reset w oknie
+echa, usuniecie kontaktu w oknie echa, relogin/zmiana postaci. Objaw:
+wlasny szyfrogram kontrolny lecial na ekran jako obca ramka.
+
+Dowod RED lokalny (przed implementacja, na starym kodzie): wszystkie
+4 warianty W1–W4 padaly z keep-foreign. Nowe testy: test_ctrl_echo_gag
+(W1–W4 + straznik S5: podwojne echo = keep-foreign; bootstrap pelny
+jak test_b5, asercje _error; handleEcho z dopełniaczem, rejestracja
+z celownikiem), test_logic_zz_boundaries (findUpvalue + test braku
+konsultacji predykatu aktualnosci), test_operation_identity (3 testy
+przepisane pod nowa norme: stare echo po re-paRze, po zmianie generacji,
+resetRuntime czysci rejestry z kontrola echa nietknieta). Kotwice
+pokrycia przeniesione za przesunieciem linii po usunieciu
+controlEchoCurrent: 912→903 (mcWalkLegs), 1462→1457 (while true),
+1599/1760/1825→1543/1755/1820.
+
+Norma podniesiona 1.7.6/4.2.4 → 1.8.0/4.3.1: vendor/www 9 plikow
+z b1e6ba4944 (1.8.0; bump z 93b1fd0d / 1.7.2 — po fixie portu fuzz
+seed=1 padal TIMER clr x25, stary silnik 1.7.2 mial zachowanie sprzed
+normy; po re-vendoringu fuzz 13/13). PARITY/ZASADY bajtowe kopie z
+b1e6ba4 (nowe sumy sha1/sha256; WIRE-v2 bez zmian). Strażnicy piny:
+mp00_inventory, plan_mp, macierz_f7, sync_pin, docs_audit + komentarze
+diff_*; macierz wymagan MP-ECHO-001 + MP-PARITY-149..157 (nowe
+lis'cie kontraktu: 16 wpisow byteIdenticalFiles).
+
+Bramki po zmianach (wszystkie sekwencyjnie, z uwagi na wspoldzielony
+stub home): higiena OK (559 plikow), XML poprawny (build + walidacja),
+lua 96/96, node 106/106 (5 padnietych testow procesowych w przebiegu
+rownoleglym przeliczonych solo — timeouty spawn na wolnym montazu,
+logika bez rozjazdow), python 90/90 (1 istniejace pominiecie),
+pokrycie logic.lua 1391/1391 linii, 108/108 funkcji, 1567/1567 skokow
+(100% wszystkie osie), build deterministyczny (mpackage 113efecc…,
+xml 165d7b06… — dwa identyczne sha256 pod rzad), PIN rp 5 + www 9.
+Pomiar: validate RC=0 (96/96 lua, 262/262 stanowiska fixture, SAS 1/1,
+3 pliki trafien), staticSha256 a7c3febe77a1c4aef0e235e215901f6e11fbe611c9af4ec96a49a54c064ab478,
+measuredHitsSha256 fa9be4f7cc377b77808f5d499f1aa1b487357b05e784481610e15f1f67105111,
+rawReportSha256 0b54d17110e6eb7cf1c9acfef72e1c8beb3cdf518938c9f4ae53dd6471b93184.
+Wersja w src 1.7.0; manifest produkcji przepiety (logic.lua, version.lua,
+sync_pin.py: bajty + sha256).

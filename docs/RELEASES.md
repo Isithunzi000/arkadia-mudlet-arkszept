@@ -5,6 +5,18 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.7.0
+
+Data wydania: 2026-12-16.
+
+- Własny szyfrogram kontrolny nie wyskakuje już na ekranie po rozparowaniu,
+  resecie, usunięciu kontaktu ani ponownym zalogowaniu — echo własnej
+  komendy jest zawsze zagłuszane po treści ramki, bez względu na epokę
+  parowania czy zmianę postaci; wcześniej w tych czterech sytuacjach własny
+  szyfrogram przelatywał jako obca ramka (pomarańczowa notka).
+- Odświeżenie zawieszonej normy: dokumenty i silnik odniesień zsynchronizowane
+  z wersjami 1.8.0 (przeglądarkowa) i 4.3.1 (kliencka).
+
 ## v1.6.0
 
 Data wydania: 2026-12-15.
