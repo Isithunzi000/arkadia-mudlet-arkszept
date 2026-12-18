@@ -808,16 +808,6 @@ registerControlEcho = function(c, frame, msgId, meta, forceBearer)
   return controlEcho.register(ctlKey(msgId), meta)
 end
 
--- Echo domyka wylacznie operacje nadal aktualne: ta sama generacja postaci,
--- kontakt nadal na liscie i ta sama epoka sesji co przy rejestracji
--- (rp guard w handleEcho, index.ts:2062).
-local function controlEchoCurrent(meta)
-  if characterGeneration ~= meta.characterGeneration then return false end
-  local host = meta.contactName and findContactByName(meta.contactName) or nil
-  if not host then return false end
-  return M.epochOf(host) == meta.epoch
-end
-
 -- echa fragmentow jednej wiadomosci: notka "Szepczesz do X..." tylko za
 -- pierwszym echem, pozostale echa tego msgId znikaja cicho (RAM-only, TTL).
 noticedEchoes = wire.newTtlSet{
@@ -845,16 +835,17 @@ function newSentRef(ref)
 end
 
 -- Calkowity restart runtime'u postaci (rp resetCharacterRuntime,
--- index.ts:9287): wszystkie rejestry korelacji i echa gasna bez strzal
--- timeoutow, a generacja postaci rosnie — echo zarejestrowane przed
--- restartem nigdy nie domyka operacji po restarcie.
+-- index.ts:9287): rejestry wysylki i echa fragmentow gasna bez strzal
+-- timeoutow, a generacja postaci rosnie. Rejestr echa kontrolnego celowo
+-- nietkniety: wpisy wygasaja wlasnym timeoutem, a relogin w oknie echa
+-- ma nadal gaggowac wlasna ramke kontrolna (norma www 1.7.9 / dg 4.3.1;
+-- owner 2026-12-15: po reloginie nie chce widziec szyfrogramow).
 function M.resetRuntime()
   for key, p in pairs(pendingSends) do
     sooner(p.timer)
     pendingSends[key] = nil
   end
   ambiguousPendingSends.clear()
-  controlEcho.clear()
   noticedEchoes.clear()
   sendErrors.clear()
   lastSentRef = nil
@@ -1082,24 +1073,28 @@ function M.handleEcho(echoTarget, payload, medium)
   if string.sub(tUpper, 1, 6) ~= wire.MARKER2 then return "keep" end
   if #tUpper >= 9 then
     local msgId = string.sub(tUpper, 7, 9)
-    -- Techniczne echo kontrolne: pelny payload, odbiorca, nosnik oraz
-    -- nadal aktualna epoka i generacja postaci. Niejednoznacznosc
+    -- Techniczne echo kontrolne: pelny payload, odbiorca i nosnik.
+    -- Gag NIE zalezy od epoki sesji, istnienia kontaktu ani generacji
+    -- postaci: unpair/reset/relogin w oknie echa nie wolno przepuszczac
+    -- wlasnego szyfrogramu (norma www 1.7.9 / dg 4.3.1, 2026-12-15;
+    -- matchEcho i tak wymaga dokladnie 1 trafienia i konsumuje wpis,
+    -- a wpisy wygasaja timeoutem SEND_ECHO_TIMEOUT_MS). Niejednoznacznosc
     -- (wiele zywych operacji pod tym samym identity) niczego nie konsumuje.
     if controlEcho.matchEcho(ctlKey(msgId), {
         payload = tUpper,
         recipient = echoTarget,
         bearer = medium or "szept",
-      }, controlEchoCurrent) then return "hide" end
+      }) then return "hide" end
     -- L2-8: echo linii gry niesie dopełniacz, rejestr celownik — druga
     -- proba wyłącznie przy jednoznacznym dopasowaniu formy (rp handleEcho,
-    -- patch 19b4a222). Nosnik i aktualnosc operacji nadal wymuszone.
+    -- patch 19b4a222). Nosnik nadal wymuszony.
     local dative = dativeByGenitive(echoTarget)
     if dative ~= "" then
       if controlEcho.matchEcho(ctlKey(msgId), {
           payload = tUpper,
           recipient = dative,
           bearer = medium or "szept",
-        }, controlEchoCurrent) then return "hide" end
+        }) then return "hide" end
     end
     -- A1: kontrolka PRZED pendingSends i klucz per kontakt — zderzenie
     -- dwoch rozmow na tym samym msgId obsluguje resolvePendingKey

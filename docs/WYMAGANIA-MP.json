@@ -2,11 +2,11 @@
  "schemaVersion": 1,
  "contractId": "arkszept-mudlet-parity-v1",
  "norm": {
-  "wwwCommit": "93b1fd0dea0267ce1e3d27dc547b88f308764d89",
-  "dargothCommit": "0deb174dc78e79ce6fc55443bfe8488e80aefef5",
+  "wwwCommit": "b1e6ba4944d146779304bfc84ec304141b338a8c",
+  "dargothCommit": "45ffb833042f2ebf03bb023afadbd80293f78ed6",
   "mudletBaseCommit": "e63059245658e7525c34d10c635a751b0a601873",
-  "paritySha256": "ca8918a735b9b2f0daf6cb6f76e980af34730596cbc088bb4ccb118fb0a75560",
-  "transportSha256": "8ff7ad1e555ecb3a0c382cb6d649512f5ce18bb2da72ffbcafa2023ae2893fb2",
+  "paritySha256": "3ac4fdd531280e644641ceb2c5b58c41610634bfebe1d9fff9959edabd27829d",
+  "transportSha256": "33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa",
   "wireSha256": "1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b"
  },
  "requirements": [
@@ -3067,6 +3067,177 @@
    "physical": false
   },
   {
+   "id": "MP-PARITY-149",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/13/dargoth",
+   "surface": "core",
+   "requirement": "vos_wasm.js",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-150",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/13/www",
+   "surface": "core",
+   "requirement": "src/arkadia_arkszept/vos_wasm.js",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-151",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/13/sha256",
+   "surface": "core",
+   "requirement": "51ccb6d197a39abced23533ab90a1630a9c5ae773252b38d24044fb6523c8bea",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-152",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/14/dargoth",
+   "surface": "core",
+   "requirement": "webm.js",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-153",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/14/www",
+   "surface": "core",
+   "requirement": "src/arkadia_arkszept/webm.js",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-154",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/14/sha256",
+   "surface": "core",
+   "requirement": "381e41f391b3026563e74d6d98239eed02618174c89733995e05d87f06ffd43c",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-155",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/15/dargoth",
+   "surface": "core",
+   "requirement": "wire.js",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-156",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/15/www",
+   "surface": "core",
+   "requirement": "src/arkadia_arkszept/wire.js",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
+   "id": "MP-PARITY-157",
+   "source": "docs/PARITY-v1.json#/byteIdenticalFiles/15/sha256",
+   "surface": "core",
+   "requirement": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/node/mp00_inventory.test.mjs",
+    "tests/node/sync_pin.test.mjs",
+    "wer §150",
+    "wer §151",
+    "wer §184"
+   ],
+   "physical": false
+  },
+  {
    "id": "MP-TRANSPORT-001",
    "source": "docs/ZASADY-TRANSPORTU.md#2.1",
    "surface": "transport",
@@ -4629,6 +4800,24 @@
    "status": "physical-open",
    "evidence": [],
    "physical": true
+  },
+  {
+   "id": "MP-ECHO-001",
+   "source": "docs/NORMA-MP.md#1 (www 1.8.0 / dg 4.3.1)",
+   "surface": "core",
+   "requirement": "Gag echa kontrolnego koreluje wyłącznie po payload+odbiorca+nosnik — bez predykatu epoki/kontaktu/generacji; reset/relogin nie czyści rejestru echa (wpisy wygasają własnym timeoutem).",
+   "testClasses": [
+    "positive",
+    "negative"
+   ],
+   "status": "verified",
+   "evidence": [
+    "tests/lua/test_ctrl_echo_gag.lua",
+    "tests/lua/test_operation_identity.lua",
+    "tests/lua/test_logic_zz_boundaries.lua",
+    "tests/node/diff_fuzz.test.mjs"
+   ],
+   "physical": false
   }
  ]
 }

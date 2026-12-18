@@ -1,5 +1,5 @@
 // MP-07/1 — harness różnicowy: fabryka instancji NORMY (www
-// @93b1fd0d przez vendor/www, piny sha256 w vendor/www/PIN i w
+// @b1e6ba49 (1.8.0) przez vendor/www, piny sha256 w vendor/www/PIN i w
 // mp00_inventory.test.mjs), deterministyczny RNG (mulberry32, seed per
 // strona) i sztywny zegar, nagrywanie znormalizowanego transkryptu
 // (komendy, printy, zdarzenia, storage, timery, konsumpcja RNG),

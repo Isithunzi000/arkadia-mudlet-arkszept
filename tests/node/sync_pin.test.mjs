@@ -23,7 +23,7 @@ test("sync_pin: vendor/www zgodny z zamrożonym silnikiem normy www", () => {
   const out = execFileSync("python3",
     [join(ROOT, "scripts", "sync_pin.py"), "www"],
     { cwd: ROOT, encoding: "utf-8" });
-  assert.match(out, /PIN OK: www 8 plików zgodnych/);
+  assert.match(out, /PIN OK: www 9 plików zgodnych/);
 });
 
 function withMutatedWwwCopy(mutate, fn) {

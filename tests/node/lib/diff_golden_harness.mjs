@@ -131,7 +131,7 @@ function lastToken(line) {
   return line.slice(i + 1);
 }
 
-// --- adapter normy (www @93b1fd0d, vendor/www) ---
+// --- adapter normy (www @b1e6ba49/1.8.0, vendor/www) ---
 // over: MP-07/5 — adaptery medialne (ios/audio); restart sesji przenosi
 // je dalej, zeby podglady przetrwaly revival (identycznie z persistem)
 // eksportowane dla fuzzera roznicowego MP-07/6 (tests/node/lib/diff_fuzz_harness.mjs)
@@ -660,8 +660,9 @@ export async function runGoldenMix(layout, opts = {}) {
 //     domkniety asercja licznika: port zapisuje CO NAJMNIEJ w momentach
 //     normy (runGoldenMix). Oba wyjatki odnotowane w docs/WERYFIKACJE.md.
 //   STORE *:arkszept.v2.entropy — pula entropii + stirring to uzbrojenie
-//     po stronie dg/port (w www @93b1fd0d EntropyPool2/stirEntropy nie
-//     sa instancjonowane wcale — zweryfikowane w plikach zrodlowych);
+//     po stronie dg/port (w www @b1e6ba49/1.8.0 EntropyPool2 istnieje
+//     w wire.js, ale logika go nie instancjonuje — zweryfikowane w
+//     plikach zrodlowych);
 //     klucze i tak dowodzi rownosc fp8/SAS + roundtrip tekstu.
 function normalizeSend(line) {
   const cmd = line.slice(5);

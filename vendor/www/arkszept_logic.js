@@ -971,7 +971,14 @@ export function createArkszeptLogic(deps) {
   // --- ramki kontrolne (PAIR_OFFER / PAIR_ACCEPT / RESET_NOTIFY) 1:1 ---
   async function handleControlFrame2(sender, frame, operation) {
     const c = sender !== "" ? findContactCi(sender) : null;
-    if (!c) return;
+    if (!c) {
+      // L1-3a: oferta od postaci spoza kontaktow — notka w konsoli gry
+      // (panel moze byc zamkniety); styl [nazwa] jak imperium_cal, ASCII
+      if (sender !== "" && frame.type === "offer" && frame.pub) {
+        printGame("[ArkSzept] " + sender + " zaprasza Cie do tajemniczej rozmowy - dodaj " + sender + " do kontaktow i sparujcie sie.");
+      }
+      return;
+    }
     if (frame.type === "offer" && frame.pub) {
       const r = c.machine.rxOffer(frame.pub, frame.caps);
       appendHistory(c, { ts: now(), dir: "info", kind: "info", text: "Oferta parowania od " + c.name });
@@ -1050,6 +1057,16 @@ export function createArkszeptLogic(deps) {
   }
 
   // --- kontekstowe bledy wysylki (okno po wlasnej wysylce) 1:1 ---
+  // L2-5: linia odmowy serwera nigdy nie wraca do gracza surowo. Echo
+  // konsumuje rejestrację wysyłki przed odmową serwera, więc werdykt mask
+  // jest bezwarunkowy; bez rejestracji zostaje status z rodzaju błędu.
+  function sendErrorVerdict(errKind, bearer) {
+    if (!handleSendError(errKind, bearer)) {
+      setStatus(SEND_ERROR_MSGS[errKind], "error");
+    }
+    return { action: "mask" };
+  }
+
   function handleSendError(errKind, bearer) {
     const sentRef = sendErrors.matchError(bearer);
     if (!sentRef) return false;
@@ -1202,14 +1219,22 @@ export function createArkszeptLogic(deps) {
     if (tUpper.length >= 9) {
       const msgId = tUpper.slice(6, 9);
       const echoTarget = echoTargetRaw || "";
+      // Gag echa kontrolnego NIE zależy od epoki sesji, istnienia kontaktu
+      // ani generacji postaci: unpair/reset/relogin w oknie echa nie wolno
+      // przepuszczać własnego szyfrogramu (echo własnej komendy poznaje się
+      // po msgId+payload+odbiorcy; matchEcho i tak wymaga dokładnie 1 trafienia
+      // i konsumuje wpis, a wpisy wygasają timeoutem SEND_ECHO_TIMEOUT_MS).
       const controlMatched = controlEcho.matchEcho(ctlKey(msgId), {
         payload: tUpper,
         recipient: trimEdges(echoTarget),
         bearer: bearer,
-      }, (meta) => {
-        const host = contacts.get(meta.contactName);
-        return !!host && host.characterGeneration === meta.characterGeneration &&
-          host.machine.session.epoch === meta.epoch;
+      }) || controlEcho.matchEcho(ctlKey(msgId), {
+        // L2-8: echo gry niesie dopełniacz celu; rejestracja ramki kontrolnej
+        // trzyma miejscownik dla szeptu — przy imionach o różnych formach
+        // druga próba z miejscownikiem kontaktu rozpoznanego po dopełniaczu
+        payload: tUpper,
+        recipient: dativeByGenitive(echoTarget),
+        bearer: bearer,
       });
       if (controlMatched) return { action: "mask" };
       const pKey = resolvePendingKey(msgId, echoTarget);
@@ -1231,6 +1256,15 @@ export function createArkszeptLogic(deps) {
     // W3: flaga foreign — kolorowanie robi shim (colorWhole z index.ts);
     // zmiana UI-kontraktu, drut nietkniety.
     return { action: "replace", text: originalLine ?? tRawT, foreign: true };
+  }
+
+  // L2-8: miejscownik kontaktu rozpoznanego jednoznacznie po dopełniaczu
+  // z linii echa; pusty wynik = brak jednoznacznego kontaktu (druga próba
+  // korelacji echa kontrolnego po prostu nie trafia)
+  function dativeByGenitive(genitiveRaw) {
+    const cands = findByGenitive(trimEdges(genitiveRaw).toLowerCase());
+    if (cands.length !== 1) return "";
+    return cands[0].dative || "";
   }
 
   // A1: klucz pending dla msgId z echa. Najpierw próba rozpoznania właściciela
@@ -1333,10 +1367,10 @@ export function createArkszeptLogic(deps) {
     m = line.match(TELEPATHY_LOCAL_RE);
     if (m) return ingestIncomingLine(trimEdges(m[1]), m[2], "telepatia", line);
 
-    if (ERR_WHISPER_RE.test(line)) return handleSendError("generic", "szept") ? { action: "mask" } : { action: "pass" };
-    if (ERR_TELEPATHY_RE.test(line)) return handleSendError("generic", "telepatia") ? { action: "mask" } : { action: "pass" };
-    if (ERR_TELEPATHY_OFFLINE_RE.test(line)) return handleSendError("offline", "telepatia") ? { action: "mask" } : { action: "pass" };
-    if (ERR_TELEPATHY_INACTIVE_RE.test(line)) return handleSendError("inactive", "telepatia") ? { action: "mask" } : { action: "pass" };
+    if (ERR_WHISPER_RE.test(line)) return sendErrorVerdict("generic", "szept");
+    if (ERR_TELEPATHY_RE.test(line)) return sendErrorVerdict("generic", "telepatia");
+    if (ERR_TELEPATHY_OFFLINE_RE.test(line)) return sendErrorVerdict("offline", "telepatia");
+    if (ERR_TELEPATHY_INACTIVE_RE.test(line)) return sendErrorVerdict("inactive", "telepatia");
 
     return { action: "pass" };
   }
@@ -1796,29 +1830,6 @@ export function createArkszeptLogic(deps) {
     return { ok: true };
   }
 
-  // Swiadome usuniecie wylacznie lokalnego parowania: bez bramki form,
-  // bez tworzenia ramki i bez jakiejkolwiek komendy do gry.
-  function unpairLocal(name) {
-    const c = typeof name === "string" ? contacts.get(name) : name;
-    if (!c) return { ok: false, reason: "Brak kontaktu" };
-    const removed = c.machine.removePairingLocally();
-    if (!removed.ok) {
-      setStatus("Nie usunięto parowania: " + humanizeSealReason(removed.reason), "error");
-      emitPair(c.name);
-      return { ok: false, reason: removed.reason };
-    }
-    appendHistory(c, {
-      ts: now(),
-      dir: "info",
-      kind: "info",
-      text: "Parowanie usunięte lokalnie — nie wysłano żadnej komendy",
-    });
-    setStatus("Parowanie usunięte lokalnie — nie wysłano żadnej komendy", "info");
-    c.desync = false;
-    emitPair(c.name);
-    return { ok: true };
-  }
-
   // B4/SAS (rp doVerifyClick L4570): uzytkownik potwierdzil zgodnosc
   // kodu bezpieczenstwa poza gra — flage trzyma maszyna (reset parowania
   // kasuje ja po obu stronach, wire.js 1:1)
@@ -2183,7 +2194,7 @@ export function createArkszeptLogic(deps) {
   let vosProcessingFile = false; // dekod/trim/enkod pliku audio w toku
   let vosSendPending = null; // jedna wysylka danego zrodlowego podgladu
 
-  let vosRecording = null; // { mode: "solo"|"multi", timer }
+  let vosRecording = null; // { mode: "solo"|"multi", timer, capMs, dietBps }
   let vosStarting = null; // { aborted, abortPromise } — gate przed await audio.start()
   let vosStopping = null; // { generation, promise } — wspólny finish-to-preview
   let vosGeneration = 0;
@@ -2478,7 +2489,7 @@ export function createArkszeptLogic(deps) {
   }
 
   // fala 1.5.9 (dg 4.0.19, pkt 16.5): drabinka jakosci diety per liczba
-  // odbiorcow — bitrate MediaRecorder/enkodera pliku + twardy cap nagrania
+  // odbiorcow — bitrate deterministycznego enkodera (mic/plik) + twardy cap nagrania
   // z budzetu linii. null = brak diety (N >= 4 albo budzet, w ktorym
   // dieta fizycznie nie wchodzi — np. solo-tele cap 2 linie: schody
   // Codec2 zostaja, cap 1.5.8). Cap liczony dla pustego captiona: caption
@@ -2527,8 +2538,9 @@ export function createArkszeptLogic(deps) {
     const generation = vosGeneration;
     const pending = { aborted: false, abortPromise: null };
     vosStarting = pending;
-    // plan diety PRZED startem adaptera: bitrate nagrywania i cap musza
-    // byc znane zanim MediaRecorder wystartuje (dg startVosRecording)
+    // plan diety PRZED startem adaptera: cap i bitrate musza byc znane
+    // przed startem (bitrate trafia do enkodera przy finishVoice —
+    // fala 3: dieta z deterministycznego encodeOpusWebm, nie MediaRecorder)
     const dietTargets = voiceTargets(targetNames).targets;
     const dietN = dietTargets.length;
     const diet = dietN > 0 ? vosDietPlan(dietN, voiceBudgetBytes(vosDietLines(dietN, dietTargets))) : null;
@@ -2541,9 +2553,7 @@ export function createArkszeptLogic(deps) {
       // renderer i test palil 45-min timeout.
       const startWatchdogMs = 10000;
       let startWatchdogId = null;
-      const startPromise = vosAudio().start({
-        bitrateBps: diet ? diet.bitrateBps : 6000,
-      }).finally(() => {
+      const startPromise = vosAudio().start().finally(() => {
         if (startWatchdogId !== null) D.clearTimeoutFn(startWatchdogId);
       });
       await Promise.race([
@@ -2573,7 +2583,9 @@ export function createArkszeptLogic(deps) {
           if (r && r.ok && D.onEvent) D.onEvent("history", { name: hostName });
         });
       }, capMs);
-      vosRecording = { mode: mode, timer: timer, capMs: capMs };
+      // fala 3: bitrate diety zapamiętany przy starcie — finishVoice
+      // enkoduje dietę deterministycznie z capped.pcm (bez MediaRecorder)
+      vosRecording = { mode: mode, timer: timer, capMs: capMs, dietBps: diet ? diet.bitrateBps : null };
       // Dopiero skuteczny start zastępuje stary obraz nową operacją VoS.
       imageAbort();
       const capSecTxt = capMs % 1000 === 0 ? String(capMs / 1000) : (capMs / 1000).toFixed(1).replace(".", ",");
@@ -2608,6 +2620,8 @@ export function createArkszeptLogic(deps) {
     const recMode = vosRecording.mode; // V5: cap per tryb (przed zerowaniem stanu)
     // fala 1.5.9 (dg 4.0.19): cap per tier diety zapisany przy starcie
     const recCapMs = vosRecording.capMs;
+    // fala 3: bitrate planu diety zapisany przy starcie (null = brak diety)
+    const recDietBps = vosRecording.dietBps;
     D.clearTimeoutFn(vosRecording.timer);
     vosRecording = null;
     const operation = (async () => {
@@ -2629,8 +2643,20 @@ export function createArkszeptLogic(deps) {
       // mono Int16; wspolny cap przycina go przed kazdym kodekiem.
       const capped = cutVoiceCap(trimmed.pcm, res.sampleRate, "solo", recCapMs);
       const cappedDurationMs = Math.floor(capped.pcm.length * 1000 / res.sampleRate);
-      const micDiet = dietFromWebm(res.webm);
-      if (capped.pcm.length < voiceMinimumSamples(res.sampleRate) || (res.webm !== null && !micDiet)) {
+      // fala 3: dieta z deterministycznego enkodera WASM z capped.pcm —
+      // nie z webm MediaRecorder (niedostępny w WebKit, nondeterministyczny).
+      // Awaria enkodera = diet null i drabinka spada na Codec2 (jak przy
+      // demux w dietFromWebm), nigdy błąd "niekompletne".
+      let micDiet = null;
+      if (recDietBps !== null) {
+        try {
+          const dietWebm = await vosAudio().encodeOpusWebm(capped.pcm, res.sampleRate, recDietBps);
+          micDiet = dietFromWebm(dietWebm);
+        } catch {
+          micDiet = null;
+        }
+      }
+      if (capped.pcm.length < voiceMinimumSamples(res.sampleRate)) {
         setStatus(VOICE_SHORT_OR_INCOMPLETE, "error");
         return { ok: false, reason: "za krótkie lub niekompletne" };
       }
@@ -3232,9 +3258,13 @@ export function createArkszeptLogic(deps) {
     }
     // 7K-B1: adaptacyjny start — wolny enkoder (avg > 1200 ms) pomija
     // rungi > 640 px; pierwszy pomiar zawsze od pełnej drabinki.
+    // Ucinanie tylko świeżego picku: re-enkod skali szarości (rescale)
+    // jedzie zawsze pełną drabinką (ustal. 7 z testów live 2026-12-13 —
+    // ucinanie psuło dobór: kolor 5 linii → gray 3 → powrót koloru
+    // 3 zamiast 5).
     let presets = allPresets;
     const speed = iosSpeed[format];
-    if (speed && speed.n > 0 && speed.avg > 1200) {
+    if (!rescale && speed && speed.n > 0 && speed.avg > 1200) {
       const idx = allPresets.findIndex(([md]) => md <= 640);
       if (idx > 0) presets = allPresets.slice(idx);
     }
@@ -3886,7 +3916,9 @@ export function createArkszeptLogic(deps) {
     for (const p of pendingSends.values()) D.clearTimeoutFn(p.timer);
     pendingSends.clear();
     ambiguousPendingSends.clear();
-    controlEcho.clear();
+    // controlEcho celowo nietknięte: wpisy wygasają własnym timeoutem, a
+    // relogin w oknie echa ma nadal gaggować własną ramkę kontrolną
+    // (owner 2026-12-15: po reloginie nie chce widzieć szyfrogramów).
     noticedEchoes.clear();
     voiceAbort();
     imageAbort();
@@ -3947,7 +3979,6 @@ export function createArkszeptLogic(deps) {
     accept: accept,
     reject: reject,
     unpair: unpair,
-    unpairLocal: unpairLocal,
     repair: repair,
     // B4/SAS (rp doVerifyClick): reczne potwierdzenie zgodnosci kodu
     // bezpieczenstwa — flage verified trzyma maszyna (snapshot 1:1)

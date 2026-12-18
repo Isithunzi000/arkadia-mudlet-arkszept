@@ -8,10 +8,10 @@ aby późniejsza zmiana źródła nie mogła pozostać niezauważona.
 
 | Znaczenie | Repozytorium i commit | Ścieżka | Git blob SHA-1 | SHA-256 |
 |---|---|---|---|---|
-| Kontrakt produktu | `Isithunzi000/www-arkadia_arkszept` `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `docs/PARITY-v1.json` | `1dec06958c794bc0ad1d0e3ec8750de6717ff523` | `ca8918a735b9b2f0daf6cb6f76e980af34730596cbc088bb4ccb118fb0a75560` |
-| Zasady transportu | `Isithunzi000/www-arkadia_arkszept` `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `docs/ZASADY-TRANSPORTU.md` | `3273d37ca8244b73dbd33e2240e339d228967ee8` | `8ff7ad1e555ecb3a0c382cb6d649512f5ce18bb2da72ffbcafa2023ae2893fb2` |
-| Protokół drutu | `Isithunzi000/www-arkadia_arkszept` `93b1fd0dea0267ce1e3d27dc547b88f308764d89` | `docs/WIRE-v2.md` | `39953e7d51225637979b045c8af9ee0af2dcbfc0` | `1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b` |
-| Implementacja Dargoth | `Isithunzi000/arkadia-dargoth-arkszept` `0deb174dc78e79ce6fc55443bfe8488e80aefef5` | `wire.js` | weryfikowana w drzewie normy | zachowanie objęte testami trzech produktów |
+| Kontrakt produktu | `Isithunzi000/www-arkadia_arkszept` `b1e6ba4944d146779304bfc84ec304141b338a8c` (1.8.0) | `docs/PARITY-v1.json` | `f01290eb45189387d89816085e8b6420ed4b8772` | `3ac4fdd531280e644641ceb2c5b58c41610634bfebe1d9fff9959edabd27829d` |
+| Zasady transportu | `Isithunzi000/www-arkadia_arkszept` `b1e6ba4944d146779304bfc84ec304141b338a8c` (1.8.0) | `docs/ZASADY-TRANSPORTU.md` | `e08bcc850a40d4b5bad2cd8fe1a40c88bfd40e66` | `33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa` |
+| Protokół drutu | `Isithunzi000/www-arkadia_arkszept` `b1e6ba4944d146779304bfc84ec304141b338a8c` (1.8.0) | `docs/WIRE-v2.md` | `39953e7d51225637979b045c8af9ee0af2dcbfc0` | `1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b` |
+| Implementacja Dargoth | `Isithunzi000/arkadia-dargoth-arkszept` `45ffb833042f2ebf03bb023afadbd80293f78ed6` (4.3.1) | `wire.js` | weryfikowana w drzewie normy | zachowanie objęte testami trzech produktów |
 
 Lokalne `docs/PARITY-v1.json` i `docs/ZASADY-TRANSPORTU.md` są bajtowymi kopiami
 źródeł z tabeli. Pełny `WIRE-v2.md` pozostaje w repo normy; poniżej zapisano jedynie

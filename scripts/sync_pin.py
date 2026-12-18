@@ -14,9 +14,10 @@ i każdej korekty: REST pod pełnym sha, z weryfikacją blobów i wpisem w
 WERYFIKACJE.md §153. PIN zamraża bajty faktycznie używanego snapshotu.
 
 vendor/www/ (MP-07/1) zawiera testowy snapshot silnika normy WWW
-(www-arkadia_arkszept @93b1fd0dea0267ce1e3d27dc547b88f308764d89, 8 plików:
-pełne domknięcie importów arkszept_logic.js — logic, wire, vos, webm, ios,
-storage, character_context, ios_state). To silnik referencyjny złotego testu
+(www-arkadia_arkszept @b1e6ba4944d146779304bfc84ec304141b338a8c, 1.8.0,
+9 plików: pełne domknięcie importów arkszept_logic.js — logic, wire,
+profile, vos, webm, ios, storage, character_context, ios_state; bump
+z 93b1fd0d / 1.7.2 w wydaniu 1.7.0, wpis WERYFIKACJE norma-1.8.0). To silnik referencyjny złotego testu
 różnicowego MP-07. UWAGA: wire/vos/ios NIE są wymienne z vendor/rp —
 lineacja dg 4.2.2 różni się bajtowo od www 1.7.2 (wodospad entropii w rp,
 brak diety Opus w vos, inne limity ios); porównanie wykonano bajtowo w

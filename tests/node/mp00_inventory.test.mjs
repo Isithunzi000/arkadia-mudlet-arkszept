@@ -33,23 +33,24 @@ function canonicalLeaves(value, path = "#") {
 
 test("MP00: lokalne kopie normy maja zamrozone sumy SHA-256", () => {
   assert.equal(sha256(readFileSync(DOC("PARITY-v1.json"))),
-    "ca8918a735b9b2f0daf6cb6f76e980af34730596cbc088bb4ccb118fb0a75560");
+    "3ac4fdd531280e644641ceb2c5b58c41610634bfebe1d9fff9959edabd27829d");
   assert.equal(sha256(readFileSync(DOC("ZASADY-TRANSPORTU.md"))),
-    "8ff7ad1e555ecb3a0c382cb6d649512f5ce18bb2da72ffbcafa2023ae2893fb2");
+    "33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa");
 });
 
 // MP-07/1: silnik referencyjny złotego testu — pełne domknięcie importów
-// arkszept_logic.js z www @93b1fd0d (8 plików; wire/vos/ios NIE są wymienne
-// z vendor/rp, bo lineacja dg 4.2.2 różni się bajtowo od www 1.7.2).
+// arkszept_logic.js z www @b1e6ba49/1.8.0 (9 plików; wire/vos/ios NIE są wymienne
+// z vendor/rp, bo lineacja dg 4.2.2 różni się bajtowo od www 1.8.0).
 const VENDOR_WWW_SHA256 = {
-  "arkszept_logic.js": "89c97b3058295fddd1e2a46602551a49eccd699e10a853dda69451101834a936",
-  "wire.js": "a1e621ec31c4ae01432e1edf104d77e56ea62e8467cdc687af71b57c431e8a2b",
-  "vos.js": "36b9784c1023bffa990aab402ae1da71a310fdd31d2b279a2f9a761d0fbacea5",
-  "webm.js": "d32c0ed346d62d8816bf7be7f49b8f4c65862987276b0d8a54bbb989b88436f4",
-  "ios.js": "0ddd69125d8b8facf78dcb010f82ee79ef6b13326a48be0fae674a402209ff05",
-  "storage.js": "181c5344c06cad16552887aba54a07b3342f4bf07cbc157a8afd08dd1c6bb09a",
-  "character_context.js": "d1167a53b07790f6e59ad36f6496860a163ebb8b11fbb17bf78176cf2343e4ab",
-  "ios_state.js": "26be88b71cac76baa398926ed8dd774f376c0fcb176346cb3945085d4feff099",
+  "arkszept_logic.js": "0e089d61fb0f236822b6819b3e694a5c6e9215bcc7608095ad68aebe2105bc8d",
+  "wire.js": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8",
+  "vos.js": "af5ef556f34cd076b3ee2139ff10f27a6c97eb8539773d764f2771f9be1325d7",
+  "webm.js": "381e41f391b3026563e74d6d98239eed02618174c89733995e05d87f06ffd43c",
+  "ios.js": "daa0d9712a503428d64be5f60d73545069b0233939a0e859ea6d3ece23320a6e",
+  "storage.js": "cb4ed3bb93ab6d8b48b1641b9f225aa394aed35aa6436cb6af6e7ef50921e2e7",
+  "character_context.js": "780197a2a4a3ae65ba630dabff4d0f07481c2eb8bacfd9f95ecc1bf38eb8695c",
+  "ios_state.js": "14844f62b6e634a90227094e648609b0a1b70e08d1dedf9d871703ae605dff37",
+  "profile.js": "7529dbec0304f550e96f197ef9304afda6eca9198666617b372b3d7217a3bf84",
 };
 
 test("MP00: vendor/www zawiera dokladnie silnik normy z zamrozonymi sumami", () => {
@@ -81,8 +82,8 @@ test("MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz",
 test("MP00: kazde wymaganie ma identyfikator, zrodlo, klase i status", () => {
   const matrix = readJson(DOC("WYMAGANIA-MP.json"));
   assert.equal(matrix.schemaVersion, 1);
-  assert.equal(matrix.norm.wwwCommit, "93b1fd0dea0267ce1e3d27dc547b88f308764d89");
-  assert.equal(matrix.norm.dargothCommit, "0deb174dc78e79ce6fc55443bfe8488e80aefef5");
+  assert.equal(matrix.norm.wwwCommit, "b1e6ba4944d146779304bfc84ec304141b338a8c");
+  assert.equal(matrix.norm.dargothCommit, "45ffb833042f2ebf03bb023afadbd80293f78ed6");
   const ids = new Set();
   const sourceFiles = new Set();
   const statuses = new Set(["open", "in-progress", "verified", "physical-open"]);

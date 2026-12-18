@@ -1518,7 +1518,7 @@
    "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
   },
   {
-   "bytes": 99096,
+   "bytes": 98997,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1530,7 +1530,7 @@
    "path": "src/arkszept/logic.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "6613d4b0810cc9ea3b00aa0714876e92766f9b9ef2e8f048bd0580b45a64cc21"
+   "sha256": "b8e825548083ff8a7e9ede19a1b765d7545af5569b4d6e0a16141a09c6399a01"
   },
   {
    "bytes": 9656,
@@ -2048,14 +2048,14 @@
    "sha256": "56bd6b21de92a0cfce6a828cf9989a032ecc5724b0ee8455102f06c083bed739"
   },
   {
-   "bytes": 5510,
+   "bytes": 5597,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/sync_pin.py",
    "platform": "build-host",
    "role": "quality-tool",
-   "sha256": "71421d6fe67ed36c725f02c4c72649f8c80db3a5e7bc823514185225f973b713"
+   "sha256": "d5d1ef7d6b864c7a9699bface714c5fb6a65e9b4b926fe49f2b0386c0bd9c6c9"
   },
   {
    "bytes": 1506,
