@@ -10621,7 +10621,7 @@ sync_pin.py: bajty + sha256).
 
 Fala zatwierdzona zielonym swiatlem 2026-12-18, dokończona 2026-12-19
 (po wstrzymaniu: utrata kopi roboczej /tmp miedzy przebiegami; wszystkie
-zmiany utrwalane w /mnt/agents/work/port/repo). Dwa cele: (1) re-aim
+zmiany utrwalane w zrodlowej kopii repo na trwalym dysku roboczym). Dwa cele: (1) re-aim
 normy na uklad trójwarstwowy — arkszept_logic.js z www-arkadia_arkszept
 @49ce096240af542e5fc7ca5aab127784a0d16620 (1.11.0) + 8 modulów rdzennych
 z biblioteki arkszept-js @2871037a5992a32fdac25ea891af3698ec972113
