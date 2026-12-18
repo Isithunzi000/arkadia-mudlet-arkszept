@@ -53,6 +53,17 @@ local function setUpvalue(fn, name, value)
   local _, i = upvalue(fn, name)
   debug.setupvalue(fn, i, value)
 end
+-- wariant nieasercyjny: zwraca nil gdy upvalue nie istnieje (negatywne
+-- asercje o usunietym upvalue, np. predykat aktualnosci echa kontrolnego)
+local function findUpvalue(fn, name)
+  local i = 1
+  while true do
+    local key, value = debug.getupvalue(fn, i)
+    if key == nil then return nil end
+    if key == name then return value end
+    i = i + 1
+  end
+end
 local function withUpvalue(fn, name, value, action)
   local old, i = upvalue(fn, name)
   debug.setupvalue(fn, i, value)
@@ -551,12 +562,13 @@ test("rejestracja echa kontrolnego odrzuca szerokie ramki a telepatia wybiera do
   eq(okCall, false, "szeroka ramka kontrolna odrzucana")
 end)
 
-test("aktualnosc echa kontrolnego odmawia bez nazwy i bez kontaktu", function()
+test("gag echa kontrolnego nie konsultuje predykatu aktualnosci", function()
+  -- Norma www 1.7.9 / dg 4.3.1 (2026-12-15): korelacja echa kontrolnego
+  -- po payload+odbiorca+nosnik; predykat epoki/kontaktu/generacji usuniety
+  -- (unpair/reset/relogin w oknie echa nie wolno przepuszczac szyfrogramu).
   local f = fixture()
-  local controlEchoCurrent = upvalue(f.logic.handleEcho, "controlEchoCurrent")
-  local generation = upvalue(controlEchoCurrent, "characterGeneration")
-  eq(controlEchoCurrent({ characterGeneration = generation }), false)
-  eq(controlEchoCurrent({ characterGeneration = generation, contactName = "Nieznany" }), false)
+  eq(findUpvalue(f.logic.handleEcho, "controlEchoCurrent"), nil,
+    "predykat aktualnosci nie istnieje w handleEcho")
 end)
 
 test("agregacja mcFailureStatus rozstrzyga czesciowe ciche i zwykle porazki", function()
