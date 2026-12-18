@@ -3,8 +3,7 @@
 -- globalna "ostatnia wysylka" w korelacji, niejednoznacznosc pendingSends
 -- uniewaznia obie korelacje zamiast nadpisywac, restart czysci wszystkie
 -- rejestry. Norma: dg 4.2.2 (EchoTracker generacyjny, ambiguousPendingSends,
--- resetCharacterRuntime); korelacja echa kontrolnego bez epoki/generacji od
--- www 1.7.9 / dg 4.3.1 (2026-12-15). Runner: tests/lua/run.lua.
+-- resetCharacterRuntime). Runner: tests/lua/run.lua.
 package.path = "./src/?.lua;./src/?/init.lua;" .. package.path
 
 -- --- instalacja modulow jak w wrap XML / test_wire.lua (M2a) ---
@@ -165,32 +164,27 @@ test("echo kontrolne odrzuca zly odbiorce i zly nosnik", function()
     "poprawny identity meczy wlasny wpis")
 end)
 
--- Norma www 1.7.9 / dg 4.3.1 (2026-12-15): korelacja echa kontrolnego
--- wylacznie po payload+odbiorca+nosnik; epoka sesji (re-pair) i generacja
--- postaci NIE biora udzialu — echo zawieszone nad konsola w chwili re-pair
--- lub reloginu zostaje zagluszone zamiast przecieknac jako obcy szyfrogram.
-test("stare echo po re-pairze meczy wpis niezaleznie od epoki", function()
+test("stare echo po re-pairze nie domyka operacji nowej epoki", function()
   local f = fixture()
   local c = contact(); f.logic.contacts = { c }
   resetClick(f, c)
   local line = armoredLine(W.buildResetNotifyFrame(), "AAA")
   c.machine.fp8 = { 9, 9, 9 } -- re-pair: inna epoka sesji
+  eq(f.logic.handleEcho("alfie", line, "szept"), "keep-foreign",
+    "echo zarejestrowane w poprzedniej epoce nie meczy")
+  c.machine.fp8 = { 0, 15, 255 } -- powrot do epoki rejestracji
   eq(f.logic.handleEcho("alfie", line, "szept"), "hide",
-    "zmiana epoki nie blokuje meczu wlasnego echa")
-  no(f.logic.controlEcho.has(f.logic.ctlKey("AAA")),
-    "wpis skonsumowany mimo zmiany epoki")
+    "ta sama epoka meczy wlasny wpis")
 end)
 
-test("stare echo po zmianie generacji postaci meczy wpis", function()
+test("stare echo po zmianie generacji postaci nie domyka operacji", function()
   local f = fixture()
   local c = contact(); f.logic.contacts = { c }
   resetClick(f, c)
   local line = armoredLine(W.buildResetNotifyFrame(), "AAA")
   f.logic.bumpCharacterGeneration()
-  eq(f.logic.handleEcho("alfie", line, "szept"), "hide",
-    "zmiana generacji nie blokuje meczu wlasnego echa")
-  no(f.logic.controlEcho.has(f.logic.ctlKey("AAA")),
-    "wpis skonsumowany mimo zmiany generacji")
+  eq(f.logic.handleEcho("alfie", line, "szept"), "keep-foreign",
+    "echo z poprzedniej generacji postaci nie meczy")
 end)
 
 test("selektywny discard po operationId przy bledzie gry", function()
@@ -284,18 +278,14 @@ test("resetRuntime czysci wszystkie rejestry i uniewaznia generacje", function()
   local genBefore = f.logic.characterGeneration()
   f.logic.resetRuntime()
   eq(next(pending), nil, "pendingSends puste po resecie")
-  -- Norma www 1.7.9 / dg 4.3.1: resetRuntime NIE czysci controlEcho
-  -- (wpisy dojrzewaja do wlasnego timeoutu; relogin nie wolno przepuszczac
-  -- szyfrogramu) — odwrotnie niz pozostale rejestry.
-  yes(f.logic.controlEcho.has(f.logic.ctlKey("AAA")),
-    "controlEcho nietkniety przez resetRuntime")
+  no(f.logic.controlEcho.has(f.logic.ctlKey("AAA")), "controlEcho puste")
   no(f.logic.noticedEchoes.has("Alfa:XYZ"), "noticedEchoes puste")
   no(f.logic.ambiguousPendingSends.has("Alfa:AMB"), "ambiguousPendingSends puste")
   eq(f.logic.sendErrors.matchError("szept"), nil, "sendErrors puste")
   eq(f.logic.characterGeneration(), genBefore + 1, "generacja rosnie")
   local line = armoredLine(W.buildResetNotifyFrame(), "AAA")
-  eq(f.logic.handleEcho("alfie", line, "szept"), "hide",
-    "echo po resecie meczy ocalały wpis, nie przecieka jako obce")
+  eq(f.logic.handleEcho("alfie", line, "szept"), "keep-foreign",
+    "stare echo z poprzedniej generacji nie meczy")
 end)
 
 test("wiring sprzata wszystkie rejestry przy wyjsciu i deinstalacji", function()
