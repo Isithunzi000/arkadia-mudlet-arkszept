@@ -2,10 +2,10 @@
  "schemaVersion": 1,
  "contractId": "arkszept-mudlet-parity-v1",
  "norm": {
-  "wwwCommit": "b1e6ba4944d146779304bfc84ec304141b338a8c",
-  "dargothCommit": "45ffb833042f2ebf03bb023afadbd80293f78ed6",
+  "wwwCommit": "49ce096240af542e5fc7ca5aab127784a0d16620",
+  "dargothCommit": "43875e80700b1ce3efd0c9a8c14b7f1435c2a749",
   "mudletBaseCommit": "e63059245658e7525c34d10c635a751b0a601873",
-  "paritySha256": "3ac4fdd531280e644641ceb2c5b58c41610634bfebe1d9fff9959edabd27829d",
+  "paritySha256": "29b20bfe41229bee5bc12e2d7af81a737d11f7570c6e44b8fecf401b3d076768",
   "transportSha256": "33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa",
   "wireSha256": "1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b"
  },
