@@ -10688,3 +10688,31 @@ Wersja w src 1.8.0; manifest produkcji przepiety (vos.lua,
 vos_controller.lua, ui.lua, version.lua: bajty + sha256). F9B
 (mikrofon/PTT/odsłuch na żywej Arkadii) pozostaje do wykonania
 przez uzytkownika po wydaniu — wpis w PLAN-FALE MP-09.
+
+### §209 — flat-row: wizualny standard historii w porcie (2026-12-19)
+
+Fala U1 (zielone swiatlo 2026-12-19): koniec pasiaka UI-D6 w historii
+panelu. Trzy zmiany w host.lua: (a) tlo minikonsoli historii ustawiane
+z tokena bg przez setBackgroundColor (do tej pory domyslne tlo profilu),
+(b) stala typografia historii: setFont DejaVu Sans Mono + setFontSize
+12 (brak kontroli czcionki profilu), (c) kazda linia wpisu dopelniana
+spacjami do pelnej szerokosci konsoli w znakach (padRow) — tlo wiersza
+(surface wlasne / surface2 obce w modelu odwrotnie: out=surface2)
+staje sie pelnoszerokosciowe. Szerokosc znaku kalibrowana celowo
+ZAWYZONO (~0.625em vs realny ~0.602em): zawyzanie zawsze skraca
+padding, wiec pusta doklejka nigdy nie zawija sie do drugiej linii;
+kosztem waski pasek tla konsoli po prawej. Wpisy szersze niz konsola
+zawijaja sie naturalnie — padding klamowany do zera. Licznik znakow
+UTF-8 zlicza znaki, nie bajty (bajty kontynuacji 0x80-0xBF pomijane).
+Rzedy pomocnicze (reakcje, status multicastu, picker) zostaja na tle
+bg — konsola ma tlo bg, wiec sa pelnoszerokosciowe bez dopelniania.
+Zero labeli per wpis: bilans widgetow nietkniety, limit Mudleta
+zabezpieczony (odmowa dymkow labelowych z UI-D6 bez zmian). Decyzja
+UI-D13 w docs/UI-MUDLET.md. RED lokalny: 5/5 nowych testow
+padalo na starym rendererze (test_ui_flat_row.lua). GREEN: higiena
+560, XML OK, lua 97/97, node 106/106, python 90/90 (1 skip),
+pokrycie 100% wszystkie osie (9487/9487 linii, 1124/1124 funkcji,
+9688/9688 galezi, 35/35 plikow; staticSha256 06fc758f…,
+measuredHitsSha256 06636a18…, rawReportSha256 f0314063…),
+PIN rp5+www9, build deterministyczny mpackage 13aef1a6… (identyczny
+x2), manifest produkcji przepiety (host.lua).

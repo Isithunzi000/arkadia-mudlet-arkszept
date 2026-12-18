@@ -558,26 +558,26 @@ end
         # hashem manifestu i instrumentacja na biezacym zrodle).
         expected = {
             (110, "for", None, 0): ["taken"],
-            (232, "condition", None, 0): ["true"],
-            (245, "condition", None, 0): ["true"],
-            (273, "condition", None, 0): ["true"],
-            (280, "logic", "or", 0): ["short-circuit"],
-            (285, "condition", None, 0): ["true"],
-            (767, "logic", "and", 3): ["evaluated"],
-            (1308, "condition", None, 0): ["false"],
-            (1367, "logic", "or", 0): ["evaluated"],
-            (1370, "logic", "and", 2): ["evaluated"],
-            (1372, "logic", "and", 2): ["evaluated"],
-            (1375, "logic", "and", 0): ["evaluated"],
-            (1484, "condition", None, 0): ["false"],
-            (1539, "logic", "or", 0): ["short-circuit"],
-            (1789, "condition", None, 0): ["false"],
-            (2067, "for", None, 0): ["taken"],
-            (2152, "for", None, 0): ["taken"],
-            (2566, "condition", None, 0): ["false"],
-            (2925, "for", None, 0): ["taken"],
-            (2912, "for", None, 0): ["taken"],
-            (2913, "for", None, 0): ["taken"],
+            (240, "condition", None, 0): ["true"],
+            (253, "condition", None, 0): ["true"],
+            (281, "condition", None, 0): ["true"],
+            (288, "logic", "or", 0): ["short-circuit"],
+            (293, "condition", None, 0): ["true"],
+            (784, "logic", "and", 3): ["evaluated"],
+            (1385, "condition", None, 0): ["false"],
+            (1444, "logic", "or", 0): ["evaluated"],
+            (1447, "logic", "and", 2): ["evaluated"],
+            (1449, "logic", "and", 2): ["evaluated"],
+            (1452, "logic", "and", 0): ["evaluated"],
+            (1561, "condition", None, 0): ["false"],
+            (1616, "logic", "or", 0): ["short-circuit"],
+            (1866, "condition", None, 0): ["false"],
+            (2144, "for", None, 0): ["taken"],
+            (2229, "for", None, 0): ["taken"],
+            (2643, "condition", None, 0): ["false"],
+            (3002, "for", None, 0): ["taken"],
+            (2989, "for", None, 0): ["taken"],
+            (2990, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -606,22 +606,22 @@ end
         unguarded = source.replace(
             "function M.repaint()", "paintComposer(0, 0, 0)\nfunction M.repaint()", 1)
         self.assertEqual([["true", "false"]], outcomes_at(
-            unguarded, 1308, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
+            unguarded, 1385, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
         optional_icon = source.replace(
             "-- =================== Layout ===================",
             'paintIcon("x", "x", "dim", nil, nil)\n'
             "-- =================== Layout ===================", 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            optional_icon, 280, "logic", "or"), "jawny nil rozmiaru zachowuje fallback")
+            optional_icon, 288, "logic", "or"), "jawny nil rozmiaru zachowuje fallback")
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2152, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2229, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2152, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2229, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -635,7 +635,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 2923, "for"), label)
+                    changed, 3000, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
@@ -643,7 +643,7 @@ end
             'if vs.vosRecording and not vosRecordingSince then\n'
             '    vosRecordingSince = nil', 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            broken_recording, 1539, "logic", "or"),
+            broken_recording, 1616, "logic", "or"),
             "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
             source, 126, "logic", "or"),
@@ -669,7 +669,7 @@ end
         for label, changed in registry_mutants:
             with self.subTest(label=label):
                 self.assertEqual([["true", "false"]], outcomes_at(
-                    changed, 232, "condition"), label)
+                    changed, 240, "condition"), label)
 
         self.assertEqual([["true", "false"]], outcomes_at(
             'local allGone = true\n'
@@ -761,7 +761,7 @@ os.exit(0)
         source = (ROOT / "src" / "arkszept" / "host.lua").read_text()
         _, record, _ = cov.instrument_source("src/arkszept/host.lua", source, 1)
         operator = next(site for site in record["sites"]
-                        if site["line"] == 2003 and site.get("logic") == "or")
+                        if site["line"] == 2080 and site.get("logic") == "or")
         self.assertEqual(["evaluated"], operator["outcomes"])
 
         executable = ("local function f(v) return v and false or 2 end\n"

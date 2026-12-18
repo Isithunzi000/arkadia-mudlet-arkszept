@@ -101,6 +101,24 @@ TLuaInterpreterMedia.cpp + code search repo Mudlet).
   panelu** (podmiana historii jak w UI-v3 §8); powrót strzałką wstecz.
   Dirty guard formularzy z UI-v3 §12 zachowany (confirm przy wyjściu
   z niezapisanego formularza).
+- **UI-D13 — Historia flat-row (U1, 2026-12-19):** standard rzędowy
+  zamiast pasiaka UI-D6: (a) tło minikonsoli ustawiane z tokenu bg
+  (`setBackgroundColor`), (b) stała czcionka i rozmiar historii
+  (`setFont` DejaVu Sans Mono + `setFontSize` 12 — brak kontroli
+  rodziny/czcionki profilu; brak DejaVu na systemie = fallback Qt,
+  metryka i tak bezpieczna), (c) każda linia wpisu dopelniana spacjami
+  do pelnej szerokosci konsoli w znakach (`padRow`) — tlo wiersza
+  (surface/surface2) staje sie pelnoszerokosciowe, dymek bez
+  border-radius (niedostepny w minikonsoli) zastapiony rzadem. Szerokosc
+  znaku kalibrowana celowo ZAWYZONO (~0.625em vs realny ~0.602em):
+  zawyzanie zawsze skraca padding (pusty wpis nigdy nie zawija sie do
+  drugiej linii), kosztem waskiego paska tla konsoli po prawej.
+  Wpisy szersze niz konsola zawijaja sie naturalnie — padding klamowany
+  do zera (`padRow`), licznik znakow UTF-8 zlicza znaki, nie bajty.
+  Rzedy pomocnicze (reakcje, status multicastu, picker) zostaja na tle
+  bg — konsola ma teraz tlo bg, wiec wizualnie sa pelnoszerokosciowe
+  bez dopelniania. Zero labeli per wpis — nie zmienia sie bilans
+  widgetow (limit Mudleta nietkniety).
 
 ## 3. Mapa komponent → API (ściąga wykonawcy)
 

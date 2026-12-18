@@ -32,6 +32,9 @@ local function freshState()
       clicks = {},      -- setLabelClickCallback: name -> {fn=, args=}
       wheels = {},      -- setLabelWheelCallback: name -> {fn=, args=} (MP-06/5)
       bg = {},          -- setBackgroundImage: name -> path
+      bgc = {},         -- setBackgroundColor: name -> {r,g,b}
+      fonts = {},       -- setFont: name -> family
+      fontsizes = {},   -- setFontSize: name -> px
       echoes = {},      -- name -> {line,...} (echo/cecho/decho/echoLink)
       links = {},       -- echoLink: name -> {{text=, fn=, hint=},...}
       cmdtext = {},     -- tekst linii komend (symulacja getCommandLine)
@@ -468,6 +471,22 @@ function M.install()
     W().bg[name] = path
     logCall("setBackgroundImage", name, { path = path })
     return state.config.bgResult
+  end
+  -- U1 flat-row: tlo i typografia minikonsoli historii
+  _G.setBackgroundColor = function(name, r, g, b)
+    W().bgc[name] = { r, g, b }
+    logCall("setBackgroundColor", name, { r = r, g = g, b = b })
+    return true
+  end
+  _G.setFont = function(name, family)
+    W().fonts[name] = family
+    logCall("setFont", name, { family = family })
+    return true
+  end
+  _G.setFontSize = function(name, size)
+    W().fontsizes[name] = size
+    logCall("setFontSize", name, { size = size })
+    return true
   end
   _G.getLabelSizeHint = function(name)
     if state.config.sizeHint then return state.config.sizeHint[1], state.config.sizeHint[2] end

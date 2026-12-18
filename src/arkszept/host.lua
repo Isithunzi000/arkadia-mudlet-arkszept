@@ -184,6 +184,14 @@ local function rgb(hex)
     tonumber(string.sub(hex, 6, 7), 16))
 end
 
+-- U1 flat-row: skladowe koloru 0-255 dla setBackgroundColor
+-- (rgb() daje string decha, nie liczby)
+local function rgbNums(hex)
+  return tonumber(string.sub(hex, 2, 3), 16),
+    tonumber(string.sub(hex, 4, 5), 16),
+    tonumber(string.sub(hex, 6, 7), 16)
+end
+
 -- =================== Stan hosta ===================
 
 local WIN = "arkszeptPanel"
@@ -296,6 +304,15 @@ local VOS_PREVIEW_H = 68
 local IOS_PREVIEW_H = 180
 local STATUS_H = 18
 local ROW_H = 34
+
+-- U1 flat-row (UI-D9): typografia historii i kalibracja paddingu.
+local HIST_FONT = "DejaVu Sans Mono"
+local HIST_FONT_SIZE = 12
+-- Szerokosc znaku celowo ZAWYZONA (~0.625em) wzgledem realnego
+-- advance DejaVu (~0.602em): zawyzanie zawsze skraca padding (bezpieczny
+-- brak zawijania pustej doklejki), kosztem waskiego paska tla konsoli
+-- po prawej. Wpisy dluzsze niz konsola zawijaja sie naturalnie.
+local HIST_CHAR_W = HIST_FONT_SIZE * 0.625
 
 -- MP-06/4 G-J: viewport okna glownego z jednym punktem odczytu
 -- (computeSize, ensureWindow i clamp biora ten sam rozmiar; degenerate
@@ -768,7 +785,32 @@ local function sessionActiveOf(c)
     and lg.sessionActive ~= nil and lg.sessionActive(c.machine.session)
 end
 
-local function paintHistoryEntry(c, i, h, cons)
+-- U1 flat-row: dlugosc w ZNAKACH (UTF-8) — bajty kontynuacji 0x80-0xBF
+-- nie licza sie jako znaki; padding liczony w znakach, bo konsola
+-- zawija i pozycjonuje po znakach, nie bajtach.
+local function charsLen(s)
+  local n = 0
+  for i = 1, string.len(s) do
+    local b = string.byte(s, i)
+    if b < 128 or b > 191 then n = n + 1 end
+  end
+  return n
+end
+
+-- U1 flat-row: dopelnienie wiersza spacjami do pelnej szerokosci
+-- konsoli; kolor dopelnienia = tlo wiersza (przez to niewidoczne).
+-- Klamp chroni przed ujemna dlugoscia dla wpisow szerszych niz
+-- konsola — takie zawijaja sie naturalnie (UI-D9).
+local function padRow(cons, lineLen, availChars, bg)
+  local pad = availChars - lineLen
+  if pad < 0 then pad = 0 end
+  if pad > 0 then
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(bg) .. ">"
+      .. string.rep(" ", pad))
+  end
+end
+
+local function paintHistoryEntry(c, i, h, cons, availChars)
   local lg = logicMod()
   local vs = ui.viewState()
   local nowMs = lg and lg.nowMs and lg.nowMs() or 0
@@ -778,17 +820,21 @@ local function paintHistoryEntry(c, i, h, cons)
 
   -- F10: inline potwierdzenie usuwania w miejscu tresci (1:1 z modelem)
   if vs.delConfirmEntry == h then
-    decho(cons, "<" .. rgb(TOK.text) .. ":" .. rgb(dirBg) .. ">" .. pad
-      .. "Usuń wiadomość? ")
+    local head = pad .. "Usuń wiadomość? "
+    decho(cons, "<" .. rgb(TOK.text) .. ":" .. rgb(dirBg) .. ">" .. head)
+    local lineLen = charsLen(head)
     echoLink(cons, "[Usuń u siebie]", function()
       ui.onHistoryEvent(c, "del-local", i)
     end, "Usuwa wiadomość tylko z Twojej historii")
+    lineLen = lineLen + charsLen("[Usuń u siebie]")
     if h.recipients then
       if sessionActiveOf(c) and c.encryptOut then
         echo(cons, " ")
+        lineLen = lineLen + 1
         echoLink(cons, "[Usuń u wszystkich odbiorców]", function()
           ui.onHistoryEvent(c, "del-all", i)
         end, "Usuwa wiadomość u Ciebie i u wszystkich odbiorców")
+        lineLen = lineLen + charsLen("[Usuń u wszystkich odbiorców]")
       end
     elseif lg and lg.canReact and true then
       -- canDeleteRemote nie jest eksportowane — replika bramki modelu
@@ -798,15 +844,20 @@ local function paintHistoryEntry(c, i, h, cons)
         and c.encryptOut ~= false
       if canRemote then
         echo(cons, " ")
+        lineLen = lineLen + 1
         echoLink(cons, "[Usuń u obu stron]", function()
           ui.onHistoryEvent(c, "del-remote", i)
         end, "Usuwa wiadomość u Ciebie i u rozmówcy")
+        lineLen = lineLen + charsLen("[Usuń u obu stron]")
       end
     end
     echo(cons, " ")
+    lineLen = lineLen + 1
     echoLink(cons, "[Anuluj]", function()
       ui.onHistoryEvent(c, "del-cancel", i)
     end, "Zostaw wiadomość")
+    lineLen = lineLen + charsLen("[Anuluj]")
+    padRow(cons, lineLen, availChars, dirBg)
     echo(cons, "\n")
     return
   end
@@ -815,9 +866,13 @@ local function paintHistoryEntry(c, i, h, cons)
   if timedHidden then
     -- F9: placeholder przed kliknieciem; sam nigdy nie wygasa (AFK-safe)
     decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad)
+    local lineLen = charsLen(pad)
     echoLink(cons, "⏱ Znikająca wiadomość — kliknij, aby odczytać", function()
       ui.onHistoryEvent(c, "msg-reveal", i)
     end, "Kliknij, aby odczytać")
+    lineLen = lineLen
+      + charsLen("⏱ Znikająca wiadomość — kliknij, aby odczytać")
+    padRow(cons, lineLen, availChars, dirBg)
     echo(cons, "\n")
     return
   end
@@ -832,15 +887,19 @@ local function paintHistoryEntry(c, i, h, cons)
   end
   if meta ~= "" then
     decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad
-      .. meta .. "\n")
+      .. meta)
+    padRow(cons, charsLen(pad) + charsLen(meta), availChars, dirBg)
+    echo(cons, "\n")
   end
 
-  decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad
-    .. "[" .. chan .. "] ")
+  local head = pad .. "[" .. chan .. "] "
+  decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. head)
+  local lineLen = charsLen(head)
   -- W25-F6b 1:1 (dg L3402-3408): znacznik (jawnie) przy wpisach
   -- jawnych — out i in; werbatim z rp, jak w ui.renderHistory.
   if h.plain then
     decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">(jawnie) ")
+    lineLen = lineLen + charsLen("(jawnie) ")
   end
   if h.image then
     -- IoS: podglad na zadanie (UI-D10; miniatura labela ponizej historii)
@@ -850,9 +909,11 @@ local function paintHistoryEntry(c, i, h, cons)
     echoLink(cons, "[🖼 " .. lbl .. "]", function()
       M.previewImage(h)
     end, "Pokaż podgląd obrazu")
+    lineLen = lineLen + charsLen("[🖼 ") + charsLen(lbl) + 1
   elseif h.kind == "system" then
     decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">"
       .. tostring(h.text or ""))
+    lineLen = lineLen + charsLen(tostring(h.text or ""))
   elseif h.dir == "info" then
     -- dg 3477-3485 + CSS 2816-2818: wpisy info kolorowane wg kind
     -- (c-info=accent, c-success=ok, c-error=danger)
@@ -860,30 +921,39 @@ local function paintHistoryEntry(c, i, h, cons)
       or h.kind == "error" and TOK.danger or TOK.accent
     decho(cons, "<" .. rgb(fg) .. ":" .. rgb(dirBg) .. ">"
       .. tostring(h.text or ""))
+    lineLen = lineLen + charsLen(tostring(h.text or ""))
   else
     decho(cons, "<" .. rgb(TOK.text) .. ":" .. rgb(dirBg) .. ">"
       .. tostring(h.text or ""))
+    lineLen = lineLen + charsLen(tostring(h.text or ""))
   end
   -- akcje wpisu: usun (wlasne szyfrowane z licznikiem) + reakcja
   if h.dir == "out" and not h.plain and h.counter then
     echo(cons, " ")
+    lineLen = lineLen + 1
     echoLink(cons, "×", function()
       ui.onHistoryEvent(c, "msg-del", i)
     end, "Usuń wiadomość")
+    lineLen = lineLen + charsLen("×")
   end
   if lg and lg.canReact and lg.canReact(c, h) then
     echo(cons, " ")
+    lineLen = lineLen + 1
     echoLink(cons, "☺", function()
       ui.onHistoryEvent(c, "react-toggle", i)
     end, "Dodaj reakcję")
+    lineLen = lineLen + charsLen("☺")
   end
   if h.voice and (h.dir == "in" or h.dir == "out") then
     echo(cons, " ")
+    lineLen = lineLen + 1
     echoLink(cons, "[Odtwórz ponownie]", function()
       local ok, err = ui.vosReplay(c, h)
       if not ok and err then ui.setStatus(err.message or tostring(err)) end
     end, "Odtwórz wiadomość głosową jeszcze raz")
+    lineLen = lineLen + charsLen("[Odtwórz ponownie]")
   end
+  padRow(cons, lineLen, availChars, dirBg)
   echo(cons, "\n")
 
   -- rzad reakcji (agregat z nog przy multicascie — C3)
@@ -1107,6 +1177,13 @@ local function paintHistory(c, x0, y0, w, h)
   local cons = ensureConsole(zone, HISTORY_CONSOLE, x0, y0, w, h)
   historyGeomH = h
   if type(enableScrollBar) == "function" then enableScrollBar(cons) end
+  -- U1 flat-row: tlo i typografia z tokenow — konsola do tej pory
+  -- jechala na domyslnym tle i czcionce profilu (pasiak UI-D6)
+  local br, bgg, bb = rgbNums(TOK.bg)
+  setBackgroundColor(cons, br, bgg, bb)
+  setFont(cons, HIST_FONT)
+  setFontSize(cons, HIST_FONT_SIZE)
+  local availChars = math.floor(w / HIST_CHAR_W)
   clearWindow(cons)
   local n = #c.history
   local from = 1
@@ -1131,7 +1208,7 @@ local function paintHistory(c, x0, y0, w, h)
     echo(cons, "\n")
   else
     for i = from, n do
-      paintHistoryEntry(c, i, c.history[i], cons)
+      paintHistoryEntry(c, i, c.history[i], cons, availChars)
     end
   end
   historyContact = c
