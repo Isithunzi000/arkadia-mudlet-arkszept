@@ -81,9 +81,10 @@ end
 
 -- pelny cykl nagrania: start potwierdzony, stop z materializacja
 -- record.wav; kandydat diety zostaje w toku (f.runs[#f.runs] to encode).
+local LADDER = { capMs = 30000, budgetBytes = 13980, opusEligible = true }
 local function recordPreview(f)
   f.files[DIR .. "/record.wav"] = wav.encode(speech(1000), 8000)
-  yes(f.controller:startRecording({ mode = "solo" }))
+  yes(f.controller:startRecording({ mode = "solo", ladderPlan = LADDER }))
   local startCall = f.runs[#f.runs]
   local startSession = argValue(startCall.args, "--session")
   startCall.callback({ data = { session = startSession } }, nil)
@@ -203,12 +204,13 @@ test("encodeVariants: pliki wariantow sprzatane po cyklu", function()
     bits, bitsErr = result, err
   end))
   -- enkoduj warianty po kolei (opus bierze gotowy diet); bity dojrzewaja
-  -- dopiero po domknieciu ostatniego wywolania helpera
+  -- dopiero po domknieciu ostatniego wywolania helpera. Lancuch rung
+  -- wymaga kompletnych ramek: C2 3200 = 8 B/ramke, wiec 32 B = 4 ramki.
   for _ = 1, #plan.variants do
     local call = f.runs[#f.runs]
     if call.args[2] == "encode" then
       local out = argValue(call.args, "--output")
-      f.files[out] = string.char(5, 5, 5)
+      f.files[out] = string.rep(string.char(5), 32)
       call.callback({ data = { output = out } }, nil)
     end
   end

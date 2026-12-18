@@ -1816,9 +1816,15 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
       .. mcReasonList(plan and plan.skipped or skipped))
   end
   local immediate = { ok = true, pending = true }
-  local started, startErr = controller:encodeVariants(plan.variants, function(bits, encodeErr)
+  local started, startErr = controller:encodeVariants(plan.variants, function(bits, encodeErr, variantCodecs)
     if encodeErr then
-      immediate = { ok = false, reason = "Błąd przetwarzania nagrania" }
+      -- drabinka 1.2.0: rozroznienie odmowy (za krotkie/niekompletne)
+      -- od awarii enkodera (blad przetwarzania) — 1:1 z norma.
+      if encodeErr.code == "SHORT_OR_INCOMPLETE" then
+        immediate = { ok = false, reason = encodeErr.message }
+      else
+        immediate = { ok = false, reason = "Błąd przetwarzania nagrania" }
+      end
       M.setStatus(immediate.reason, "error")
       if onDone then onDone(immediate) end
       return
@@ -1831,9 +1837,16 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
       if onDone then onDone(immediate) end
       return
     end
+    -- drabinka 1.2.0: rung faktycznie zakodowany decyduje o codecId nog
+    -- (grupa Opus mogla spasc na C2; variantCodecs z lancucha enkodera)
+    local actualCodec = function(i, variant)
+      local actual = variantCodecs and variantCodecs[i]
+      return actual or variant.codecId
+    end
     local bytesByCodec = {}
-    for _, variant in ipairs(plan.variants) do
-      local data = bits[variant.codecId]
+    for i, variant in ipairs(plan.variants) do
+      local codecId = actualCodec(i, variant)
+      local data = bits[codecId]
       local bytes = data and (data.bytes or (M.readFileBytes and M.readFileBytes(data.output)))
       if not bytes then
         immediate = { ok = false, reason = "Brak bitstreamu wariantu głosowego" }
@@ -1841,14 +1854,14 @@ function M.sendVosPreview(host, controller, targetNames, onDone)
         if onDone then onDone(immediate) end
         return
       end
-      bytesByCodec[variant.codecId] = bytes
+      bytesByCodec[codecId] = bytes
     end
     local legsAll = {}
-    for _, variant in ipairs(plan.variants) do
+    for i, variant in ipairs(plan.variants) do
       for _, name in ipairs(variant.names) do
         local rc = findContactByName(name)
         if rc then legsAll[#legsAll + 1] = {
-          rc = rc, codecId = variant.codecId,
+          rc = rc, codecId = actualCodec(i, variant),
           leg = { name = name, status = "pending" },
         } end
       end

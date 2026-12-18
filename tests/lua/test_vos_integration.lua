@@ -108,14 +108,16 @@ local function lastCall()
   return audioFake.calls[#audioFake.calls]
 end
 
--- fala 2: plan diety wymusza enkod kandydata Opus po zatrzymaniu nagrania
--- lub zdekodowaniu pliku; fixture musi domknac wywolanie helpera, inaczej
--- adapter zostaje w stanie processing i blokuje kolejne operacje.
+-- drabinka 1.1.0: uprawniony odbiorca (caps 0x20) wymusza enkod kandydata
+-- Opus po zatrzymaniu nagrania lub zdekodowaniu pliku; fixture musi
+-- domknac wywolanie helpera, inaczej adapter zostaje w stanie processing
+-- i blokuje kolejne operacje. Bajty to POPRAWNY kontener diet (1 pakiet
+-- 2 B) — reuse na wysylce wymaga kompletnego bitstreamu (1.2.0).
 local function settlePreviewEncode()
   local c = lastCall()
   if c and c.args and c.args[1] == "audio" and c.args[2] == "encode" then
     local diet = VOS_DIR .. "/candidate.diet"
-    local f = assert(io.open(diet, "wb")); f:write(string.char(1, 2, 3, 4, 5, 6)); f:close()
+    local f = assert(io.open(diet, "wb")); f:write(string.char(1, 0, 2, 0, 1, 2)); f:close()
     complete(c, { output = diet, outputSha256 = "test" })
   end
 end
@@ -155,6 +157,8 @@ end
 local function openConversation()
   host.open()
   local c = wiring.addContact("Kazik", "kazika", "kazikowi")
+  -- drabinka: bit5 uprawnia do kandydata Opus (i wariantu 6 w planie)
+  c.machine.peerCaps = 0x21
   ui.switchTo(c.name, true)
   host.repaint()
 end

@@ -24,8 +24,8 @@ local function fixture()
     self.preview = { durationMs = 1000, caption = "", pcmPath = "/x.wav" }
     done(self.preview, nil); return true
   end
-  function f.controller:processFile(path, mode, done, dietPlan)
-    f.files[#f.files + 1] = { path = path, mode = mode, dietPlan = dietPlan }
+  function f.controller:processFile(path, mode, done, ladderPlan)
+    f.files[#f.files + 1] = { path = path, mode = mode, ladderPlan = ladderPlan }
     self.preview = { durationMs = 1000, caption = "", sourceName = "z pliku: a.wav" }
     done(self.preview, nil); return true
   end
@@ -121,21 +121,25 @@ test("plik uzywa wspolnego pipeline i cooldown blokuje wejscie", function()
   eq(result, nil); assert(err); eq(#f.files, 1)
 end)
 
-test("fala 2: plan diety liczony z celow i przekazywany do kontrolera", function()
+test("drabinka: plan z celow liczony i przekazywany do kontrolera", function()
   local f = fixture()
   eq(ui.vosToggleRecording(), true)
-  eq(f.starts[1].dietPlan.bitrateBps, 12000)
-  eq(f.starts[1].dietPlan.capMs, 8720)
+  eq(f.starts[1].ladderPlan.capMs, 30000, "cap nagrania solo = twardy stop 30 s")
+  eq(f.starts[1].ladderPlan.budgetBytes, 13980)
+  eq(f.starts[1].ladderPlan.opusEligible, false, "caps=1: brak bit5")
   eq(ui.vosToggleRecording(), true)
   eq(ui.vosProcessFile("/wejscie/a.mp3"), true)
-  eq(f.files[1].dietPlan.capMs, 8720)
+  eq(f.files[1].ladderPlan.capMs, 8720, "cap pliku = podloga plikowa 12k")
+  eq(f.files[1].ladderPlan.budgetBytes, 13980)
+  eq(f.files[1].ladderPlan.opusEligible, false)
 end)
 
-test("fala 2: telepatia solo ma budzet 2 linie — dieta fizycznie nie wchodzi", function()
+test("drabinka: telepatia solo capowana do 2 linii (15 460 ms)", function()
   local f = fixture()
   ui.activeContact.bearer = "telepatia"
   eq(ui.vosToggleRecording(), true)
-  eq(f.starts[1].dietPlan, nil)
+  eq(f.starts[1].ladderPlan.capMs, 15460)
+  eq(f.starts[1].ladderPlan.budgetBytes, 4640)
   ui.activeContact.bearer = "szept"
 end)
 

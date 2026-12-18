@@ -1362,6 +1362,13 @@ local function t_wire_reassembly_and_trackers()
   assert(e.has("mid"), "nieudany probe zostawia wpis")
   assert(e.matchEcho("mid", { payload = "X", recipient = "y", bearer = "telepatia" }) == false,
     "niezgodny nosnik nie meczy")
+  e.register("iscur", { recipient = "Ktos", payload = "kod", bearer = "szept" })
+  assert(not e.matchEcho("iscur", { recipient = "Ktos", payload = "kod",
+    bearer = "szept" }, function() return false end),
+    "isCurrent=false odrzuca trafienie")
+  assert(e.matchEcho("iscur", { recipient = "Ktos", payload = "kod",
+    bearer = "szept" }, function() return true end),
+    "isCurrent=true przepuszcza trafienie")
   assert(e.discard("mid", op4) == true, "porzadek po probach")
   assert(e.discard("nieznane-id") == false, "discard nieznanego id odmawia")
   local clearedBefore = #cleared

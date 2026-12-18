@@ -758,10 +758,10 @@ os.exit(0)
         self.assertEqual([["short-circuit", "evaluated"]], or_outcomes(
             "local function f(v) return v and unknown() or 2 end\n"))
 
-        source = (ROOT / "src" / "arkszept" / "vos.lua").read_text()
-        _, record, _ = cov.instrument_source("src/arkszept/vos.lua", source, 1)
+        source = (ROOT / "src" / "arkszept" / "host.lua").read_text()
+        _, record, _ = cov.instrument_source("src/arkszept/host.lua", source, 1)
         operator = next(site for site in record["sites"]
-                        if site["line"] == 131 and site.get("logic") == "or")
+                        if site["line"] == 2003 and site.get("logic") == "or")
         self.assertEqual(["evaluated"], operator["outcomes"])
 
         executable = ("local function f(v) return v and false or 2 end\n"
@@ -839,7 +839,7 @@ end
         source = (ROOT / "src" / "arkszept" / "vos.lua").read_text()
         _, record, _ = cov.instrument_source("src/arkszept/vos.lua", source, 1)
         loop = next(site for site in record["sites"]
-                    if site["line"] == 52 and site.get("branchType") == "for")
+                    if site["line"] == 58 and site.get("branchType") == "for")
         self.assertEqual(["taken"], loop["outcomes"])
 
     def test_require_uses_instrumented_module_from_original_package_path(self):

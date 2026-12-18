@@ -69,7 +69,8 @@ end
 
 test("mikrofon konczy sie trimem zapisem PCM i obowiazkowym preview", function()
   local f = fixture(); f.files["/profil/vos/record.wav"] = wav.encode(speech(1000), 8000)
-  eq(f.controller:startRecording({ mode = "solo", ptt = true }), "rec-1")
+  eq(f.controller:startRecording({ mode = "solo", ptt = true,
+    ladderPlan = { capMs = 30000, budgetBytes = 13980, opusEligible = true } }), "rec-1")
   eq(f.controller.recording, true); eq(f.controller.preview, nil)
   local got = {}
   eq(f.controller:finishRecording("blur", function(preview, err)
@@ -81,6 +82,8 @@ test("mikrofon konczy sie trimem zapisem PCM i obowiazkowym preview", function()
   eq(got.preview.pcmPath, "/profil/vos/processed-1.wav")
   eq(got.preview.dietPath, "/profil/vos/candidate.diet")
   eq(got.preview.caption, "")
+  eq(#f.calls, 1); eq(f.calls[1].codecId, 6)
+  eq(f.calls[1].bitrateBps, 24000, "best-fit rung dla ~1 s w budzecie solo: 24k")
   local saved = wav.decode(f.files[got.preview.pcmPath])
   eq(#saved.pcm, #got.preview.pcm)
 end)
@@ -107,15 +110,15 @@ test("plik multi jest twardo cietym do 10 s i ma nazwe zrodla", function()
   eq(#f.calls, 0, "Opus tylko dla krotkiego kandydata")
 end)
 
-test("awaria Opus zostawia poprawny preview Codec2 bez auto-retry", function()
+test("awaria wszystkich rungow Opus zostawia poprawny preview bez diety", function()
   local f = fixture(); f.opusFails = true
   f.files["/profil/vos/decoded.wav"] = wav.encode(speech(1000), 8000)
   local got = {}
   f.controller:processFile("/wejscie/krotkie.wav", "solo", function(preview, err)
     got.preview, got.err = preview, err
-  end)
+  end, { capMs = 30000, budgetBytes = 13980, opusEligible = true })
   eq(got.err, nil); assert(got.preview); eq(got.preview.dietPath, nil)
-  eq(#f.calls, 1)
+  eq(#f.calls, 2, "drabinka plikowa [24k, 12k]: dwie proby, potem brak diety")
 end)
 
 test("caption ma limit 100 bajtow UTF-8 i wchodzi do planu na zywo", function()
@@ -138,14 +141,21 @@ end)
 
 test("wysylka koduje najwyzej dwa warianty szeregowo i uzywa gotowego diet", function()
   local f = fixture()
-  f.controller.preview = { dietPath = "/profil/vos/juz.diet", caption = "" }
+  f.controller.preview = { dietPath = "/profil/vos/juz.diet", caption = "",
+    durationMs = 3000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  local webm = require "arkszept.webm"
+  local dt = webm.packOpusDiet({ { 1, 2, 3 } })
+  f.files["/profil/vos/juz.diet"] = string.char(unpack(dt))
+  f.files["/profil/vos/codec-0.bit"] = string.rep("\9", 32)
   local got = {}
   eq(f.controller:encodeVariants({
     { codecId = 6, names = { "A" } }, { codecId = 0, names = { "B" } },
-  }, function(bits, err) got.bits, got.err = bits, err end), true)
+  }, function(bits, err, vc) got.bits, got.err, got.vc = bits, err, vc end), true)
   eq(got.err, nil); eq(got.bits[6].output, "/profil/vos/juz.diet")
   eq(got.bits[0].output, "/profil/vos/codec-0.bit")
   eq(#f.calls, 1); eq(f.calls[1].codecId, 0)
+  eq(got.vc[1], 6); eq(got.vc[2], 0)
   local ok, err = f.controller:encodeVariants({ { codecId = 1 }, { codecId = 2 }, { codecId = 0 } },
     function(bits, encodeErr) got.bits, got.err = bits, encodeErr end)
   eq(ok, nil); eq(err.code, "TOO_MANY_VARIANTS")
@@ -163,20 +173,24 @@ test("finishRecording i processFile zniesie wynik bez danych", function()
   eq(got.e2 and got.e2.code, "PCM_FAILED", "pusty wynik dekodu = czysty blad PCM")
 end)
 
-test("encodeVariants znie puste i nietypowe wyniki helpera", function()
+test("encodeVariants znie nietypowe wyniki helpera bez wywalanie modelu", function()
   local f = fixture()
-  f.controller.preview = { pcmPath = "/profil/vos/p.wav", caption = "" }
+  f.controller.preview = { pcmPath = "/profil/vos/p.wav", caption = "",
+    durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  f.files["/profil/vos/ok.bit"] = string.rep("\3", 24) -- 24 % 6 (ramka id 1) = 0
   local got = {}; local cb
   f.io.encode = function(_, options, callback) cb = callback; return true end
   eq(f.controller:encodeVariants({ { codecId = 0 } }, function(bits, err)
     got.bits, got.err = bits, err
   end), true)
-  cb(nil, nil)                -- pusty wynik: bity bez outputu
-  eq(got.err, nil); assert(got.bits); eq(got.bits[0], nil)
-  cb({ output = 42 }, nil)    -- nietypowy output trafia do bajtow, nie rejestru
-  eq(got.bits[0].output, 42)
-  cb({}, nil)                 -- wynik bez outputu
-  eq(next(got.bits[0]) ~= nil, false)
+  cb(nil, { code = "X" })     -- awaria enkodera rungu = zejscie o schodek
+  eq(got.err, nil); eq(got.bits, nil)
+  cb({ output = "/profil/vos/ok.bit" }, nil) -- sukces rungu 2400 = koniec
+  eq(got.err, nil); assert(got.bits)
+  eq(got.bits[1].output, "/profil/vos/ok.bit", "bity pod rungiem, ktory wygral")
+  cb({}, nil)                 -- spozniony wynik po zakonczeniu: ignorowany
+  eq(got.bits[1].output, "/profil/vos/ok.bit")
 end)
 
 test("anulowanie uniewaznia pozny decode i pozne kodowanie wysylki", function()
@@ -196,7 +210,9 @@ test("anulowanie uniewaznia pozny decode i pozne kodowanie wysylki", function()
   end)
   eq(doneCalls, 0); eq(lateReads, 0); eq(f.controller.preview, nil); eq(#f.writes, 0)
 
-  f.controller.preview = { pcmPath = "/profil/vos/pcm.wav", caption = "" }
+  f.controller.preview = { pcmPath = "/profil/vos/pcm.wav", caption = "",
+    durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
   local lateEncode; local variantReads = 0
   local variant = setmetatable({ names = { "A" } }, { __index = function(_, key)
     if key == "codecId" then variantReads = variantReads + 1 end
@@ -208,7 +224,8 @@ test("anulowanie uniewaznia pozny decode i pozne kodowanie wysylki", function()
   assert(f.controller:cancel())
   variantReads = 0
   lateEncode({ output = "/profil/vos/late.bit" }, nil)
-  eq(doneCalls, 0); eq(variantReads, 0); eq(f.controller.preview, nil)
+  eq(doneCalls, 0); eq(variantReads, 0, "spozniony wynik nie dotyka wariantow")
+  eq(f.controller.preview, nil)
 end)
 
 test("odsluch preview przekazuje dokladny wariant i PCM do adaptera", function()
@@ -290,17 +307,18 @@ test("budowa preview opakowuje wyjatki i odrzuca operacje uniewazniona w trakcie
   assert(tostring(got.err.message):find("zapis przerwany", 1, true))
 end)
 
-test("plan diety wymusza kandydata Opus i przekazuje bitrate oraz cap", function()
+test("ladderPlan wymusza kandydata Opus z best-fit rungiem i cap", function()
   local f = fixture()
   f.files["/profil/vos/decoded.wav"] = wav.encode(speech(9000), 8000)
   local got = {}
   eq(f.controller:processFile("a.wav", "multi", function(preview, err)
     got.preview, got.err = preview, err
-  end, { capMs = 4000, bitrateBps = 3200 }), true)
+  end, { capMs = 4000, budgetBytes = 13980, opusEligible = true }), true)
   eq(got.err, nil); eq(got.preview.durationMs, 4000)
   eq(#got.preview.pcm, 32000); eq(got.preview.cut, true)
   eq(got.preview.cutToMs, 4000); eq(got.preview.dietPath, "/profil/vos/candidate.diet")
-  eq(#f.calls, 1); eq(f.calls[1].codecId, 6); eq(f.calls[1].bitrateBps, 3200)
+  eq(#f.calls, 1); eq(f.calls[1].codecId, 6)
+  eq(f.calls[1].bitrateBps, 24000, "plik: rung plikowy 24k miesci 4 s w 13 980 B")
 
   f = fixture(); got = {}
   withPatched(vos, "cutVoiceCap", function()
@@ -308,31 +326,34 @@ test("plan diety wymusza kandydata Opus i przekazuje bitrate oraz cap", function
   end, function()
     f.controller:processFile("a.wav", "multi", function(preview, err)
       got.preview, got.err = preview, err
-    end, { capMs = 4000, bitrateBps = 3200 })
+    end, { capMs = 4000, budgetBytes = 13980, opusEligible = true })
   end)
   eq(got.err, nil); eq(got.preview.durationMs, 4000)
 end)
 
 test("kandydat Opus obsluguje odmowe startu pusty wynik i pozny callback", function()
-  local f = fixture(); local got = { calls = 0 }
-  f.io.encode = function() return nil, { code = "NO_ENCODER" } end
+  local PLAN = { capMs = 30000, budgetBytes = 13980, opusEligible = true }
+  local f = fixture(); local got = { calls = 0 }; local encodes = 0
+  f.io.encode = function() encodes = encodes + 1; return nil, { code = "NO_ENCODER" } end
   f.controller:processFile("a.wav", "solo", function(preview, err)
     got.calls = got.calls + 1; got.preview, got.err = preview, err
-  end)
+  end, PLAN)
   eq(got.calls, 1); eq(got.err, nil); assert(got.preview); eq(got.preview.dietPath, nil)
+  eq(encodes, 2, "odmowa startu obu rungow plikowych = brak diety")
 
-  f = fixture(); got = { calls = 0 }
-  f.io.encode = function(_, options, callback) callback({}, nil); return true end
+  f = fixture(); got = { calls = 0 }; encodes = 0
+  f.io.encode = function(_, options, callback) encodes = encodes + 1; callback({}, nil); return true end
   f.controller:processFile("a.wav", "solo", function(preview, err)
     got.calls = got.calls + 1; got.preview, got.err = preview, err
-  end)
+  end, PLAN)
   eq(got.calls, 1); eq(got.err, nil); eq(got.preview.dietPath, nil)
+  eq(encodes, 2, "pusty wynik kazdego rungu = zejscie o schodek, bez diety")
 
   f = fixture(); got = { calls = 0 }
   f.io.encode = function()
     f.controller:cancel(); return nil, { code = "NO_ENCODER" }
   end
-  f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end)
+  f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end, PLAN)
   eq(got.calls, 0); eq(f.controller.preview, nil)
 
   f = fixture(); got = { calls = 0 }; local late
@@ -349,7 +370,7 @@ test("kandydat Opus obsluguje odmowe startu pusty wynik i pozny callback", funct
       writeFile = function(path, data) f.files[path] = data end,
     },
   })
-  f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end)
+  f.controller:processFile("a.wav", "solo", function() got.calls = got.calls + 1 end, PLAN)
   assert(f.controller:cancel())
   local outputReads = 0
   local lateData = setmetatable({}, { __index = function(_, key)
@@ -373,13 +394,13 @@ test("startRecording odrzuca kazdy stan zajety i stosuje domyslne opcje", functi
   end
   local f = fixture()
   eq(f.controller:startRecording(nil), "rec-1")
-  eq(f.controller.recordingMode, "solo"); eq(f.controller.dietPlan, nil)
+  eq(f.controller.recordingMode, "solo"); eq(f.controller.ladderPlan, nil)
   eq(f.io.recordingOptions.maxMs, nil)
 
   f = fixture()
   eq(f.controller:startRecording({ mode = "multi", ptt = true,
-    dietPlan = { capMs = 4321, bitrateBps = 2400 } }), "rec-1")
-  eq(f.controller.recordingMode, "multi"); eq(f.io.recordingOptions.maxMs, 4321)
+    ladderPlan = { capMs = 15460, budgetBytes = 4640, opusEligible = true } }), "rec-1")
+  eq(f.controller.recordingMode, "multi"); eq(f.io.recordingOptions.maxMs, 15460)
   eq(f.io.recordingOptions.ptt, true)
 end)
 
@@ -483,7 +504,9 @@ test("finishRecording odrzuca powtorne i pozne zakonczenie oraz dziala bez done"
   late({ output = "/profil/vos/record.wav" }, nil)
   eq(calls, 1); eq(f.controller.preparing, false)
 
-  f = fixture(); assert(f.controller:startRecording({})); calls = 0
+  f = fixture(); assert(f.controller:startRecording({
+    ladderPlan = { capMs = 30000, budgetBytes = 13980, opusEligible = true } }))
+  calls = 0
   f.io.encode = function(_, options, callback)
     local data = setmetatable({}, { __index = function()
       f.controller:cancel(); return "/profil/vos/uniewaznione.diet"
@@ -561,7 +584,8 @@ test("processFile zachowuje nazwe zrodla tryb i pojedyncze zakonczenie", functio
     end })
     callback(data, nil); return true
   end
-  f.controller:processFile("a.wav", "solo", function() calls = calls + 1 end)
+  f.controller:processFile("a.wav", "solo", function() calls = calls + 1 end,
+    { capMs = 30000, budgetBytes = 13980, opusEligible = true })
   eq(calls, 0); eq(f.controller.preview, nil)
 
   f = fixture()
@@ -612,7 +636,7 @@ test("plan obsluguje pustych odbiorcow fallback UTF-8 i pojedyncza telepatie", f
   end)
 end)
 
-test("plan odczytuje dietBytes z obu zaleznosci i odrzuca bledne wyniki", function()
+test("plan nie odczytuje dietBytes — dobor analityczny z dlugosci", function()
   local captured = {}
   withPatched(vos, "planMulticastVariants", function(options)
     captured[#captured + 1] = options; return { skipped = {} }
@@ -621,23 +645,13 @@ test("plan odczytuje dietBytes z obu zaleznosci i odrzuca bledne wyniki", functi
       caption = "", durationMs = 1000, dietPath = "/profil/vos/x.diet",
     }
     f.files["/profil/vos/x.diet"] = "12345"
-    assert(f.controller:plan({})); eq(captured[#captured].dietBytes, 5)
+    assert(f.controller:plan({})); eq(captured[#captured].dietBytes, nil)
+    eq(captured[#captured].durationMs, 1000)
+    eq(captured[#captured].budgetBytes, 2305, "0 odbiorcow = budzet 1 linii")
 
     local controller = controllerModule.new({ io = {}, readFile = function(path)
-      eq(path, "/x.diet"); return "1234567"
+      error("dietBytes nie jest czytane przy planowaniu")
     end })
-    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
-    assert(controller:plan({})); eq(captured[#captured].dietBytes, 7)
-
-    controller = controllerModule.new({ io = {} })
-    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
-    assert(controller:plan({})); eq(captured[#captured].dietBytes, nil)
-
-    controller = controllerModule.new({ io = {}, readFile = function() error("brak pliku") end })
-    controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
-    assert(controller:plan({})); eq(captured[#captured].dietBytes, nil)
-
-    controller = controllerModule.new({ io = {}, readFile = function() return { 1, 2 } end })
     controller.preview = { caption = "", durationMs = 1000, dietPath = "/x.diet" }
     assert(controller:plan({})); eq(captured[#captured].dietBytes, nil)
   end)
@@ -653,20 +667,31 @@ test("encodeVariants obsluguje brak preview pusta liste i blad kodowania", funct
   eq(ok, nil); eq(err.code, "TOO_MANY_VARIANTS")
 
   local denied = { code = "ENCODE_ERROR" }; local got = {}
+  f.controller.preview = { pcmPath = "/profil/vos/pcm.wav", caption = "",
+    durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
   f.io.encode = function(_, options, callback) callback(nil, denied); return true end
   eq(f.controller:encodeVariants({ { codecId = 0 } }, function(bits, encodeErr)
     got.bits, got.err = bits, encodeErr
   end), true)
-  eq(got.bits, nil); eq(got.err, denied)
+  eq(got.bits, nil); eq(got.err.code, "ENCODE_FAILED",
+    "wyczerpany lancuch po awariach = blad przetwarzania (1:1 z norma)")
 
-  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }; got = {}
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav",
+    caption = "", durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  got = {}
   f.io.encode = function() return nil, denied end
   f.controller:encodeVariants({ { codecId = 0 } }, function(bits, encodeErr)
     got.bits, got.err = bits, encodeErr
   end)
-  eq(got.bits, nil); eq(got.err, denied)
+  eq(got.bits, nil); eq(got.err.code, "ENCODE_FAILED")
 
-  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }; got = {}
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav",
+    caption = "", durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  f.files["/profil/vos/sync.bit"] = string.rep("\2", 32)
+  got = {}
   f.io.encode = function(_, options, callback)
     callback({ output = "/profil/vos/sync.bit" }, nil); return nil, denied
   end
@@ -677,7 +702,10 @@ test("encodeVariants obsluguje brak preview pusta liste i blad kodowania", funct
 end)
 
 test("encodeVariants odrzuca powtorne zakonczenie i uniewaznienie wewnatrz callbacku", function()
-  local f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }
+  local f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav",
+    caption = "", durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  f.files["/profil/vos/first.bit"] = string.rep("\1", 32)
   local calls = 0; local encodeCalls = 0
   f.io.encode = function(_, options, callback)
     encodeCalls = encodeCalls + 1
@@ -700,23 +728,33 @@ test("encodeVariants odrzuca powtorne zakonczenie i uniewaznienie wewnatrz callb
   end)
   eq(calls, 1); eq(encodeCalls, 1)
 
-  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav" }; calls = 0; encodeCalls = 0
-  local accesses = 0
+  f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav",
+    caption = "", durationMs = 1000, sampleRate = 8000 }
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  calls = 0; encodeCalls = 0
   local variant = setmetatable({}, { __index = function(_, key)
     if key ~= "codecId" then return nil end
-    accesses = accesses + 1
-    if accesses == 3 then f.controller:cancel() end
     return 0
   end })
   f.io.encode = function(_, options, callback)
     encodeCalls = encodeCalls + 1
+    if encodeCalls == 1 then
+      -- uniewaznienie wewnatrz pierwszego callbacku: cancel przed advance
+      f.controller:cancel()
+    end
     callback({ output = "/profil/vos/cancelled.bit" }, nil); return true
   end
   f.controller:encodeVariants({ variant, { codecId = 1 } }, function() calls = calls + 1 end)
-  eq(calls, 0); eq(accesses, 3); eq(encodeCalls, 1)
+  eq(calls, 0); eq(encodeCalls, 1, "po cancelu lancuch stoi: drugi wariant nie rusza")
 
   f = fixture(); f.controller.preview = { pcmPath = "/profil/vos/pcm.wav",
+    caption = "", durationMs = 1000, sampleRate = 8000,
     dietPath = "/profil/vos/x.diet" }; calls = 0
+  f.controller._planLines = 6; f.controller._planCaptionLen = 0
+  do
+    local webm = require "arkszept.webm"
+    f.files["/profil/vos/x.diet"] = string.char(unpack(webm.packOpusDiet({ { 1, 2, 3 } })))
+  end
   local variants = { { codecId = 6 } }
   setmetatable(variants, { __index = function(_, index)
     if index == 2 then f.controller:cancel() end

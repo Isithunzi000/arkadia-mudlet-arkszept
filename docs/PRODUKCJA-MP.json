@@ -1518,7 +1518,7 @@
    "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
   },
   {
-   "bytes": 98997,
+   "bytes": 99621,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1530,7 +1530,7 @@
    "path": "src/arkszept/logic.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "b8e825548083ff8a7e9ede19a1b765d7545af5569b4d6e0a16141a09c6399a01"
+   "sha256": "bbb3aa68f99e511b6c05f62d549d7b23a54f84807be182ef69551f270579e667"
   },
   {
    "bytes": 9656,
@@ -1578,7 +1578,7 @@
    "sha256": "0817b3a5d4f9acf839eb3d7faa27687f74a2b528a1da920800bb1e3b392f1f2f"
   },
   {
-   "bytes": 133136,
+   "bytes": 134098,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1590,7 +1590,7 @@
    "path": "src/arkszept/ui.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "8072f90e78ffd00e0d8bf2debbfbb3e75ce03d3cafdf097d8a101e5f3cbf2290"
+   "sha256": "f8039afa61c525818396507d982fe23f11b511f34178bfec6f2fec01105e6fe0"
   },
   {
    "bytes": 8656,
@@ -1638,7 +1638,7 @@
    "sha256": "ba5f954cdb6e9ded31c7f707840f00260be72ecfde080737f76119e9f171438b"
   },
   {
-   "bytes": 6586,
+   "bytes": 12599,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1650,10 +1650,10 @@
    "path": "src/arkszept/vos.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "caf329e35a166f75e097911e0ac292b2eff4c0792752842ec28e31345f4f6804"
+   "sha256": "1fd6ee82fffa2c7f8650b43fdab94297d69df3199a7b771a1966906b4ba4ea66"
   },
   {
-   "bytes": 16628,
+   "bytes": 22589,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1665,7 +1665,7 @@
    "path": "src/arkszept/vos_controller.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "88680efa6ad4529d7c5178ea0fa13b3672d0571f1870670da955376cf541edc5"
+   "sha256": "a54043d33c41f295c1489be2494f75296709cd81b263a9a1e737b93018dca601"
   },
   {
    "bytes": 21305,
@@ -2048,14 +2048,14 @@
    "sha256": "56bd6b21de92a0cfce6a828cf9989a032ecc5724b0ee8455102f06c083bed739"
   },
   {
-   "bytes": 5597,
+   "bytes": 5836,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/sync_pin.py",
    "platform": "build-host",
    "role": "quality-tool",
-   "sha256": "d5d1ef7d6b864c7a9699bface714c5fb6a65e9b4b926fe49f2b0386c0bd9c6c9"
+   "sha256": "06810d24c51cda4930d470157e889760a198a022cec0a143e9993630cdc0f4de"
   },
   {
    "bytes": 1506,

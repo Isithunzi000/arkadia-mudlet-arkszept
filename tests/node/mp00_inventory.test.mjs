@@ -33,18 +33,20 @@ function canonicalLeaves(value, path = "#") {
 
 test("MP00: lokalne kopie normy maja zamrozone sumy SHA-256", () => {
   assert.equal(sha256(readFileSync(DOC("PARITY-v1.json"))),
-    "3ac4fdd531280e644641ceb2c5b58c41610634bfebe1d9fff9959edabd27829d");
+    "29b20bfe41229bee5bc12e2d7af81a737d11f7570c6e44b8fecf401b3d076768");
   assert.equal(sha256(readFileSync(DOC("ZASADY-TRANSPORTU.md"))),
     "33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa");
 });
 
 // MP-07/1: silnik referencyjny złotego testu — pełne domknięcie importów
-// arkszept_logic.js z www @b1e6ba49/1.8.0 (9 plików; wire/vos/ios NIE są wymienne
-// z vendor/rp, bo lineacja dg 4.2.2 różni się bajtowo od www 1.8.0).
+// arkszept_logic.js z www @49ce0962/1.11.0; pozostałe 8 plików z biblioteki
+// rdzennej arkszept-js @v1.3.3 (2871037a) — bajtowo identyczne z PARITY
+// (9 plików; wire/vos/ios NIE są wymienne z vendor/rp, bo lineacja dg 4.2.2
+// różni się bajtowo od silników 1.11.0).
 const VENDOR_WWW_SHA256 = {
-  "arkszept_logic.js": "0e089d61fb0f236822b6819b3e694a5c6e9215bcc7608095ad68aebe2105bc8d",
+  "arkszept_logic.js": "3f267fc3f6fe03216227f73e17e5d9306dfba2b027c248a88bd660abaec84b7a",
   "wire.js": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8",
-  "vos.js": "af5ef556f34cd076b3ee2139ff10f27a6c97eb8539773d764f2771f9be1325d7",
+  "vos.js": "b38b4cbda3ee0b17096df47b60ff688b69c87acdc01a468c8a5cc156505f559d",
   "webm.js": "381e41f391b3026563e74d6d98239eed02618174c89733995e05d87f06ffd43c",
   "ios.js": "daa0d9712a503428d64be5f60d73545069b0233939a0e859ea6d3ece23320a6e",
   "storage.js": "cb4ed3bb93ab6d8b48b1641b9f225aa394aed35aa6436cb6af6e7ef50921e2e7",
@@ -82,8 +84,8 @@ test("MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz",
 test("MP00: kazde wymaganie ma identyfikator, zrodlo, klase i status", () => {
   const matrix = readJson(DOC("WYMAGANIA-MP.json"));
   assert.equal(matrix.schemaVersion, 1);
-  assert.equal(matrix.norm.wwwCommit, "b1e6ba4944d146779304bfc84ec304141b338a8c");
-  assert.equal(matrix.norm.dargothCommit, "45ffb833042f2ebf03bb023afadbd80293f78ed6");
+  assert.equal(matrix.norm.wwwCommit, "49ce096240af542e5fc7ca5aab127784a0d16620");
+  assert.equal(matrix.norm.dargothCommit, "43875e80700b1ce3efd0c9a8c14b7f1435c2a749");
   const ids = new Set();
   const sourceFiles = new Set();
   const statuses = new Set(["open", "in-progress", "verified", "physical-open"]);

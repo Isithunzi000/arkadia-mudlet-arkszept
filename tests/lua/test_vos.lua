@@ -61,31 +61,32 @@ test("codec2Bytes: wszystkie kodeki i sufit ramek", function()
   throws(function() vos.codec2Bytes(4, 1000) end, "codec")
 end)
 
-test("drabinka: diet, brak bit5, legacy i caption", function()
-  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, dietBytes = 1300, peerCaps = 0x21 }), 6)
-  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, dietBytes = 1300, peerCaps = 0x01 }), 0)
-  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, dietBytes = 1300, peerCaps = 0x09 }), 0)
-  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, dietBytes = nil, peerCaps = 0x29 }), 0)
-  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, dietBytes = 4000, peerCaps = 0x29 }), 0)
+-- Drabinka best-fit (spec 16.5 v1.10-1.12, vos.js v1.3.3): dobor
+-- analityczny z dlugosci — bez bajtow z probnego enkodu (dietBytes).
+-- Wektory zlote: engine vos.js (node), 2026-12-18.
+-- Domyslny budzet bez budgetBytes = VOICE_MAX_BODY (1 linia, 2 305 B).
+test("drabinka: rungi opus przy bit5, brak bit5, caption i odmowy", function()
+  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, peerCaps = 0x21 }), 6)
+  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, peerCaps = 0x01 }), 0)
+  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, peerCaps = 0x09 }), 0)
+  eq(vos.pickCodec({ durationMs = 2000, captionLen = 0, peerCaps = 0x29 }), 6)
   eq(vos.pickCodec({ durationMs = 5700, captionLen = 0, peerCaps = 0x21 }), 0)
   eq(vos.pickCodec({ durationMs = 5700, captionLen = 100, peerCaps = 0x21 }), 1)
-  eq(vos.pickCodec({ durationMs = 8000, captionLen = 0, peerCaps = 0x21 }), 2)
+  eq(vos.pickCodec({ durationMs = 8000, captionLen = 0, peerCaps = 0x21 }), nil)
 end)
 
 test("drabinka: 10/20/30 s i budzet per tier", function()
-  eq(vos.pickCodec({ durationMs = 10000, captionLen = 0, peerCaps = 0x21 }), 2)
-  eq(vos.pickCodec({ durationMs = 10001, captionLen = 0, peerCaps = 0x21 }), 2)
+  eq(vos.pickCodec({ durationMs = 10000, captionLen = 0, peerCaps = 0x21 }), nil)
   eq(vos.pickCodec({ durationMs = 20000, captionLen = 0, peerCaps = 0x21 }), nil)
   eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(6), durationMs = 20000, captionLen = 0, peerCaps = 0x21 }), 0)
   eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(3), durationMs = 20000, captionLen = 0, peerCaps = 0x21 }), 1)
-  eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(2), durationMs = 20000, captionLen = 0, peerCaps = 0x21 }), 2)
+  eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(2), durationMs = 20000, captionLen = 0, peerCaps = 0x21 }), nil)
   eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(6), durationMs = 30000, captionLen = 0, peerCaps = 0x21 }), 0)
   eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(6), durationMs = 30001, captionLen = 0, peerCaps = 0x21 }), nil)
-  eq(vos.pickCodec({ budgetBytes = wire.voiceBudgetBytes(6), durationMs = 20000, captionLen = 0, dietBytes = 1500, peerCaps = 0x21 }), 6)
 end)
 
 test("multicast: grupy, pomijani i kolejnosc wariantow", function()
-  local r = vos.planMulticastVariants({ durationMs = 2000, captionLen = 0, dietBytes = 1300, recipients = {
+  local r = vos.planMulticastVariants({ durationMs = 2000, captionLen = 0, recipients = {
     { name = "Bob", caps = 0x21 }, { name = "Ewa", caps = 0x01 },
     { name = "Fran", caps = 0x09 }, { name = "Cel", caps = 0x20 }, { name = "Daga", caps = 0 },
   } })
@@ -93,12 +94,12 @@ test("multicast: grupy, pomijani i kolejnosc wariantow", function()
   bytes(r.variants[1].names, { "Bob" }); bytes(r.variants[2].names, { "Ewa", "Fran" })
   eq(#r.skipped, 2); eq(r.skipped[1].name, "Cel"); eq(r.skipped[2].name, "Daga")
   assert(string.find(r.skipped[1].reason, "brak głosu", 1, true))
-  r = vos.planMulticastVariants({ durationMs = 2000, captionLen = 0, dietBytes = 1300,
+  r = vos.planMulticastVariants({ durationMs = 2000, captionLen = 0,
     recipients = { { name = "Bob", caps = 0x21 }, { name = "Ewa", caps = 0x21 } } })
   eq(#r.variants, 1); eq(r.variants[1].codecId, 6)
-  r = vos.planMulticastVariants({ durationMs = 2000, captionLen = 0, dietBytes = 8000,
+  r = vos.planMulticastVariants({ durationMs = 2000, captionLen = 0, budgetBytes = 8000,
     recipients = { { name = "Bob", caps = 0x21 }, { name = "Ewa", caps = 0x21 } } })
-  eq(r.variants[1].codecId, 0)
+  eq(r.variants[1].codecId, 6)
 end)
 
 test("multicast: budzet od N i twardy cap dwoch wariantow", function()
@@ -114,7 +115,7 @@ test("multicast: budzet od N i twardy cap dwoch wariantow", function()
     if math.floor(a.peerCaps / 4) % 2 == 1 then return 0 end
     return 2
   end
-  throws(function() vos.planMulticastVariants({ durationMs = 2000, captionLen = 0, dietBytes = 1300,
+  throws(function() vos.planMulticastVariants({ durationMs = 2000, captionLen = 0,
     recipients = { { name = "Bob", caps = 0x23 }, { name = "Ewa", caps = 0x25 }, { name = "Cel", caps = 0x21 } },
     pickCodecFn = fake }) end, "warianty kodeka")
 end)
@@ -148,18 +149,18 @@ test("puste granice przekroju, downmixu i resamplingu", function()
   bytes(vos.resampleTo8k({}, 16000), {})
 end)
 
-test("domyslne wartosci i wszystkie tiery planu diety", function()
+test("domyslne wartosci i plany drabinki per tier", function()
   eq(vos.pickCodec({ durationMs = 1000, peerCaps = 1 }), 0)
   eq(vos.opusDietBytes(12000, 1000), 1602)
-  eq(vos.voiceDietCapMs(4, 100000), nil)
-  eq(vos.voiceDietCapMs(1, 100000, 32), 62460)
-  eq(vos.voiceDietCapMs(1, 0), nil)
-  eq(vos.voiceDietPlan(1, 0), nil)
-  local p1 = vos.voiceDietPlan(1, 100000)
-  local p2 = vos.voiceDietPlan(2, 100000)
-  local p3 = vos.voiceDietPlan(3, 100000)
-  eq(p1.bitrateBps, 12000); eq(p2.bitrateBps, 8000); eq(p3.bitrateBps, 6400)
-  assert(p1.capMs and p2.capMs and p3.capMs)
+  -- cap nagrania: twardy stop trybu albo cap najgorszego rungu (2400)
+  eq(vos.voiceCapMs(100000, "solo"), 30000)
+  eq(vos.voiceCapMs(100000, "multi"), 10000)
+  eq(vos.voiceCapMs(wire.voiceBudgetBytes(6), "solo"), 30000)
+  eq(vos.voiceCapMs(wire.voiceBudgetBytes(2), "solo"), 15460, "solo-telepatia")
+  eq(vos.voiceCapMs(wire.voiceBudgetBytes(1), "multi"), 7680)
+  -- cap pliku: podloga plikowa 12k (obcinanie, nie odmowa)
+  eq(vos.voiceFileCapMs(wire.voiceBudgetBytes(6)), 8720)
+  eq(vos.voiceFileCapMs(wire.voiceBudgetBytes(3)), 4340)
   local r = vos.planMulticastVariants({ durationMs = 1000, budgetBytes = 10000, recipients = {} })
   eq(#r.variants, 0); eq(#r.skipped, 0)
 end)

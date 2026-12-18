@@ -2499,12 +2499,26 @@ local function vosTargets()
   return { c.name }, "solo"
 end
 
--- fala 2: plan diety z aktualnych celow glosowych (1:1 z vosDietPlan +
--- vosDietLines, index.ts 6366-6379): liczba odbiorcow -> tier linii ->
--- budzet -> cap/bitrate; solo-telepatia ma budzet TELEPATHY_MAX_LINES,
--- wiec dieta fizycznie nie wchodzi (cap ponizej podlogi 5 s -> nil).
-local function currentVosDietPlan()
-  local names = vosTargets()
+-- drabinka 1.1.0: plan drabinki z aktualnych celow glosowych (1:1 z
+-- vosLadderPlan + vosBudgetLines, arkszept_logic.js www@49ce0962): liczba
+-- odbiorcow -> tier linii -> budzet -> cap nagrania (mikrofon:
+-- voiceCapMs = min(twardy stop, cap najgorszego rungu); plik:
+-- voiceFileCapMs = cap podlogi plikowej 12k). Solo-telepatia ma budzet
+-- TELEPATHY_MAX_LINES (cap 15 460 ms). opusEligible = ktorykolwiek cel
+-- ma caps 0x20 (bez bit5 Opus i tak nie przeszedlby pickera).
+-- Czy ktorakolwiek cel ma caps 0x20 (bit5 = Opus); pusta lista celow
+-- daje false.
+local function findFirstOpusEligible(lg, names)
+  for _, name in ipairs(names) do
+    local rc = lg.findContactByName(name)
+    local caps = rc and rc.machine and rc.machine.peerCaps or 0
+    if math.floor(caps / 32) % 2 == 1 then return true end
+  end
+  return false
+end
+
+local function currentVosLadderPlan(source)
+  local names, mode = vosTargets()
   local n = #names
   if n == 0 then return nil end
   local lines = vos.voiceTierLines(n)
@@ -2514,7 +2528,18 @@ local function currentVosDietPlan()
     local maxLines = lg and lg.TELEPATHY_MAX_LINES or 2
     lines = math.min(lines, maxLines)
   end
-  return vos.voiceDietPlan(n, wire.voiceBudgetBytes(lines))
+  local budget = wire.voiceBudgetBytes(lines)
+  local eligible = false
+  local lg = logic()
+  if lg and type(lg.findContactByName) == "function" then
+    eligible = findFirstOpusEligible(lg, names)
+  end
+  if source == "file" then
+    return { capMs = vos.voiceFileCapMs(budget), budgetBytes = budget,
+      opusEligible = eligible }
+  end
+  return { capMs = vos.voiceCapMs(budget, mode), budgetBytes = budget,
+    opusEligible = eligible }
 end
 
 local function vosEntryError()
@@ -2574,7 +2599,7 @@ local function startVosRecording(options)
   local callbackErr = nil
   local session, err = vosController:startRecording({
     mode = mode, ptt = options.ptt == true, watchFocus = true,
-    bind = options.bind or "F5", dietPlan = currentVosDietPlan(),
+    bind = options.bind or "F5", ladderPlan = currentVosLadderPlan("mic"),
   }, function(_, startErr)
     if not startErr then return end
     callbackErr = startErr
@@ -2663,7 +2688,7 @@ function M.vosProcessFile(path)
   local started, err = vosController:processFile(path, mode, function(_, processErr)
     if processErr then M.setStatus(processErr.message or tostring(processErr)) end
     notify("vos")
-  end, currentVosDietPlan())
+  end, currentVosLadderPlan("file"))
   if not started then
     M.setStatus(err and err.message or tostring(err or "Nie udało się przetworzyć pliku"))
     return nil, err

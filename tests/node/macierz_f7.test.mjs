@@ -112,8 +112,8 @@ test("macierz F7 pozostaje historyczna i nie zastępuje aktualnej normy", () => 
   const matrix = readDoc();
   assert.match(matrix, /77b465da58a3cf46b5848f57b4d0f55b7e686d04/);
   assert.match(plan, /PARYTET-F0\.md[^\n]*dokumentem historycznym/i);
-  assert.ok(plan.includes("b1e6ba4944d146779304bfc84ec304141b338a8c"));
-  assert.ok(plan.includes("45ffb833042f2ebf03bb023afadbd80293f78ed6"));
+  assert.ok(plan.includes("49ce096240af542e5fc7ca5aab127784a0d16620"));
+  assert.ok(plan.includes("43875e80700b1ce3efd0c9a8c14b7f1435c2a749"));
 });
 
 test("aktywny plan nie zawiera zakończonych wpisów F7 i F8", () => {

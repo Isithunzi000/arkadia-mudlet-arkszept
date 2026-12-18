@@ -8,10 +8,11 @@ aby późniejsza zmiana źródła nie mogła pozostać niezauważona.
 
 | Znaczenie | Repozytorium i commit | Ścieżka | Git blob SHA-1 | SHA-256 |
 |---|---|---|---|---|
-| Kontrakt produktu | `Isithunzi000/www-arkadia_arkszept` `b1e6ba4944d146779304bfc84ec304141b338a8c` (1.8.0) | `docs/PARITY-v1.json` | `f01290eb45189387d89816085e8b6420ed4b8772` | `3ac4fdd531280e644641ceb2c5b58c41610634bfebe1d9fff9959edabd27829d` |
-| Zasady transportu | `Isithunzi000/www-arkadia_arkszept` `b1e6ba4944d146779304bfc84ec304141b338a8c` (1.8.0) | `docs/ZASADY-TRANSPORTU.md` | `e08bcc850a40d4b5bad2cd8fe1a40c88bfd40e66` | `33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa` |
-| Protokół drutu | `Isithunzi000/www-arkadia_arkszept` `b1e6ba4944d146779304bfc84ec304141b338a8c` (1.8.0) | `docs/WIRE-v2.md` | `39953e7d51225637979b045c8af9ee0af2dcbfc0` | `1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b` |
-| Implementacja Dargoth | `Isithunzi000/arkadia-dargoth-arkszept` `45ffb833042f2ebf03bb023afadbd80293f78ed6` (4.3.1) | `wire.js` | weryfikowana w drzewie normy | zachowanie objęte testami trzech produktów |
+| Kontrakt produktu | `Isithunzi000/www-arkadia_arkszept` `49ce096240af542e5fc7ca5aab127784a0d16620` (1.11.0) | `docs/PARITY-v1.json` | `07e48ecafc093fb762b016e9ad3ad47e22a75d7f` | `29b20bfe41229bee5bc12e2d7af81a737d11f7570c6e44b8fecf401b3d076768` |
+| Zasady transportu | `Isithunzi000/www-arkadia_arkszept` `49ce096240af542e5fc7ca5aab127784a0d16620` (1.11.0) | `docs/ZASADY-TRANSPORTU.md` | `e08bcc850a40d4b5bad2cd8fe1a40c88bfd40e66` | `33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa` |
+| Protokół drutu | `Isithunzi000/www-arkadia_arkszept` `49ce096240af542e5fc7ca5aab127784a0d16620` (1.11.0) | `docs/WIRE-v2.md` | `39953e7d51225637979b045c8af9ee0af2dcbfc0` | `1e2062431bfdc909f39272ad8c17e97672ded92fda7ec4873e75ea7a4c88822b` |
+| Rdzeń biblioteki | `Isithunzi000/arkszept-js` `2871037a5992a32fdac25ea891af3698ec972113` (v1.3.3) | `packages/*/src` | manifest `IMPORT-MANIFEST.json` (fail-closed) | 8 modułów vendor/www bajtowo identycznych z PARITY |
+| Implementacja Dargoth | `Isithunzi000/arkadia-dargoth-arkszept` `43875e80700b1ce3efd0c9a8c14b7f1435c2a749` (4.6.0) | `wire.js` | weryfikowana w drzewie normy | zachowanie objęte testami trzech produktów |
 
 Lokalne `docs/PARITY-v1.json` i `docs/ZASADY-TRANSPORTU.md` są bajtowymi kopiami
 źródeł z tabeli. Pełny `WIRE-v2.md` pozostaje w repo normy; poniżej zapisano jedynie

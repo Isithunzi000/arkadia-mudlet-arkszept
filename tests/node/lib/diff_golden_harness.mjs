@@ -131,7 +131,7 @@ function lastToken(line) {
   return line.slice(i + 1);
 }
 
-// --- adapter normy (www @b1e6ba49/1.8.0, vendor/www) ---
+// --- adapter normy (www @49ce0962/1.11.0, vendor/www) ---
 // over: MP-07/5 — adaptery medialne (ios/audio); restart sesji przenosi
 // je dalej, zeby podglady przetrwaly revival (identycznie z persistem)
 // eksportowane dla fuzzera roznicowego MP-07/6 (tests/node/lib/diff_fuzz_harness.mjs)
@@ -660,7 +660,7 @@ export async function runGoldenMix(layout, opts = {}) {
 //     domkniety asercja licznika: port zapisuje CO NAJMNIEJ w momentach
 //     normy (runGoldenMix). Oba wyjatki odnotowane w docs/WERYFIKACJE.md.
 //   STORE *:arkszept.v2.entropy — pula entropii + stirring to uzbrojenie
-//     po stronie dg/port (w www @b1e6ba49/1.8.0 EntropyPool2 istnieje
+//     po stronie dg/port (w www @49ce0962/1.11.0 EntropyPool2 istnieje
 //     w wire.js, ale logika go nie instancjonuje — zweryfikowane w
 //     plikach zrodlowych);
 //     klucze i tak dowodzi rownosc fp8/SAS + roundtrip tekstu.
@@ -1140,14 +1140,27 @@ export function stripTimers(lines) {
 // --- MP-07/5+: biała lista audytowanych rozjazdów timerowych ---
 // Timer "set" obecny wyłącznie po stronie normy, o równoważnej semantyce
 // po stronie portu na innym podłożu harmonogramowania (nie nagrywanym):
-//  - 10000/8720: faza głosu — watchdog startu capture i cap diety solo
-//    (norma D.setTimeoutFn; port: cap w helperze --max-ms)
 //  - 30000: dedup notek echo — noticedEchoes (TtlSet, ECHO_NOTICE_TTL_MS;
 //    semantyka 1:1 w portu wire.newTtlSet nad timers.lua — RAM-only,
 //    bez obserwowalnego śladu stanowego; wykryte fuzzingiem MP-07/6)
+//  - faza głosu (drabinka 1.1.0, 2026-12-18): cap nagrania liczony z
+//    budzetu linii — pełny zestaw kanonicznych capow voiceCapMs /
+//    voiceFileCapMs (norma D.setTimeoutFn; port: cap w helperze --max-ms):
+//    mikrofon solo 30000, solo-telepatia 15460, multicast 10000/7680;
+//    plik 8720/4340/2880/1420 (podloga plikowa 12k)
 //  - clr bez kwalifikatora: gaszenie przy odświeżeniu wpisu TtlSet — linia
 //    nie niesie tożsamości timera, brak śladu stanowego
-const PHASE_WHITELIST = ["TIMER set 10000", "TIMER set 8720", "TIMER set 30000", "TIMER clr"];
+const PHASE_WHITELIST = [
+  "TIMER set 30000",
+  "TIMER set 15460",
+  "TIMER set 10000",
+  "TIMER set 7680",
+  "TIMER set 8720",
+  "TIMER set 4340",
+  "TIMER set 2880",
+  "TIMER set 1420",
+  "TIMER clr",
+];
 
 function timerCounts(lines) {
   const counts = new Map();

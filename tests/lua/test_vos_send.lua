@@ -188,6 +188,44 @@ test("TTL nigdy nie usuwa wpisu glosowego ani bitstreamu", function()
   eq(voice.bitstream[2], 2)
 end)
 
+-- drabinka 1.2.0: odmowa za krotkiego/niekompletnego nagrania przechodzi
+-- z lancucha enkodera jednoznacznym komunikatem (nie ogolnym bledem).
+test("odmowa SHORT_OR_INCOMPLETE przekazuje komunikat z lancucha", function()
+  local f = fixture()
+  function f.controller:encodeVariants(variants, done)
+    done(nil, { code = "SHORT_OR_INCOMPLETE",
+      message = "Nagranie jest za krotkie lub niekompletne — sprobuj ponownie" })
+    return true
+  end
+  local got = {}
+  local result = logic.sendVosPreview(f.host, f.controller, { "A" },
+    function(r) got = r end)
+  eq(result.ok, false)
+  eq(result.reason, "Nagranie jest za krotkie lub niekompletne — sprobuj ponownie")
+  eq(#f.frames, 0); eq(#f.host.history, 0)
+  eq(got.ok, false)
+end)
+
+-- Kodek faktycznie zakodowany przez lancuch (variantCodecs) decyduje o
+-- codecId w historii — grupa Opus mogla spasc na Codec2.
+test("kodek faktycznie zakodowany z lancucha decyduje o codecId nog", function()
+  local f = fixture()
+  function f.controller:encodeVariants(variants, done)
+    local bits = {}
+    for _, variant in ipairs(variants) do
+      local path = "/vos/actual-0.bit"
+      f.paths[path] = { 9, 9 }
+      bits[0] = { output = path }
+    end
+    done(bits, nil, { [1] = 0 })
+    return true
+  end
+  local result = logic.sendVosPreview(f.host, f.controller, { "A" })
+  eq(result.ok, true)
+  eq(result.entry.voice.codecId, 0, "noga z faktycznego kodeku, nie z planu")
+  eq(result.entry.voice.bitstream[1], 9)
+end)
+
 return function()
   for _, t in ipairs(tests) do t.fn(); print("PASS vos-send/" .. t.name) end
   print("VOS SEND OK: " .. #tests .. " grup")

@@ -87,18 +87,39 @@ function M.new(dependencies)
     end
   end
 
-  local function buildPreview(decoded, mode, sourceName, token, done, diet)
+  -- Najlepszy (najwyzszy) rung Opus, w ktorym nagranie o zadanej dlugosci
+  -- miesci sie w budzecie; nil = za dlugie na kazdy rung Opus (wysylka
+  -- zejdzie lancuchem na Codec2). 1:1 z bestOpusRung / bestFileOpusRung
+  -- (arkszept_logic.js www@49ce0962).
+  local function bestOpusRung(rungs, budgetBytes, durationMs)
+    for _, bps in ipairs(rungs) do
+      if vos.opusDietBytes(bps, durationMs) <= budgetBytes then return bps end
+    end
+    return nil
+  end
+
+  -- Indeks rungu o zadanym bps; 0 = brak (pusta drabinka albo rung
+  -- spoza listy — helper zawsze zwraca poprawny indeks albo 0).
+  local function rungIndex(rungs, rungBps)
+    for i, bps in ipairs(rungs) do
+      if bps == rungBps then return i end
+    end
+    return 0
+  end
+
+  local function buildPreview(decoded, mode, sourceName, token, done, plan)
     if token ~= generation then return end
     local ok, result, buildErr = pcall(function()
       local trimmed = vos.trimSilence(decoded.pcm, decoded.sampleRate)
       if trimmed.durationMs < 1 then return nil, failure("SILENCE", "Za cicho — brak slyszalnego dzwieku") end
-      -- fala 2 (dieta): cap z planu diety (solo 8720 / duo 6320 / trio
-      -- 5140 ms); bez planu sufit v1.8 per tryb. 1:1 z finish/
-      -- vosProcessAudioFile (index.ts 4.0.25).
-      local capMs = diet and diet.capMs
+      -- drabinka 1.1.0: cap nagrania = min(twardy stop trybu, cap
+      -- najgorszego rungu dla budzetu linii); bez planu sufit v1.8 per
+      -- tryb. 1:1 z finishVosRecording / vosProcessAudioFile
+      -- (index.ts dg 4.6.0, arkszept_logic.js www 1.11.0).
+      local capMs = plan and plan.capMs
         or (mode == "multi" and vos.VOICE_HARD_STOP_MS or vos.VOICE_HARD_STOP_SOLO_MS)
       local capped = vos.cutVoiceCap(trimmed.pcm, decoded.sampleRate, mode,
-        diet and diet.capMs or nil)
+        plan and plan.capMs or nil)
       local pcmPath = nextPath()
       wav.write(pcmPath, capped.pcm, decoded.sampleRate, deps.wavOptions)
       track(pcmPath)
@@ -114,29 +135,51 @@ function M.new(dependencies)
     if not preview then done(nil, buildErr); return end
     if token ~= generation then return end
     controller.preview = preview
-    -- fala 2: z planem diety kandydat Opus idzie ZAWSZE (przed fala próg
-    -- ~2,6 s odcinal dluzsze nagrania od Opusa); bez planu stary próg.
-    if not diet and preview.durationMs > 2600 then done(preview, nil); return end
-    -- Opus jest tylko kandydatem. Awaria kodowania konczy sie drabinka Codec2,
-    -- bez ponawiania operacji i bez blokowania podgladu.
-    local encOptions = { codecId = 6, input = preview.pcmPath }
-    if diet then encOptions.bitrateBps = diet.bitrateBps end
-    local started = audio:encode(encOptions,
-      function(data)
-        if token ~= generation then
-          -- MP-05/3: spóźniony wynik enkodu z poprzedniej generacji —
-          -- helper zdążył utworzyć plik; RAM-only wymaga jego sprzątnięcia.
-          local lateOutput = data and data.output
-          if lateOutput then pcall(removeFile, lateOutput) end
-          return
-        end
-        if data and data.output then
-          preview.dietPath = data.output
-          track(data.output)
-        end
-        done(preview, nil)
-      end)
-    if not started and token == generation then done(preview, nil) end
+    -- drabinka 1.1.0: rung Opus wybierany analitycznie PO trimie —
+    -- best-fit dla faktycznej dlugosci w budzecie linii; enkodowanie
+    -- tylko gdy uprawniony odbiorca ma caps 0x20 (bez 0x20 Opus i tak
+    -- nie przeszedlby pickera). Pliki: wylacznie rungi plikowe [24k, 12k].
+    -- Brak rungu = podglad bez kandydata; wysylka zejdzie lancuchem C2.
+    if not plan or not plan.opusEligible or not plan.budgetBytes then
+      done(preview, nil); return
+    end
+    local rungs = preview.sourceName and vos.VOICE_OPUS_FILE_RUNGS
+      or vos.VOICE_OPUS_RUNGS
+    local rungBps = bestOpusRung(rungs, plan.budgetBytes, preview.durationMs)
+    if not rungBps then done(preview, nil); return end
+    -- Opus jest tylko kandydatem. drabinka 1.2.0: awaria enkodera rungu
+    -- = zejscie o schodek w rungach Opus; diete daje pierwszy rung, ktory
+    -- sie uda; 3200/2400 dobiera wysylka lancuchem.
+    -- Guard tokenu na wejsciu tryRung był martwy: wszystkie sciezki
+    -- wywolujace (start z buildPreview, zejscie po schodku z callbacku
+    -- i odmowa startu) weryfikuja generacje wczesniej, synchronicznie.
+    local startIdx = rungIndex(rungs, rungBps)
+    local function tryRung(idx)
+      if idx > #rungs then done(preview, nil); return end
+      local started = audio:encode(
+        { codecId = 6, input = preview.pcmPath, bitrateBps = rungs[idx] },
+        function(data, encodeErr)
+          if token ~= generation then
+            -- MP-05/3: spóźniony wynik enkodu z poprzedniej generacji —
+            -- helper zdążył utworzyć plik; RAM-only wymaga sprzątnięcia.
+            local lateOutput = data and data.output
+            if lateOutput then pcall(removeFile, lateOutput) end
+            return
+          end
+          if not encodeErr and data and data.output then
+            preview.dietPath = data.output
+            track(data.output)
+            done(preview, nil)
+          else
+            tryRung(idx + 1)
+          end
+        end)
+      if not started and token == generation then
+        -- odmowa startu enkodera rungu = zejscie o schodek (1:1 catch)
+        tryRung(idx + 1)
+      end
+    end
+    tryRung(startIdx)
   end
 
   function controller:startRecording(options, done)
@@ -144,13 +187,14 @@ function M.new(dependencies)
       return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
     end
     options = type(options) == "table" and options or {}
-    -- fala 2: plan diety z ui (bitrate + cap); cap jedzie do helpera jako
-    -- twardy stop nagrywania (stopTimer w normie, --max-ms w porcie).
-    self.dietPlan = options.dietPlan or nil
+    -- drabinka 1.1.0: plan drabinki z ui (cap + budzet + uprawnienie
+    -- Opus); cap jedzie do helpera jako twardy stop nagrywania
+    -- (stopTimer w normie, --max-ms w porcie).
+    self.ladderPlan = options.ladderPlan or nil
     self.processingFile = false
     local audioOptions = {}
     for k, v in pairs(options) do audioOptions[k] = v end
-    if self.dietPlan then audioOptions.maxMs = self.dietPlan.capMs end
+    if self.ladderPlan then audioOptions.maxMs = self.ladderPlan.capMs end
     generation = generation + 1
     local token = generation
     local startError = nil
@@ -212,17 +256,17 @@ function M.new(dependencies)
       -- (udanym lub nie) plik znika (RAM-only).
       pcall(removeFile, output)
       if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
-      buildPreview(decoded, mode, nil, token, finish, self.dietPlan)
+      buildPreview(decoded, mode, nil, token, finish, self.ladderPlan)
     end)
     if not started then finish(nil, err); return nil, err end
     return true
   end
 
-  function controller:processFile(path, mode, done, dietPlan)
+  function controller:processFile(path, mode, done, ladderPlan)
     if self.recording or self.preparing or self.preview then
       return nil, failure("BUSY", "Nagrywanie lub podglad VoS jest aktywny")
     end
-    self.dietPlan = dietPlan or nil
+    self.ladderPlan = ladderPlan or nil
     self.preparing = true
     self.processingFile = true
     generation = generation + 1
@@ -247,7 +291,7 @@ function M.new(dependencies)
       pcall(removeFile, output)
       if not ok then finish(nil, failure("PCM_FAILED", tostring(decoded))); return end
       buildPreview(decoded, mode == "multi" and "multi" or "solo",
-        "z pliku: " .. name, token, finish, self.dietPlan)
+        "z pliku: " .. name, token, finish, self.ladderPlan)
     end)
     if not started then finish(nil, err); return nil, err end
     return true
@@ -270,17 +314,13 @@ function M.new(dependencies)
     local count = #(recipients or {})
     local lines = count == 0 and 1 or vos.voiceTierLines(count)
     if count == 1 and bearer == "telepatia" then lines = math.min(lines, 2) end
-    local dietBytes
-    if self.preview.dietPath then
-      local readFile = deps.readFile or (deps.wavOptions and deps.wavOptions.readFile)
-      if readFile then
-        local ok, bytes = pcall(readFile, self.preview.dietPath)
-        if ok and type(bytes) == "string" then dietBytes = #bytes end
-      end
-    end
+    -- drabinka 1.2.0: plan liczy warianty analitycznie z dlugosci —
+    -- bez dietBytes z probnego enkodu (1:1 z vosPreviewPlan www 1.11.0).
+    self._planLines = lines
+    self._planCaptionLen = #captionBytes
     local result = vos.planMulticastVariants({
       durationMs = self.preview.durationMs, captionLen = #captionBytes,
-      dietBytes = dietBytes, budgetBytes = require("arkszept.wire").voiceBudgetBytes(lines),
+      budgetBytes = require("arkszept.wire").voiceBudgetBytes(lines),
       recipients = recipients or {},
     })
     result.targets = recipients or {}
@@ -292,44 +332,138 @@ function M.new(dependencies)
     return result
   end
 
+  -- drabinka 1.2.0: lancuch bezpieczenstwa enkodera na wysylce —
+  -- rungChain daje rungi od best-fit do podlogi (mikrofon 2400 / plik
+  -- 3200); enkod probuje po kolei, pierwszy sukces wygrywa; wyczerpany
+  -- lancuch = odmowa calej wysylki. Rung faktycznie zakodowany decyduje
+  -- o codecId nog (grupa Opus moze spasc na C2 3200 — dedupe po codecId
+  -- daje jeden enkod na obie grupy). 1:1 z sendVosPreview
+  -- (arkszept_logic.js www@49ce0962 / index.ts dg 4.6.0).
   function controller:encodeVariants(variants, done)
     if not self.preview then return nil, failure("NO_PREVIEW", "Brak podgladu VoS") end
     if #(variants or {}) < 1 or #variants > 2 then
       return nil, failure("TOO_MANY_VARIANTS", "VoS wymaga jednego lub dwoch wariantow")
     end
-    local bits, index = {}, 0
+    local preview = self.preview
+    local bits, variantCodecs = {}, {}
+    local captionLen = self._planCaptionLen or 0
+    local lines = self._planLines or 1
+    local fitBudget = require("arkszept.wire").voiceBudgetBytes(lines) - captionLen
+    local readFile = deps.readFile
+      or (deps.wavOptions and deps.wavOptions.readFile)
+    local vi = 0
     local token = generation
     local finished = false
     local function finish(result, err)
       if finished or token ~= generation then return end
       finished = true
-      done(result, err)
+      done(result, err, variantCodecs)
     end
-    local function advance()
+    local advanceVariant
+    local function bytesOf(path)
+      if type(path) ~= "string" or not readFile then return nil end
+      local okR, content = pcall(readFile, path)
+      if not okR or type(content) ~= "string" then return nil end
+      return content
+    end
+    local function toBytes(content)
+      local t = {}
+      for i = 1, #content do t[i] = content:byte(i) end
+      return t
+    end
+    -- walidacja 1:1 z voiceBitstreamComplete: kompletny kontener/ramki
+    local function complete(codecId, content)
+      return vos.voiceBitstreamComplete(codecId, toBytes(content))
+    end
+    local function advanceRung(chain, ri, encodeError)
       if finished or token ~= generation then return end
-      index = index + 1
-      local variant = variants[index]
-      if not variant then finish(bits, nil); return end
-      if variant.codecId == 6 and self.preview.dietPath then
-        bits[6] = { output = self.preview.dietPath }
-        advance()
+      ri = ri + 1
+      local rung = chain[ri]
+      if not rung then
+        -- wyczerpany lancuch: awaria enkodera = blad przetwarzania;
+        -- brak awarii = nagranie za krotkie lub niekompletne (1:1 normy)
+        if encodeError then
+          finish(nil, failure("ENCODE_FAILED", "Nie udalo sie zakodowac audio"))
+        else
+          finish(nil, failure("SHORT_OR_INCOMPLETE",
+            "Nagranie jest za krotkie lub niekompletne — sprobuj ponownie"))
+        end
         return
       end
+      -- PCM ponizej minimum rungu = zejscie o schodek, nie abort
+      local pcmLen = type(preview.pcm) == "table" and #preview.pcm or math.huge
+      if pcmLen < vos.voiceMinimumSamples(preview.sampleRate, rung.codecId) then
+        return advanceRung(chain, ri, encodeError)
+      end
+      -- dedupe po codecId: rung juz zakodowany = reuse bez enkodu
+      if bits[rung.codecId] then
+        variantCodecs[vi] = rung.codecId
+        return advanceVariant()
+      end
+      if rung.codecId == 6 then
+        -- dieta z podgladu, ktora pasuje do budzetu = bez redundowanego
+        -- re-enkodu (1:1 reuse w normie)
+        local dietContent = preview.dietPath and bytesOf(preview.dietPath)
+        if dietContent and #dietContent <= fitBudget and complete(6, dietContent) then
+          bits[6] = { output = preview.dietPath, bytes = toBytes(dietContent) }
+          variantCodecs[vi] = 6
+          return advanceVariant()
+        end
+      end
+      local options
+      if rung.codecId == 6 then
+        options = { codecId = 6, input = preview.pcmPath, bitrateBps = rung.bps }
+      else
+        options = { codecId = rung.codecId, input = preview.pcmPath }
+      end
       local called = false
-      local started, err = audio:encode({ codecId = variant.codecId,
-        input = self.preview.pcmPath }, function(data, encodeErr)
+      local started, startErr = audio:encode(options, function(data, encodeErr)
         called = true
-        if token ~= generation then return end
-        if encodeErr then finish(nil, encodeErr); return end
-        bits[variant.codecId] = data
+        if token ~= generation then
+          -- MP-05/3: spozniony wynik enkodu po aborcie — plik helpera
+          -- musi zniknac (RAM-only)
+          local lateOutput = data and data.output
+          if lateOutput then pcall(removeFile, lateOutput) end
+          return
+        end
+        if encodeErr then
+          -- awaria enkodera rungu = zejscie o schodek (16.5 1.2.0)
+          return advanceRung(chain, ri, true)
+        end
+        local out = data and data.output
+        local content = bytesOf(out)
+        if not content or not complete(rung.codecId, content) then
+          -- niekompletny bitstream = zejscie o schodek bez flagi awarii
+          return advanceRung(chain, ri, encodeError)
+        end
+        bits[rung.codecId] = { output = out, bytes = toBytes(content) }
         -- MP-05/3: bity wariantu są czytane do pamięci przy wysyłce;
         -- plik roboczy sprząta cancel() razem z resztą cyklu (RAM-only).
-        if data and data.output then track(data.output) end
-        advance()
+        track(out)
+        variantCodecs[vi] = rung.codecId
+        advanceVariant()
       end)
-      if not started and not called then finish(nil, err) end
+      if not started and not called and token == generation then
+        -- odmowa startu enkodera = awaria rungu (zejscie o schodek; 1:1
+        -- catch w normie — startErr adaptera nie wyplywa do modelu)
+        return advanceRung(chain, ri, true)
+      end
     end
-    advance()
+    advanceVariant = function()
+      if finished or token ~= generation then return end
+      vi = vi + 1
+      local v = variants[vi]
+      if not v then finish(bits, nil); return end
+      local chain = vos.rungChain(fitBudget, preview.durationMs or 0,
+        v.codecId == 6 and 0x20 or 0, 1)
+      if #chain == 0 then
+        finish(nil, failure("SHORT_OR_INCOMPLETE",
+          "Nagranie jest za krotkie lub niekompletne — sprobuj ponownie"))
+        return
+      end
+      advanceRung(chain, 0, false)
+    end
+    advanceVariant()
     return true
   end
 

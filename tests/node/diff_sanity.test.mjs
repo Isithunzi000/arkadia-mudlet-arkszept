@@ -1,5 +1,5 @@
 // MP-07/1 — sanity harnessu różnicowego: dwie instancje NORMY
-// (www @b1e6ba49/1.8.0 przez vendor/www, deterministyczny RNG mulberry32)
+// (www @49ce0962/1.11.0 przez vendor/www, deterministyczny RNG mulberry32)
 // wymieniają komendy jak na drucie. Pusty rozjazd: www<->www ma zero
 // różnic — dowód, że narzędzie mierzy poprawnie. Złote ramki na drucie
 // (oferta/akceptacja/szept) z sztywnym RNG pinują bajty protokołu.

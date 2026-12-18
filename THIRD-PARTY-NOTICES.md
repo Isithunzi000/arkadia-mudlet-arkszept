@@ -13,13 +13,15 @@ zapewnia `third-party-manifest.json`.
 - `vendor/rp/` zawiera piny testowe modułów JS repozytorium
   `arkadia-dargoth-arkszept` (ground truth protokołu, to samo autorstwo) —
   służy wyłącznie strażnikom parzystości i nie trafia do paczki.
-- `vendor/www/` zawiera testowy snapshot silnika normy WWW repozytorium
-  `www-arkadia_arkszept` @ b1e6ba4944d146779304bfc84ec304141b338a8c
-  (1.8.0; 9 plików: pełne domknięcie importów `arkszept_logic.js`,
-  w tym `profile.js`; to samo autorstwo) — silnik referencyjny złotego
-  testu różnicowego MP-07; służy wyłącznie testom różnicowym i nie trafia
-  do paczki. Moduły wire/vos/ios różnią się bajtowo od `vendor/rp/`
-  (lineacja dg 4.2.2 vs www 1.8.0) i nie są wymienne.
+- `vendor/www/` zawiera testowy snapshot silnika normy: `arkszept_logic.js`
+  z `www-arkadia_arkszept` @ 49ce096240af542e5fc7ca5aab127784a0d16620
+  (1.11.0) oraz 8 modułów rdzennych z biblioteki `arkszept-js`
+  @ 2871037a5992a32fdac25ea891af3698ec972113 (v1.3.3; wire, vos, webm,
+  ios, ios_state, profile, storage, character_context — bajtowo identyczne
+  z kontraktem PARITY) — silnik referencyjny złotego testu różnicowego
+  MP-07; służy wyłącznie testom różnicowym i nie trafia do paczki.
+  Moduły wire/vos/ios różnią się bajtowo od `vendor/rp/` (lineacja dg 4.2.2)
+  i nie są wymienne.
 - Codec2 1.2.0, commit `310777b1c6f1af0bc7c72f5b32f80f6fd9136962` —
   LGPL-2.1; statycznie linkowany. Oryginalne archiwum źródła jest w
   `third-party/sources/codec2.tar.gz`, licencja w `codec2-COPYING`.

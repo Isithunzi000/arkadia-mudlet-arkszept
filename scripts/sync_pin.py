@@ -13,16 +13,20 @@ wyłącznie strażnikom parzystości testów; NIE trafiają do paczki. Źródło
 i każdej korekty: REST pod pełnym sha, z weryfikacją blobów i wpisem w
 WERYFIKACJE.md §153. PIN zamraża bajty faktycznie używanego snapshotu.
 
-vendor/www/ (MP-07/1) zawiera testowy snapshot silnika normy WWW
-(www-arkadia_arkszept @b1e6ba4944d146779304bfc84ec304141b338a8c, 1.8.0,
-9 plików: pełne domknięcie importów arkszept_logic.js — logic, wire,
-profile, vos, webm, ios, storage, character_context, ios_state; bump
-z 93b1fd0d / 1.7.2 w wydaniu 1.7.0, wpis WERYFIKACJE norma-1.8.0). To silnik referencyjny złotego testu
+vendor/www/ (MP-07/1) zawiera testowy snapshot silnika normy w układzie
+trójwarstwowym (decyzja 2026-12-18): arkszept_logic.js z
+www-arkadia_arkszept @49ce096240af542e5fc7ca5aab127784a0d16620 (1.11.0)
+oraz 8 modułów rdzennych z biblioteki arkszept-js
+@2871037a5992a32fdac25ea891af3698ec972113 (v1.3.3; tarball z tagu,
+weryfikacja sha256 z IMPORT-MANIFEST fail-closed; wire, vos, webm, ios,
+ios_state, profile, storage, character_context — bajtowo identyczne
+z kontraktem PARITY). Razem 9 plików: pełne domknięcie importów
+arkszept_logic.js. Bump z b1e6ba49 / 1.8.0 w wydaniu 1.8.0, wpis
+WERYFIKACJE norma-1.11.0. To silnik referencyjny złotego testu
 różnicowego MP-07. UWAGA: wire/vos/ios NIE są wymienne z vendor/rp —
-lineacja dg 4.2.2 różni się bajtowo od www 1.7.2 (wodospad entropii w rp,
-brak diety Opus w vos, inne limity ios); porównanie wykonano bajtowo w
-audycie MP-07/1. Moduły służą wyłącznie testom różnicowym; NIE trafiają
-do paczki.
+lineacja dg 4.2.2 różni się bajtowo (wodospad entropii w rp, inne limity
+ios); porównanie wykonano bajtowo w audycie MP-07/1. Moduły służą
+wyłącznie testom różnicowym; NIE trafiają do paczki.
 
 Tryby:
   (bez argumentów)  read-only: porównuje sha256 plików z PIN we
