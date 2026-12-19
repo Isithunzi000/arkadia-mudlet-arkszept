@@ -10716,3 +10716,55 @@ pokrycie 100% wszystkie osie (9487/9487 linii, 1124/1124 funkcji,
 measuredHitsSha256 06636a18…, rawReportSha256 f0314063…),
 PIN rp5+www9, build deterministyczny mpackage 13aef1a6… (identyczny
 x2), manifest produkcji przepiety (host.lua).
+
+### §210 — hierarchia wpisow i chrome panelu, wydanie 1.9.0 (2026-12-19)
+
+Fale U2+U3 (zielone swiatlo 2026-12-19: „skoncz UI w calosci … wszystko
+od a do z"): domkniecie warstwy wizualnej panelu na standardzie
+flat-row z U1. U2 (decyzja UI-D14): hierarchia wpisu — rzad pomocniczy
+na tle bg (kolumna czasu HH:MM z h.ts, etykieta kanalu zawsze obecna,
+meta zagregowana „ · ": ≋ telepatia, zniknie za m:ss; bez dopelniania,
+textDim, wciecie 4 spacje) + rzad wiadomosci pelnoszerokosciowy ze
+znacznikiem kierunku (▸ out / ◂ in / • info) zamiast etykiety [kanal]
+w glowicy; empty state (niesparowany, pusta historia) jako karta
+surface z wierszami pelnoszerokosciowymi (decho + padRow) i CTA
+„Sparuj" wewnatrz karty. Bloki interakcyjne (potwierdzenie usuniecia,
+placeholder TTL) bez zmian na dirBg — stany przejsciowe. U3 (decyzja
+UI-D15): chrome — topbar jako jedna pelnoszerokosciowa belka surface
+(/top/bg tworzona przed elementami strefy; kolejnosc tworzenia =
+kolejnosc warstw w Mudlecie), wszystkie elementy topbara na surface,
+wiersze listy kontaktow jako pelnoszerokosciowe smugi surface (etykieta
+imienia szeroka na wiersz — powiekszony klikalny obszar), podglad wpisu
+na surface, pasek statusu na surface; kompozer juz spelnial standard
+(surface + border). Swiadomy zakres: overlaye/modale zostaja w
+konwencji UI-D12. Zero labeli per wpis historii — bilans widgetow
+prawie nietkniety (+1 staly label belki topbara). RED lokalny:
+testy U2 (test_ui_hierarchy.lua) 5/5 padalo na starym rendererze,
+testy U3 (test_ui_chrome.lua) 6/6 padalo; zaktualizowane testy U1
+(test_ui_flat_row.lua) 2/7 padalo (meta na bg, glowica ze znacznikiem).
+GREEN: higiena 0, XML OK (build+walidacja), lua 99/99 (dwa nowe pliki
+testowe: test_ui_hierarchy, test_ui_chrome), node 106/106, python 90/90
+(1 skip), publikacja 9/9, pokrycie 100% wszystkie osie (9502/9502
+linii, 1125/1125 funkcji, 9696/9696 galezi, 35/35 plikow;
+staticSha256 e9b9969b…, measuredHitsSha256 9d1ba0b8…,
+rawReportSha256 a1b36c59…; fixture 262, liczniki 3 pliki),
+PIN rp5+www9, build deterministyczny mpackage 58b45874… (identyczny
+x2), xml a228a5e0…, manifest produkcji przepiety (host.lua,
+version.lua). Kotwice pokrycia w test_lua_coverage_mp01.py
+przemapowane na nowe linie host.lua (fingerprint 3-linowy; kotwice
+logic.lua nietkniete).
+
+Regresja natywnego E2E po zmianie rzedow: scenariusz rozmowy klika ☺
+i emoji pickera po stalych wspolrzednych (248,126) i (55,145); U2
+dodalo rzad pomocniczy nad kazdym wpisem, wiec wiersze trzeci i
+czwarty przesunely sie o jedna linie wzgledem poprzedniego ukladu.
+RED: przebieg CI dla commita UI (db836953) padal dokladnie na
+expect_reaction_picker (timeout 30 s; screenshot
+conversation-02-message.png w artefakcie pokazuje klik w pusty
+obszar ponad wiadomoscia). Wspolrzedne przeliczone pikselowo ze
+screenshotu (origin okna wzgledem ekranu (488,43) px, wysokosc
+wiersza 18.7 px, szerokosc znaku 9.6 px, dekoracja okna 26 px):
+☺ (248,126) -> (181,187), emoji pickera (55,145) -> (55,206);
+odciete x pierwszego emoji bez zmian (rzad pickera zaczyna sie od
+czterech spacji jak poprzednio). Wynik natywnego E2E dla wydania
+zapisany w §211.

@@ -5,6 +5,22 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.9.0
+
+Data wydania: 2026-12-19.
+
+- Historia rozmów ma nowy układ wpisów: nad każdą wiadomością znajduje
+  się dyskretna linia z godziną wysłania, kanałem oraz ewentualnymi
+  informacjami o nośniku telepatii i znikających wiadomościach, a sama
+  wiadomość zaczyna się od znacznika kierunku (strzałka przychodząca,
+  wychodząca lub kropka dla wpisów informacyjnych) zamiast wcześniejszej
+  etykiety kanału.
+- Ekran powitalny niesparowanej rozmowy pokazuje teraz wyróżnioną kartę
+  z przyciskiem parowania zamiast zwykłego tekstu na tle okna.
+- Górny pasek panelu, wiersze listy rozmów oraz dolny pasek statusu mają
+  spójne, pełnoszerokościowe tło, które odróżnia je od treści rozmowy;
+  cały wiersz rozmowy na liście jest teraz klikalny.
+
 ## v1.8.0
 
 Data wydania: 2026-12-18.

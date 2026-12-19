@@ -720,10 +720,18 @@ class NativeRun:
         self.screenshot("conversation-02-message.png")
 
         # Odbiorca otwiera palete przy pierwszej wiadomosci i wybiera emoji.
+        # Wspolrzedne klindow wynikaja z rzedow historii (UI-D14, od 1.9.0):
+        # kazdy wpis to rzad pomocniczy (HH:MM · [kanal]) + rzad wiadomosci
+        # (◂/▸/• tekst ... ☺); konsola zaczyna sie na (4, 58) zawartosci,
+        # wysokosc wiersza 18.7 px, szerokosc znaku 9.6 px, dekoracja
+        # okna 26 px. Wpis "native-ui-001" jest szosta linia (trzy wpisy
+        # po parowaniu), ☺ w srodku 19. kolumny, a rzad pickera siodma
+        # linia. Kalibracja pikselowa: artefakt conversation-02-message.png
+        # z przebiegu dla commita zmieniajacego rzedy (WERYFIKACJE §210).
         self.activate_window(bob)
-        self.click(bob, 248, 126)
+        self.click(bob, 181, 187)
         self.command("Bob", "expect_reaction_picker native-ui-001", 30)
-        self.click(bob, 55, 145)
+        self.click(bob, 55, 206)
         self.command("Alice", "expect_ui_reaction out native-ui-001", 30)
         self.screenshot("conversation-03-reaction.png")
 
