@@ -419,6 +419,12 @@ local readCmd
 local function paintTopbar()
   local zone = "top"
   hideZone(zone) -- chipy warunkowe (dg): chowane, gdy bramka przestaje grac
+  -- U3 (UI-D15): tlo paska — jedna pelnoszerokosciowa belka surface.
+  -- Tworzona PRZED pozostalymi elementami strefy: w Mudlecie kolejnosc
+  -- tworzenia labeli wyznacza warstwy, wiec belka zawsze lezy pod
+  -- chipami/ikoneami topbara.
+  ensureLabel(zone, WIN .. "/top/bg", 0, 0, winW, TOP_H, nil,
+    qssLabel(TOK.text, TOK.surface))
   local c = ui.activeContact
   local x = 4
   local sx = winW - 92
@@ -430,7 +436,7 @@ local function paintTopbar()
     local bearerChip = ensureLabel(zone, WIN .. "/top/bearer", bx, 3,
       bearerW, 24, (c.bearer == "telepatia" and "Telepatia" or "Szept")
         .. " ▾",
-      qssButton(TOK.textDim, TOK.bg) .. " QLabel{ font-size: 11px; }")
+      qssButton(TOK.textDim, TOK.surface) .. " QLabel{ font-size: 11px; }")
     setLabelToolTip(bearerChip, "Nośnik wychodzący — kliknij, aby zmienić")
     setLabelClickCallback(bearerChip, function()
       ui.toggleBearerMenu()
@@ -446,7 +452,7 @@ local function paintTopbar()
       local tx = chipLeft - ttlW
       local ttlChip = ensureLabel(zone, WIN .. "/top/ttl", tx, 3, ttlW, 24,
         "⏱ " .. ui.TTL_LABELS[ttlSec],
-        qssButton(TOK.textDim, TOK.bg) .. " QLabel{ font-size: 11px; }")
+        qssButton(TOK.textDim, TOK.surface) .. " QLabel{ font-size: 11px; }")
       -- MP-04/5 (www updateControls 22035f5d, 3706-3719): natywny chip
       -- TTL = odpowiednik ttlBtn — kanoniczny komentarz blokady podczas
       -- nagrywania; klik i tak trafia w gate openTtlView (odmowa bez
@@ -483,14 +489,14 @@ local function paintTopbar()
     local lx = chipLeft - linesW
     local linesChip = ensureLabel(zone, WIN .. "/top/lines", lx, 3,
       linesW, 24, "linie: " .. estL .. "/" .. maxL,
-      qssButton(overL and TOK.danger or TOK.accent, TOK.bg)
+      qssButton(overL and TOK.danger or TOK.accent, TOK.surface)
         .. " QLabel{ font-size: 11px; }")
     setLabelToolTip(linesChip, overL and telepathyTooltip() or "")
     chipLeft = lx - 4
     local back = ensureLabel(zone, WIN .. "/top/back", x, 3, 24, 24, nil,
-      qssButton(TOK.text, TOK.bg))
+      qssButton(TOK.text, TOK.surface))
     paintIcon(back, "arrow-back", "dim", 16,
-      qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+      qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 14px; }")
     setLabelToolTip(back, "Wróć do listy rozmów") -- dg 7781
     setLabelClickCallback(back, function()
       ui.activeContact = nil
@@ -506,21 +512,21 @@ local function paintTopbar()
     if n > 0 then
       ensureLabel(zone, WIN .. "/top/backbadge", x - 10, 2, 20, 12,
         tostring(n),
-        qssLabel(TOK.bg, TOK.danger, "font-size: 9px; text-align: center;"))
+        qssLabel(TOK.surface, TOK.danger, "font-size: 9px; text-align: center;"))
     end
   end
   local title = ensureLabel(zone, WIN .. "/top/title", x, 3,
     math.max(40, chipLeft - x - 4), 24,
     c and c.name or "ArkSzept",
-    qssLabel(TOK.text, TOK.bg, "font-weight: bold; font-size: 14px;"))
+    qssLabel(TOK.text, TOK.surface, "font-weight: bold; font-size: 14px;"))
   -- tarcza: ikona + tooltip z modelu (dg renderShield 3835-3872), klik
   -- routuje przez ui.onShieldClick (dg 3874-3898); bez kontaktu chowana
   if c then
     local icon, tip = ui.renderShield(c)
     local shield = ensureLabel(zone, WIN .. "/top/shield", sx, 3, 24, 24, nil,
-      qssButton(TOK.text, TOK.bg))
+      qssButton(TOK.text, TOK.surface))
     paintIcon(shield, icon, icon == "shield-check" and "accent" or "dim",
-      16, qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+      16, qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 14px; }")
     setLabelToolTip(shield, tip)
     setLabelClickCallback(shield, function()
       ui.onShieldClick()
@@ -528,9 +534,9 @@ local function paintTopbar()
     end)
   end
   local gear = ensureLabel(zone, WIN .. "/top/gear", sx + 28, 3, 24, 24, nil,
-    qssButton(TOK.text, TOK.bg))
+    qssButton(TOK.text, TOK.surface))
   paintIcon(gear, "gear", "dim", 16,
-    qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 14px; }")
   setLabelToolTip(gear, "Ustawienia")
   setLabelClickCallback(gear, function()
     local vs = ui.viewState()
@@ -539,9 +545,9 @@ local function paintTopbar()
     M.repaint()
   end)
   local menu = ensureLabel(zone, WIN .. "/top/menu", sx + 56, 3, 24, 24, nil,
-    qssButton(TOK.text, TOK.bg))
+    qssButton(TOK.text, TOK.surface))
   paintIcon(menu, c and "dots" or "help", "dim", 16,
-    qssButton(TOK.text, TOK.bg) .. " QLabel{ font-size: 14px; }")
+    qssButton(TOK.text, TOK.surface) .. " QLabel{ font-size: 14px; }")
   setLabelToolTip(menu, c and "Menu akcji" or "Pomoc")
   setLabelClickCallback(menu, function()
     ui.toggleMenu()
@@ -661,8 +667,10 @@ local function paintList(y0, y1, x0, w)
       -- index.ts); sam stan bez aktywnej sesji = pigulka "sparuj".
       local paired = c.machine ~= nil and c.machine.state == "sparowany"
         and sessionActive(c.machine)
+      -- U3 (UI-D15): etykieta imienia szeroka na caly wiersz — smuga
+      -- surface (klikalny obszar wiersza poza awatarem i akcjami).
       local nm = ensureLabel(zone, base .. "/name", x0 + 36, y + 3,
-        w - 120, 26, c.name, qssButton(TOK.text, TOK.surface))
+        w - 40, 26, c.name, qssButton(TOK.text, TOK.surface))
       setLabelClickCallback(nm, function()
         ui.switchTo(c.name)
         M.repaint()
@@ -718,9 +726,9 @@ local function paintList(y0, y1, x0, w)
       end
       -- 4.0.13 (rp renderContactList 3082-3207): podglad ostatniego
       -- wpisu pod imieniem (TTL maskowany przez contactPreview)
-      ensureLabel(zone, base .. "/prev", x0 + 36, y + 20, w - 120, 13,
+      ensureLabel(zone, base .. "/prev", x0 + 36, y + 20, w - 40, 13,
         ui.contactPreview(c),
-        qssLabel(TOK.textDim, TOK.bg, "font-size: 10px;"))
+        qssLabel(TOK.textDim, TOK.surface, "font-size: 10px;"))
       -- badge nieprzeczytanych po prawej; aktywna rozmowa bez badge'a
       -- (rp index.ts:3199-3207)
       if c ~= ui.activeContact and (c.unseenCount or 0) > 0 then
@@ -877,22 +885,27 @@ local function paintHistoryEntry(c, i, h, cons, availChars)
     return
   end
 
-  -- meta: nosnik telepatia / odliczanie TTL / akcje wpisu
-  local meta = ""
-  if h.bearer == "telepatia" then meta = "≋ telepatia " end
+  -- U2 (UI-D14): rzad pomocniczy — kolumna czasu + kanal + meta
+  -- zagregowane " · " na tle bg. Rzad jest podrzedny wobec rzedu
+  -- wiadomosci: bez dopelniania (tlo konsoli = bg), mniejsza
+  -- hierarchia kolorow. Pustych rzedow nie ma — [kanal] zawsze obecny.
+  local helper = {}
+  if h.ts then helper[#helper + 1] = os.date("%H:%M", h.ts) end
+  helper[#helper + 1] = "[" .. chan .. "]"
+  if h.bearer == "telepatia" then helper[#helper + 1] = "≋ telepatia" end
   if h.expiresAt then
     local s = math.max(0, math.ceil((h.expiresAt - nowMs) / 1000))
-    meta = meta .. "zniknie za " .. math.floor(s / 60) .. ":"
-      .. string.format("%02d", s % 60) .. " "
+    helper[#helper + 1] = "zniknie za " .. math.floor(s / 60) .. ":"
+      .. string.format("%02d", s % 60)
   end
-  if meta ~= "" then
-    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. pad
-      .. meta)
-    padRow(cons, charsLen(pad) + charsLen(meta), availChars, dirBg)
-    echo(cons, "\n")
-  end
+  decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">"
+    .. "    " .. table.concat(helper, " · "))
+  echo(cons, "\n")
 
-  local head = pad .. "[" .. chan .. "] "
+  -- U2: znacznik kierunku zamiast etykiety kanalu (kanal mieszka w
+  -- rzedzie pomocniczym); werbatim z rp dla (jawnie) ponizej.
+  local glyph = h.dir == "out" and "▸" or (h.dir == "in" and "◂" or "•")
+  local head = pad .. glyph .. " "
   decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(dirBg) .. ">" .. head)
   local lineLen = charsLen(head)
   -- W25-F6b 1:1 (dg L3402-3408): znacznik (jawnie) przy wpisach
@@ -1196,16 +1209,32 @@ local function paintHistory(c, x0, y0, w, h)
       end, "Pokaż pełną historię z dysku")
     echo(cons, "\n")
   end
-  -- empty state: onboarding dla niesparowanego z pusta historia
+  -- empty state: onboarding dla niesparowanego z pusta historia.
+  -- U2 (UI-D14): karta surface — wiersze pelnoszerokosciowe jak rzedy
+  -- wiadomosci, CTA wewnatrz karty.
   if c.machine and c.machine.state == "niesparowany" and n == 0 then
-    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.bg) .. ">"
-      .. "\n  🔒 ArkSzept — szyfrowane szepty end-to-end\n"
-      .. "  Ta rozmowa nie jest jeszcze sparowana.\n\n")
-    echoLink(cons, "  [„Sparuj”]", function()
+    local function cardRow(text)
+      local line = "  " .. text
+      decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.surface)
+        .. ">" .. line)
+      padRow(cons, charsLen(line), availChars, TOK.surface)
+      echo(cons, "\n")
+    end
+    cardRow("")
+    cardRow("🔒 ArkSzept — szyfrowane szepty end-to-end")
+    cardRow("Ta rozmowa nie jest jeszcze sparowana.")
+    cardRow("")
+    decho(cons, "<" .. rgb(TOK.textDim) .. ":" .. rgb(TOK.surface) .. ">"
+      .. "  ")
+    local linkLen = charsLen("  ")
+    echoLink(cons, "[„Sparuj”]", function()
       ui.onAction(c, "pair")
       M.repaint()
     end, pairTooltipOf(c))
+    linkLen = linkLen + charsLen("[„Sparuj”]")
+    padRow(cons, linkLen, availChars, TOK.surface)
     echo(cons, "\n")
+    cardRow("")
   else
     for i = from, n do
       paintHistoryEntry(c, i, c.history[i], cons, availChars)
@@ -1698,9 +1727,10 @@ local function paintStatus(y)
   local zone = "status"
   hideZone(zone)
   local st = ui.status and ui.status.text or ""
+  -- U3 (UI-D15): pasek statusu jako smuga surface, spójna z topbarem.
   local lbl = ensureLabel(zone, WIN .. "/status/text", 4, y, winW - 8,
     STATUS_H - 2, st,
-    qssLabel(TOK.textDim, TOK.bg, "font-size: 11px;"))
+    qssLabel(TOK.textDim, TOK.surface, "font-size: 11px;"))
   if st ~= "" then setLabelToolTip(lbl, st) end
 end
 

@@ -233,7 +233,7 @@
    "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
   },
   {
-   "bytes": 125318,
+   "bytes": 126966,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -245,7 +245,7 @@
    "path": "src/arkszept/host.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "5e72d3a512117047488f031242ea9df71c1a2e73ba267e354617c82c491ded7d"
+   "sha256": "47873560c105b2009d15fe149b91592f9d56afe51cd1b73f57b0d051ac238f06"
   },
   {
    "bytes": 282,

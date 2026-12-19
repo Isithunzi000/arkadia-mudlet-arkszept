@@ -119,6 +119,33 @@ TLuaInterpreterMedia.cpp + code search repo Mudlet).
   bg — konsola ma teraz tlo bg, wiec wizualnie sa pelnoszerokosciowe
   bez dopelniania. Zero labeli per wpis — nie zmienia sie bilans
   widgetow (limit Mudleta nietkniety).
+- **UI-D14 — Hierarchia wpisu (U2, 2026-12-19):** struktura dwoch
+  poziomow zamiast płaskiego nagłówka: (a) **rząd pomocniczy** na tle
+  bg — kolumna czasu `HH:MM` (z `h.ts`, `os.date`), etykieta kanału
+  `[…]` (zawsze obecna), meta zagregowana ` · ` (`≋ telepatia`,
+  `zniknie za m:ss`); bez dopelniania (tlo konsoli = bg), kolor
+  textDim, wciecie 4 spacje — wiersz jest podrzedny wobec wiadomosci.
+  (b) **rząd wiadomości** pełnoszerokosciowy na surface/surface2 ze
+  **znacznikiem kierunku** zamiast etykiety kanału: `▸` wychodzące,
+  `◂` przychodzące, `•` info/system. Bloki interakcyjne (potwierdzenie
+  usunięcia, placeholder TTL przed odsłonięciem) pozostają na dirBg
+  bez kolumny czasu — są stanami przejściowymi. **Empty state**
+  (niesparowany, pusta historia): karta surface — wiersze
+  pelnoszerokosciowe (decho + padRow), CTA „Sparuj" wewnątrz karty.
+- **UI-D15 — Chrome otoczenia (U3, 2026-12-19):** wspolny standard
+  paskow i wierszy poza historia: (a) **topbar** = jedna
+  pelnoszerokosciowa belka surface (`/top/bg`) tworzona przed
+  pozostalymi elementami strefy — kolejnosc tworzenia labeli
+  wyznacza warstwy w Mudlecie, wiec belka zawsze lezy pod chipami;
+  wszystkie elementy topbara (tytul, ikony, chipy) na surface zamiast
+  bg; (b) **wiersze listy kontaktow** = pelnoszerokosciowe smugi
+  surface — etykieta imienia szeroka na wiersz (klikalny obszar poza
+  awatarem i akcjami), podglad wpisu na surface; (c) **pasek statusu**
+  = smuga surface. Kompozer juz spelnial standard (surface + border).
+  **Swiadomy zakres:** overlaye/modale zostaja w konwencji UI-D12
+  (wlasne warstwy w oknie panelu) — normalizacja ich styli to
+  osobny koszt bez mierzalnego zysku; zero nowych labeli per wpis
+  historii (bilans widgetow nietkniety).
 
 ## 3. Mapa komponent → API (ściąga wykonawcy)
 

@@ -148,14 +148,6 @@ local function t_row_full_width()
   host.repaint()
   assert(host._layoutMode() == "single",
     "layout single po wymuszeniu waskiego trybu")
-  do
-    local es = stub.echoesOf(CONS)
-    print("DBG n=", #es)
-    for i = math.max(1, #es - 8), #es do
-      local e = es[i]
-      print("DBG", i, #e, string.format("%q", e:sub(1, 60)))
-    end
-  end
   local availChars = math.floor(consoleWidth() / HIST_CHAR_W)
   local sum = lineVisibleSum("abc")
   assert(sum == availChars,
@@ -177,10 +169,20 @@ local function t_row_multibyte_chars()
   assert(sum == availChars,
     "wiersz z UTF-8 dopelniony do " .. availChars .. " znakow, jest: "
       .. sum)
-  local metaSum = lineVisibleSum("zniknie za")
-  assert(metaSum == availChars,
-    "meta-linia TTL dopelniona do " .. availChars .. " znakow, jest: "
-      .. metaSum)
+  -- U2: meta (TTL) zaglebiona w rzad pomocniczy na tle bg — bez
+  -- dopelniania; tylko rzad wiadomosci jest pelnoszerokosciowy.
+  local echoes = stub.echoesOf(CONS)
+  local metaLn = nil
+  for i, e in ipairs(echoes) do
+    if string.find(e, "zniknie za", 1, true) then metaLn = i break end
+  end
+  assert(metaLn, "meta TTL w konsoli")
+  assert(string.match(echoes[metaLn], "^<[%d,]+:(20,22,26)>"),
+    "rzad pomocniczy meta na tle bg 20,22,26: " .. echoes[metaLn])
+  local metaVisible = charsOf(string.gsub(echoes[metaLn],
+    "^<[%d,:]+>", ""))
+  assert(metaVisible < availChars,
+    "meta bez paddingu (" .. metaVisible .. " < " .. availChars .. ")")
 end
 
 -- --- T3c: pusty wpis — zero-iteracyjna petla licznika znakow ---
@@ -191,7 +193,8 @@ local function t_row_empty_text()
   host.repaint()
   local availChars = math.floor(consoleWidth() / HIST_CHAR_W)
   local echoes = stub.echoesOf(CONS)
-  local headLen = charsOf("  [szept] ")
+  -- U2: glowica rzedu = znacznik kierunku, nie etykieta kanalu.
+  local headLen = charsOf("  ◂ ")
   local found = false
   for _, e in ipairs(echoes) do
     if string.gsub(e, "^<[%d,:]+>", "") == string.rep(" ", availChars - headLen)
