@@ -399,6 +399,12 @@ local function execute(id, command)
       waitFor(id, function()
         local entry = findEntry(contact(), argument, "in")
         return entry ~= nil and ui.viewState().reactPickerFor == entry
+      end, nil, function()
+        local c = contact()
+        local entry = findEntry(c, argument, "in")
+        return "entry=" .. tostring(entry ~= nil)
+          .. " picker=" .. tostring(ui.viewState().reactPickerFor ~= nil)
+          .. " hist=" .. tostring(#(c.history or {}))
       end)
     elseif action == "expect_ui_reaction" then
       local direction, text = argument:match("^(%S+)%s+(.+)$")

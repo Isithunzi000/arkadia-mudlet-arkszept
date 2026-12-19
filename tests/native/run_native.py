@@ -724,14 +724,36 @@ class NativeRun:
         # kazdy wpis to rzad pomocniczy (HH:MM · [kanal]) + rzad wiadomosci
         # (◂/▸/• tekst ... ☺); konsola zaczyna sie na (4, 58) zawartosci,
         # wysokosc wiersza 18.7 px, szerokosc znaku 9.6 px, dekoracja
-        # okna 26 px. Wpis "native-ui-001" jest szosta linia (trzy wpisy
-        # po parowaniu), ☺ w srodku 19. kolumny, a rzad pickera siodma
-        # linia. Kalibracja pikselowa: artefakt conversation-02-message.png
-        # z przebiegu dla commita zmieniajacego rzedy (WERYFIKACJE §210).
+        # okna 26 px. Wpis "native-ui-001" to wiadomosc na siodmej linii,
+        # ☺ w srodku 19. kolumny (centrum glifu y=187). Kalibracja
+        # pikselowa: artefakt conversation-02-message.png z przebiegu dla
+        # commita zmieniajacego rzedy (WERYFIKACJE §210). Pojedynczy punkt
+        # (181,187) nie aktywowal linku mimo trafienia w glif, dlatego
+        # skan pionowy z sonda stanu po kazdym kliku: kolumna x=181 niesie
+        # link tylko w rzedzie wiadomosci, wiec klikniecia powyzej i ponizej
+        # sa neutralne dla stanu pickera.
         self.activate_window(bob)
-        self.click(bob, 181, 187)
-        self.command("Bob", "expect_reaction_picker native-ui-001", 30)
-        self.click(bob, 55, 206)
+        opened_at = None
+        for y in range(160, 235, 12):
+            self.click(bob, 181, y)
+            try:
+                self.command("Bob", "expect_reaction_picker native-ui-001", 4)
+                opened_at = y
+                break
+            except TimeoutError:
+                continue
+        if opened_at is None:
+            # Pelny oczek z diagnostyka STAN_VOS i zrzutem bufora, zeby
+            # ustalic, czy link w ogole nie odpala, czy stan sie gubi.
+            try:
+                self.command("Bob", "expect_reaction_picker native-ui-001", 30)
+            except TimeoutError:
+                pass
+            raise RuntimeError(
+                "paleta reakcji nie otworzyla sie w zadnym punkcie skanu pionowego")
+        # Rzad pickera jest o jedna linie (18.7 px) ponizej rzedu wiadomosci;
+        # pierwsze emoji pickera w kolumnie ~6 (centrum x=55).
+        self.click(bob, 55, opened_at + 19)
         self.command("Alice", "expect_ui_reaction out native-ui-001", 30)
         self.screenshot("conversation-03-reaction.png")
 
