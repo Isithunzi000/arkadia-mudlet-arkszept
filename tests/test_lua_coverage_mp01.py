@@ -554,8 +554,10 @@ end
         # w kompozerze +17 od 1421, przyciecie execMenuAction netto +16
         # od 1592; #6: picker Plik w paintImgPath netto +20 od ~2370;
         # klamp mcScrollOffset < 0 usunieta jako martwa (zapisy zawsze
-        # klampowane) netto +3 od ~2250 — zweryfikowane rekonstrukcja
-        # hashem manifestu i instrumentacja na biezacym zrodle).
+        # klampowane) netto +3 od ~2250; zoom 1:1 z norma www
+        # (.img-zoom panel.js L607-609): zoomOverlayOpen netto +34 od
+        # ~1414 — zweryfikowane rekonstrukcja hashem manifestu
+        # i instrumentacja na biezacym zrodle).
         expected = {
             (110, "for", None, 0): ["taken"],
             (240, "condition", None, 0): ["true"],
@@ -564,20 +566,20 @@ end
             (288, "logic", "or", 0): ["short-circuit"],
             (293, "condition", None, 0): ["true"],
             (792, "logic", "and", 3): ["evaluated"],
-            (1414, "condition", None, 0): ["false"],
-            (1473, "logic", "or", 0): ["evaluated"],
-            (1476, "logic", "and", 2): ["evaluated"],
-            (1478, "logic", "and", 2): ["evaluated"],
-            (1481, "logic", "and", 0): ["evaluated"],
-            (1590, "condition", None, 0): ["false"],
-            (1645, "logic", "or", 0): ["short-circuit"],
-            (1896, "condition", None, 0): ["false"],
-            (2174, "for", None, 0): ["taken"],
-            (2259, "for", None, 0): ["taken"],
-            (2673, "condition", None, 0): ["false"],
-            (3032, "for", None, 0): ["taken"],
-            (3019, "for", None, 0): ["taken"],
-            (3020, "for", None, 0): ["taken"],
+            (1448, "condition", None, 0): ["false"],
+            (1507, "logic", "or", 0): ["evaluated"],
+            (1510, "logic", "and", 2): ["evaluated"],
+            (1512, "logic", "and", 2): ["evaluated"],
+            (1515, "logic", "and", 0): ["evaluated"],
+            (1624, "condition", None, 0): ["false"],
+            (1679, "logic", "or", 0): ["short-circuit"],
+            (1930, "condition", None, 0): ["false"],
+            (2208, "for", None, 0): ["taken"],
+            (2293, "for", None, 0): ["taken"],
+            (2707, "condition", None, 0): ["false"],
+            (3066, "for", None, 0): ["taken"],
+            (3053, "for", None, 0): ["taken"],
+            (3054, "for", None, 0): ["taken"],
         }
         actual = {}
         for key in expected:
@@ -606,7 +608,7 @@ end
         unguarded = source.replace(
             "function M.repaint()", "paintComposer(0, 0, 0)\nfunction M.repaint()", 1)
         self.assertEqual([["true", "false"]], outcomes_at(
-            unguarded, 1414, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
+            unguarded, 1448, "condition"), "wywolanie bez kontaktu uniewaznia dowod")
         optional_icon = source.replace(
             "-- =================== Layout ===================",
             'paintIcon("x", "x", "dim", nil, nil)\n'
@@ -616,12 +618,12 @@ end
         empty_grid = source.replace(
             'if q == "" then', 'grid({}, "Puste")\n    if q == "" then', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            empty_grid, 2259, "for"), "pusty argument siatki zachowuje zero iteracji")
+            empty_grid, 2293, "for"), "pusty argument siatki zachowuje zero iteracji")
         unguarded_grid = source.replace(
             'if #items > 0 then grid(items, sec.name) end',
             'grid(items, sec.name)', 1)
         self.assertEqual([["taken", "zero"]], outcomes_at(
-            unguarded_grid, 2259, "for"), "usuniety straznik wywolania zachowuje zero")
+            unguarded_grid, 2293, "for"), "usuniety straznik wywolania zachowuje zero")
 
         removed_append = source.replace(
             'sums[#sums + 1] = s', '-- zapis usuniety', 1)
@@ -635,7 +637,7 @@ end
                                ("zapis nil", nil_append)):
             with self.subTest(label=label):
                 self.assertEqual([["taken", "zero"]], outcomes_at(
-                    changed, 3030, "for"), label)
+                    changed, 3064, "for"), label)
 
         broken_recording = source.replace(
             'if vs.vosRecording and not vosRecordingSince then\n'
@@ -643,7 +645,7 @@ end
             'if vs.vosRecording and not vosRecordingSince then\n'
             '    vosRecordingSince = nil', 1)
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
-            broken_recording, 1645, "logic", "or"),
+            broken_recording, 1679, "logic", "or"),
             "nieprawdziwa normalizacja znacznika przywraca wykonanie fallbacku")
         self.assertEqual([["short-circuit", "evaluated"]], outcomes_at(
             source, 126, "logic", "or"),
@@ -761,7 +763,7 @@ os.exit(0)
         source = (ROOT / "src" / "arkszept" / "host.lua").read_text()
         _, record, _ = cov.instrument_source("src/arkszept/host.lua", source, 1)
         operator = next(site for site in record["sites"]
-                        if site["line"] == 2110 and site.get("logic") == "or")
+                        if site["line"] == 2144 and site.get("logic") == "or")
         self.assertEqual(["evaluated"], operator["outcomes"])
 
         executable = ("local function f(v) return v and false or 2 end\n"

@@ -1316,9 +1316,27 @@ local function zoomOverlayOpen(h)
     and storage.saveImagePreview("overlay", h.image.path) or nil
   if not overlayPath then return false end
   local zone = "imgprev"
-  local w, hh = 160, 120
+  -- Geometria 1:1 z norma (www panel.js .img-zoom L607-609): warstwa
+  -- na CAŁY panel (inset: 0), tlo ciemne (rgba(0,0,0,0.85) -> token bg,
+  -- najciemniejszy w palecie), klik w dowolne miejsce zamyka. Obraz w
+  -- rozmiarze NATURALNYM capped do 96% panelu, wycentrowany, BEZ
+  -- powiekszania (norma: max-width/max-height, nie object-fit:contain).
+  local scrim = ensureLabel(zone, WIN .. "/imgprev/scrim",
+    0, 0, winW, winH, "",
+    qssLabel(TOK.text, TOK.bg, "border: 0;"))
+  setLabelClickCallback(scrim, function() ui.closeZoom() end)
+  local maxW = math.floor(winW * 0.96)
+  local maxH = math.floor(winH * 0.96)
+  -- Brak wymiarow w wpisie (stara wiadomosc): cap box zamiaru — gałąź
+  -- fallbacku, norma nie zna tego stanu (DOM zna naturalSize z pliku).
+  local natW = tonumber(h.image.width) or maxW
+  local natH = tonumber(h.image.height) or maxH
+  local w = math.min(natW, maxW)
+  local hh = math.min(natH, maxH)
+  local x = math.floor((winW - w) / 2)
+  local y = math.floor((winH - hh) / 2)
   local lbl = ensureLabel(zone, WIN .. "/imgprev/preview",
-    winW - w - 12, winH - COMPOSER_H - STATUS_H - hh - 12, w, hh, "",
+    x, y, w, hh, "",
     qssLabel(TOK.text, TOK.bg, "border: 1px solid " .. TOK.border .. ";"))
   -- Kanoniczny lancuch dostepnosci normy (aria-label) zastapiony
   -- natywnie tooltipem — UI-MUDLET.md: brak ARIA na labelach. Etykieta
@@ -1337,6 +1355,22 @@ local function zoomOverlayOpen(h)
   if ok == false then
     echo(lbl, " Podgląd niedostępny — plik: " .. tostring(overlayPath))
   end
+  -- "Otwórz poza Mudletem": dodatek natywny BEZ odpowiednika dg/www
+  -- (w przegladarce obraz juz jest w przegladarce; openUrl istnieje
+  -- tylko po stronie klienta). Otwiera kanoniczna kopie w przegladarce
+  -- systemowej; zoom zostaje otwarty. Etykieta ze wspolnego zrodla
+  -- (UI_TEXTS), fallback kanoniczny jak w guardAccessibility.
+  local extText = ui.UI_TEXTS and ui.UI_TEXTS.IMG_OPEN_EXTERNAL
+    or "Otwórz poza Mudletem"
+  local EW, EH = 160, 22
+  local ext = ensureLabel(zone, WIN .. "/imgprev/external",
+    winW - EW - 12, winH - EH - 12, EW, EH, extText,
+    qssLabel(TOK.text, TOK.surface2,
+      "border: 1px solid " .. TOK.border .. ";"))
+  setLabelToolTip(ext, "Otwiera obraz w przegladarce systemowej")
+  setLabelClickCallback(ext, function()
+    if openUrl then pcall(openUrl, "file://" .. overlayPath) end
+  end)
   imgPreviewPath = overlayPath
   return true
 end

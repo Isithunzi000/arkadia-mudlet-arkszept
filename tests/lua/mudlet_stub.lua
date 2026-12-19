@@ -22,6 +22,7 @@ local function freshState()
     deleteLineCount = 0,
     handlers = {},      -- registerAnonymousEventHandler: event -> {fn,...}
     mainEchoes = {},    -- printy glownej konsoli (echo/hecho 1-arg, B5)
+    openUrls = {},      -- openUrl: kolejnosc wywolan (otwieranie poza klientem)
     -- M10b: powierzchnia widgetow (okna/label/minikonsole/cmdline)
     widgets = {
       created = {},     -- kolejność tworzenia: {kind=, name=, parent=, x=,y=,w=,h=}
@@ -385,6 +386,14 @@ function M.install()
     return true
   end
   _G.createUserWindow = nil
+  -- openUrl: globalne API Mudleta (otwarcie URL w przeglądarce systemowej).
+  -- Stub rejestruje wywołania w state.openUrls (kolejność = kolejność kliknięć
+  -- przycisków typu "otwórz poza klientem"); testy czytają pełny URL.
+  _G.openUrl = function(url)
+    table.insert(state.openUrls, tostring(url))
+    logCall("openUrl", nil, { url = url })
+    return true
+  end
   _G.openUserWindow = function(name, restoreLayout, autoDock, pos)
     local r = W().byName[name]
     if not r then

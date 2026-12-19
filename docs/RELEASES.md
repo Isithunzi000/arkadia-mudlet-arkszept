@@ -5,6 +5,20 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.9.1
+
+Data wydania: 2026-12-19.
+
+- Powiększony podgląd obrazów: kliknięcie obrazka w rozmowie otwiera
+  teraz pełnoekranową warstwę na całym panelu — obraz pokazuje się w
+  rozmiarze naturalnym (ograniczonym do 96% panelu), wyśrodkowany na
+  ciemnym tle, dokładnie tak jak w klientach przeglądarkowym i
+  klienckim; kliknięcie w dowolne miejsce zamyka podgląd.
+- Nowy przycisk „Otwórz poza Mudletem" w powiększonym podglądzie
+  obrazu otwiera go w przeglądarce systemowej, dzięki czemu obraz
+  można obejrzeć w pełnej rozdzielczości i przybliżyć bez ograniczeń
+  okna panelu.
+
 ## v1.9.0
 
 Data wydania: 2026-12-19.

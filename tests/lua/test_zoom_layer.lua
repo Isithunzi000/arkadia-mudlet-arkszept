@@ -310,6 +310,127 @@ local function t_native_click_closes_zoom()
   closePanel()
 end
 
+-- --- natywnie: overlay 1:1 z norma www (.img-zoom panel.js L607-609) ---
+-- Geometria odnosi się do domyślnego okna 360x560 (computeSize):
+-- scrim = CAŁY panel (inset: 0), obraz naturalny capped 96% panelu
+-- (maxW=345, maxH=537) BEZ powiększania, wycentrowany. Fixture 20x10
+-- -> 20x10 przy (170, 275).
+local function t_native_zoom_fullpanel_geometry()
+  openPanel()
+  local origLoaded = package.loaded["arkszept.storage"]
+  local origPreload = package.preload["arkszept.storage"]
+  package.loaded["arkszept.storage"] = nil
+  package.preload["arkszept.storage"] = function()
+    return {
+      saveImagePreview = function() return "/tmp/zoom-kopia.png" end,
+      removeImageFiles = function() return true end,
+    }
+  end
+  host.previewImage(ENTRY)
+  package.loaded["arkszept.storage"] = origLoaded
+  package.preload["arkszept.storage"] = origPreload
+  assert(ui.zoomOpen(), "podgląd otwiera zoom w modelu")
+  local st = stub.state().widgets
+  local scrim = st.byName["arkszeptPanel/imgprev/scrim"]
+  yes(scrim, "scrim na całym panelu")
+  eq(scrim.x, 0, "scrim: x = inset 0")
+  eq(scrim.y, 0, "scrim: y = inset 0")
+  eq(scrim.w, 360, "scrim: szerokość = panel")
+  eq(scrim.h, 560, "scrim: wysokość = panel")
+  local prev = st.byName["arkszeptPanel/imgprev/preview"]
+  yes(prev, "overlay namalowany")
+  eq(prev.w, 20, "zoom: naturalna szerokość (bez upscalingu)")
+  eq(prev.h, 10, "zoom: naturalna wysokość (bez upscalingu)")
+  eq(prev.x, 170, "zoom: x wyśrodkowane")
+  eq(prev.y, 275, "zoom: y wyśrodkowane")
+  yes(stub.click("arkszeptPanel/imgprev/scrim"),
+    "klik w scrim zamyka zoom")
+  assert(not ui.zoomOpen(), "scrim zamyka zoom jak overlay")
+  closePanel()
+end
+
+-- --- natywnie: "Otwórz poza Mudletem" — openUrl(file://) bez zamykania ---
+local function t_native_zoom_external_button()
+  openPanel()
+  local origLoaded = package.loaded["arkszept.storage"]
+  local origPreload = package.preload["arkszept.storage"]
+  package.loaded["arkszept.storage"] = nil
+  package.preload["arkszept.storage"] = function()
+    return {
+      saveImagePreview = function() return "/tmp/zoom-kopia.png" end,
+      removeImageFiles = function() return true end,
+    }
+  end
+  host.previewImage(ENTRY)
+  package.loaded["arkszept.storage"] = origLoaded
+  package.preload["arkszept.storage"] = origPreload
+  local st = stub.state()
+  local ext = st.widgets.byName["arkszeptPanel/imgprev/external"]
+  yes(ext, "przycisk otwarcia poza klientem")
+  eq(ext.x, 188, "przycisk: x prawy dolny róg")
+  eq(ext.y, 526, "przycisk: y prawy dolny róg")
+  eq(ext.w, 160, "przycisk: szerokość")
+  eq(ext.h, 22, "przycisk: wysokość")
+  eq(st.widgets.echoes["arkszeptPanel/imgprev/external"][1],
+    "Otwórz poza Mudletem", "etykieta ze źródła kanonicznego")
+  local n = #st.openUrls
+  yes(stub.click("arkszeptPanel/imgprev/external"))
+  eq(#st.openUrls, n + 1, "klik otwiera dokładnie jeden URL")
+  eq(st.openUrls[#st.openUrls], "file:///tmp/zoom-kopia.png",
+    "URL wskazuje kanoniczną kopię obrazu")
+  assert(ui.zoomOpen(), "zoom zostaje otwarty — podgląd w przeglądarce")
+  closePanel()
+end
+
+-- --- natywnie: gałęzie fallbacku — brak openUrl i brak rejestru UI_TEXTS ---
+local function t_native_zoom_external_fallbacks()
+  openPanel()
+  local origLoaded = package.loaded["arkszept.storage"]
+  local origPreload = package.preload["arkszept.storage"]
+  package.loaded["arkszept.storage"] = nil
+  package.preload["arkszept.storage"] = function()
+    return {
+      saveImagePreview = function() return "/tmp/zoom-kopia.png" end,
+      removeImageFiles = function() return true end,
+    }
+  end
+  -- gałąź: openUrl niedostępne (starsze środowisko) — klik nietknięty,
+  -- zoom otwarty, zero otwarć
+  local origOpen = _G.openUrl
+  _G.openUrl = nil
+  host.previewImage(ENTRY)
+  local urlsBefore = #stub.state().openUrls
+  yes(stub.click("arkszeptPanel/imgprev/external"), "klik bez openUrl nietknięty")
+  eq(#stub.state().openUrls, urlsBefore, "brak openUrl = brak otwarcia")
+  assert(ui.zoomOpen(), "zoom nietknięty bez openUrl")
+  _G.openUrl = origOpen
+  -- gałąź: UI_TEXTS = nil — etykieta przycisku z fallbacku kanonicznego
+  local origTexts = ui.UI_TEXTS
+  ui.UI_TEXTS = nil
+  host.previewImage(ENTRY)
+  local lines = stub.state().widgets.echoes["arkszeptPanel/imgprev/external"]
+  eq(lines[#lines], "Otwórz poza Mudletem",
+    "fallback tekstu przy braku rejestru UI_TEXTS")
+  ui.UI_TEXTS = {}
+  local n = #lines
+  host.previewImage(ENTRY)
+  eq(stub.state().widgets.echoes["arkszeptPanel/imgprev/external"][n + 1],
+    "Otwórz poza Mudletem",
+    "fallback tekstu przy rejestrze bez klucza")
+  ui.UI_TEXTS = origTexts
+  -- gałąź: wpis bez wymiarów (stara wiadomość) — cap box 96% panelu
+  local NODIMS = { image = { path = ZOOM_FIXTURE } }
+  host.previewImage(NODIMS)
+  local prev = stub.state().widgets.byName["arkszeptPanel/imgprev/preview"]
+  eq(prev.w, 345, "cap box: 96% szerokości panelu")
+  eq(prev.h, 537, "cap box: 96% wysokości panelu")
+  eq(prev.x, 7, "cap box: wyśrodkowany x")
+  eq(prev.y, 11, "cap box: wyśrodkowany y")
+  package.loaded["arkszept.storage"] = origLoaded
+  package.preload["arkszept.storage"] = origPreload
+  closePanel()
+end
+
 -- --- natywnie: Escape zamyka zoom przed pozostałymi warstwami ---
 local function t_native_escape_over_zoom()
   openPanel()
@@ -350,6 +471,9 @@ local function run()
     t_escape_zoom_keeps_panel_open,
     t_open_zoom_closes_transients,
     t_native_click_closes_zoom,
+    t_native_zoom_fullpanel_geometry,
+    t_native_zoom_external_button,
+    t_native_zoom_external_fallbacks,
     t_native_escape_over_zoom,
     t_window_close_closes_zoom,
     t_zoom_adapter_refused,

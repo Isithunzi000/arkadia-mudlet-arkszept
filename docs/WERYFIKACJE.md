@@ -10794,3 +10794,41 @@ pozycja wskaźnika z getmouselocation zgodna z celem co do piksela
 (X=669 Y=230). CI commita d3ba8a50: Validate XML success,
 Tests success, Native Mudlet E2E success. To komplet zielonych bramek
 dla wydania 1.9.0 (przebiegi: 50432440439, 50432440437, 50432440341).
+
+## §212 — Wydanie 1.9.1: zoom obrazu 1:1 z norma www i przycisk "Otworz poza Mudletem"
+
+Kontynuacja §211. Zoom (MP-04/4) dotychczas byl prowizorka 160x120
+w prawym dolnym rogu panelu; www ma norme (.img-zoom panel.js
+L607-609): inset 0 na caly panel, tlo rgba(0,0,0,0.85), obraz
+max-width/max-height 96% (czyli NATURALNY rozmiar capped, bez
+upscalingu), flex center, klik w dowolne miejsce zamyka. Norma
+przeniesiona wprost do zoomOverlayOpen (host.lua): scrim = caly
+panel z tokenem bg, obraz min(naturalny, 96% panelu) wycentrowany,
+scrim zamyka zoom. Dodatek natywny bez odpowiednika dg/www
+(w przegladarce obraz juz jest w przegladarce): przycisk
+"Otworz poza Mudletem" (openUrl file:// kanonicznej kopii, zoom
+zostaje otwarty; string kanoniczny UI_TEXTS.IMG_OPEN_EXTERNAL
+z fallbackiem jak guardAccessibility; brak openUrl = klik
+nietkniety). Gałęzie fallbacku: wpis bez wymiarow -> cap box
+96%, UI_TEXTS nil / bez klucza -> kanoniczne brzmienie.
+
+Red→green lokalnie: nowe testy w test_zoom_layer.lua (geometria
+scrim/preview, przycisk, fallbacki) pady na starym kodzie
+(160x160≠336 — pierwszy Red, "brak miejsca" w inwariantach),
+zielone po implementacji; pin strukturalny w
+test_lua_coverage_mp01 przesuniety o +34 (netto zoomOverlayOpen).
+
+GREEN lokalnie przed wypchnieciem: higiena 0, lua 99/99,
+node 106/106, python 90/90 (1 skip srodowiskowy), publikacja
+9/9 po bumpe wersji, pokrycie 100% wszystkie osie
+(9517/9517 linii, 1127/1127 funkcji, 9706/9706 galezi —
+pomiar coverage_batch measure na klonie /tmp/port_repo).
+Manifest PRODUKCJA-MP: bajty+SHA host.lua, ui.lua, version.lua.
+Decyzja UI-D16 w docs/UI-MUDLET.md.
+
+Zakres Fala 0.2 (OGG Vorbis przez stb_vorbis) Cofniety przed
+startem: w docelowym UI przegladarkowym dekodowaniem OGG
+zajmuje sie przegladarka, a helperowa sciezka dekodowania
+zostaje w UI Lua tylko na czas przejsciowy — praca bylaby
+wyrzucana. Picker w UI Lua nadal filtruje WAV/MP3; pelne
+wsparcie OGG przyjdzie z UI przegladarkowym.

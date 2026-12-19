@@ -146,6 +146,18 @@ TLuaInterpreterMedia.cpp + code search repo Mudlet).
   (wlasne warstwy w oknie panelu) — normalizacja ich styli to
   osobny koszt bez mierzalnego zysku; zero nowych labeli per wpis
   historii (bilans widgetow nietkniety).
+- **UI-D16 — Zoom obrazu 1:1 z norma www (Fala 0, 2026-12-19):**
+  warstwa `.img-zoom` (www panel.js L607-609) przeniesiona wprost:
+  scrim na CAŁY panel (inset 0, tlo token bg = odpowiednik
+  rgba(0,0,0,0.85)), obraz w rozmiarze naturalnym capped do 96%
+  panelu, wycentrowany, BEZ powiekszania (norma uzywa
+  max-width/max-height, nie object-fit:contain); klik w dowolne
+  miejsce zamyka. Dodatek natywny bez odpowiednika dg/www: przycisk
+  "Otworz poza Mudletem" (openUrl file:// kanonicznej kopii, zoom
+  zostaje otwarty) — w przegladarce obraz juz jest w przegladarce,
+  wiec tam ten przycisk nie istnieje. Wczesniejszy overlay 160x120
+  w rogu panelu byl prowizorka sprzed normy.
+
 
 ## 3. Mapa komponent → API (ściąga wykonawcy)
 

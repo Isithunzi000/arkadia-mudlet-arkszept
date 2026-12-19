@@ -1638,6 +1638,9 @@ UI_TEXTS = {
   -- IoS: tooltipy (www panel.js:3509, 3731)
   IMG_TOOL_TELEPATHY = "Przez telepatię: max 2 linie",  -- dg 7346; www 3509
   IMG_OVERLAY_ARIA = "Podgląd obrazu",                  -- dg 7873; www 3731
+  -- natywne-only: brak odpowiednika dg/www (openUrl nie istnieje
+  -- po stronie przegladarki); zoomOverlayOpen czyta z fallbackiem
+  IMG_OPEN_EXTERNAL = "Otwórz poza Mudletem",
   -- MP-08/2: brzmienia kanoniczne z normy (visualContract/canonicalStrings)
   GUARD_ARIA = "Niezapisane zmiany",
   TELEPATHY_OVERCAP_TIP =
