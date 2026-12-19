@@ -10769,7 +10769,7 @@ odciete x pierwszego emoji bez zmian (rzad pickera zaczyna sie od
 czterech spacji jak poprzednio). Wynik natywnego E2E dla wydania
 zapisany w §211.
 
-## §211 — Wydanie 1.9.0: natywne E2E na zielono po naprawie klikow
+## §211 — Wydanie 1.9.0: natywny scenariusz Mudleta na zielono po naprawie klikow
 
 Kontynuacja §210. Przeliczone wspolrzedne (181,187) nie otwarly pickera
 ani razu — diagnostyka STAN_VOS (runner.lua) pokazala entry=true
