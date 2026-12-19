@@ -319,14 +319,28 @@ class NativeRun:
         return result.stdout.strip()
 
     def window_id(self, pattern: str, role: str | None = None) -> str:
-        windows = self.xdotool("search", "--name", pattern).splitlines()
-        if role is not None:
-            expected_pid = self.processes[role].pid
-            windows = [window for window in windows
-                       if self.xdotool("getwindowpid", window) == str(expected_pid)]
-        if len(windows) != 1:
-            raise RuntimeError(f"oczekiwano jednego okna {pattern}, znaleziono: {windows}")
-        return windows[0]
+        # Wyszukiwanie okna jest narazone na chwilowy BadWindow ze strony
+        # X (enumeracja w trakcie tworzenia/niszczenia okna Mudleta pod
+        # xvfb) — porazenie search/getwindowpid nie oznacza braku okna,
+        # wiec krotko czekamy i probujemy ponownie.
+        expected_pid = self.processes[role].pid if role is not None else None
+        last_error: Exception | None = None
+        for _attempt in range(5):
+            try:
+                windows = self.xdotool("search", "--name", pattern).splitlines()
+                if expected_pid is not None:
+                    windows = [window for window in windows
+                               if self.xdotool("getwindowpid", window)
+                               == str(expected_pid)]
+                if len(windows) == 1:
+                    return windows[0]
+                last_error = RuntimeError(
+                    f"oczekiwano jednego okna {pattern}, znaleziono: {windows}")
+            except RuntimeError as error:
+                last_error = error
+            time.sleep(0.5)
+        assert last_error is not None
+        raise last_error
 
     def activate_window(self, window: str) -> None:
         try:
