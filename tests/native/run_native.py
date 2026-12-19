@@ -350,6 +350,22 @@ class NativeRun:
         self.xdotool("mousemove", "--window", window, x, y, "click", 1)
         time.sleep(0.25)
 
+    def click_abs(self, x: int, y: int) -> None:
+        # Klik w bezwzglednych wspolrzednych ekranu. Zrzuty robione
+        # ImageMagickiem z root window pokrywaja sie 1:1 z pikselami
+        # ekranu, wiec punkt zmierzony na obrazku klikamy wprost —
+        # bez pośrednictwa ramki okna, ktorej offset dla minikonsoli
+        # okazal sie niezgodny z pomiarem pikselowym (klik relatywny
+        # trafiał ~8-10 px na lewo od zamierzonego punktu; stary zielony
+        # przebieg dzialal tylko dlatego, ze trafil prawym skrajnym
+        # pikselem w obszar linku). Pozycja wskaznika trafia do logu
+        # joba na okolicznosc dalszej kalibracji.
+        self.xdotool("mousemove", x, y)
+        pointer = self.xdotool("getmouselocation", "--shell").replace("\n", " ")
+        print(f"click_abs target=({x},{y}) {pointer}", flush=True)
+        self.xdotool("click", "1")
+        time.sleep(0.25)
+
     def type_form_field(self, window: str, x: int, y: int, text: str) -> None:
         self.activate_window(window)
         self.click(window, x, y)
@@ -720,29 +736,29 @@ class NativeRun:
         self.screenshot("conversation-02-message.png")
 
         # Odbiorca otwiera palete przy pierwszej wiadomosci i wybiera emoji.
-        # Wspolrzedne klindow wynikaja z rzedow historii (UI-D14, od 1.9.0):
-        # kazdy wpis to rzad pomocniczy (HH:MM · [kanal]) + rzad wiadomosci
-        # (◂/▸/• tekst ... ☺); konsola zaczyna sie na (4, 58) zawartosci,
-        # wysokosc wiersza 18.7 px, szerokosc znaku 9.6 px, dekoracja
-        # okna 26 px. Wpis "native-ui-001" to wiadomosc na siodmej linii,
-        # ☺ w srodku 19. kolumny (centrum glifu y=187). Kalibracja
-        # pikselowa: artefakt conversation-02-message.png z przebiegu dla
-        # commita zmieniajacego rzedy (WERYFIKACJE §210). Pojedynczy punkt
-        # (181,187) nie aktywowal linku mimo trafienia w glif, dlatego
-        # skan pionowy z sonda stanu po kazdym kliku: kolumna x=181 niesie
-        # link tylko w rzedzie wiadomosci, wiec klikniecia powyzej i ponizej
-        # sa neutralne dla stanu pickera.
+        # Geometria rzedow (UI-D14, od 1.9.0): kazdy wpis to rzad pomocniczy
+        # + rzad wiadomosci; wiersz 19 px. Centrum glifu ☺ wpisu
+        # "native-ui-001" mierzone pikselowo na conversation-02-message.png:
+        # img (669,230). Klik relatywny do okna zawodzil (ukryty offset
+        # ramki okna — wskaznik realnie ladowal ~8-10 px na lewo od punktu
+        # wynikajacego z mapowania), wiec klik jest bezwzgledny: zrzuty
+        # root window pokrywaja sie 1:1 z pikselami ekranu. Mikroskan
+        # pionowy (0,+/-8 px) domyka ewentualne rozjechanie wysokosci
+        # wiersza miedzy srodowiskami. Pozycja okna w xvfb jest stabilna
+        # miedzy przebiegami (zweryfikowana: identyczne wspolrzedne rzedow
+        # w artefaktach przebiegow 0cb60c99, bb7ee21c i 1653f33e).
         self.activate_window(bob)
-        opened_at = None
-        for y in range(160, 235, 12):
-            self.click(bob, 181, y)
+        GLYPH_X, GLYPH_Y = 669, 230
+        opened_dy = None
+        for dy in (0, -8, 8):
+            self.click_abs(GLYPH_X, GLYPH_Y + dy)
             try:
                 self.command("Bob", "expect_reaction_picker native-ui-001", 4)
-                opened_at = y
+                opened_dy = dy
                 break
             except TimeoutError:
                 continue
-        if opened_at is None:
+        if opened_dy is None:
             # Pelny oczek z diagnostyka STAN_VOS i zrzutem bufora, zeby
             # ustalic, czy link w ogole nie odpala, czy stan sie gubi.
             try:
@@ -751,10 +767,23 @@ class NativeRun:
                 pass
             raise RuntimeError(
                 "paleta reakcji nie otworzyla sie w zadnym punkcie skanu pionowego")
-        # Rzad pickera jest o jedna linie (18.7 px) ponizej rzedu wiadomosci;
-        # pierwsze emoji pickera w kolumnie ~6 (centrum x=55).
-        self.click(bob, 55, opened_at + 19)
-        self.command("Alice", "expect_ui_reaction out native-ui-001", 30)
+        # Rzad pickera jest o jedna linie (19 px) ponizej rzedu wiadomosci;
+        # pierwsze emoji pickera ~14 znakow (134 px) na lewo od ☺ (rzad
+        # zaczyna sie od 4 spacji, ☺ stoi na 19. kolumnie). Szerokosc
+        # glifu emoji zalezy od czcionki, wiec mikroskan x: klik w pusty
+        # obszar rzedu pickera jest neutralny (tylko ☺ w rzedzie wpisu
+        # przełącza picker), wiec chybione proby niczego nie zamykaja.
+        picked = False
+        for dx in (0, -10, 10, -20, 20):
+            self.click_abs(GLYPH_X - 134 + dx, GLYPH_Y + opened_dy + 19)
+            try:
+                self.command("Alice", "expect_ui_reaction out native-ui-001", 4)
+                picked = True
+                break
+            except TimeoutError:
+                continue
+        if not picked:
+            self.command("Alice", "expect_ui_reaction out native-ui-001", 30)
         self.screenshot("conversation-03-reaction.png")
 
         # Kazdy wpis historii ponizej powstaje z osobnej wysylki przez UI.
