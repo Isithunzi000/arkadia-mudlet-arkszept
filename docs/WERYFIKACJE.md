@@ -10768,3 +10768,29 @@ wiersza 18.7 px, szerokosc znaku 9.6 px, dekoracja okna 26 px):
 odciete x pierwszego emoji bez zmian (rzad pickera zaczyna sie od
 czterech spacji jak poprzednio). Wynik natywnego E2E dla wydania
 zapisany w §211.
+
+## §211 — Wydanie 1.9.0: natywne E2E na zielono po naprawie klikow
+
+Kontynuacja §210. Przeliczone wspolrzedne (181,187) nie otwarly pickera
+ani razu — diagnostyka STAN_VOS (runner.lua) pokazala entry=true
+picker=false hist=3 przy kazdej probie, wiec link w ogole nie odpalal.
+Skan pionowy y=160..232 co 12 px (commit 1653f33e) tez dal picker=false
+w kazdym punkcie. Analiza pikselowa dwoch artefaktow wykazala prawdziwa
+przyczyne: mapowanie kliku relatywnego do okna (origin (488,43) px)
+bylo obarczone ukrytym offsetem — wskaznik realnie ladowal ~8-10 px na
+lewo od punktu wynikajacego z mapowania. Stary zielony przebieg
+(0cb60c99) dzialal tylko dlatego, ze trafial prawym skrajnym pikselem
+w obszar linku (stary box ☺ 725-734 px, klik mapowany na x=736);
+po przejsciu na rzedy UI-D14 klik celowany w srodek glifu (669,230)
+ladowal obok i link nie odpalal. Rozwiazanie: klik bezwzgledny w
+piksele ekranu (click_abs w run_native.py) — zrzuty ImageMagick z root
+window pokrywaja sie 1:1 z ekranem, wiec punkt zmierzony na screenshot
+klikamy wprost, bez pośrednictwa ramki okna; mikroskan pionowy
+(0,+/-8 px) i poziomy dla pierwszego emoji pickera (0,+/-10,+/-20 px)
+domykaja rozjezdy czcionki miedzy srodowiskami. Dowod z logu joba
+(przebieg 50432440341, commit d3ba8a50): pierwszy klik (669,230)
+otworzyl picker, pierwszy klik emoji (535,249) ustawil reakcje;
+pozycja wskaźnika z getmouselocation zgodna z celem co do piksela
+(X=669 Y=230). CI commita d3ba8a50: Validate XML success,
+Tests success, Native Mudlet E2E success. To komplet zielonych bramek
+dla wydania 1.9.0 (przebiegi: 50432440439, 50432440437, 50432440341).
