@@ -72,5 +72,5 @@ elseif(APPLE)
   target_link_libraries(arkszept-audio PRIVATE
     "${APPLICATION_SERVICES_FRAMEWORK}" "${COCOA_FRAMEWORK}" pthread dl m)
 elseif(WIN32)
-  target_link_libraries(arkszept-audio PRIVATE user32)
+  target_link_libraries(arkszept-audio PRIVATE user32 ws2_32)
 endif()

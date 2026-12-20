@@ -10832,3 +10832,60 @@ zajmuje sie przegladarka, a helperowa sciezka dekodowania
 zostaje w UI Lua tylko na czas przejsciowy — praca bylaby
 wyrzucana. Picker w UI Lua nadal filtruje WAV/MP3; pelne
 wsparcie OGG przyjdzie z UI przegladarkowym.
+
+## §213 — Wydanie 1.9.2: mostek GUI — helper `gui serve` + shim gui_bridge + protokol v1
+
+Kontynuacja §212. Fala A planu webview: helper w nowym trybie
+`gui serve` (HTTP/1.1, 127.0.0.1 only, port 0 = losowy, token Bearer
+min. 16 znakow, leasing z POST /ping, POST /shutdown, wynik
+`shutdown`/`lease-expired` kanalem helpera) + koperta JSON v1
+`{"v","type","seq","payload"}` z seq nadawanym przez helper i
+wstrzykiwanym do koperty przy dostarczaniu (docs/GUI-MOSTEK.md:
+endpointy /event pojedynczo lub w paczce z walidacja v==1 i niepustym
+type, /poll?after=N z long-pollem do 25 s i jedna kolejka shim->UI,
+dopelnienie after pomija stare seq zamiast blokowac glowe kolejki,
+/ping, /shutdown; 403 bez tokenu, 404 bez trasy, 400 przy zlym JSON).
+
+Shim `src/arkszept/gui_bridge.lua` (DI jak audio.runtime): stany
+new/starting/ready/stopped/error, spawn z kanonicznym argv
+(gui serve --port 0 --token T --ready R --lease-seconds L --result P),
+gotowosc z pliku ready (timeout 10 s = TIMEOUT), long-poll GET
+4-argumentowy (url, naglowki, nil, cb — sygnatura 3-argumentowa
+zderza sie z POST w atrapach), ping co lease/3, retry poll 1 s,
+push tylko w ready (koperta v=1), stop = best-effort shutdown +
+zabicie timerow + sprzatanie plikow. Bez podpiecia w wiring (Fala B).
+
+Red→green lokalnie: helper/ha0/test_gui_server.py (9 testow) pada na
+starym binarnym 9/9 ("nieznana operacja gui"), zielone 3x stabilnie
+po implementacji; test_gui_bridge.lua 45/45 (fireTimer wyjmuje slot
+timera PRZED odpaleniem fn — fn rejestruje nowe timery, mutacja
+tabeli w trakcie pairs = "invalid key to next"). Lekcje C++:
+validEnvelopeRef wymaga swiezego kursora per pole (fieldValue zaczyna
+od '{' obiektu); shutdown odpowiada klientowi przed wyjsciem
+(petla czeka na oproznienie kolejki wysylek, inaczej
+RemoteDisconnected); winsock2 przed windows.h; WSAPoll/pollfd w bloku
+ponad namespace gui (zagniezdzony namespace = niezbalansowane klamry);
+SocketRuntime jako member serwera (WSA zyje tak dlugo jak gniazda);
+lastPingMs = monotonicMs() w konstruktorze (inaczej leasing wygasa
+natychmiast).
+
+GREEN lokalnie przed wypchnieciem: higiena 0, lua 100/100,
+python 89/89 + 1 skip srodowiskowy, publikacja w zestawie python,
+node 106/106, pokrycie 100% wszystkie osie. Bramki uruchamiane
+z kopii repo na lokalnym dysku tymczasowym — mount projektowy
+ma przestoje I/O, z ktorych korzysta wiszacy open(); lekcja
+srodowiskowa: bramki z dysku lokalnego, mount projektowy tylko
+do trwalosci. Manifest PRODUKCJA-MP: wpis gui_bridge.lua (bajty+SHA).
+Protokol: GUI-MOSTEK.md.
+
+Domkniecie pokrycia shima (red: pomiar 35/36 — 28 nowych przypadkow,
+shim 45/45, pomiar ponowny 36/36 status ok): bramka pomiaru zanim
+wypchnie implementacje — pusta pętla, pusta alternatywa i martwe
+strażniki dopiero tam wychodzą. Martwe gałęzie usuniete z kodu
+(strażniki nil w sprzataniu plikow, `and ... or nil` przy odczycie
+ready — sciezka zawsze ustawiona przed timery), nie zasymulowane:
+nie da sie ich wyzwolic przez publiczne API. Callbacki HTTP
+(ping/push/shutdown) wymagaja recznego wywolania zarejestrowanego
+cb — symuluje to realny cykl odpowiedzi. Gałęzie zatrzymania w
+trakcie obslugi zdarzenia (poll po stopie z onEvent) pokryte
+scenariuszem: handler zdarzenia zatrzymuje mostek.

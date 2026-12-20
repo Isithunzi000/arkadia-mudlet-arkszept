@@ -5,6 +5,25 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.9.2
+
+Data wydania: 2026-12-20.
+
+- Przygotowanie pod nowy interfejs przeglądarkowy: helper obsługuje
+  nowy tryb pracy jako lokalny serwermostka — działa wyłącznie na
+  adresie zapętlonym tego komputera, z losowo wybieranym wolnym portem
+  i osobnym żetonem dostępu generowanym przy każdym uruchomieniu.
+  Serwer kończy pracę sam, gdy przestanie otrzymywać sygnały życia.
+- Nowy wewnętrzny protokół komunikacji w wersji 1: opisany w
+  dokumentacji projektu, z wersjonowaniem od pierwszego dnia; każda
+  wiadomość niesie własny numer kolejny nadawany przez serwer.
+- Mostek komunikacyjny po stronie paczki: maszyna stanów z pełnym
+  cyklem uruchomienia i zamykania, samooczyszczanie plików tymczasowych
+  i pętla utrzymująca połączenie bez blokowania gry.
+- Bramki jakości po obu stronach mostka: 9 testów serwera uruchamianych
+  przeciwko prawdziwemu programowi oraz 17 testów mostka; cały zestaw
+  testów paczki rośnie do 100 plików, wszystkie zielone.
+
 ## v1.9.1
 
 Data wydania: 2026-12-19.

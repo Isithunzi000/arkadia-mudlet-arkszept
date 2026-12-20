@@ -39,6 +39,10 @@ extern "C" {
 #include <setjmp.h>
 
 #ifdef _WIN32
+// winsock2 przed windows.h: winsock.h dolaczony przez windows.h uniewaznilby
+// deklaracje winsock2 uzywane przez gui_server.h.
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #else
 #include <cerrno>
@@ -925,6 +929,7 @@ static Pcm decodeAudio(const std::string& path, uint32_t rate);
 #include "platform_adapters.h"
 #include "production_record.h"
 #include "production_playback.h"
+#include "gui_server.h"
 
 static bool clipboardAvailable();
 
@@ -1266,6 +1271,7 @@ int main(int argc, char** argv) {
         } else if (command == "audio") audioCommand(args);
         else if (command == "image") imageCommand(args);
         else if (command == "clipboard") clipboardCommand(args);
+        else if (command == "gui") guiCommand(args);
         else throw Failure("UNSUPPORTED", "nieznana operacja", 3);
         return 0;
     } catch (const Failure& error) {

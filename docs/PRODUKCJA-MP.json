@@ -233,6 +233,21 @@
    "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
   },
   {
+   "bytes": 6314,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/gui_bridge.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "fcd635bddcf6daf7b98cd9d27ea2f5018ac2b218194db3621b089e22c7140307"
+  },
+  {
    "bytes": 128746,
    "coverageRequired": true,
    "exclusionReason": null,
@@ -1635,7 +1650,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "6a6d4b6ea464ccb71e94a3a151d69d298af323d74d95793f22a51c39d7f9610f"
+   "sha256": "88214198fc4b627d15ac0696d658820ee805d0c9e6e1f1e2c36281693eb9fda6"
   },
   {
    "bytes": 12599,
@@ -1758,17 +1773,17 @@
    "sha256": "1e8b966cd8192a57ce389b7a8f909934870072fad1e2b3102d0c2275b8ce1449"
   },
   {
-   "bytes": 3098,
+   "bytes": 3105,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "53f22ad8866f89a1cddde70f5473c6351f51012bca46e8ce7ab2586cb6bdd025"
+   "sha256": "7172c04e6fd35fdd01f8db6b7488286896f0140638548480d8c5a4af38ce2163"
   },
   {
-   "bytes": 52415,
+   "bytes": 52665,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C++",
@@ -1780,7 +1795,7 @@
    "path": "helper/ha0/arkszept_audio.cpp",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "35d3dc780ba3641afe2df07a99ce778d0d9b1b5751a6f235f83546673aa68be0"
+   "sha256": "c74335724f2595af06ddc67c46eb4f223942d9365eab2bddfd7c924a42a95dc8"
   },
   {
    "bytes": 1253,
@@ -1801,6 +1816,21 @@
    "platform": "cross-platform",
    "role": "helper-build",
    "sha256": "a0ca7257052d17205ccd91144fe53e1fe0f52096f38e3535de72b47cc3861e3e"
+  },
+  {
+   "bytes": 27588,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/gui_server.h",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "babaf408459b6c6e7dac381163bbcacf4d609dccea8e814af4eab8e410fd7c63"
   },
   {
    "bytes": 10141,
@@ -1896,6 +1926,16 @@
    "platform": "cross-platform",
    "role": "development-test",
    "sha256": "3dad4520c1fcccc68b0273f955db75adcb6d09ccb2cf0442e2ca060f6f4289ad"
+  },
+  {
+   "bytes": 9109,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_gui_server.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "cf0f3d0ee1072bc2a518c4528ed1e0ef0e2312711e0cf1330101177eef687564"
   },
   {
    "bytes": 8938,
