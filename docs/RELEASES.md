@@ -21,8 +21,9 @@ Data wydania: 2026-12-20.
   cyklem uruchomienia i zamykania, samooczyszczanie plików tymczasowych
   i pętla utrzymująca połączenie bez blokowania gry.
 - Bramki jakości po obu stronach mostka: 9 testów serwera uruchamianych
-  przeciwko prawdziwemu programowi oraz 17 testów mostka; cały zestaw
-  testów paczki rośnie do 100 plików, wszystkie zielone.
+  przeciwko prawdziwemu programowi oraz 45 testów mostka; cały zestaw
+  testów paczki rośnie do 100 plików, wszystkie zielone, a pokrycie
+  kodu paczki pozostaje w pełnym zakresie na wszystkich osiach.
 
 ## v1.9.1
 
