@@ -11022,3 +11022,28 @@ Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.2:
   (test fail-closed w `build_mpackage.py`).
 - Budowanie paczki `.mpackage` wielokrotnie na tym samym drzewie dało
   identyczny plik bajtowy i skrót SHA-256 `445947e360df0e18acdc1c47569fdb09c6fd6032468ec6dda590063e49278914`.
+
+## Weryfikacja wydania 1.10.3 (2026-12-22)
+
+Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.3:
+
+- Poprawka podpowiedzi emoji: siatka i wyniki filtrowania przekazują nazwę
+  emoji do przycisku (`emojiItem(i.ch, i.name)`), lista ostatnich zachowuje
+  symbol. Test zachowania DOM w `tests/node/ui_overlay_contract.test.mjs`
+  na starym kodzie dawał wynik negatywny (`actual: '😀'`, `expected:
+  'szeroki uśmiech'`), po poprawce przechodzi w całości. Macierz
+  `docs/WYMAGANIA-MP.json` ma teraz 230 pozycji `verified` i 7 pozycji
+  `physical-open` (pozycja `MP-PARITY-112` domknięta dowodem testu).
+- Warstwa `gui/ui` odpowiada bajt w bajt commitowi `a83d885c9f7802b7c5f596476ebacb3358b5d1d7`
+  rozszerzenia w przeglądarce (wersja wtyczki 1.12.1): 25 plików, sumy SHA-256
+  pilnowane przez `gui_ui_parity.test.mjs`.
+- Testy Lua: 11 plików testowych, 11 zaliczonych, 0 niezaliczonych. Liczba linii
+  w `version.lua` się nie zmieniła, pliki `gui/ui` są poza zakresem pokrycia Lua.
+- Testy Node 24 (`node --test tests/node/*.test.mjs`): 158 testów,
+  158 zaliczonych, 0 niezaliczonych.
+- Testy Python (`unittest discover -s tests -t .`): 117 testów, 116 zaliczonych,
+  0 niezaliczonych, 1 test natywny pomijany bez zmiennej `ARKSZEPT_MUDLET_BINARY`
+  (scenariusz natywny uruchamiany w CI na trzech systemach).
+- Budowanie paczki `.mpackage` wielokrotnie na tym samym drzewie dało identyczny
+  plik bajtowy i skrót SHA-256 `c12a3212661d2f73534cb9bf210f5043aa27ea2b1e269fd521d2983b86410723`.
+  Skrót XML `0b9c6db3647f66c7772cdddb66f7377423cdc12ecb88a44d72078583986f2616`.

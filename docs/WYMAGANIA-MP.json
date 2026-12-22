@@ -1958,9 +1958,9 @@
     "negative",
     "native"
    ],
-   "status": "open",
+   "status": "verified",
    "evidence": [
-    "oczekuje: poprawka emojiItem(i.ch, i.name) w gui/ui i wydanie paczki 1.10.3 — audyt wykazal tooltip znaku zamiast polskiej nazwy (lokalny test RED)"
+    "tests/node/ui_overlay_contract.test.mjs#PARITY: emoji tooltip siatki i filtrowania ma polska nazwe a lista ostatnich symbol"
    ],
    "physical": false
   },

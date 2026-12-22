@@ -2374,7 +2374,7 @@ export function createArkszeptPanel(opts) {
         grid.appendChild(head);
         const row = doc.createElement("div");
         row.className = "emoji-row";
-        for (const i of items) row.appendChild(emojiItem(i.ch));
+        for (const i of items) row.appendChild(emojiItem(i.ch, i.name));
         grid.appendChild(row);
       }
     }

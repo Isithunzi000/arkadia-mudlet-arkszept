@@ -776,7 +776,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       guiSession.stop()
       local s = guiSession.ensure()
       assert(s._deps.windowEval == true, "windowEval true dla ARKSZEPT_WINDOW_EVAL=1")
-      assert(s._deps.appVersion == "1.10.2")
+      assert(s._deps.appVersion == "1.10.3")
       local f4, d4 = makeDeps({ windowEval = s._deps.windowEval, appVersion = s._deps.appVersion })
       local s4 = guiSession.new(d4)
       assert(s4:start() == true)
@@ -784,7 +784,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       local hasEval, hasVer, verOk = false, false, false
       for i = 1, #args do
         if args[i] == "--window-eval" and args[i + 1] == "1" then hasEval = true end
-        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.2" end
+        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.3" end
       end
       assert(hasEval and hasVer and verOk, "flagi --window-eval i --version w spawn mostka")
     end)

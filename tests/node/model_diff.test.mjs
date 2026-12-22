@@ -273,12 +273,14 @@ async function pairLogicCross(modA, modB, tag) {
   const n1 = A.sent.length;
   await A.logic.sendText("Boria", "wiadomosc A->B " + tag);
   await deliverReal(A, B, n1, "Adal", "borii");
+  for (let i = 0; i < 200 && !B.logic.getContact("Adal").history.some((h) => h.dir === "in" && h.text === "wiadomosc A->B " + tag); i++) await tick(10);
   assert.ok(B.logic.getContact("Adal").history.some((h) => h.dir === "in" && h.text === "wiadomosc A->B " + tag));
 
   const n2 = B.sent.length;
   B.logic.setBearer("Adal", "telepatia");
   await B.logic.sendText("Adal", "telepatia B->A " + tag);
   await deliverReal(B, A, n2, "Boria", "adala");
+  for (let i = 0; i < 200 && !A.logic.getContact("Boria").history.some((h) => h.dir === "in" && h.text === "telepatia B->A " + tag); i++) await tick(10);
   assert.ok(A.logic.getContact("Boria").history.some((h) => h.dir === "in" && h.text === "telepatia B->A " + tag));
   A.logic.destroy();
   B.logic.destroy();

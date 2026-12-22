@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createArkszeptLogic } from "../../gui/ui/arkszept_logic.js";
 import { createArkszeptPanel } from "../../gui/ui/arkszept_panel.js";
 import { loadJSDOM } from "./lib/jsdom_loader.mjs";
+import { EMOJI_ALL } from "../../gui/ui/emoji.js";
 
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 const $ = (root, sel) => root.querySelector(sel);
@@ -72,6 +73,44 @@ function stubScroll(root, { scrollHeight = 1000, clientHeight = 200, scrollTop =
   hist.scrollTop = scrollTop;
   return hist;
 }
+
+test("PARITY: emoji tooltip siatki i filtrowania ma polska nazwe a lista ostatnich symbol", { timeout: 20000 }, async () => {
+  const prev = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const values = new Map([["arkszept.emoji_recent", JSON.stringify(["\u{1F600}", "\u{1F44D}"])]]);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k) => (values.has(k) ? values.get(k) : null),
+      setItem: (k, v) => values.set(k, String(v)),
+      removeItem: (k) => values.delete(k),
+    },
+  });
+  const u = await makePanel();
+  try {
+    uiClick(u.win, $(u.root, ".emoji-btn"));
+    assert.ok($(u.root, ".emoji-panel"), "picker emoji otwarty");
+    const byCh = new Map(EMOJI_ALL.map((i) => [i.ch, i.name]));
+    const allBtns = [...u.root.querySelectorAll(".emoji-grid .emoji-item")];
+    assert.equal(allBtns.length, EMOJI_ALL.length, "siatka pokazuje cala palete");
+    for (const b of allBtns) {
+      assert.equal(b.title, byCh.get(b.textContent), "polska nazwa w tooltipie dla znaku");
+      assert.notEqual(b.title, b.textContent, "tooltip nie powtarza samego znaku");
+    }
+    const recent = [...u.root.querySelectorAll(".emoji-recent .emoji-item")];
+    assert.equal(recent.length, 2, "lista ostatnich zasiana z magazynu");
+    for (const b of recent) assert.equal(b.title, b.textContent, "ostatnie emoji maja symbol w tooltipie");
+    const search = $(u.root, ".emoji-search");
+    search.value = "u\u015bmiech";
+    search.dispatchEvent(new u.win.Event("input", { bubbles: true }));
+    const filtered = [...u.root.querySelectorAll(".emoji-grid .emoji-item")];
+    assert.ok(filtered.length > 0 && filtered.length < EMOJI_ALL.length, "filtr zaweza liste");
+    for (const b of filtered) assert.equal(b.title, byCh.get(b.textContent), "polska nazwa po filtrowaniu");
+  } finally {
+    u.destroy();
+    if (prev) Object.defineProperty(globalThis, "localStorage", prev);
+    else delete globalThis.localStorage;
+  }
+});
 
 test("OVERLAY: emoji otwarty zamyka zadeklarowane widoki a brudny formularz chroni guardem", { timeout: 20000 }, async () => {
   const u = await makePanel();

@@ -44,7 +44,7 @@
    "path": "gui/ui/arkszept.js",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "3169c373472da2e909d022aac1178565c195bad43ea81297de506180be80634f"
+   "sha256": "1ce2d51bb453aba67f4ababcadad5fed47c7e851e6092e03e83a43ebbfd7967f"
   },
   {
    "bytes": 16636,
@@ -135,7 +135,7 @@
    "sha256": "6300b70006d20b2e889eb0e93f7be34eb966cd84bf12102045e0f87402e6e6bc"
   },
   {
-   "bytes": 245745,
+   "bytes": 245753,
    "coverageRequired": false,
    "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
    "language": "JavaScript",
@@ -143,7 +143,7 @@
    "path": "gui/ui/arkszept_panel.js",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "93749e32fbb6a92c3e63a702482c4bab22ba3ff6acf7294df7cd5b336e44c60f"
+   "sha256": "d1cd71227ed5fa661b9b179813c00d7517c552577f8c508705789082f4fa6f68"
   },
   {
    "bytes": 39621,
@@ -220,7 +220,7 @@
    "path": "gui/ui/manifest.json",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "5218fbfa2555297de7a70e48709579141ea3c1dfd2821ca49c8bec1d042c362f"
+   "sha256": "db575a7115a7324a363721ade0bfa82e180792973711b461a270daa453d12f58"
   },
   {
    "bytes": 4095,
@@ -982,7 +982,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "ae28044ff75638093b8de4f4ad1eb6cbaa370fe14cd8d9a0067e4f71a1d2620a"
+   "sha256": "c3dbc8cb8ca51f2636db1dd0cfc92d3c4b59a5b78a1ad00460a49dae56f67b16"
   }
  ],
  "schemaVersion": 1,
