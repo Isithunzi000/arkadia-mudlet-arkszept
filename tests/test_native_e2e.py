@@ -318,6 +318,13 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("--retry-all-errors", blk)
         self.assertIn("$PSNativeCommandUseErrorActionPreference = $true", blk)
 
+    def test_native_scenario_covers_dziennik_sentlog(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        self.assertIn("def run_dziennik_sentlog(self)", orchestrator)
+        self.assertIn("self.run_dziennik_sentlog()", orchestrator)
+        for marker in ("sentLogEntries", ".log-chip", ".log-overlay", "String.fromCharCode(347,263)"):
+            self.assertIn(marker, orchestrator)
+
     def test_decode_eval_handles_json_and_plain_strings(self):
         from tests.native.run_native import NativeRun
         self.assertEqual(NativeRun._decode_eval('{"a":1}'), {"a": 1})

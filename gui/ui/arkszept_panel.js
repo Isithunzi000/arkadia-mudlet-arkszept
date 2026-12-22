@@ -29,6 +29,7 @@ import {
 // W18: kuratorski zestaw pickera (sekcje + polskie nazwy) — 1:1 z dg,
 // ktory importuje ten sam plik (dg L64); www mialo lokalna krotka liste
 import { EMOJI_ALL, EMOJI_SECTIONS } from "./emoji.js";
+import { SENTLOG_TYPE_LABELS } from "./sentlog.js";
 import { createLocalStorageAdapter } from "./storage.js";
 
 function avatarColor(name) {
@@ -607,6 +608,33 @@ export function createArkszeptPanel(opts) {
 .img-zoom { position: absolute; inset: 0; background: rgba(0,0,0,0.85);
       display: flex; align-items: center; justify-content: center; cursor: zoom-out; z-index: 60; }
 .img-zoom-img { max-width: 96%; max-height: 96%; border-radius: 0.4rem; }
+    /* 1.12.0.1 1:1 dg 4.7.0-dev.1: surowy dziennik ramek. Backdrop REUZYWA
+       scrim .img-zoom (zero nowych rgba w arkuszu); warstwa z-62 nad zoomem. */
+    .log-chip { background: var(--arkszept-surface-2); border: 1px solid var(--arkszept-border);
+      color: var(--arkszept-text-dim); border-radius: 0.75rem; padding: 0 0.45rem;
+      font-size: 11px; min-height: 22px; cursor: pointer; }
+    .log-chip:hover { border-color: var(--arkszept-accent); color: #fff; }
+    .log-overlay { position: absolute; inset: 0; display: flex; align-items: center;
+      justify-content: center; cursor: default; z-index: 62; }
+    .log-panel { background: var(--arkszept-bg); border: 1px solid var(--arkszept-border);
+      border-radius: 0.4rem; width: min(42rem, 94%); max-height: 88%; display: flex;
+      flex-direction: column; overflow: hidden; }
+    .log-head { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;
+      padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--arkszept-surface-2); }
+    .log-head b { flex: 1; font-size: 12px; }
+    .log-list { overflow-y: auto; flex: 1; display: flex; flex-direction: column;
+      gap: 0.35rem; padding: 0.5rem 0.6rem; }
+    .log-entry { border: 1px solid var(--arkszept-surface-2); border-radius: 0.3rem;
+      padding: 0.3rem 0.45rem; }
+    .log-meta { font-size: 11px; color: var(--arkszept-text-dim); display: flex;
+      gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    .log-copy { background: none; border: none; color: var(--arkszept-accent);
+      cursor: pointer; font-size: 11px; padding: 0 0.2rem; min-height: 1.25rem; }
+    .log-copy:hover { color: var(--arkszept-text); }
+    .log-payload { margin: 0.3rem 0 0; font-family: monospace; font-size: 11px;
+      white-space: pre-wrap; word-break: break-all; color: var(--arkszept-text);
+      max-height: 9rem; overflow-y: auto; }
+    .log-empty { color: var(--arkszept-text-dim); font-style: italic; padding: 0.5rem; }
 .vos-replay { background: none; border: none; color: var(--arkszept-accent);
       cursor: pointer; font-size: 11px; padding: 0 0.2rem; min-height: 1.25rem; }
     /* W7.2/W31 (D5-B) 1:1 dg msg-timed (L2866-2870): przerywana ramka na
@@ -920,6 +948,18 @@ export function createArkszeptPanel(opts) {
   ttlChip.style.display = "none";
   ttlChip.title = "Znikające wiadomości — kliknij, aby zmienić";
   peer.appendChild(ttlChip);
+  // 1.12.0.1 1:1 dg 4.7.0-dev.1 (L~9905): chip dziennika ramek — otwiera
+  // surowy dziennik wyslanych ramek z timestampem i liniami armor (RAM-only)
+  const logChip = doc.createElement("button");
+  logChip.type = "button";
+  logChip.className = "log-chip";
+  logChip.textContent = "Dziennik";
+  logChip.title = "Surowy dziennik wysłanych ramek — kliknij, aby zobaczyć";
+  logChip.setAttribute("aria-label", "Surowy dziennik ramek");
+  logChip.addEventListener("click", () => {
+    openLogView();
+  });
+  peer.appendChild(logChip);
   // W25-F4 1:1 dg L7723: tarcza stanu szyfrowania w naglowku rozmowy;
   // W28: 4 stany = SVG swIcon (lock-slashed/lock-open/shield-exclaim/
   // shield-check) + klasy kolorów, jak dg renderShield L3808-3849
@@ -1127,6 +1167,9 @@ export function createArkszeptPanel(opts) {
   // W17 1:1 z dargoth: widok Pomocy w strefie historii (helpOpen) i menu
   // nośnika z chipa (bearerMenuOpen)
   let helpOpen = false;
+  // 1.12.0.1: dziennik ramek — stan widoku modalnego (1:1 dg sentLogViewOpen)
+  let logOpen = false;
+  let logFilterAll = false;
   let bearerMenuOpen = false;
   // W7.2: stan UI reakcji i kasowania (rp reactPickerFor L7138,
   // delConfirmEntry L3806) — reset przy zmianie rozmówcy jak ttlOpen
@@ -1332,6 +1375,8 @@ export function createArkszeptPanel(opts) {
   function renderBearerChipFn() {
     const c = activeContact();
     bearerChip.style.display = c ? "" : "none";
+    // 1.12.0.1 1:1 dg renderBearerChip: chip dziennika w tym samym rytmie
+    logChip.style.display = c ? "" : "none";
     if (!c) return;
     bearerChip.textContent = (c.bearer === "telepatia" ? "Telepatia" : "Szept") + " ▾";
     bearerChip.disabled = false;
@@ -4206,6 +4251,209 @@ export function createArkszeptPanel(opts) {
   // audyt W9: zoom uzywa KLONU blob URL — revoke oryginalu przez logike
   // (sweep TTL/wipe) nie zamyka otwartego podgladu; klon zwalniamy
   // przy zamknieciu overlaya
+  // ---------------------------------------------------------------------
+  // 1.12.0.1 1:1 dg 4.7.0-dev.1: surowy dziennik wyslanych ramek —
+  // widok modalny (wzorzec openZoom; z-62 nad zoomem z-60). RAM-only: zero
+  // zapisow do localStorage, "Wyczysc" rusza wylacznie bufor dziennika.
+  // ---------------------------------------------------------------------
+  function formatLogTs(ts) {
+    const d = new Date(ts);
+    const p = (n) => String(n).padStart(2, "0");
+    return p(d.getDate()) + "-" + p(d.getMonth() + 1) + "-" + d.getFullYear() +
+      " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+
+  function logTypeLabel(frameType) {
+    return SENTLOG_TYPE_LABELS[frameType] || frameType;
+  }
+
+  function formatLogEntry(e) {
+    return [
+      "# " + formatLogTs(e.ts) +
+        " | " + logTypeLabel(e.frameType) +
+        " | " + e.contact +
+        " | " + (e.bearer === "telepatia" ? "Telepatia" : "Szept") +
+        " | " + e.msgId +
+        (e.partial ? " | wysłano częściowo" : ""),
+      ...e.lines,
+    ].join("\n");
+  }
+
+  function formatLogText(list) {
+    return list.map(formatLogEntry).join("\n\n");
+  }
+
+  async function copyLogText(text) {
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard &&
+          typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+    } catch {
+      // clipboard API wymaga uprawnien/focusu — fallback ponizej
+    }
+    try {
+      const ta = doc.createElement("textarea");
+      ta.className = "log-copy-ta";
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      wrap.appendChild(ta);
+      ta.select();
+      doc.execCommand("copy");
+      ta.remove();
+    } catch {
+      // ignore — kopiowanie jest udogodnieniem, nie warunkiem dzialania
+    }
+  }
+
+  function flashLogBtn(btn, text) {
+    const old = btn.textContent;
+    btn.textContent = text;
+    setTimeout(() => {
+      if (btn.isConnected) btn.textContent = old;
+    }, 1200);
+  }
+
+  function closeLogView() {
+    logOpen = false;
+    const ov = root.querySelector(".log-overlay");
+    if (ov) ov.remove();
+  }
+
+  function openLogView() {
+    if (!isOpen) return;
+    if (root.querySelector(".log-overlay")) return;
+    logOpen = true;
+    logFilterAll = false;
+    renderLogView();
+  }
+
+  function renderLogView() {
+    const old = root.querySelector(".log-overlay");
+    if (old) old.remove();
+    const c = activeContact();
+    // Bez kontaktu zakres globalny jest jedynym sensownym — toggle wylaczony.
+    const filterName = logFilterAll || !c ? null : c.name;
+    const list = filterName === null
+      ? logic.sentLogEntries()
+      : logic.sentLogEntries(filterName);
+
+    const ov = doc.createElement("div");
+    // backdrop: celowo REUZYWA scrim .img-zoom (klasa ponizej) — zero nowych
+    // rgba w arkuszu; log-overlay doklada tylko z-index/cursor
+    ov.className = "img-zoom log-overlay";
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.setAttribute("aria-label", "Surowy dziennik wysłanych ramek");
+    ov.tabIndex = 0;
+    ov.addEventListener("click", (ev) => {
+      if (ev.target === ov) closeLogView();
+    });
+
+    const panel = doc.createElement("div");
+    panel.className = "log-panel";
+
+    const head = doc.createElement("div");
+    head.className = "log-head";
+    const title = doc.createElement("b");
+    title.textContent = "Surowy dziennik ramek — " + (filterName === null ? "wszystkie kontakty" : filterName);
+    head.appendChild(title);
+
+    const filterBtn = doc.createElement("button");
+    filterBtn.type = "button";
+    filterBtn.className = "pbtn";
+    filterBtn.textContent = logFilterAll && c ? "Tylko " + c.name : "Wszystkie kontakty";
+    filterBtn.title = "Przełącz zakres dziennika";
+    filterBtn.disabled = !c;
+    filterBtn.addEventListener("click", () => {
+      logFilterAll = !logFilterAll;
+      renderLogView();
+    });
+    head.appendChild(filterBtn);
+
+    const copyAllBtn = doc.createElement("button");
+    copyAllBtn.type = "button";
+    copyAllBtn.className = "pbtn";
+    copyAllBtn.textContent = "Kopiuj całość";
+    copyAllBtn.title = "Kopiuj widoczne wpisy do schowka";
+    copyAllBtn.addEventListener("click", () => {
+      void copyLogText(formatLogText(list));
+      flashLogBtn(copyAllBtn, "Skopiowano");
+    });
+    head.appendChild(copyAllBtn);
+
+    const clearBtn = doc.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "pbtn";
+    clearBtn.textContent = "Wyczyść dziennik";
+    clearBtn.title = "Usuwa wpisy dziennika z pamięci — rozmowy i historia pozostają nietknięte";
+    clearBtn.addEventListener("click", () => {
+      logic.sentLogClear();
+      renderLogView();
+    });
+    head.appendChild(clearBtn);
+
+    const closeBtn = doc.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "pbtn";
+    closeBtn.textContent = "Zamknij";
+    closeBtn.title = "Zamknij dziennik (Escape)";
+    closeBtn.addEventListener("click", () => {
+      closeLogView();
+    });
+    head.appendChild(closeBtn);
+
+    panel.appendChild(head);
+
+    const bodyEl = doc.createElement("div");
+    bodyEl.className = "log-list";
+    if (list.length === 0) {
+      const empty = doc.createElement("div");
+      empty.className = "log-empty";
+      empty.textContent = "Brak wysłanych ramek" + (filterName !== null ? " dla " + filterName : "") + " w tej sesji.";
+      bodyEl.appendChild(empty);
+    }
+    for (const e of list) {
+      const entry = doc.createElement("div");
+      entry.className = "log-entry";
+      const meta = doc.createElement("div");
+      meta.className = "log-meta";
+      meta.textContent =
+        formatLogTs(e.ts) +
+        " | " + logTypeLabel(e.frameType) +
+        " | " + e.contact +
+        " | " + (e.bearer === "telepatia" ? "Telepatia" : "Szept") +
+        " | " + e.msgId +
+        " | " + e.lines.length + (e.partial ? " linii (częściowo)" : " linii");
+      const copyBtn = doc.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "log-copy";
+      copyBtn.textContent = "Kopiuj";
+      copyBtn.title = "Kopiuj ten wpis do schowka";
+      copyBtn.addEventListener("click", () => {
+        void copyLogText(formatLogEntry(e));
+        flashLogBtn(copyBtn, "Skopiowano");
+      });
+      meta.appendChild(copyBtn);
+      entry.appendChild(meta);
+      const pre = doc.createElement("pre");
+      pre.className = "log-payload";
+      pre.textContent = e.lines.join("\n");
+      entry.appendChild(pre);
+      bodyEl.appendChild(entry);
+    }
+    panel.appendChild(bodyEl);
+    ov.appendChild(panel);
+    // WAZNE: overlay MUSI trafic do .wrap, nie do shadow roota — zmienne
+    // --arkszept-* i color sa zdefiniowane tylko na .wrap (L~186); poza nim
+    // :host{all:initial} daje czarny tekst na przezroczystym tle. Zoom obrazu
+    // (.img-zoom) celowo zostaje na root — nie uzywa zmiennych (doslowne rgba).
+    wrap.appendChild(ov);
+    ov.focus();
+  }
+
   function openZoom(e) {
     const win = doc.defaultView;
     if (!win || !e.image) return;
@@ -4481,6 +4729,11 @@ export function createArkszeptPanel(opts) {
     if (ev.code === "Escape" && !bindCapturing) {
       // Rzeczywisty wierzch stosu, nie kolejność historyczna widoków.
       // Każda gałąź tylko zamyka/anuluje — nigdy nie zatwierdza akcji.
+      // 1.12.0.1: dziennik (z-62) siedzi NAD zoomem obrazu (z-60).
+      if (logOpen) {
+        closeLogView();
+        ev.preventDefault(); ev.stopPropagation(); return;
+      }
       if (zoomUrl) {
         closeZoom();
         ev.preventDefault(); ev.stopPropagation(); return;
@@ -4613,6 +4866,7 @@ export function createArkszeptPanel(opts) {
     // Modalne warstwy przejmują klawiaturę. Menu i emoji są niemodalne,
     // więc bind pozostaje przy nich dostępny. Keyup PTT ma osobną ścieżkę.
     if (
+      logOpen ||
       zoomUrl ||
       inlineGuardHost.querySelector(".form-guard") ||
       pendingMenuConfirm ||
@@ -5381,6 +5635,8 @@ export function createArkszeptPanel(opts) {
     }
     clearImeCompositionTimer();
     closeTransientLayers();
+    // 1.12.0.1: dziennik ramek — widok zamkniety przy teardown
+    closeLogView();
     revokePvUrl();
     bindCapturing = false;
     drag = null;

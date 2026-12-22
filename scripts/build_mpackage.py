@@ -312,7 +312,7 @@ def inspect_zip(package_path):
         if not required.issubset(set(paths)):
             raise RuntimeError("paczka nie zawiera kompletu binariow helpera")
         for required_gui in ("gui/index.html", "gui/mudlet_main.js",
-                             "gui/ui/arkszept_logic.js"):
+                             "gui/ui/arkszept_logic.js", "gui/ui/sentlog.js"):
             if required_gui not in names:
                 raise RuntimeError(
                     "paczka nie zawiera strony webview GUI: " + required_gui)

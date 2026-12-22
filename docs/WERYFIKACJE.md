@@ -10989,3 +10989,36 @@ serwerze ciągłej integracji przed tagowaniem:
   identyczny plik bajtowy i skrót SHA-256
   `ff616cd9f6f642ffe1085ecb2d78f2588bf10eb415c41f916bfa03be9ad5973b`. Strażnik metadanych potwierdził zgodność
   wersji `1.10.1` w `version.lua`, XML i `config.lua`.
+
+## Weryfikacja wydania 1.10.2 (2026-12-22)
+
+Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.2:
+
+- Port warstwy `gui/ui` z commitu `38a3021f5d188410babcc4b741c5a0b5d18d6f93`
+  (moduł dziennika `sentlog.js` oraz aktualne `arkszept_logic.js`,
+  `arkszept_panel.js`, `arkszept.js` i `manifest.json`): wszystkie 25 plików
+  w `gui/ui` ma identyczny zbiór nazw i identyczne sumy SHA-256 co przypięta
+  norma interfejsu, pilnowane przez nowy test `gui_ui_parity.test.mjs`.
+- Testy dziennika `sentlog_lifecycle.test.mjs` przeniesione z normy wtyczki
+  w przeglądarce (wszystkie testy modułu bufora i kontraktu okablowania;
+  sprawdzenie DOM widoku przeniesione do scenariusza na prawdziwym oknie
+  zamiast symulacji jsdom, której repozytorium nie instaluje).
+- Testy Lua: 11 plików testowych, 11 zaliczonych, 0 niezaliczonych.
+- Pokrycie Lua produkcyjne: 13/13 plików, linie 1168/1168 (100%),
+  funkcje 162/162 (100%), gałęzie 833/833 (100%), wynik kompletny.
+- Testy Node 24 (szeregowo, `--test-concurrency=1`): 109 testów, 109
+  zaliczonych, 0 niezaliczonych.
+- Testy Python (`unittest discover -s tests -t .`): 115 testów,
+  wynik OK (1 test natywny pomijany w tym przebiegu bez zmiennej
+  `ARKSZEPT_MUDLET_BINARY`).
+- Scenariusz natywny z prawdziwym Mudletem 5.1.1 (`tests.test_native_e2e`,
+  24 testy łącznie z kontraktowymi): lokalnie zielony z nową fazą dziennika.
+  Faza dziennika potwierdza na żywym oknie webview: niepusty bufor ramek po
+  parowaniu i szyfrowanej wymianie, obecność linii z szyfrem i brak jawnego
+  tekstu w wpisach, otwarcie widoku kliknięciem klawisza „Dziennik” w `.wrap`,
+  wyświetlenie wpisów, wyczyszczenie przyciskiem „Wyczyść dziennik” do stanu
+  pustego oraz zamknięcie widoku klawiszem Escape.
+- Builder paczki sprawdza obecność `gui/ui/sentlog.js` podczas inspekcji
+  (test fail-closed w `build_mpackage.py`).
+- Budowanie paczki `.mpackage` wielokrotnie na tym samym drzewie dało
+  identyczny plik bajtowy i skrót SHA-256 `445947e360df0e18acdc1c47569fdb09c6fd6032468ec6dda590063e49278914`.

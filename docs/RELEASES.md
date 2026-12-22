@@ -5,6 +5,28 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.2
+
+Data wydania: 2026-12-22.
+
+- Klawisz „Dziennik” w nagłówku rozmowy, otwierający podgląd surowych ramek
+  wysłanych do gry: czas wysłania, typ ramki, nośnik (szept lub telepatia)
+  i linie opancerza szyfrogramu z przyciskami kopiowania oraz czyszczenia.
+- Dziennik działa w pamięci operacyjnej z limitem 1 MB i nie trafia na dysk
+  ani do magazynu przeglądarki. Zamykanie lub ukrywanie okna nie kasuje
+  wpisów, a ponowne uruchomienie paczki zaczyna z pustym dziennikiem.
+- Do dziennika trafiają wyłącznie linie fizycznie wysłane do gry. Ramki
+  odrzucone przed wysłaniem (na przykład zbyt długie) nie są zapisywane,
+  a częściowo wysłana ramka ma oznaczenie częściowości.
+- Warstwa interfejsu i logiki w katalogu `gui/ui` jest ponownie w całości
+  zgodna bajt w bajt z wtyczką w przeglądarce i w kliencie Dargoth (25 plików,
+  pilnowane sumami kontrolnymi).
+  Kod szyfrowania i ramki protokołu się nie zmienił.
+- Klawisz zamykania widoku przez klawisz Escape działa w pierwszej kolejności
+  przed podglądem obrazu, a skróty nagrywania głosu są wtedy zablokowane.
+
+SHA-256: 445947e360df0e18acdc1c47569fdb09c6fd6032468ec6dda590063e49278914
+
 ## v1.10.1
 
 Data wydania: 2026-12-22.

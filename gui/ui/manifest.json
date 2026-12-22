@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "arkadia_arkszept",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane ramki (alias /arkszept).",
   "browser_specific_settings": {
     "gecko": {

@@ -1037,6 +1037,59 @@ class NativeRun:
         self.command("Bob", "expect_console_lacks 123ABDMalformedK9")
         self._print_metric("crypto-gag", "fp8 zgodne, szyfr zjadany, jawny tekst widoczny")
 
+    def run_dziennik_sentlog(self) -> None:
+        role = "Alice"
+        entries = self.eval_sync(role, "window.__arkszeptMudlet.logic.sentLogEntries()", timeout=10)
+        if not isinstance(entries, list) or not entries:
+            raise RuntimeError(f"dziennik ramek powinien miec wpisy po parowaniu i kryptografii: {entries!r}")
+        msg_frames = [e for e in entries if isinstance(e, dict) and e.get("frameType") == "msg"]
+        if not msg_frames or not any(
+            isinstance(e.get("lines"), list) and any("123ABD" in str(line) for line in e["lines"])
+            for e in msg_frames
+        ):
+            raise RuntimeError(f"dziennik bez ramki msg z linia szyfru 123ABD: {entries!r}")
+        for e in entries:
+            for line in (e.get("lines") or []) if isinstance(e, dict) else []:
+                if "JawnyPlainTokenK9" in str(line) or "K9SecretPlainAlpha" in str(line):
+                    raise RuntimeError(f"dziennik zawiera jawny tekst zamiast wylacznie linii drutu: {line!r}")
+
+        self.command(role, "alias /arkszept")
+        self.wait_until(lambda: bool(self.visible_xids(self.window_process(role)[1])),
+                        "okno A pokazane do testu dziennika", 20)
+        opened = self.eval_sync(role,
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "var chip=r.querySelector('.log-chip');if(!chip)return 'no-chip';"
+            "chip.click();var ov=r.querySelector('.log-overlay');"
+            "return !!(ov && ov.parentElement && ov.parentElement.classList.contains('wrap') && ov.querySelector('.log-panel'));"
+            "})()")
+        if opened is not True:
+            raise RuntimeError(f"klik chipu dziennika nie otworzył widoku w .wrap: {opened!r}")
+
+        rendered = self.eval_sync(role,
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "return r.querySelectorAll('.log-overlay .log-entry').length > 0;"
+            "})()")
+        if rendered is not True:
+            raise RuntimeError("widok dziennika nie pokazuje wpisow po otwarciu")
+
+        cleared = self.eval_sync(role,
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "var b=[].slice.call(r.querySelectorAll('.log-panel button')).find(function(x){return x.textContent==='Wyczy'+String.fromCharCode(347,263)+' dziennik';});"
+            "if(!b)return 'no-clear-btn';b.click();"
+            "return window.__arkszeptMudlet.logic.sentLogEntries().length===0 && !!r.querySelector('.log-overlay .log-empty');"
+            "})()")
+        if cleared is not True:
+            raise RuntimeError(f"czyszczenie dziennika w widoku nie zadzialalo: {cleared!r}")
+
+        closed = self.eval_sync(role,
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));"
+            "return r.querySelector('.log-overlay')===null;"
+            "})()")
+        if closed is not True:
+            raise RuntimeError("Escape nie zamknal widoku dziennika")
+        self._print_metric("dziennik-sentlog", f"{len(msg_frames)} ramek msg w buforze, widok DOM, czyszczenie i Esc OK")
+
     def run_restart_persistence(self) -> None:
         old_hpids = []
         old_wpids = []
@@ -1130,6 +1183,7 @@ class NativeRun:
             self.run_window_lifecycle()
             self.run_ptt_chain()
             self.run_pair_and_crypto()
+            self.run_dziennik_sentlog()
             self.run_restart_persistence()
             self.close()
         finally:

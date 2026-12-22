@@ -112,7 +112,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.1")
+        self.assertEqual(self.version, "1.10.2")
 
     def test_release_notes_and_weryfikacje_match_version_and_sha(self):
         import hashlib
@@ -154,6 +154,8 @@ class TestGuiAssets(unittest.TestCase):
         self.assertIn("gui/ui/wire.js", names, "paczka bez silnika wire UI")
         self.assertIn("gui/ui/manifest.json", names,
                       "paczka bez manifestu UI")
+        self.assertIn("gui/ui/sentlog.js", names,
+                      "paczka bez modulu dziennika ramek")
 
     def test_gui_tree_matches_working_copy(self):
         with zipfile.ZipFile(self.mpackage_path) as zf:

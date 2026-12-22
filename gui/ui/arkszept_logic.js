@@ -53,6 +53,7 @@ import {
   whisperCommand,
   x25519Base,
 } from "./wire.js";
+import { createSentLog } from "./sentlog.js";
 import {
   VOICE_HARD_STOP_MS,
   VOICE_HARD_STOP_SOLO_MS,
@@ -610,6 +611,12 @@ export function createArkszeptLogic(deps) {
 
   let lastSentAt = -1e15;
   let lastSentRef = null;
+  // 1.12.0.1: surowy dziennik wyslanych ramek — globalny bufor RAM-only
+  // (cap 1 MB, parzystosc z dg 4.7.0-dev.1; czysty modul sentlog.js, testy
+  // tests/sentlog-lifecycle.test.mjs). Rejestruje WYLACZNIE ramki, ktorych
+  // co najmniej jedna linia fizycznie poszla na drut.
+  const sentLog = createSentLog();
+
   const sendErrors = new SendErrorTracker({
     timeoutMs: SEND_ERROR_WINDOW_MS,
     now: now,
@@ -1437,6 +1444,28 @@ export function createArkszeptLogic(deps) {
     }
   }
 
+  // 1.12.0.1: rejestracja fizycznie wyslanej ramki w surowym dzienniku.
+  // Guard sentLines > 0 = werdykt "nie-wyslano" (0 linii, np. odrzut za
+  // dlugiej telepatii) nigdy nie trafia do dziennika — na drut nie poszlo nic.
+  function recordSentFrame(c, bearer, msgId, frame, lines, sentLines, totalLines) {
+    if (sentLines <= 0) return;
+    let frameType = "unknown";
+    try {
+      const parsedFrame = parseFrame2(frame);
+      if (parsedFrame) frameType = parsedFrame.type;
+    } catch {
+      // dziennik ma dzialac nawet przy ramce, ktorej sie nie da sparsowac
+    }
+    sentLog.append({
+      contact: c.name,
+      frameType: frameType,
+      bearer: bearer,
+      msgId: msgId,
+      lines: lines.slice(0, sentLines),
+      partial: sentLines < totalLines,
+    });
+  }
+
   async function sendFrameLines(c, frame, msgId, forceBearer, sentRef) {
     const operation = captureCharacterOperation(c);
     if (!operation) {
@@ -1470,6 +1499,7 @@ export function createArkszeptLogic(deps) {
     for (const line of lines) {
       const sent = await sendConsciousCommand(operation, bearerCommandFor(bearer, c, line), sentRef);
       if (sentRef && sentRef.failed) {
+        recordSentFrame(c, bearer, msgId, frame, lines, sentLines, totalLines);
         return {
           ok: false,
           status: sentLines > 0 ? "wyslano-czesciowo" : "nie-wyslano",
@@ -1479,6 +1509,7 @@ export function createArkszeptLogic(deps) {
         };
       }
       if (!sent) {
+        recordSentFrame(c, bearer, msgId, frame, lines, sentLines, totalLines);
         return {
           ok: false,
           status: sentLines > 0 ? "wyslano-czesciowo" : "nie-wyslano",
@@ -1490,6 +1521,7 @@ export function createArkszeptLogic(deps) {
       sentLines += 1;
       if (sentRef) sentRef.sentLines = sentLines;
     }
+    recordSentFrame(c, bearer, msgId, frame, lines, sentLines, totalLines);
     if (sentRef) sentRef.transportComplete = true;
     return { ok: true, status: "wyslano", sentLines: sentLines, totalLines: totalLines };
   }
@@ -4049,6 +4081,9 @@ export function createArkszeptLogic(deps) {
     if (!lifecycleActive && lifecycleGeneration > 0) return;
     lifecycleActive = false;
     lifecycleGeneration += 1;
+    // 1.12.0.1: dziennik zyje w RAM — destroy zeruje bufor razem
+    // z reszta zasobow (po przeładowaniu zaczyna od pustego)
+    sentLog.clear();
     resetCharacterRuntime();
   }
 
@@ -4108,6 +4143,9 @@ export function createArkszeptLogic(deps) {
     // (aktywny i NIE na dole); www logika inkrementowała przy każdej
     // dostawie — panel rejestruje bramkę przez setUnseenGate.
     setUnseenGate: (fn) => { unseenGateFn = typeof fn === "function" ? fn : null; },
+    // 1.12.0.1: surowy dziennik wyslanych ramek (panel: widok + czyszczenie)
+    sentLogEntries: (filter) => sentLog.entries(filter),
+    sentLogClear: () => { sentLog.clear(); },
     captureCharacterOperation: captureCharacterOperation,
     characterOperationCurrent: characterOperationCurrent,
     init: init,
