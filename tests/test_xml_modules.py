@@ -72,17 +72,12 @@ local a = rawget(_G, "arkszept") or {}
 local bad = {}
 -- obecnosc zaladowanych modulow (nie tylko brak _error): nil oznacza,
 -- ze bootstrap nie opublikowal modulu (require nie trafil w preload)
-for _, m in ipairs({"version", "base32", "wire", "vos", "webm",
-                    "transport", "wav", "vos_io", "vos_controller", "vos_receiver",
-                    "logic", "ui", "storage", "updater", "wiring"}) do
+for _, m in ipairs({"version", "updater", "transport", "gui_mudlet_io",
+                    "gui_bridge", "gui_store", "gui_marker", "gui_session", "shim"}) do
   if a[m] == nil then bad[#bad + 1] = m .. ":BRAK" end
 end
-if not (a.crypto and a.crypto.sha256 and a.crypto.hmac and a.crypto.hkdf
-        and a.crypto.x25519 and a.crypto.aes_gcm) then
-  bad[#bad + 1] = "crypto:BRAK"
-end
-for _, m in ipairs({"logic", "ui", "wiring", "wire", "transport",
-                    "wav", "vos_io", "vos_controller", "vos_receiver", "storage", "updater"}) do
+for _, m in ipairs({"updater", "transport", "gui_mudlet_io", "gui_bridge",
+                    "gui_store", "gui_marker", "gui_session", "shim"}) do
   local t = a[m]
   if t == nil then
     bad[#bad + 1] = m .. ":NIL"
@@ -90,12 +85,8 @@ for _, m in ipairs({"logic", "ui", "wiring", "wire", "transport",
     bad[#bad + 1] = m .. ":" .. tostring(t._error)
   end
 end
-if a.crypto then
-  for k, v in pairs(a.crypto) do
-    if type(v) == "table" and v._error then
-      bad[#bad + 1] = "crypto." .. k .. ":" .. tostring(v._error)
-    end
-  end
+if a.gui_session and a.gui_session.spin and a.gui_session.spin() ~= nil then
+  bad[#bad + 1] = "shim uruchomil sesje bez permRegexTrigger"
 end
 
 print("LOAD_ERRORS=" .. #errors)
@@ -104,7 +95,7 @@ print("MODULE_ERRORS=" .. #bad)
 for _, e in ipairs(bad) do print("  " .. e) end
 print("WERSJA=" .. tostring(a.version))
 print("ONALIAS=" .. type(a.onAlias))
-print("CONTACTS=" .. type(a.wiring and a.wiring.contacts))
+print("SHIM_ATTACH=" .. type(a.shim and a.shim.attachDefault))
 os.exit((#errors == 0 and #bad == 0) and 0 or 1)
 '''
 
@@ -149,15 +140,20 @@ class TestXmlLoadContract(unittest.TestCase):
                 "wykonanie chunka lami zaleznosci w prawdziwym Mudlecie)" % name,
             )
             registered += 1
-        self.assertGreaterEqual(registered, 20, "za malo itemow modulow")
+        self.assertEqual(registered, 13, "oczekiwana liczba modulow runtime")
 
     def test_bootstrap_jako_ostatni_item(self):
         """Ostatni item to zz_bootstrap require'ujacy moduly."""
-        self.assertGreaterEqual(len(self.scripts), 22)
+        self.assertEqual(len(self.scripts), 15)
         last_name, last_body = self.scripts[-1]
         self.assertEqual(last_name, "zz_bootstrap")
         self.assertIn('require', last_body)
-        self.assertIn('"arkszept.wiring"', last_body)
+        self.assertIn('"arkszept.shim"', last_body)
+        self.assertIn('"arkszept.transport"', last_body)
+        self.assertLess(last_body.index('require, "arkszept.transport"'),
+                        last_body.index('require, "arkszept.shim"'))
+        for legacy in ("wiring", "logic", "ui", "host"):
+            self.assertNotIn('require, "arkszept.' + legacy + '"', last_body)
         self.assertIn("package.loaded", last_body,
                       "bootstrap musi czyscic package.loaded (reinstall)")
 
@@ -193,6 +189,8 @@ class TestXmlLoadContract(unittest.TestCase):
             )
             self.assertIn("MODULE_ERRORS=0", out)
             self.assertIn("LOAD_ERRORS=0", out)
+            self.assertIn("ONALIAS=function", out)
+            self.assertIn("SHIM_ATTACH=function", out)
         finally:
             for p in (scripts_lua[0], runner):
                 if p:

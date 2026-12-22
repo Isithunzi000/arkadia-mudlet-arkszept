@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Jedna bramka F9A: dwa niezależne procesy prawdziwego Mudleta 5.1.x.
+"""Natywne E2E okna webview: dwa procesy prawdziwego Mudleta 5.1.1, paczka .mpackage,
+natywne okna WebKitGTK, jeden serwer Telnet/GMCP i prawdziwy mostek HTTP/WS.
 
-Buduje izolowane HOME, uruchamia syntetyczny Telnet/GMCP, instaluje
-produkcyjną paczkę XML i wykonuje media, restart oraz degradację helpera.
+Uruchamianie wymaga zewnetrznego X serwera (xvfb-run) i opcji --mudlet. Okna
+webview dzialaja na wspolnym DISPLAY, dzieki czemu xdotool sprawdza mapowanie,
+zamykanie X (WM_DELETE_WINDOW -> ukrycie) oraz fizyczne klawisze PTT.
 """
 from __future__ import annotations
 
 import argparse
 import configparser
+import ctypes
+import ctypes.util
 import json
 import os
 from pathlib import Path
@@ -17,11 +21,10 @@ import signal
 import struct
 import subprocess
 import sys
-import tempfile
 import time
-import wave
+import urllib.error
+import urllib.request
 import xml.sax.saxutils
-import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "tests" / "native"
@@ -44,47 +47,12 @@ def profile_xml(script: str) -> str:
 """
 
 
-def make_png(path: Path) -> None:
-    width, height = 24, 16
-    rows = []
-    for y in range(height):
-        row = bytearray((0,))
-        for x in range(width):
-            row.extend(((x * 10) % 256, (y * 15) % 256, (x * y) % 256, 255))
-        rows.append(bytes(row))
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    path.write_bytes(b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-        + chunk(b"IDAT", zlib.compress(b"".join(rows)))
-        + chunk(b"IEND", b""))
-
-
-def make_wav(path: Path) -> None:
-    import math
-    rate = 8000
-    with wave.open(str(path), "wb") as output:
-        output.setnchannels(1)
-        output.setsampwidth(2)
-        output.setframerate(rate)
-        samples = bytearray()
-        for index in range(rate // 2):
-            value = int(7000 * math.sin(2 * math.pi * 440 * index / rate))
-            samples.extend(struct.pack("<h", value))
-        output.writeframes(samples)
-
-
 def helper_target(home: Path, profile: str) -> Path:
     return home / ".config" / "mudlet" / "profiles" / profile / "helper" / HELPER_ID
 
 
 def install_helpers(home: Path, source: Path | None = None, *,
                     plain: bool = False) -> None:
-    # plain=True odtwarza realna instalacje paczki .mpackage: Mudlet przy
-    # ekstrakcji zrzuca bity wykonywalne POSIX, wiec binaria przychodzi
-    # jako 0644 (defekt HELPER_PERMISSION zgloszony przez ownera). Normalny
-    # przebieg nadal nadaje 0755 recznie; tryb plain weryfikuje naprawe
-    # chmod w probe na drodze end-to-end.
     source = source or ROOT / "helper-artifacts" / HELPER_ID
     for profile in PROFILES:
         target = helper_target(home, profile)
@@ -111,6 +79,16 @@ def process_alive(pid: int) -> bool:
         return False
 
 
+def pid_running(pid: int) -> bool:
+    """True tylko gdy proces istnieje i nie jest zombie."""
+    try:
+        stat_text = Path(f"/proc/{int(pid)}/stat").read_text("ascii")
+    except OSError:
+        return False
+    end = stat_text.rfind(")")
+    return end != -1 and stat_text[end + 2:end + 3] != "Z"
+
+
 def wait_file(path: Path, timeout: float = 90) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -120,10 +98,74 @@ def wait_file(path: Path, timeout: float = 90) -> None:
     raise TimeoutError(f"brak pliku {path} po {timeout:.0f}s")
 
 
+def child_pids(pid: int) -> list[int]:
+    try:
+        text = Path(f"/proc/{int(pid)}/task/{int(pid)}/children").read_text("ascii")
+    except OSError:
+        return []
+    return [int(part) for part in text.split() if part.isdigit()]
+
+
+
+def send_wm_delete_message(wid: int) -> None:
+    """Wysyla WM_DELETE_WINDOW jako ClientMessage (protokol ICCCM jak X/Alt+F4).
+
+    Bez menedzera okien (gole Xvfb) `xdotool windowclose` niszczy okno X po stronie
+    serwera, zamiast dac szanse aplikacji na obsluge delete-event i ukrycie okna.
+    """
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+    x11.XInternAtom.restype = ctypes.c_ulong
+    x11.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                               ctypes.c_long, ctypes.c_void_p]
+    x11.XSendEvent.restype = ctypes.c_int
+    x11.XFlush.argtypes = [ctypes.c_void_p]
+
+    class XClientMessageData(ctypes.Union):
+        _fields_ = [("b", ctypes.c_char * 20), ("s", ctypes.c_short * 10),
+                    ("l", ctypes.c_long * 5)]
+
+    class XClientMessageEvent(ctypes.Structure):
+        _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong),
+                    ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
+                    ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                    ("format", ctypes.c_int), ("data", XClientMessageData)]
+
+    class XEvent(ctypes.Union):
+        _fields_ = [("type", ctypes.c_int), ("xclient", XClientMessageEvent),
+                    ("pad", ctypes.c_long * 24)]
+
+    display = x11.XOpenDisplay(None)
+    if not display:
+        raise RuntimeError("brak DISPLAY dla WM_DELETE_WINDOW")
+    try:
+        wm_protocols = x11.XInternAtom(display, b"WM_PROTOCOLS", 0)
+        wm_delete = x11.XInternAtom(display, b"WM_DELETE_WINDOW", 0)
+        ev = XEvent()
+        ev.xclient.type = 33  # ClientMessage
+        ev.xclient.display = display
+        ev.xclient.window = int(wid)
+        ev.xclient.message_type = wm_protocols
+        ev.xclient.format = 32
+        ev.xclient.data.l[0] = wm_delete
+        ev.xclient.data.l[1] = 0  # CurrentTime
+        if x11.XSendEvent(display, int(wid), 0, 0, ctypes.byref(ev)) == 0:
+            raise RuntimeError("XSendEvent WM_DELETE_WINDOW odrzucone")
+        x11.XFlush(display)
+    finally:
+        x11.XCloseDisplay(display)
+
+class JsEvalError(RuntimeError):
+    pass
+
+
 class NativeRun:
     def __init__(self, mudlet: Path, work: Path, profiles: tuple[str, ...] = PROFILES,
-                 package_name: str = "arkadia_mudlet_arkszept.xml",
-                 direct_display: bool = False, helpers_source: Path | None = None,
+                 package_name: str = "arkadia_mudlet_arkszept.mpackage",
+                 direct_display: bool = True, helpers_source: Path | None = None,
                  helpers_plain: bool = False):
         self.mudlet = mudlet
         self.work = work
@@ -133,6 +175,7 @@ class NativeRun:
         self.server = None
         self.processes: dict[str, subprocess.Popen] = {}
         self.counter = 0
+        self.eval_seq = 0
         self.phase = "initial"
         self.profiles = profiles
         self.roles = tuple(profile.removeprefix("F9A-") for profile in profiles)
@@ -140,8 +183,6 @@ class NativeRun:
         self.direct_display = direct_display
         self.helpers_source = helpers_source
         self.helpers_plain = helpers_plain
-        self.audio_environment: dict[str, str] = {}
-        self.record_fault: str | None = None
         self.mudlet_version = self._probe_version(mudlet)
 
     @staticmethod
@@ -181,7 +222,6 @@ class NativeRun:
             (base / "port").write_bytes(qstring(str(port)))
             (base / "autolog").touch()
 
-        # Aktualizator Mudleta nie moze podmienic przypietej binarki przed restartem.
         settings_path = self.home / ".config" / "mudlet" / "Mudlet.ini"
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         settings = configparser.RawConfigParser()
@@ -201,8 +241,8 @@ class NativeRun:
             "HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config"),
             "XDG_DATA_HOME": str(self.home / ".local" / "share"),
             "LIBGL_ALWAYS_SOFTWARE": "1", "QT_LOGGING_RULES": "*.debug=false",
+            "ARKSZEPT_WINDOW_EVAL": "1",
         })
-        env.update(self.audio_environment)
         for profile in self.profiles:
             role = profile.removeprefix("F9A-")
             log_path = self.work / f"mudlet-{self.phase}-{role}.log"
@@ -215,7 +255,7 @@ class NativeRun:
             wait_file(self.control / f"{role}.ready", 240)
             process = self.processes[role]
             if process.poll() is not None:
-                raise RuntimeError(f"Mudlet {role} zakończył się przy starcie, RC={process.returncode}")
+                raise RuntimeError(f"Mudlet {role} zakonczyl sie przy starcie, RC={process.returncode}")
 
     def issue(self, role: str, command: str) -> str:
         self.counter += 1
@@ -237,7 +277,7 @@ class NativeRun:
                         raise RuntimeError(f"{role}/{command}: {line}")
             process = self.processes.get(role)
             if process and process.poll() is not None:
-                raise RuntimeError(f"Mudlet {role} zakończył się podczas {command}, RC={process.returncode}")
+                raise RuntimeError(f"Mudlet {role} zakonczyl sie podczas {command}, RC={process.returncode}")
             time.sleep(0.1)
         raise TimeoutError(f"timeout {role}/{command} po {timeout:.0f}s")
 
@@ -246,7 +286,6 @@ class NativeRun:
         return self.wait_command(role, command, command_id, timeout)
 
     def both(self, command: str, timeout: float = 90) -> None:
-        # Komendy niezależne są wydawane obu profilom przed oczekiwaniem.
         self.counter += 1
         command_id = f"{self.phase}-{self.counter:03d}"
         for role in self.roles:
@@ -264,13 +303,15 @@ class NativeRun:
                     break
                 process = self.processes.get(role)
                 if process and process.poll() is not None:
-                    raise RuntimeError(f"Mudlet {role} zakończył się podczas {command}, RC={process.returncode}")
+                    raise RuntimeError(f"Mudlet {role} zakonczyl sie podczas {command}, RC={process.returncode}")
                 time.sleep(0.1)
             else:
                 raise TimeoutError(f"timeout {role}/{command}")
 
     def close(self) -> None:
         for role in self.roles:
+            if role not in self.processes:
+                continue
             process = self.processes[role]
             self.command(role, "close", 30)
             terminated_after_timeout = False
@@ -318,1483 +359,393 @@ class NativeRun:
             raise RuntimeError(f"xdotool {args}: {error.stdout.strip()}") from error
         return result.stdout.strip()
 
-    def window_id(self, pattern: str, role: str | None = None) -> str:
-        # Wyszukiwanie okna jest narazone na chwilowy BadWindow ze strony
-        # X (enumeracja w trakcie tworzenia/niszczenia okna Mudleta pod
-        # xvfb) — porazenie search/getwindowpid nie oznacza braku okna,
-        # wiec krotko czekamy i probujemy ponownie.
-        expected_pid = self.processes[role].pid if role is not None else None
-        last_error: Exception | None = None
-        for _attempt in range(5):
-            try:
-                windows = self.xdotool("search", "--name", pattern).splitlines()
-                if expected_pid is not None:
-                    windows = [window for window in windows
-                               if self.xdotool("getwindowpid", window)
-                               == str(expected_pid)]
-                if len(windows) == 1:
-                    return windows[0]
-                last_error = RuntimeError(
-                    f"oczekiwano jednego okna {pattern}, znaleziono: {windows}")
-            except RuntimeError as error:
-                last_error = error
-            time.sleep(0.5)
-        assert last_error is not None
-        raise last_error
-
-    def activate_window(self, window: str) -> None:
-        try:
-            self.xdotool("windowactivate", "--sync", window)
-        except RuntimeError:
-            # Xvfb bez menedzera okien nie obsluguje _NET_ACTIVE_WINDOW.
-            self.xdotool("windowfocus", "--sync", window)
-
-    def window_geometry(self, window: str) -> dict[str, int]:
-        output = self.xdotool("getwindowgeometry", "--shell", window)
-        values = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
-        return {key: int(values[key]) for key in ("X", "Y", "WIDTH", "HEIGHT")}
-
-    def screenshot(self, name: str) -> Path:
-        path = self.work / name
-        subprocess.run(["import", "-window", "root", str(path)], text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
-        return path
-
-    def click(self, window: str, x: int, y: int) -> None:
-        self.xdotool("mousemove", "--window", window, x, y, "click", 1)
-        time.sleep(0.25)
-
-    def click_abs(self, x: int, y: int) -> None:
-        # Klik w bezwzglednych wspolrzednych ekranu. Zrzuty robione
-        # ImageMagickiem z root window pokrywaja sie 1:1 z pikselami
-        # ekranu, wiec punkt zmierzony na obrazku klikamy wprost —
-        # bez pośrednictwa ramki okna, ktorej offset dla minikonsoli
-        # okazal sie niezgodny z pomiarem pikselowym (klik relatywny
-        # trafiał ~8-10 px na lewo od zamierzonego punktu; stary zielony
-        # przebieg dzialal tylko dlatego, ze trafil prawym skrajnym
-        # pikselem w obszar linku). Pozycja wskaznika trafia do logu
-        # joba na okolicznosc dalszej kalibracji.
-        self.xdotool("mousemove", x, y)
-        pointer = self.xdotool("getmouselocation", "--shell").replace("\n", " ")
-        print(f"click_abs target=({x},{y}) {pointer}", flush=True)
-        self.xdotool("click", "1")
-        time.sleep(0.25)
-
-    def type_form_field(self, window: str, x: int, y: int, text: str) -> None:
-        self.activate_window(window)
-        self.click(window, x, y)
-        self.xdotool("type", "--delay", 60, text)
-        self.xdotool("key", "Return")
-        time.sleep(0.25)
-
-    def type_contact_fields(self, panel: str, name: str = "Native",
-                            genitive: str = "Nativea", dative: str = "Nativeowi") -> None:
-        # Współrzędne wynikają z produkcyjnego paintForm: pola co 44 px,
-        # pierwsze pole na y=86; dekoracja okna ma w tym środowisku 26 px.
-        for y, text in ((123, name), (167, genitive), (211, dative)):
-            self.type_form_field(panel, 100, y, text)
-
-    def run_ui_smoke(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        self.screenshot("01-ready.png")
-
-        main = self.window_id(r"^F9A-Alice - Mudlet 5[.]1[.]")
-        geometry = self.window_geometry(main)
-        self.xdotool("mousemove", "--window", main, 170, geometry["HEIGHT"] - 17,
-            "click", 1)
-        self.xdotool("type", "--delay", 60, "/arkszept")
-        self.xdotool("key", "Return")
-        self.command("Alice", "expect_panel", 30)
-        self.screenshot("02-panel.png")
-
-        panel = self.window_id(r"^arkszeptPanel$")
-        geometry = self.window_geometry(panel)
-
-        # Kontrolny klik w pustą listę: żadna warstwa nie może się otworzyć.
-        self.click(panel, 30, 110)
-        time.sleep(0.5)
-        self.command("Alice", "expect_no_overlay", 30)
-        self.screenshot("03-negative-click.png")
-
-        self.xdotool("mousemove", "--window", panel, 100, geometry["HEIGHT"] - 14,
-            "click", 1)
-        self.command("Alice", "expect_add_form", 30)
-        self.screenshot("03-after-click.png")
-
-        # Najpierw wpisany formularz anulujemy. Ponowne otwarcie musi zaczynać
-        # od pustych pól, a zapis ma nastąpić dopiero drugim kliknięciem Dodaj.
-        self.type_contact_fields(panel)
-        self.command("Alice", "expect_form_values", 30)
-        self.screenshot("04-fields-entered.png")
-        self.click(panel, 150, 244)
-        self.command("Alice", "expect_add_cancelled", 30)
-
-        self.click(panel, 100, geometry["HEIGHT"] - 14)
-        self.command("Alice", "expect_add_form", 30)
-        self.type_contact_fields(panel)
-        self.command("Alice", "expect_form_values", 30)
-        self.click(panel, 55, 244)
-        self.command("Alice", "expect_contact_saved", 30)
-        self.screenshot("05-contact-added.png")
-
-        # Wracamy do listy przyciskiem produktu. Bez aktywnego kontaktu prawy
-        # przycisk paska otwiera pomoc, a obok niego znajdują się ustawienia.
-        self.click(panel, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.click(panel, geometry["WIDTH"] - 52, 41)
-        self.command("Alice", "expect_settings", 30)
-        self.screenshot("06-settings.png")
-        self.click(panel, 16, 72)
-        self.command("Alice", "expect_contact_list", 30)
-
-        self.click(panel, geometry["WIDTH"] - 24, 41)
-        self.command("Alice", "expect_help", 30)
-        self.screenshot("07-help.png")
-        self.click(panel, 16, 72)
-        self.command("Alice", "expect_contact_list", 30)
-        self.screenshot("08-returned.png")
-        self.command("Alice", "save")
-        self.close()
-
-        screenshots = [
-            "01-ready.png", "02-panel.png", "03-negative-click.png",
-            "03-after-click.png", "04-fields-entered.png", "05-contact-added.png",
-            "06-settings.png", "07-help.png", "08-returned.png",
-        ]
-        result = {
-            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
-            "package": self.package_name,
-            "realInput": [
-                "keyboard:/arkszept", "mouse:negative-empty-list",
-                "mouse:+ Dodaj kontakt", "keyboard:form-fields", "mouse:Anuluj",
-                "mouse:Zapisz kontakt", "mouse:Ustawienia", "mouse:Pomoc",
-                "mouse:Wróć",
-            ],
-            "states": [
-                "panel-open", "negative-click-no-overlay", "add-contact-form",
-                "form-fields-entered", "add-cancelled", "contact-saved",
-                "settings-open", "help-open", "contact-list-returned",
-            ],
-            "screenshots": screenshots,
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-smoke-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        print(json.dumps(result, ensure_ascii=False))
-
-    def open_ui_panel(self, role: str) -> str:
-        main = self.window_id(rf"^F9A-{role} - Mudlet 5[.]1[.]", role)
-        self.xdotool("windowsize", main, 1000, 760)
-        time.sleep(0.5)
-        self.activate_window(main)
-        # Pierwszy profil Mudleta moze pokazac informacje o nowych ustawieniach.
-        # Jej przycisk przechwytuje zdarzenia pola, wiec zamykamy go przez X11.
-        self.click(main, 190, 190)
-        geometry = self.window_geometry(main)
-        self.click(main, 170, geometry["HEIGHT"] - 17)
-        self.xdotool("key", "ctrl+a")
-        self.xdotool("type", "--delay", 60, "/arkszept")
-        self.xdotool("key", "Return")
-        self.command(role, "expect_panel", 30)
-        # Komunikat moze pojawic sie dopiero po otwarciu panelu. Ponowne
-        # klikniecie jest bezpieczne takze wtedy, gdy komunikatu juz nie ma.
-        self.activate_window(main)
-        self.click(main, 190, 190)
-        panel = self.window_id(r"^arkszeptPanel$", role)
-        self.xdotool("windowmove", panel, 10 if role == "Alice" else 480, 50)
-        return panel
-
-    def add_ui_contact(self, role: str, panel: str, name: str,
-                       genitive: str, dative: str) -> None:
-        self.activate_window(panel)
-        geometry = self.window_geometry(panel)
-        self.click(panel, 100, geometry["HEIGHT"] - 14)
-        self.command(role, "expect_add_form", 30)
-        self.type_contact_fields(panel, name, genitive, dative)
-        self.click(panel, 55, 244)
-        self.command(role, f"expect_ui_contact {name}", 30)
-
-    def send_ui_pair_offer(self, alice: str) -> None:
-        geometry = self.window_geometry(alice)
-        for attempt in range(2):
-            self.activate_window(alice)
-            # Srodek rzeczywistego przycisku: zrzut CI zmierzyl y=53..70
-            # wzgledem okna. Dawne y=72 trafialo tuz pod kontrolke.
-            self.click(alice, geometry["WIDTH"] - 42, 62)
-            try:
-                self.command("Bob", "expect_pair_offer", 30)
-                return
-            except TimeoutError:
-                if attempt == 1:
-                    raise
-                # Pierwsze zdarzenie X11 moglo nie trafic w kontrolke. Jedna
-                # ponowna aktywacja i klik nie zastepuja produkcyjnej operacji.
-
-    def send_ui_text(self, role: str, panel: str, text: str) -> None:
-        self.activate_window(panel)
-        geometry = self.window_geometry(panel)
-        width, height = geometry["WIDTH"], geometry["HEIGHT"]
-        y = height - 39
-        self.click(panel, width // 2 + 44, y)
-        self.xdotool("key", "ctrl+a")
-        self.xdotool("type", "--delay", 35, text)
-        self.command(role, f"expect_composer_text {text}", 30)
-        self.click(panel, width - 38, y)
-        self.command(role, f"expect_ui_text out {text}", 30)
-
-    def wheel(self, panel: str, button: int, count: int) -> None:
-        self.activate_window(panel)
-        geometry = self.window_geometry(panel)
-        for _ in range(count):
-            self.xdotool("mousemove", "--window", panel, geometry["WIDTH"] // 2,
-                180, "click", button)
-            time.sleep(0.12)
-
-    def history_state(self, role: str) -> dict:
-        line = self.command(role, "log_history_scroll", 30)
-        value = line.split(" OK ", 1)[1].split()
-        return {"top": int(value[0]), "max": int(value[1]),
-            "bottom": value[2] == "true"}
-
-    def wheel_buttons(self, role: str, panel: str) -> tuple[int, int]:
-        # Wykrycie kierunku kólka na czystym stanie: po zakotwiczeniu na
-        # dole tyk "w strone szczytu" zmniejsza top, tyk "w strone dolu"
-        # zostawia je na max. Zdarzenie kólka ma zalezny od srodowiska
-        # zwrot delta — dlatego probnik, nie zalozenie.
-        self.command(role, "history_anchor_bottom", 30)
-        st0 = self.history_state(role)
-        self.wheel(panel, 4, 1)
-        st1 = self.history_state(role)
-        if st1["top"] < st0["top"]:
-            return 4, 5  # przycisk 4 = w strone szczytu
-        return 5, 4      # przycisk 4 = w strone dolu
-
-    def scroll_history_to(self, role: str, panel: str, target: str,
-                          buttons: tuple[int, int] | None = None) -> None:
-        if target == "bottom":
-            self.command(role, "history_anchor_bottom", 30)
-            return
-        to_top, to_bottom = buttons or self.wheel_buttons(role, panel)
-        if target == "top":
-            for _ in range(120):
-                if self.history_state(role)["top"] == 0:
-                    return
-                self.wheel(panel, to_top, 1)
-            raise RuntimeError("scroll top: brak konwergencji")
-        if target == "mid":
-            self.command(role, "history_anchor_bottom", 30)
-            # cztery tyki w strone szczytu: pozycja posrednia (3 linie na
-            # tyk; getScroll w Mudlecie 5.1.x to cursorY = dolny widoczny
-            # wiersz, wiec dol to top == liczba linii — cztery tyki daja
-            # wyrazny odjazd od dolu, daleko ponad prog 48 px)
-            for _ in range(4):
-                self.wheel(panel, to_top, 1)
-            st = self.history_state(role)
-            if not (0 < st["top"] and not st["bottom"]):
-                raise RuntimeError(f"scroll mid: brak odjazdu od dolu {st}")
-            return
-        raise RuntimeError(f"nieznany cel scrollu: {target}")
-
-    def run_ui_batch_multipart(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        # F1-1: wiadomość ponad CHUNK_SIZE na żywym drucie między dwoma
-        # prawdziwymi klientami — odbiorca składa ramki w DOKŁADNIE jeden
-        # wpis z pełną treścią (wiersz 07 macierzy klienta Dargotha).
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        self.both("phase_pair_prepare")
-        self.both("phase_pair")
-        self.command("Alice", "phase_multipart", 90)
-        self.command("Bob", "expect_multipart", 90)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "states": ["paired-by-logic", "multipart-sent-over-wire",
-                       "multipart-received-as-single-entry"],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-multipart-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_batch_plain(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        # F1-2: wiersze 09-10 macierzy klienta Dargotha — szepty jawne,
-        # lustro w popupie, tarcza stanu 4 (lock-slashed), asymetria
-        # ON/OFF. Dwa prawdziwe procesy Mudlet 5.1.1, syntetyczny
-        # serwer Telnet/GMCP.
-        SHIELD_OFF = "lock-slashed|Szyfrowanie wyłączone — wiadomości wychodzą jawnie"
-        SHIELD_UNVERIFIED = (
-            "shield-exclaim|Sparowano — zweryfikuj kod bezpieczeństwa")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        self.both("phase_pair_prepare")
-        self.both("phase_pair")
-        # Test 09: checkbox OFF u obu — jawne szepty + lustro + tarcza 4.
-        self.both("phase_encrypt_off")
-        self.both("check_shield " + SHIELD_OFF)
-        self.command("Alice", "phase_plain_send jawny szept bez tunelu", 60)
-        self.command("Bob", "expect_mirror jawny szept bez tunelu", 60)
-        # Test 10: asymetria — B szyfruje z powrotem (tarcza 4 -> 2).
-        self.command("Bob", "phase_encrypt_on", 30)
-        self.command("Bob", "check_shield " + SHIELD_UNVERIFIED, 30)
-        self.command("Alice", "phase_plain_send jawny do szyfrujacego", 60)
-        self.command("Bob", "expect_no_mirror jawny do szyfrujacego", 60)
-        self.command("Bob", "phase_text szyfrowany do jawnego", 60)
-        self.command("Alice", "expect_text szyfrowany do jawnego", 90)
-        self.command("Alice", "phase_encrypt_on", 30)
-        self.command("Alice", "check_shield " + SHIELD_UNVERIFIED, 30)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "states": ["paired-by-logic", "shield-off-both",
-                       "plain-mirrored-when-off",
-                       "no-mirror-when-recipient-encrypts",
-                       "encrypted-decrypted-despite-sender-off",
-                       "shield-restored-unverified"],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-plain-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_batch_foreign(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        # F1-3: wiersz 11 macierzy klienta Dargotha — pelny szyfrogram
-        # od nieznanego nadawcy: sklada sie, nie daje sie sparsowac ->
-        # re-print (widoczny); zdeformowany marker: znika bez sladu;
-        # obce echo z markerem: zostaje widoczne. Wtrysk surowych linii
-        # przez komende f9a-raw syntetycznego serwera; asercje w buforze
-        # glownej konsoli Mudleta. Jedna para klientow wystarcza — scena
-        # nie zalezy od sparowania (nadawca obcy), profil Boba robi
-        # wyłącznie miejsce dla logowania i gotowości.
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        self.both("phase_pair_prepare")
-        self.both("phase_pair")
-        for who in ("Alice", "Bob"):
-            self.command(who, "phase_foreign_frame", 60)
-            self.command(who, "phase_foreign_deformed", 30)
-            self.command(who, "phase_foreign_echo", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "states": ["foreign-frame-reprinted",
-                       "deformed-marker-vanished",
-                       "foreign-echo-visible"],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-foreign-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_conversation(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-
-        # Parowanie zaczyna sie od przycisku wiersza kontaktu, a odbiorca
-        # akceptuje oferte przyciskiem banera. Zadna ramka nie jest wstrzykiwana.
-        alice = panels["Alice"]
-        bob = panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        self.command("Alice", "expect_contact_names Bob", 30)
-        self.command("Bob", "expect_contact_names Alice", 30)
-        self.screenshot("conversation-01-paired.png")
-
-        self.send_ui_text("Alice", alice, "native-ui-001")
-        self.command("Bob", "expect_ui_text in native-ui-001", 30)
-        self.screenshot("conversation-02-message.png")
-
-        # Odbiorca otwiera palete przy pierwszej wiadomosci i wybiera emoji.
-        # Geometria rzedow (UI-D14, od 1.9.0): kazdy wpis to rzad pomocniczy
-        # + rzad wiadomosci; wiersz 19 px. Centrum glifu ☺ wpisu
-        # "native-ui-001" mierzone pikselowo na conversation-02-message.png:
-        # img (669,230). Klik relatywny do okna zawodzil (ukryty offset
-        # ramki okna — wskaznik realnie ladowal ~8-10 px na lewo od punktu
-        # wynikajacego z mapowania), wiec klik jest bezwzgledny: zrzuty
-        # root window pokrywaja sie 1:1 z pikselami ekranu. Mikroskan
-        # pionowy (0,+/-8 px) domyka ewentualne rozjechanie wysokosci
-        # wiersza miedzy srodowiskami. Pozycja okna w xvfb jest stabilna
-        # miedzy przebiegami (zweryfikowana: identyczne wspolrzedne rzedow
-        # w artefaktach przebiegow 0cb60c99, bb7ee21c i 1653f33e).
-        self.activate_window(bob)
-        GLYPH_X, GLYPH_Y = 669, 230
-        opened_dy = None
-        for dy in (0, -8, 8):
-            self.click_abs(GLYPH_X, GLYPH_Y + dy)
-            try:
-                self.command("Bob", "expect_reaction_picker native-ui-001", 4)
-                opened_dy = dy
-                break
-            except TimeoutError:
+    # --- procesy helpera i okna natywnego ---
+    def find_helper_pid(self, token: str, proc_root: Path = Path("/proc")) -> int | None:
+        for entry in Path(proc_root).iterdir():
+            if not entry.name.isdigit():
                 continue
-        if opened_dy is None:
-            # Pelny oczek z diagnostyka STAN_VOS i zrzutem bufora, zeby
-            # ustalic, czy link w ogole nie odpala, czy stan sie gubi.
             try:
-                self.command("Bob", "expect_reaction_picker native-ui-001", 30)
-            except TimeoutError:
-                pass
-            raise RuntimeError(
-                "paleta reakcji nie otworzyla sie w zadnym punkcie skanu pionowego")
-        # Rzad pickera jest o jedna linie (19 px) ponizej rzedu wiadomosci;
-        # pierwsze emoji pickera ~14 znakow (134 px) na lewo od ☺ (rzad
-        # zaczyna sie od 4 spacji, ☺ stoi na 19. kolumnie). Szerokosc
-        # glifu emoji zalezy od czcionki, wiec mikroskan x: klik w pusty
-        # obszar rzedu pickera jest neutralny (tylko ☺ w rzedzie wpisu
-        # przełącza picker), wiec chybione proby niczego nie zamykaja.
-        picked = False
-        for dx in (0, -10, 10, -20, 20):
-            self.click_abs(GLYPH_X - 134 + dx, GLYPH_Y + opened_dy + 19)
-            try:
-                self.command("Alice", "expect_ui_reaction out native-ui-001", 4)
-                picked = True
-                break
-            except TimeoutError:
+                parts = [p.decode("utf-8", "replace") for p in (entry / "cmdline").read_bytes().split(b"\0") if p]
+            except OSError:
                 continue
-        if not picked:
-            self.command("Alice", "expect_ui_reaction out native-ui-001", 30)
-        self.screenshot("conversation-03-reaction.png")
+            if len(parts) < 3 or parts[1:3] != ["gui", "serve"]:
+                continue
+            for i, part in enumerate(parts[:-1]):
+                if part == "--token" and parts[i + 1] == token:
+                    return int(entry.name)
+        return None
 
-        # Kazdy wpis historii ponizej powstaje z osobnej wysylki przez UI.
-        # MP-09: domyslny rozmiar okna 1:1 z norma W29 (360x560, F2 #5)
-        # daje wyzszy viewport niz stary 45%/60% — 35 wpisow nie tworzy
-        # juz pozycji posredniej (scroll znika). 60 wpisow daje zapas
-        # ~20+ linii poza viewportem dla kazdej realnej wysokosci wiersza.
-        for number in range(2, 61):
-            text = f"native-ui-{number:03d}"
-            self.send_ui_text("Alice", alice, text)
-            self.command("Bob", f"expect_ui_text in {text}", 30)
-        self.command("Bob", "expect_history_scroll_bottom", 30)
+    def window_process(self, role: str, timeout: float = 30) -> tuple[int, int]:
+        token = self.bridge_info(role)["token"]
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            hpid = self.find_helper_pid(token)
+            if hpid:
+                kids = [k for k in child_pids(hpid) if pid_running(k)]
+                if kids:
+                    return hpid, kids[0]
+            time.sleep(0.2)
+        raise TimeoutError(f"brak procesu okna webview dla roli {role}")
 
-        # Pozycja posrednia zejsciem na dol i czterema tykami w gore.
-        # Kierunek kólka wykrywany pomiarowo — znak zdarzenia zalezy od
-        # srodowiska, nie od produktu. Ta sama liczba linii ma pozniej
-        # przetrwac zmiane kontaktu i nowa wiadomosc.
-        self.scroll_history_to("Bob", bob, "mid")
-        self.command("Bob", "capture_history_scroll", 30)
-        self.screenshot("conversation-04-scrolled.png")
+    def visible_xids(self, pid: int) -> list[int]:
+        proc = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(pid)],
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        return [int(line) for line in proc.stdout.splitlines() if line.strip().isdigit()]
 
-        self.activate_window(bob)
-        self.click(bob, 16, 41)
-        self.command("Bob", "expect_contact_list", 30)
-        self.add_ui_contact("Bob", bob, "Native", "Nativea", "Nativeowi")
-        self.click(bob, 16, 41)
-        self.command("Bob", "expect_contact_list", 30)
+    def any_xids(self, pid: int) -> list[int]:
+        proc = subprocess.run(["xdotool", "search", "--pid", str(pid)],
+                              text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        return [int(line) for line in proc.stdout.splitlines() if line.strip().isdigit()]
+
+    def wait_until(self, fn, label: str, timeout: float = 30):
+        deadline = time.monotonic() + timeout
+        last = None
+        while time.monotonic() < deadline:
+            last = fn()
+            if last:
+                return last
+            time.sleep(0.25)
+        raise TimeoutError(f"timeout: {label} (ostatni stan: {last!r})")
+
+    # --- HTTP do mostka i /window/eval ---
+    def bridge_info(self, role: str) -> dict:
+        return json.loads(Path(str(self.control / role) + ".bridge.json").read_text("utf-8"))
+
+    def http_json(self, role: str, method: str, path: str,
+                  body: dict | None = None, timeout: float = 15) -> dict:
+        info = self.bridge_info(role)
+        url = f"http://127.0.0.1:{int(info['port'])}{path}"
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": "Bearer " + info["token"],
+            "Content-Type": "application/json",
+        })
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    @staticmethod
+    def _decode_eval(raw):
+        if isinstance(raw, str):
+            try:
+                return json.loads(raw)
+            except ValueError:
+                return raw
+        return raw
+
+    def eval_sync(self, role: str, js: str, timeout: float = 30):
+        deadline = time.monotonic() + timeout
+        last_err = None
+        while time.monotonic() < deadline:
+            self.eval_seq += 1
+            eid = f"ev{self.eval_seq}"
+            try:
+                sub = self.http_json(role, "POST", "/window/eval", {"id": eid, "js": js}, timeout=10)
+                if not sub.get("ok"):
+                    raise RuntimeError(str(sub))
+                while time.monotonic() < deadline:
+                    poll = self.http_json(role, "POST", "/window/eval", {"id": eid}, timeout=10)
+                    if poll.get("status") == "done":
+                        value = self._decode_eval(poll.get("result"))
+                        if isinstance(value, dict) and "__error" in value:
+                            raise JsEvalError(f"JS w oknie {role}: {value['__error']}")
+                        return value
+                    time.sleep(0.1)
+            except JsEvalError:
+                raise
+            except (OSError, ValueError, RuntimeError, urllib.error.URLError) as exc:
+                last_err = exc
+            time.sleep(0.2)
+        raise TimeoutError(f"eval_sync timeout {role}: {last_err}")
+
+    def eval_async(self, role: str, expr: str, timeout: float = 45):
+        key = f"r{self.eval_seq}"
+        self.eval_seq += 1
+        start_js = (
+            '(function(){window.__e2e=window.__e2e||{};'
+            f'window.__e2e["{key}"]={{done:false}};'
+            f'Promise.resolve().then(function(){{return ({expr});}}).then('
+            f'function(v){{window.__e2e["{key}"]={{done:true,ok:true,val:v===undefined?null:v}};}},'
+            f'function(e){{window.__e2e["{key}"]={{done:true,ok:false,err:String(e&&e.stack||e)}};}});'
+            'return true;})()'
+        )
+        self.eval_sync(role, start_js, timeout=15)
+        poll_js = f'(window.__e2e && window.__e2e["{key}"]) ? window.__e2e["{key}"] : null'
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            value = self.eval_sync(role, poll_js, timeout=10)
+            if isinstance(value, str):
+                value = self._decode_eval(value)
+            if isinstance(value, dict) and value.get("done"):
+                if value.get("ok"):
+                    return value.get("val")
+                raise RuntimeError(f"wyjatek JS w {role}: {value.get('err')}")
+            time.sleep(0.2)
+        raise TimeoutError(f"eval_async timeout {role} dla: {expr[:120]}")
+
+    def wait_js(self, role: str, expr: str, label: str, timeout: float = 45):
+        def probe():
+            try:
+                return self.eval_sync(role, expr, timeout=10)
+            except Exception:
+                return None
+        return self.wait_until(probe, label, timeout)
+
+    # --- fazy scenariusza ---
+    def wait_window_init(self, role: str) -> None:
+        self.wait_js(role, "!!(window.__arkszeptMudlet && window.__arkszeptMudlet.isInitialized())",
+                     f"{role}: silnik JS zainicjalizowany", timeout=90)
+        self.wait_js(role, f"localStorage.getItem('currentCharacter') === '{role}'",
+                     f"{role}: currentCharacter z GMCP", timeout=45)
+
+    def run_window_lifecycle(self) -> None:
+        role = "Alice"
+        hpid, wpid = self.window_process(role)
+        self.wait_until(lambda: bool(self.any_xids(wpid)), "okno X istnieje", 30)
         time.sleep(0.5)
-        self.click(bob, 55, 65)
-        self.command("Bob", "expect_ui_contact Alice", 30)
-        self.command("Bob", "expect_history_scroll_preserved", 30)
-        self.screenshot("conversation-05-preserved.png")
+        if self.visible_xids(wpid):
+            raise RuntimeError("okno webview po starcie autostart powinno byc ukryte")
 
-        self.send_ui_text("Alice", alice, "native-ui-after-scroll")
-        self.command("Bob", "expect_ui_text in native-ui-after-scroll", 30)
-        self.command("Bob", "expect_history_scroll_preserved", 30)
-        self.command("Bob", "expect_new_below", 30)
-        self.screenshot("conversation-06-new-below.png")
+        self.command(role, "alias /arkszept")
+        self.wait_until(lambda: bool(self.visible_xids(wpid)), "alias /arkszept pokazuje okno")
+        wids = self.visible_xids(wpid)
 
-        # Nadmiarowe zdarzenia udowadniaja obie granice. Chip produktu
-        # konczy powrot na dol i zeruje licznik dopiero jawnym kliknieciem.
-        self.scroll_history_to("Bob", bob, "top")
-        self.command("Bob", "expect_history_scroll_top", 30)
-        self.scroll_history_to("Bob", bob, "bottom")
-        self.command("Bob", "expect_history_scroll_bottom", 30)
-        bob_geometry = self.window_geometry(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 80, bob_geometry["HEIGHT"] - 73)
-        self.command("Bob", "expect_read_at_bottom", 30)
-        self.command("Alice", "expect_contact_names Bob", 30)
-        self.command("Bob", "expect_contact_names Alice,Native", 30)
-        self.screenshot("conversation-07-bottom.png")
-        self.both("save")
-        self.close()
+        self.command(role, "alias /arkszept")
+        time.sleep(0.5)
+        if wpid not in child_pids(hpid) or not pid_running(wpid):
+            raise RuntimeError("drugi /arkszept zabral lub zmienil proces okna")
 
-        screenshots = [
-            "conversation-01-paired.png", "conversation-02-message.png",
-            "conversation-03-reaction.png", "conversation-04-scrolled.png",
-            "conversation-05-preserved.png", "conversation-06-new-below.png",
-            "conversation-07-bottom.png",
-        ]
-        result = {
-            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
-            "package": self.package_name,
-            "realInput": [
-                "keyboard:/arkszept", "keyboard:form-fields", "mouse:sparuj",
-                "mouse:Akceptuj", "keyboard:composer", "mouse:Wyślij",
-                "mouse:reaction-toggle", "mouse:reaction-pick", "wheel:up",
-                "wheel:down", "mouse:nowe poniżej",
-            ],
-            "states": [
-                "contacts-added", "paired-by-controls", "composer-keyboard",
-                "sent-by-button", "reaction-by-picker", "scroll-middle",
-                "scroll-per-contact", "scroll-preserved-on-message",
-                "scroll-top-boundary", "scroll-bottom-boundary", "read-at-bottom",
-            ],
-            "productiveTextMessages": 36,
-            "screenshots": screenshots,
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-conversation-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        print(json.dumps(result, ensure_ascii=False))
+        display = self.eval_sync(role,
+            "getComputedStyle(window.__arkszeptMudlet.panel._root.querySelector('button[title=\"Zamknij\"]')).display")
+        if display != "none":
+            raise RuntimeError(f"przycisk X panelu powinien byc ukryty, display={display!r}")
 
-    def crop_panel_rect(self, window: str, rel_x: int, rel_y: int,
-                        width: int, height: int, path: Path) -> None:
-        # Ciecie z roota po bezwzglednej geometrii okna panelu: dwa
-        # procesy Mudleta daja DWA okna o identycznej nazwie
-        # "arkszeptPanel", wiec import -window <nazwa> oraz sztywne
-        # offsety z pelnego zrzutu moga trafic na panel drugiej roli
-        # (weryfikacja green12-green18). Zakotwiczenie wzgledem
-        # geometry(panel roli) jest deterministyczne.
-        geometry = self.window_geometry(window)
-        crop_x = geometry["X"] + rel_x
-        crop_y = geometry["Y"] + rel_y
-        subprocess.run(["import", "-window", "root", "-crop",
-            f"{width}x{height}+{crop_x}+{crop_y}", str(path)], text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
-            check=True)
+        # Zamkniecie okna przez X (WM_DELETE_WINDOW) ukrywa, nie zabija silnika.
+        wids = self.visible_xids(wpid)
+        if not wids:
+            raise RuntimeError("brak widocznego okna przed WM_DELETE_WINDOW")
+        send_wm_delete_message(wids[0])
+        self.wait_until(lambda: not self.visible_xids(wpid), "zamkniecie X ukrywa okno")
+        if not pid_running(wpid) or wpid not in child_pids(hpid):
+            raise RuntimeError("zamkniecie X zabito proces okna")
+        alive = self.eval_sync(role, "window.__arkszeptMudlet.isInitialized() === true")
+        if alive is not True:
+            raise RuntimeError("silnik okna nie zyje po ukryciu przez X")
 
-    def bright_ratio(self, path: Path) -> float:
-        # Odsetek jasnych, NEUTRALNYCH pikseli (cyfry odliczania).
-        # Selekcja na surowych wartosciach sRGB z convert txt: nasycenie
-        # (r-b > 25) odcina pomaranczowy guzik "Wyslij" (r-b ~139),
-        # jasnosc > 115 odcina ciemne tlo. Cyfry to szarosci r-b ~6-8
-        # o jasnosci 139-215 (pomiar zielony/niebieski: ~2-3% przy cd,
-        # ~0% przy przyciemnionej ikonie bez cooldownu). Bez PIL/fx:
-        # ImageMagick + parsowanie tekstowe, dostepne w CI.
-        result = subprocess.run(["convert", str(path), "txt:-"],
-            text=True, capture_output=True, timeout=30, check=True)
-        total, bright = 0, 0
-        for match in re.finditer(r"\((\d+),(\d+),(\d+)\)",
-                result.stdout):
-            r, g, b = (int(match.group(i)) for i in (1, 2, 3))
-            total += 1
-            if r - b <= 25 and (r + g + b) / 3 > 115:
-                bright += 1
-        if total == 0:
-            return 0.0
-        return bright / total
+        self.command(role, "alias /arkszept")
+        self.wait_until(lambda: bool(self.visible_xids(wpid)), "ponowny /arkszept przywraca okno")
+        if wpid not in child_pids(hpid):
+            raise RuntimeError("po ponownym pokazaniu okna PID dziecka sie zmienil")
+        self._lifecycle_pids = (hpid, wpid)
+        self._print_metric("window-lifecycle", "ok PID=" + str(wpid))
 
-    def crop_cd_button(self, window: str, path: Path) -> None:
-        # Geometria przycisku img wzgledem panelu (stale host.lua:
-        # STATUS_H=18, COMPOSER_H=32, VOS_BAR_H=30; przycisk 26x22
-        # w rzedzie kompozytora, klaster prawy; przesuniecie ~18 px
-        # dekoracji okna zmierzone natywnie): rect(WIDTH-92, HEIGHT-72,
-        # 28x28). Stan scenariusza: brak overlayu/imgPath/vosPreview.
-        geometry = self.window_geometry(window)
-        width, height = geometry["WIDTH"], geometry["HEIGHT"]
-        self.crop_panel_rect(window, width - 92, height - 72, 28, 28, path)
-
-    def composer_cd_evidence(self, window: str, baseline: Path) -> dict:
-        # Dowod wizualny wskaznika odliczania na przycisku obrazu.
-        # Glowna bramka: piksele w ukladzie z probka bazowa z tej samej
-        # roli PRZED wysylka (stan ikony): tresc musi sie roznic od
-        # linii bazowej (ikona zastapiona tekstem), zawierac jasne
-        # neutralne piksele (cyfry) i tykac miedzy probkami 2 s apart.
-        # Porownanie stan-vs-baseline rozstrzyga ikona-vs-cyfry, czego
-        # nie daje sam przelicznik jasnosci (przyciemniona ikona daje
-        # ~7% jasnych neutralnych pikseli, podobnie jak cyfry ~4%).
-        # OCR 10px czcionki po upscale jest wrazliwy na wersje
-        # tesseract — whitelist 0123456789: tylko jako dowod uzupelniajacy.
-        path1 = self.work / "cd-btn-1.png"
-        path2 = self.work / "cd-btn-2.png"
-        self.crop_cd_button(window, path1)
-        time.sleep(2)
-        self.crop_cd_button(window, path2)
-        bright1, bright2 = self.bright_ratio(path1), self.bright_ratio(path2)
-        same = path1.read_bytes() == path2.read_bytes()
-        changed = path1.read_bytes() != baseline.read_bytes()
-        # OCR uzupelniajacy na probce 1 (nie bramka).
-        strip = self.work / "cd-btn-1-ocr.png"
-        subprocess.run(["convert", str(path1), "-resize", "800%",
-            "-colorspace", "Gray", "-normalize", "-sharpen", "0x2",
-            str(strip)], text=True, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, timeout=30, check=True)
+    def run_ptt_chain(self) -> None:
+        role = "Bob"
+        _, wpid = self.window_process(role)
+        if self.visible_xids(wpid):
+            raise RuntimeError("okno B obowiazuje w tej fazie ukryte/nie majace fokusu")
+        rec_ok = self.eval_sync(role,
+            "(function(){window.__pttLog=[];"
+            "window.__pttRec=function(e){if(e.code==='F5'){window.__pttLog.push(e.type+':'+e.code);}};"
+            "document.addEventListener('keydown',window.__pttRec,true);"
+            "document.addEventListener('keyup',window.__pttRec,true);return true;})()")
+        if rec_ok is not True:
+            raise RuntimeError(f"instalacja nasluchu PTT nie zwrocila true: {rec_ok!r}")
+        ok_set = self.eval_async(role,
+            "(async function(){"
+            "var l=window.__arkszeptMudlet.logic;"
+            "var a=await l.setVoiceBind({code:'F5',ctrl:false,alt:false,shift:false});"
+            "var b=await l.setVoicePtt(true);"
+            "return a===true && b===true;})()")
+        if ok_set is not True:
+            raise RuntimeError(f"setVoiceBind/setVoicePtt zwrocily {ok_set!r}")
+        time.sleep(0.5)
+        self.xdotool("keydown", "F5")
         try:
-            ocr = subprocess.run(["tesseract", str(strip), "stdout",
-                "--psm", "7", "-c",
-                "tessedit_char_whitelist=0123456789:"],
-                text=True, capture_output=True, timeout=30).stdout.strip()
-        except (FileNotFoundError, subprocess.SubprocessError):
-            # OCR to dowod uzupelniajacy — bramka stoi na pikselach.
-            ocr = ""
-        return {"bright1": bright1, "bright2": bright2, "unchanged": same,
-                "changedFromBaseline": changed, "ocr": ocr}
+            time.sleep(0.45)
+        finally:
+            self.xdotool("keyup", "F5")
+        self.wait_until(
+            lambda: len(self.eval_sync(role, "window.__pttLog.slice()", timeout=10) or []) >= 2,
+            "keydown i keyup PTT w oknie", timeout=20)
+        log_events = self.eval_sync(role, "window.__pttLog.slice()")
+        if log_events != ["keydown:F5", "keyup:F5"]:
+            raise RuntimeError(f"nieoczekiwane zdarzenia PTT: {log_events!r}")
 
-    def run_ui_batch_cd(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        make_png(self.work / "fixture.png")
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
+        off = self.eval_async(role, "window.__arkszeptMudlet.logic.setVoicePtt(false)")
+        if off is not True:
+            raise RuntimeError("wylaczenie PTT nie zapisalo sie")
+        self.eval_sync(role, "(function(){window.__pttLog=[];return true;})()")
+        self.xdotool("keydown", "F5")
+        try:
+            time.sleep(0.3)
+        finally:
+            self.xdotool("keyup", "F5")
+        time.sleep(0.6)
+        after_off = self.eval_sync(role, "window.__pttLog.slice()")
+        if after_off != []:
+            raise RuntimeError(f"po wylaczeniu PTT przyszly zdarzenia: {after_off!r}")
+        self._print_metric("ptt-x11", "keydown/up bez powtorzen i wylaczenie OK")
 
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
+    def run_pair_and_crypto(self) -> None:
+        add_a = self.eval_async("Alice", "(async function(){var r=await window.__arkszeptMudlet.logic.addContact('Bob','Boba','Bobowi');return {ok:!!r.ok,reason:r.reason||''};})()")
+        add_b = self.eval_async("Bob", "(async function(){var r=await window.__arkszeptMudlet.logic.addContact('Alice','Alicji','Alicji');return {ok:!!r.ok,reason:r.reason||''};})()")
+        if not add_a.get("ok") or not add_b.get("ok"):
+            raise RuntimeError(f"addContact blad: {add_a} {add_b}")
 
-        alice = panels["Alice"]
-        bob = panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
+        pair_a = self.eval_async("Alice", "(async function(){var r=await window.__arkszeptMudlet.logic.pair('Bob');return {ok:!!r.ok,reason:r.reason||''};})()")
+        if not pair_a.get("ok"):
+            raise RuntimeError(f"pair Alice blad: {pair_a}")
+        self.wait_js("Bob",
+            "!!(window.__arkszeptMudlet.logic.getContact('Alice') && window.__arkszeptMudlet.logic.getContact('Alice').machine.incoming)",
+            "oferta parowania dotarla do Bob", timeout=60)
+        acc_b = self.eval_async("Bob", "(async function(){var r=await window.__arkszeptMudlet.logic.accept('Alice');return {ok:!!r.ok,reason:r.reason||''};})()")
+        if not acc_b.get("ok"):
+            raise RuntimeError(f"accept Bob blad: {acc_b}")
 
-        # Realna wysylka obrazu przez produkcyjna sciezke startuje
-        # cooldown IoS (120 s) u nadawcy. Partia MP-PARITY-064..077
-        # dowodzi wskaznika odliczania: format m:ss, tykanie, bramka.
-        # Probka bazowa przycisku img PRZED wysylka (stan ikony) —
-        # kotwica porownan wizualnych dowodu cd.
-        baseline = self.work / "cd-btn-baseline.png"
-        self.activate_window(alice)
-        self.crop_cd_button(alice, baseline)
-        self.command("Alice", f"phase_image {self.work / 'fixture.png'}", 180)
-        self.command("Bob", "expect_image", 180)
-        self.command("Alice", "expect_ios_cooldown", 60)
-        # Zrzut i OCR NATYCHMIAST po starcie odliczania: cooldown trwa
-        # 120 s, a dalsze bramki (tick do 45 s) zdazylyby go wyczerpac
-        # przed dowodem wizualnym. Tykanie repainty ma 0,25 s, wiec 2 s
-        # wystarcza na kilka przemalowan wskaznika.
-        time.sleep(2)
-        self.activate_window(alice)
-        self.screenshot("batchcd-01-indicator.png")
-        evidence = self.composer_cd_evidence(alice, baseline)
-        # Bramka pikselowa: przycisk rozni sie od stanu ikony (przed
-        # wysylka), ma jasny neutralny tekst w obu probkach i tyka.
-        if evidence["bright1"] < 0.01 or evidence["bright2"] < 0.01:
-            raise RuntimeError(
-                "brak jasnego tekstu odliczania na przycisku obrazu: "
-                f"{evidence!r}")
-        if not evidence["changedFromBaseline"]:
-            raise RuntimeError(
-                "przycisk obrazu nie zmienil sie po wysylce "
-                "(identyczny ze stanem ikony): " f"{evidence!r}")
-        if evidence["unchanged"]:
-            raise RuntimeError(
-                "wskaznik odliczania nie tyka (identyczne probki 2 s apart): "
-                f"{evidence!r}")
-        match = re.search(r"\d\s*:\s*\d\d", evidence["ocr"])
-        cd_ocr = match.group(0).replace(" ", "") if match else ""
-        self.command("Alice", "check_ios_cd_vectors", 30)
-        self.command("Alice", "check_ios_cd_indicator", 60)
-        self.command("Alice", "check_ios_gate", 30)
-        self.command("Alice", "expect_ios_cd_tick", 45)
+        for role, peer in (("Alice", "Bob"), ("Bob", "Alice")):
+            self.wait_js(role,
+                f"!!(window.__arkszeptMudlet.logic.getContact('{peer}') && window.__arkszeptMudlet.logic.getContact('{peer}').machine.session.active)",
+                f"{role}: aktywna sesja z {peer}", timeout=60)
 
-        result = {
-            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
-            "package": self.package_name,
-            "requirements": ["MP-PARITY-064", "MP-PARITY-065", "MP-PARITY-066",
-                "MP-PARITY-067", "MP-PARITY-068", "MP-PARITY-069",
-                "MP-PARITY-070", "MP-PARITY-071", "MP-PARITY-072",
-                "MP-PARITY-073", "MP-PARITY-074", "MP-PARITY-075",
-                "MP-PARITY-076", "MP-PARITY-077"],
-            "realInput": [
-                "keyboard:/arkszept", "mouse:sparuj", "mouse:Akceptuj",
-                "image-send-by-production-path",
-            ],
-            "states": [
-                "paired-by-controls", "image-sent", "ios-cooldown-active",
-                "cd-vectors-6/6", "cd-indicator-format-m:ss", "cd-tick",
-                "cd-gate-blocks-preview",
-            ],
-            "ocrCountdown": cd_ocr,
-            "cdEvidence": evidence,
-            "screenshots": ["batchcd-01-indicator.png"],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
+        fp_a = self.eval_sync("Alice", "Array.from(window.__arkszeptMudlet.logic.getContact('Bob').machine.fp8 || [])")
+        fp_b = self.eval_sync("Bob", "Array.from(window.__arkszeptMudlet.logic.getContact('Alice').machine.fp8 || [])")
+        if not fp_a or fp_a != fp_b:
+            raise RuntimeError(f"fp8 sie roznia: {fp_a} vs {fp_b}")
+
+        # Szyfrogram zniknal z konsoli obu profili i zostal jadalny lokalnie.
+        for role in self.roles:
+            self.command(role, "wait_deleted 123ABD")
+            self.command(role, "expect_console_lacks 123ABD")
+
+        msg1 = "K9SecretPlainAlpha"
+        sent = self.eval_async("Alice", f"(async function(){{var r=await window.__arkszeptMudlet.logic.sendText('Bob','{msg1}');return {{ok:!!r.ok,reason:r.reason||''}};}})()")
+        if not sent.get("ok"):
+            raise RuntimeError(f"sendText blad: {sent}")
+        self.wait_js("Bob",
+            f"window.__arkszeptMudlet.logic.getContact('Alice').history.some(function(e){{return e.dir==='in' && e.text==='{msg1}';}})",
+            "Bob odszyfrowal wiadomosc w historii", timeout=45)
+        self.wait_js("Alice",
+            f"window.__arkszeptMudlet.logic.getContact('Bob').history.some(function(e){{return e.dir==='out' && e.text==='{msg1}';}})",
+            "Alice ma wpis wysylki w historii", timeout=30)
+
+        server_log = (self.work / "server.jsonl").read_text("utf-8", errors="replace")
+        if msg1 in server_log:
+            raise RuntimeError("jawny tekst wiadomosci trafil do logu serwera gry")
+        if "123ABD" not in server_log:
+            raise RuntimeError("serwer gry nie zobaczyl ramek szyfru")
+
+        # Jawny szept od gracza bez markera zostaje w konsoli; zdeformowany marker jest jadany.
+        self.command("Alice", "send_raw szepnij bobowi JawnyPlainTokenK9")
+        self.command("Bob", "wait_console_has JawnyPlainTokenK9")
+        self.command("Bob", "expect_not_deleted JawnyPlainTokenK9")
+        self.command("Bob", "send_raw f9a-raw Bob Alice szepcze do ciebie: 123ABDMalformedK9")
+        self.command("Bob", "wait_deleted 123ABDMalformedK9")
+        time.sleep(0.3)
+        self.command("Bob", "expect_console_lacks 123ABDMalformedK9")
+        self._print_metric("crypto-gag", "fp8 zgodne, szyfr zjadany, jawny tekst widoczny")
+
+    def run_restart_persistence(self) -> None:
+        old_hpids = []
+        old_wpids = []
+        for role in self.roles:
+            hpid = self.find_helper_pid(self.bridge_info(role)["token"])
+            if hpid:
+                old_hpids.append(hpid)
+                old_wpids.extend(k for k in child_pids(hpid) if pid_running(k))
+
+        fp_before = {
+            "Alice": self.eval_sync("Alice", "Array.from(window.__arkszeptMudlet.logic.getContact('Bob').machine.fp8 || [])"),
+            "Bob": self.eval_sync("Bob", "Array.from(window.__arkszeptMudlet.logic.getContact('Alice').machine.fp8 || [])"),
         }
-        (self.work / "native-ui-batch-cd-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
+        self.phase = "restart"
         self.close()
-        print(json.dumps(result, ensure_ascii=False))
+        self.reset_control()
+        marker = self.control / "expect-restart"
+        marker.write_text("restart\n", encoding="utf-8")
+        for pid in old_hpids + old_wpids:
+            try:
+                self.wait_until(lambda p=pid: not pid_running(p), f"proces {pid} zakonczony", 20)
+            except TimeoutError as exc:
+                raise RuntimeError(f"proces {pid} zostal po close Mudleta") from exc
 
-    def run_ui_batch_recstart(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-098/099: pomyslny start nagrywania zamyka
-        # ttl/settings/sas/help; klik i bind jedna sciezka UI.
-        # Asercje przez produkcyjne API (ui.viewState) w zywym procesie.
-        self.command("Alice", "check_recording_start_views", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-098", "MP-PARITY-099"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "recording-start-closes-ttl",
-                "recording-start-closes-settings",
-                "recording-start-closes-sas", "recording-start-closes-help",
-                "click-and-bind-same-ui-path",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-recstart-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
+        try:
+            self.start_mudlet()
+        finally:
+            if marker.exists():
+                marker.unlink()
 
-    def main_window(self, role: str) -> str:
-        """Największe okno procesu Mudleta roli (okno główne)."""
-        expected_pid = str(self.processes[role].pid)
-        candidates = []
-        for window in self.xdotool("search", "--pid", expected_pid).splitlines():
-            geometry = self.window_geometry(window)
-            candidates.append((geometry["WIDTH"] * geometry["HEIGHT"], window))
-        if not candidates:
-            raise RuntimeError(f"brak okien procesu {role}")
-        candidates.sort()
-        return candidates[-1][1]
+        for role, peer in (("Alice", "Bob"), ("Bob", "Alice")):
+            self.wait_window_init(role)
+            self.wait_js(role,
+                f"window.__arkszeptMudlet.logic.listContacts().indexOf('{peer}') >= 0",
+                f"{role}: kontakt {peer} po restarcie", timeout=45)
+            expected_fp = json.dumps(fp_before[role], separators=(",", ":"))
+            self.wait_js(role,
+                f"(function(){{var a=Array.from(window.__arkszeptMudlet.logic.getContact('{peer}').machine.fp8 || []);return a.length > 0 && JSON.stringify(a) === {json.dumps(expected_fp)};}})()",
+                f"{role}: odcisk klucza po restarcie zgodny", timeout=30)
+        bind_code = self.eval_sync("Bob", "(window.__arkszeptMudlet.logic.getVoiceBind() || {}).code || ''")
+        ptt_flag = self.eval_sync("Bob", "window.__arkszeptMudlet.logic.voicePtt()")
+        if bind_code != "F5" or ptt_flag is not False:
+            raise RuntimeError(f"ustawienia PTT nie przetrwaly restartu: code={bind_code!r} ptt={ptt_flag!r}")
 
-    def run_ui_batch_emoji(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-109..115: panel emoji w zywym procesie — guard
-        # brudnej formy, closeOnOpen wszystkich warstw, wstawienie
-        # przez produkcyjna sciezke, brak otwarcia bez kontaktu.
-        self.command("Alice", "check_emoji_picker", 60)
-        # MP-PARITY-114: resize okna glownego — picker zostaje otwarty
-        # i zywy (repaint na sysWindowResizeEvent).
-        main = self.main_window("Alice")
-        self.xdotool("windowsize", main, "1100", "800")
-        self.command("Alice", "expect_emoji_after_resize", 45)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-109", "MP-PARITY-110",
-                "MP-PARITY-111", "MP-PARITY-112", "MP-PARITY-113",
-                "MP-PARITY-114", "MP-PARITY-115"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj",
-                "window-resize:1100x800"],
-            "states": [
-                "paired-by-controls", "dirty-form-guard",
-                "close-on-open-all-layers", "clean-inline-closed",
-                "emoji-inserted-to-composer", "no-anchor-no-open",
-                "picker-survives-resize",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-emoji-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
+        active_a = self.eval_sync("Alice", "window.__arkszeptMudlet.logic.getContact('Bob').machine.session.active === true")
+        active_b = self.eval_sync("Bob", "window.__arkszeptMudlet.logic.getContact('Alice').machine.session.active === true")
+        if active_a is not True or active_b is not True:
+            raise RuntimeError(f"sesja szyfrujaca nie przetrwala restartu: A={active_a} B={active_b}")
 
-    def run_ui_batch_outside(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-121..123: klik w tlo (model onOutsideClick) w zywym
-        # procesie — domkniecie warstw tranzytnych bez akcji, guard
-        # zachowuje szkic formy, confirmDelete zachowuje kontakt,
-        # pelne widoki nietknięte.
-        self.command("Alice", "check_outside_click", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-121", "MP-PARITY-122",
-                "MP-PARITY-123"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "transient-closed-no-action",
-                "zoom-closed-via-model", "dirty-guard-preserve-draft",
-                "confirm-delete-preserve-contact", "full-views-not-transient",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-outside-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
+        msg2 = "K9PostRestartBeta"
+        sent2 = self.eval_async("Alice", f"(async function(){{var r=await window.__arkszeptMudlet.logic.sendText('Bob','{msg2}');return {{ok:!!r.ok,reason:r.reason||''}};}})()")
+        if not sent2.get("ok"):
+            raise RuntimeError(f"sendText po restarcie blad: {sent2}")
+        self.wait_js("Bob",
+            f"window.__arkszeptMudlet.logic.getContact('Alice').history.some(function(e){{return e.dir==='in' && e.text==='{msg2}';}})",
+            "odszyfrowanie wiadomosci po restarcie", timeout=45)
+        server_log = (self.work / "server.jsonl").read_text("utf-8", errors="replace")
+        if msg2 in server_log:
+            raise RuntimeError("jawny tekst po restarcie trafil do logu serwera")
+        self._print_metric("restart", "kontakty, KV i sesja szyfrujaca trwale")
 
-    def run_ui_batch_zoom(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-125..130: dostepnosc zoomu w zywym procesie —
-        # deskryptor 1:1 z norma, osobne okno labeli z prawdziwym PNG,
-        # blokada modalna, Escape jako wierzcholek stosu, linia komend
-        # nietknieta cyklem otwarcia i zamkniecia.
-        self.command("Alice", "check_zoom_accessibility", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-125", "MP-PARITY-126",
-                "MP-PARITY-127", "MP-PARITY-128", "MP-PARITY-129",
-                "MP-PARITY-130"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "descriptor-1to1-with-norm",
-                "zoom-window-with-real-png", "modal-block-live",
-                "escape-closes-zoom", "command-line-preserved",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-zoom-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_batch_guard(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-131..132: dostepnosc guarda w zywym procesie —
-        # deskryptor 1:1 z norma, blokada modalna, Escape jako Wroc,
-        # szkic zachowany, linia komend nietknieta cyklem guarda.
-        self.command("Alice", "check_guard_accessibility", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-131", "MP-PARITY-132"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "descriptor-1to1-with-norm",
-                "guard-blocks-navigation", "escape-closes-guard",
-                "draft-preserved", "command-line-preserved",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-guard-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_batch_visual(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-133..135: kontrakt wizualny w zywym procesie —
-        # paleta awatarow 1:1 z norma, cel letter, token hoveru
-        # rozwiazany przez kanoniczny slownik tokenow.
-        self.command("Alice", "check_visual_contract", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-133", "MP-PARITY-134",
-                "MP-PARITY-135"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "descriptor-1to1-with-norm",
-                "avatar-colors-canonical", "letter-target-live",
-                "hover-token-resolved",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-visual-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_batch_canonical(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-PARITY-140..142: rejestr stringow kanonicznych w zywym
-        # procesie — etykiety zoomu/guarda, token wygladu emoji.
-        self.command("Alice", "check_canonical_strings", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-PARITY-140", "MP-PARITY-141",
-                "MP-PARITY-142"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "canonical-strings-1to1",
-                "zoom-label-from-registry", "guard-label-from-registry",
-                "emoji-appearance-token",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-canonical-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-    def run_ui_batch_close(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        port = self.start_server()
-        self.prepare_profiles(port)
-        self.start_mudlet()
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        # MP-HOST-008: natywne zamknięcie okna na żywym procesie —
-        # pending start przerywany cicho, aktywne nagrywanie domykane
-        # do podglądu (prawdziwa ścieżka host.close -> windowCloseOrder
-        # -> hideWindow, kontroler VoS instrumentowany przez model).
-        self.command("Alice", "check_native_close", 60)
-        result = {
-            "ok": True, "mudlet": self.mudlet_version,
-            "profiles": list(self.profiles), "package": self.package_name,
-            "requirements": ["MP-HOST-008"],
-            "realInput": ["mouse:sparuj", "mouse:Akceptuj"],
-            "states": [
-                "paired-by-controls", "window-closed-pending-start-aborted",
-                "window-reopened", "window-closed-active-finished-to-preview",
-            ],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-ui-batch-close-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        self.both("save")
-        self.close()
-        print(json.dumps(result, ensure_ascii=False))
-
-
-    def record_states(self, role: str) -> list[dict]:
-        directory = (self.home / ".config" / "mudlet" / "profiles"
-                     / f"F9A-{role}" / "arkszept" / "vos")
-        paths = sorted(directory.glob("record-*.state.json"),
-                       key=lambda path: path.stat().st_mtime_ns)
-        return [json.loads(path.read_text("utf-8")) for path in paths]
-
-    def latest_record_state(self, role: str) -> dict:
-        states = self.record_states(role)
-        if not states:
-            raise RuntimeError(f"brak stanu rekordera dla {role}")
-        return states[-1]
-
-    def ui_finish_reasons(self, role: str) -> list[str]:
-        log = (self.control / f"native-{role}.log").read_text("utf-8", errors="replace")
-        prefix = "OBS_VOS_FINISH "
-        return [line[len(prefix):] for line in log.splitlines() if line.startswith(prefix)]
-
-    def configure_ui_ptt(self, panel: str) -> None:
-        geometry = self.window_geometry(panel)
-        self.activate_window(panel)
-        self.click(panel, geometry["WIDTH"] - 52, 41)
-        self.command("Alice", "expect_settings", 30)
-        # Pomiar rzeczywistego okna: bindset y=211..235, PTT y=244..268,
-        # powrot y=82..103. Cele sa srodkami kontrolek, nie wartosciami Lua.
-        self.click(panel, 56, 222)
-        self.command("Alice", "expect_voice_bind_capture", 30)
-        self.xdotool("key", "F5")
-        self.command("Alice", "expect_voice_bind F5", 30)
-        self.click(panel, geometry["WIDTH"] // 2, 256)
-        self.command("Alice", "expect_voice_ptt on", 30)
-        self.screenshot("ptt-01-settings.png")
-        self.click(panel, 16, 92)
-        self.command("Alice", "expect_ui_paired", 30)
-
-    def wait_record_processes_exit(self, states: list[dict]) -> None:
-        pids = {int(state["pid"]) for state in states}
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            remaining = sorted(pid for pid in pids if process_alive(pid))
-            if not remaining:
-                return
-            time.sleep(0.03)
-        raise RuntimeError(f"procesy rekordera nadal zyja: {remaining}")
-
-    def hold_ui_ptt_until_recording(self) -> tuple[str, int]:
-        command_id = self.issue("Alice", "expect_vos_recording F5")
-        done = self.control / "Alice.done"
-        deadline = time.monotonic() + 10
-        presses = 0
-        while time.monotonic() < deadline:
-            self.xdotool("keydown", "F5")
-            presses += 1
-            time.sleep(0.15)
-            lines = done.read_text("utf-8", errors="replace").splitlines() if done.exists() else []
-            matching = [line for line in lines if line.startswith(command_id + " ")]
-            if matching:
-                if " OK " not in matching[-1]:
-                    raise RuntimeError(f"Alice/expect_vos_recording: {matching[-1]}")
-                return command_id, presses
-            process = self.processes.get("Alice")
-            if process and process.poll() is not None:
-                raise RuntimeError(f"Mudlet Alice zakonczyl sie podczas PTT, RC={process.returncode}")
-        raise TimeoutError("timeout Alice/expect_vos_recording podczas powtorzen F5")
-
-    def run_ui_ptt(self) -> None:
-        if not os.environ.get("DISPLAY"):
-            raise RuntimeError("tryb UI wymaga wspólnego DISPLAY, np. przez xvfb-run")
-        self.audio_environment = {"ARKSZEPT_TEST_CAPTURE": "tone"}
-        if self.record_fault:
-            self.audio_environment["ARKSZEPT_TEST_RECORD_FAULT"] = self.record_fault
-        port = self.start_server()
-        self.prepare_profiles(port)
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.start_mudlet()
-        self.both("phase_helper")
-        panels = {role: self.open_ui_panel(role) for role in self.roles}
-        self.add_ui_contact("Alice", panels["Alice"], "Bob", "Boba", "Bobowi")
-        self.add_ui_contact("Bob", panels["Bob"], "Alice", "Alicji", "Alicji")
-        alice, bob = panels["Alice"], panels["Bob"]
-        self.activate_window(alice)
-        self.click(alice, 16, 41)
-        self.command("Alice", "expect_contact_list", 30)
-        self.send_ui_pair_offer(alice)
-        bob_geometry = self.window_geometry(bob)
-        self.activate_window(bob)
-        self.click(bob, bob_geometry["WIDTH"] - 160, 69)
-        self.command("Alice", "expect_ui_paired", 30)
-        self.command("Bob", "expect_ui_paired", 30)
-        self.configure_ui_ptt(alice)
-
-        if self.record_fault:
-            self.activate_window(alice)
-            self.xdotool("key", "F5")
-            self.command("Alice", "expect_vos_record_fault brak uprawnien", 30)
-            failed = self.latest_record_state("Alice")
-            if failed.get("status") != "failed" or failed.get("errorCode") != "PERMISSION":
-                raise RuntimeError(f"nieprawidlowa degradacja mikrofonu: {failed}")
-            self.wait_record_processes_exit([failed])
-            self.screenshot("ptt-record-fault.png")
-            self.both("save")
-            self.close()
-            result = {
-                "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
-                "realInput": ["mouse:Ustaw bind", "keyboard:F5-capture",
-                              "mouse:PTT", "key:F5"],
-                "states": ["paired-by-controls", "ptt-configured",
-                           "record-permission-denied", "idle-without-send"],
-                "recordStatus": failed["status"], "recordError": failed["errorCode"],
-                "recordProcessesExited": True,
-                "screenshots": ["ptt-01-settings.png", "ptt-record-fault.png"],
-                "server": "synthetic Telnet/GMCP", "syntheticCapture": True,
-                "syntheticRecordFault": self.record_fault,
-                "physicalMicrophone": False, "physicalPlayback": False,
-            }
-            (self.work / "native-ui-record-fault-result.json").write_text(
-                json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-            print(json.dumps(result, ensure_ascii=False))
-            return
-
-        self.activate_window(alice)
-        # Powtorzenia keydown podtrzymuja produkcyjny watchdog Mudleta i sa
-        # konczone natychmiast po zaobserwowaniu nagrania. Nie ma bezposredniej
-        # zmiany stanu produktu ani wstrzykiwania ramki.
-        _, keydown_presses = self.hold_ui_ptt_until_recording()
-        self.screenshot("ptt-02-keydown.png")
-        self.xdotool("keyup", "F5")
-        self.command("Alice", "expect_vos_preview", 90)
-        finish_reasons = self.ui_finish_reasons("Alice")
-        if finish_reasons != ["keyup"]:
-            raise RuntimeError(f"nieprawidlowy powod zakonczenia PTT: {finish_reasons}")
-        states = self.record_states("Alice")
-        if len(states) != 1:
-            raise RuntimeError(f"PTT uruchomil {len(states)} sesji zamiast jednej: {states}")
-        released = states[0]
-        if released.get("status") != "stopped" or released.get("reason") != "ptt-release":
-            raise RuntimeError(f"nieprawidlowy koniec PTT: {released}")
-        self.screenshot("ptt-03-release.png")
-        geometry = self.window_geometry(alice)
-        self.click(alice, 211, geometry["HEIGHT"] - 16)
-        self.command("Alice", "expect_vos_idle", 30)
-
-        self.activate_window(alice)
-        _, focus_keydown_presses = self.hold_ui_ptt_until_recording()
-        self.screenshot("ptt-04-focus-recording.png")
-        bob_main = self.window_id(r"^F9A-Bob - Mudlet 5[.]1[.]", "Bob")
-        self.activate_window(bob_main)
-        self.command("Alice", "expect_vos_preview", 90)
-        finish_reasons = self.ui_finish_reasons("Alice")
-        if finish_reasons != ["keyup", "blur"]:
-            raise RuntimeError(f"nieprawidlowy powod zakonczenia po utracie fokusu: {finish_reasons}")
-        self.xdotool("keyup", "F5")
-        states = self.record_states("Alice")
-        if len(states) != 2:
-            raise RuntimeError(f"oczekiwano dwoch sesji PTT i fokusu: {states}")
-        focused = states[-1]
-        if focused.get("status") != "stopped" or focused.get("reason") != "focus-lost":
-            raise RuntimeError(f"nieprawidlowy koniec po utracie fokusu: {focused}")
-        self.wait_record_processes_exit(states)
-        self.screenshot("ptt-05-focus-preview.png")
-        self.activate_window(alice)
-        geometry = self.window_geometry(alice)
-        self.click(alice, 211, geometry["HEIGHT"] - 16)
-        self.command("Alice", "expect_vos_idle", 30)
-        self.both("save")
-        self.close()
-
-        result = {
-            "ok": True, "mudlet": self.mudlet_version, "profiles": list(self.profiles),
-            "package": self.package_name,
-            "realInput": ["mouse:Ustaw bind", "keyboard:F5-capture",
-                          "mouse:PTT", "keydown:F5", "keyup:F5", "mouse:Anuluj VoS",
-                          "keydown:F5", "window-focus:Alice->Bob", "keyup:F5",
-                          "mouse:Anuluj VoS"],
-            "states": ["paired-by-controls", "ptt-configured", "keydown-recording",
-                       "keyup-preview", "preview-cancelled", "focus-recording",
-                       "focus-lost-preview", "focus-preview-cancelled"],
-            "recordReason": released["reason"], "keydownPresses": keydown_presses,
-            "uiFinishReasons": finish_reasons,
-            "focusRecordReason": focused["reason"],
-            "focusKeydownPresses": focus_keydown_presses,
-            "recordSessions": len(states), "recordProcessesExited": True,
-            "screenshots": ["ptt-01-settings.png", "ptt-02-keydown.png", "ptt-03-release.png",
-                            "ptt-04-focus-recording.png", "ptt-05-focus-preview.png"],
-            "server": "synthetic Telnet/GMCP", "syntheticCapture": True,
-            "physicalMicrophone": False, "physicalPlayback": False,
-        }
-        (self.work / "native-ui-ptt-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        print(json.dumps(result, ensure_ascii=False))
+    @staticmethod
+    def _print_metric(name: str, value: str) -> None:
+        print(f"NATIVE-WEBVIEW {name}: {value}", flush=True)
 
     def run(self) -> None:
-        port = self.start_server()
-        self.prepare_profiles(port)
-        make_png(self.work / "fixture.png")
-        make_wav(self.work / "fixture.wav")
-        self.start_mudlet()
-
-        self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        self.both("phase_pair_prepare")
-        self.both("phase_pair")
-        self.command("Alice", "phase_text native-basic")
-        self.command("Bob", "expect_text native-basic")
-        self.command("Alice", f"phase_image {self.work / 'fixture.png'}", 180)
-        self.command("Bob", "expect_image", 180)
-        self.command("Alice", f"phase_voice {self.work / 'fixture.wav'}", 180)
-        self.command("Bob", "expect_voice", 180)
-        self.command("Bob", "phase_reaction")
-        self.command("Alice", "expect_reaction")
-        self.command("Bob", "expect_queue", 90)
-        self.command("Alice", "phase_ttl", 60)
-        self.command("Bob", "expect_ttl", 60)
-        self.both("restart_prepare")
-        self.both("save")
-        self.close()
-
-        self.phase = "restart"
-        self.reset_control()
-        (self.control / "expect-restart").write_text("1", "ascii")
-        self.start_mudlet()
-        self.both("phase_restart")
-        self.command("Alice", "post_restart_text native-after-restart")
-        self.command("Bob", "expect_text native-after-restart")
-        wipe_waiter = self.issue("Bob", "expect_wipe")
-        self.command("Alice", "phase_wipe")
-        self.wait_command("Bob", "expect_wipe", wipe_waiter, 90)
-        self.both("stop_helper")
-        remove_helpers(self.home)
-        self.both("phase_fallback")
-        install_helpers(self.home, self.helpers_source, plain=self.helpers_plain)
-        self.both("phase_helper")
-        self.both("save")
-        self.close()
-
-        result = {
-            "ok": True, "mudlet": self.mudlet_version, "profiles": list(PROFILES),
-            "phases": ["pair", "text", "image", "voice", "reaction", "ttl",
-                       "restart", "post-restart-text", "queue", "wipe",
-                       "fallback", "recovery"],
-            "server": "synthetic Telnet/GMCP", "physicalMicrophone": False,
-            "physicalPlayback": False,
-        }
-        (self.work / "native-result.json").write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n", "utf-8")
-        print(json.dumps(result, ensure_ascii=False))
+        if not self.direct_display or not os.environ.get("DISPLAY"):
+            raise RuntimeError("scenariusz okna wymaga zewnetrznego DISPLAY (xvfb-run)")
+        package = ROOT / "dist" / self.package_name
+        if not package.is_file():
+            raise RuntimeError(f"brak paczki {package}; zbuduj build_mpackage.py")
+        shutil.rmtree(self.home, ignore_errors=True)
+        shutil.rmtree(self.control, ignore_errors=True)
+        self.control.mkdir(parents=True, exist_ok=True)
+        try:
+            port = self.start_server()
+            self.prepare_profiles(port)
+            self.start_mudlet()
+            for role in self.roles:
+                self.wait_window_init(role)
+            self._print_metric("boot", f"Mudlet {self.mudlet_version} dwa profile i okna gotowe")
+            self.run_window_lifecycle()
+            self.run_ptt_chain()
+            self.run_pair_and_crypto()
+            self.run_restart_persistence()
+            self.close()
+        finally:
+            self.stop()
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--mudlet", type=Path, required=True)
-    parser.add_argument("--work-dir", type=Path)
-    parser.add_argument("--ui-smoke", action="store_true")
-    parser.add_argument("--ui-conversation", action="store_true")
-    parser.add_argument("--ui-ptt", action="store_true")
-    parser.add_argument("--ui-batch-cd", action="store_true")
-    parser.add_argument("--ui-batch-recstart", action="store_true")
-    parser.add_argument("--ui-batch-emoji", action="store_true")
-    parser.add_argument("--ui-batch-outside", action="store_true")
-    parser.add_argument("--ui-batch-zoom", action="store_true")
-    parser.add_argument("--ui-batch-guard", action="store_true")
-    parser.add_argument("--ui-batch-visual", action="store_true")
-    parser.add_argument("--ui-batch-canonical", action="store_true")
-    parser.add_argument("--ui-batch-close", action="store_true")
-    parser.add_argument("--ui-batch-multipart", action="store_true")
-    parser.add_argument("--ui-batch-plain", action="store_true")
-    parser.add_argument("--ui-batch-foreign", action="store_true")
-    parser.add_argument("--helpers-dir", type=Path)
-    parser.add_argument("--helpers-plain", action="store_true",
-        help="instaluj helper bez bitu wykonywalnego (symulacja realnej "
-             "instalacji paczki; weryfikacja naprawy chmod w probe)")
-    parser.add_argument("--record-fault", choices=("permission",))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mudlet", required=True, type=Path)
+    parser.add_argument("--work-dir", type=Path, default=Path("/tmp/arkszept-f9a-native-webview"))
+    parser.add_argument("--package-name", default="arkadia_mudlet_arkszept.mpackage")
     args = parser.parse_args()
-    if args.record_fault and not args.ui_ptt:
-        parser.error("--record-fault wymaga --ui-ptt")
-    if sum((args.ui_smoke, args.ui_conversation, args.ui_ptt,
-            args.ui_batch_cd, args.ui_batch_recstart,
-            args.ui_batch_emoji, args.ui_batch_outside,
-            args.ui_batch_zoom, args.ui_batch_guard,
-            args.ui_batch_visual, args.ui_batch_canonical,
-            args.ui_batch_close, args.ui_batch_multipart,
-            args.ui_batch_plain, args.ui_batch_foreign)) > 1:
-        parser.error("wybierz tylko jeden tryb UI")
-    work = args.work_dir or Path(tempfile.mkdtemp(prefix="arkszept-f9a-native-"))
-    work.mkdir(parents=True, exist_ok=True)
-    native_ui = (args.ui_smoke or args.ui_conversation or args.ui_ptt
-        or args.ui_batch_cd or args.ui_batch_recstart
-        or args.ui_batch_emoji or args.ui_batch_outside
-        or args.ui_batch_zoom or args.ui_batch_guard
-        or args.ui_batch_visual or args.ui_batch_canonical
-        or args.ui_batch_close or args.ui_batch_multipart
-        or args.ui_batch_plain or args.ui_batch_foreign)
-    runner = NativeRun(args.mudlet.resolve(), work.resolve(),
-        profiles=("F9A-Alice",) if args.ui_smoke else PROFILES,
-        package_name="arkadia_mudlet_arkszept.mpackage" if native_ui
-            else "arkadia_mudlet_arkszept.xml",
-        direct_display=native_ui, helpers_source=args.helpers_dir,
-        helpers_plain=args.helpers_plain)
-    runner.record_fault = args.record_fault
-    try:
-        version = subprocess.run(["xvfb-run", "-a", str(args.mudlet), "--version"], text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True).stdout
-        if "Mudlet" not in version or "5.1" not in version:
-            raise RuntimeError(f"wymagany Mudlet 5.1.x, otrzymano: {version.strip()}")
-        if args.ui_smoke:
-            runner.run_ui_smoke()
-        elif args.ui_conversation:
-            runner.run_ui_conversation()
-        elif args.ui_ptt:
-            runner.run_ui_ptt()
-        elif args.ui_batch_cd:
-            runner.run_ui_batch_cd()
-        elif args.ui_batch_recstart:
-            runner.run_ui_batch_recstart()
-        elif args.ui_batch_emoji:
-            runner.run_ui_batch_emoji()
-        elif args.ui_batch_outside:
-            runner.run_ui_batch_outside()
-        elif args.ui_batch_zoom:
-            runner.run_ui_batch_zoom()
-        elif args.ui_batch_guard:
-            runner.run_ui_batch_guard()
-        elif args.ui_batch_visual:
-            runner.run_ui_batch_visual()
-        elif args.ui_batch_canonical:
-            runner.run_ui_batch_canonical()
-        elif args.ui_batch_close:
-            runner.run_ui_batch_close()
-        elif args.ui_batch_multipart:
-            runner.run_ui_batch_multipart()
-        elif args.ui_batch_plain:
-            runner.run_ui_batch_plain()
-        elif args.ui_batch_foreign:
-            runner.run_ui_batch_foreign()
-        else:
-            runner.run()
-        return 0
-    except Exception as error:
-        print(f"NATIVE_E2E_FAIL: {error}", file=sys.stderr)
-        if os.environ.get("DISPLAY"):
-            failure = work / "native-failure.png"
-            subprocess.run(["import", "-window", "root", str(failure)],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
-        for path in sorted(work.glob("*.log")) + sorted((work / "control").glob("*.log")):
-            print(f"--- {path} ---", file=sys.stderr)
-            try:
-                print("\n".join(path.read_text("utf-8", errors="replace").splitlines()[-80:]), file=sys.stderr)
-            except OSError:
-                pass
-        return 1
-    finally:
-        runner.stop()
+    run = NativeRun(args.mudlet, args.work_dir, package_name=args.package_name,
+                    direct_display=True)
+    run.run()
+    print("NATIVE WEBVIEW E2E OK")
+    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

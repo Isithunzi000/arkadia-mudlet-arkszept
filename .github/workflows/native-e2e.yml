@@ -4,8 +4,11 @@ on:
   push:
     paths:
       - "src/**"
+      - "gui/**"
       - "helper/ha0/**"
       - "scripts/bundle_helper.py"
+      - "scripts/build_mpackage.py"
+      - "scripts/build_xml.py"
       - "tests/native/**"
       - "tests/test_native_e2e.py"
       - "dist/**"
@@ -13,8 +16,11 @@ on:
   pull_request:
     paths:
       - "src/**"
+      - "gui/**"
       - "helper/ha0/**"
       - "scripts/bundle_helper.py"
+      - "scripts/build_mpackage.py"
+      - "scripts/build_xml.py"
       - "tests/native/**"
       - "tests/test_native_e2e.py"
       - "dist/**"
@@ -24,24 +30,30 @@ on:
 jobs:
   native-e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       # actions/checkout v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
-      - name: Paczki ze zrodel
-        run: |
-          python3 scripts/build_xml.py
-          python3 scripts/validate_xml.py
-          python3 scripts/build_mpackage.py
-          python3 scripts/build_mpackage.py --inspect dist/arkadia_mudlet_arkszept.mpackage
-
-      - name: System GUI dla prawdziwego Mudleta
+      - name: System GUI dla prawdziwego Mudleta i okna WebKitGTK
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick \
-            libxkbcommon-x11-0 libxcb-cursor0 cmake pkg-config patchelf libwebkit2gtk-4.1-dev libwebp-dev libavif-dev \
-            libpng-dev libjpeg-dev libx11-dev libopengl0 libegl1 libgl1
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool x11-utils imagemagick \
+            libxkbcommon-x11-0 libxcb-cursor0 cmake pkg-config patchelf libwebkit2gtk-4.1-dev \
+            libwebkit2gtk-4.1-0 libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev \
+            libopengl0 libegl1 libgl1
+
+      - name: Oficjalny Mudlet 5.1.1 AppImage
+        run: |
+          base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
+          curl -fL --retry 3 -o Mudlet-5.1.1-linux-x64.AppImage.tar \
+            "$base/Mudlet-5.1.1-linux-x64.AppImage.tar"
+          curl -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
+          sha256sum -c SHA256SUMS.txt --ignore-missing
+          tar -xf Mudlet-5.1.1-linux-x64.AppImage.tar
+          chmod +x Mudlet.AppImage
+          ./Mudlet.AppImage --appimage-extract
+          xvfb-run -a "$PWD/squashfs-root/AppRun" --version
 
       - name: Helper Linux ze zrodel repo
         run: |
@@ -59,61 +71,19 @@ jobs:
             --binary helper/ha0/build-ci/arkszept-audio --output helper-artifacts/linux-x86_64
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$PWD/helper-artifacts/linux-x86_64/arkszept-audio" probe
 
-      - name: Osobny helper testowy ON dla PTT i degradacji
+      - name: Paczki ze zrodel (mpackage z aktualnym helperem linux)
         run: |
-          set -euo pipefail
-          args=()
-          while IFS= read -r line; do args+=("-D$line"); done < <(grep -E '^[A-Z0-9_]+=' "$RUNNER_TEMP/deps-output.txt")
-          cmake -S helper/ha0 -B "$RUNNER_TEMP/arkszept-helper-on-build" \
-            -DCMAKE_BUILD_TYPE=Release -DARKSZEPT_TEST_HOOKS=ON "${args[@]}"
-          cmake --build "$RUNNER_TEMP/arkszept-helper-on-build" --parallel 2
-          python3 scripts/bundle_helper.py --platform linux \
-            --binary "$RUNNER_TEMP/arkszept-helper-on-build/arkszept-audio" \
-            --output "$RUNNER_TEMP/arkszept-helper-on"
+          python3 scripts/build_xml.py
+          python3 scripts/validate_xml.py
+          python3 scripts/build_mpackage.py
+          python3 scripts/build_mpackage.py --inspect dist/arkadia_mudlet_arkszept.mpackage
 
-      - name: Oficjalny Mudlet 5.1.1 AppImage
-        run: |
-          base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
-          curl -fL --retry 3 -o Mudlet-5.1.1-linux-x64.AppImage.tar \
-            "$base/Mudlet-5.1.1-linux-x64.AppImage.tar"
-          curl -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
-          sha256sum -c SHA256SUMS.txt --ignore-missing
-          tar -xf Mudlet-5.1.1-linux-x64.AppImage.tar
-          chmod +x Mudlet.AppImage
-          ./Mudlet.AppImage --appimage-extract
-          xvfb-run -a "$PWD/squashfs-root/AppRun" --version
-
-      - name: Natywne E2E dwóch profili
+      - name: Natywne E2E okna webview na prawdziwym Mudlecie 5.1.1
         env:
-          ARKSZEPT_MUDLET_BINARY: ${{ github.workspace }}/squashfs-root/AppRun
-        run: python3 -m unittest -v tests.test_native_e2e.NativeE2EContractTest.test_native_mudlet_5_1_1
-
-      - name: Prawdziwe kliknięcie w natywnym UI
+          ARKSZEPT_MUDLET_BINARY: ${{ github.workspace }}/squashfs-root/mudlet
         run: |
           xvfb-run -a -s "-screen 0 1400x900x24" \
-            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
-            --ui-smoke --work-dir /tmp/arkszept-f9a-native-ui
-
-      - name: Rozmowa i scroll w natywnym UI
-        run: |
-          xvfb-run -a -s "-screen 0 1400x900x24" \
-            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
-            --ui-conversation --work-dir /tmp/arkszept-f9a-native-conversation
-
-      - name: PTT i utrata fokusu przez prawdziwe zdarzenia X11
-        run: |
-          xvfb-run -a -s "-screen 0 1400x900x24" \
-            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
-            --ui-ptt --helpers-dir "$RUNNER_TEMP/arkszept-helper-on" \
-            --work-dir /tmp/arkszept-f9a-native-ptt
-
-      - name: Degradacja po odmowie dostepu do mikrofonu
-        run: |
-          xvfb-run -a -s "-screen 0 1400x900x24" \
-            python3 tests/native/run_native.py --mudlet "$PWD/squashfs-root/AppRun" \
-            --ui-ptt --record-fault permission \
-            --helpers-dir "$RUNNER_TEMP/arkszept-helper-on" \
-            --work-dir /tmp/arkszept-f9a-native-record-fault
+            python3 -m unittest -v tests/test_native_e2e.py
 
       - name: Logi i zrzuty natywnego E2E
         if: always()

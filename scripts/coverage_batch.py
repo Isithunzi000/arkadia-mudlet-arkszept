@@ -115,14 +115,20 @@ def validate_measurement(args):
     if lua_passed != args.expected_lua_files or lua_failed != 0:
         raise BatchError(
             f"niepełny zestaw Lua (SUMMARY lua): {lua_passed}/{args.expected_lua_files}, błędy {lua_failed}")
-    fixtures, fixture_files = map(int, match_single(
-        r"^FIXTURES OK: (\d+) stanowisk, (\d+) plikow$", log_text, "FIXTURES OK"))
-    if fixtures != args.expected_fixtures:
-        raise BatchError(f"niepełne stanowiska fixture: {fixtures}/{args.expected_fixtures}")
-    sas_passed = int(match_single(r"^ℹ pass (\d+)$", log_text, "pass SAS"))
-    sas_failed = int(match_single(r"^ℹ fail (\d+)$", log_text, "fail SAS"))
-    if sas_passed != 1 or sas_failed != 0:
-        raise BatchError(f"kontrola SAS nie wynosi 1/1: pass={sas_passed}, fail={sas_failed}")
+    if args.expected_fixtures > 0:
+        fixtures, fixture_files = map(int, match_single(
+            r"^FIXTURES OK: (\d+) stanowisk, (\d+) plikow$", log_text, "FIXTURES OK"))
+        if fixtures != args.expected_fixtures:
+            raise BatchError(f"niepełne stanowiska fixture: {fixtures}/{args.expected_fixtures}")
+    else:
+        fixtures, fixture_files = 0, 0
+    if args.expected_sas > 0:
+        sas_passed = int(match_single(r"^ℹ pass (\d+)$", log_text, "pass SAS"))
+        sas_failed = int(match_single(r"^ℹ fail (\d+)$", log_text, "fail SAS"))
+        if sas_passed != args.expected_sas or sas_failed != 0:
+            raise BatchError(f"kontrola SAS nie wynosi {args.expected_sas}/0: pass={sas_passed}, fail={sas_failed}")
+    else:
+        sas_passed, sas_failed = 0, 0
 
     hit_paths = sorted((run / "hits").glob("*.json"))
     if len(hit_paths) != args.expected_hit_files:
@@ -530,6 +536,7 @@ def add_validation_arguments(parser, summary_required=True):
     parser.add_argument("--rc", type=Path, required=True)
     parser.add_argument("--expected-lua-files", type=int, default=62)
     parser.add_argument("--expected-fixtures", type=int, default=250)
+    parser.add_argument("--expected-sas", type=int, default=1)
     parser.add_argument("--expected-hit-files", type=int, default=2)
     parser.add_argument("--summary", type=Path, required=summary_required)
 

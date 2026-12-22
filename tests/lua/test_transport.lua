@@ -13,7 +13,6 @@ _G.arkszept = {}
 -- transport.lua auto-inituje sie przy ladunku, gdy widzi API Mudleta
 local T = assert(loadfile("src/arkszept/transport.lua"))()
 _G.arkszept.transport = T -- wrap XML (decyzja 16) robi to samo
-local W = assert(loadfile("src/arkszept/wire.lua"))()
 
 local function S() return stub.state() end
 local function resetSends() S().sends = {} end
@@ -113,12 +112,21 @@ end
 -- --- helper: handler capture ---
 local function cap()
   local c = {}
-  T.handlers.incoming = function(who, payload) c.ev = "incoming"; c.who = who; c.payload = payload end
-  -- jeden handler echa z medium, 1:1 z rp handleEcho(_, _, "szept"/"telepatia")
-  T.handlers.echo = function(who, payload, medium) c.ev = "echo"; c.who = who; c.payload = payload; c.medium = medium end
-  T.handlers.teleRemote = function(who, payload) c.ev = "teleRemote"; c.who = who; c.payload = payload end
-  T.handlers.teleLocal = function(who, payload) c.ev = "teleLocal"; c.who = who; c.payload = payload end
-  T.handlers.sendError = function(kind, bearer) c.ev = "sendError"; c.kind = kind; c.bearer = bearer end
+  T.handlers.incoming = function(who, payload, line)
+    c.ev = "incoming"; c.who = who; c.payload = payload; c.line = line
+  end
+  T.handlers.echo = function(who, payload, medium, line)
+    c.ev = "echo"; c.who = who; c.payload = payload; c.medium = medium; c.line = line
+  end
+  T.handlers.teleRemote = function(who, payload, line)
+    c.ev = "teleRemote"; c.who = who; c.payload = payload; c.line = line
+  end
+  T.handlers.teleLocal = function(who, payload, line)
+    c.ev = "teleLocal"; c.who = who; c.payload = payload; c.line = line
+  end
+  T.handlers.sendError = function(kind, bearer, line)
+    c.ev = "sendError"; c.kind = kind; c.bearer = bearer; c.line = line
+  end
   T.handlers.panel = function() c.ev = "panel" end
   return c
 end
@@ -132,6 +140,7 @@ local function t_incoming()
   assert(hit == "INCOMING", "trigger INCOMING, jest " .. tostring(hit))
   assert(c.ev == "incoming" and c.who == "Ktos" and c.payload == "123ABCpayload",
     "captures: " .. tostring(c.who) .. " / " .. tostring(c.payload))
+  assert(c.line == "Ktos szepcze do ciebie: 123ABCpayload", "pelna linia do shim")
   -- M7a2: polityka gagu za wiringiem — transport NIE zjada linii
   -- przychodzacych (fail-open: jawny szept zostaje w grze; zjedzenie
   -- robi wiring.ingestIncomingLine przez deleteLine).
@@ -148,7 +157,8 @@ local function t_echo()
   assert(hit == "ECHO", "trigger ECHO, jest " .. tostring(hit))
   assert(c.ev == "echo" and c.who == "Ktos" and c.payload == "ramka123" and
     c.medium == "szept", "echo szept z captures")
-  assert(S().deleteLineCount == 0, "echo wlasne NIE jest gaggowane (M3-D3)")
+  assert(S().deleteLineCount == 0, "transport nie kasuje echa (kasuje shim)")
+  assert(c.line == "Szepczesz do Ktos: ramka123", "echo: pelna linia do shim")
   resetHandlers()
 end
 
@@ -159,6 +169,7 @@ local function t_tele_echo()
   assert(hit == "TELEPATHY_ECHO", "trigger TELEPATHY_ECHO, jest " .. tostring(hit))
   assert(c.ev == "echo" and c.who == "Ktos" and c.payload == "mysl123" and
     c.medium == "telepatia", "echo telepatia z medium")
+  assert(c.line == "Myslisz do Ktos: mysl123", "echo telepatii: pelna linia")
   resetHandlers()
 end
 
@@ -168,6 +179,7 @@ local function t_tele_remote()
   local hit = stub.feedLine("W twoim umysle rozbrzmiewa glos Ktos: tresc")
   assert(hit == "TELEPATHY_REMOTE", "trigger TELEPATHY_REMOTE")
   assert(c.ev == "teleRemote" and c.who == "Ktos" and c.payload == "tresc")
+  assert(c.line == "W twoim umysle rozbrzmiewa glos Ktos: tresc", "teleRemote line")
   assert(S().deleteLineCount == 0, "M7a2: transport nie zjada TELEPATHY_REMOTE")
   resetHandlers()
 end
@@ -178,6 +190,7 @@ local function t_tele_local()
   local hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jej glos: abc")
   assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jej)")
   assert(c.ev == "teleLocal" and c.who == "Ktos" and c.payload == "abc")
+  assert(c.line:find("glos: abc", 1, true) ~= nil, "teleLocal pelna linia")
   c = cap()
   hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jego glos: def")
   assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jego)")
@@ -201,7 +214,8 @@ local function t_errors()
     assert(hit == case[2], "trigger " .. case[2] .. ", jest " .. tostring(hit))
     assert(c.ev == "sendError" and c.kind == case[3] and c.bearer == case[4],
       case[2] .. " kind=" .. tostring(c.kind) .. " bearer=" .. tostring(c.bearer))
-    assert(S().deleteLineCount == 1, case[2] .. " gaggowany")
+    assert(S().deleteLineCount == 0, case[2] .. ": transport nie kasuje, kasuje shim")
+    assert(c.line == case[1], case[2] .. ": sendError dostaje pelna linie")
     assert(#S().sends == 0, case[2] .. ": blad NIE odpowiada (regulamin)")
     resetHandlers()
   end
@@ -219,18 +233,65 @@ local function t_nomatch()
 end
 
 -- --- T13: alias /arkszept (case-insensitive) -> panel ---
-local function t_alias()
-  local c = cap()
-  local hit = stub.feedAlias("/arkszept")
-  assert(hit ~= nil, "alias /arkszept dopasowany")
-  assert(c.ev == "panel", "alias otwiera panel (handler)")
-  c = cap()
-  hit = stub.feedAlias("/ARKSZEPT")
-  assert(hit ~= nil and c.ev == "panel", "alias case-insensitive")
-  resetHandlers()
+local withModule
+
+-- T13: alias /arkszept (case-insensitive) otwiera natywne okno przez gui_session,
+-- bez handlera starego panelu i bez lokalnego kasowania linii.
+local function nativeGsMock(onOpen)
+  return function()
+    return {
+      ensure = function()
+        return {
+          showOrFocusWindow = function(self)
+            onOpen()
+            return true
+          end,
+        }
+      end,
+    }
+  end
 end
 
--- --- T14: send z echo wylaczonym (send(false)) ---
+local function t_alias()
+  local oldMatches = _G.matches
+  local opens = 0
+  withModule("arkszept.gui_session", nativeGsMock(function() opens = opens + 1 end), function()
+    S().deleteLineCount = 0
+    local hit = stub.feedAlias("/arkszept")
+    assert(hit ~= nil, "alias /arkszept dopasowany")
+    assert(opens == 1, "otwarcie okna wywolane raz, jest " .. opens)
+    local c = cap()
+    hit = stub.feedAlias("/ARKSZEPT")
+    assert(hit ~= nil, "alias case-insensitive dopasowany")
+    assert(c.ev == nil and c.payload == nil, "brak wywolania handlers.panel")
+    assert(S().deleteLineCount == 0, "alias nie kasuje linii w transporcie")
+    resetHandlers()
+  end)
+  assert(stub.feedAlias("/arkszept okno") == nil, "okno alias juz nie istnieje")
+  assert(stub.feedAlias("/arkszept szerokosc waska") == nil, "szerokosc alias nie istnieje")
+  assert(stub.feedAlias("/arkszept szukaj abc") == nil, "szukaj alias nie istnieje")
+  assert(stub.feedAlias("/arkszept extra") == nil, "obce podkomendy nie pasuja")
+  assert(stub.feedAlias("/ArkSzept Aktualizuj") ~= nil, "aktualizuj dopasowane case-insensitive")
+  assert(string.lower(_G.matches[2]) == "aktualizuj", "grupa aktualizuj w matches[2]")
+  _G.matches = oldMatches
+end
+
+local function t_alias_rejects_legacy_subcommands()
+  local hostLoaded = false
+  withModule("arkszept.host", function() hostLoaded = true return {} end, function()
+    withModule("arkszept.gui_session", nativeGsMock(function() end), function()
+      for _, word in ipairs({ "okno", "szerokosc", "szukaj" }) do
+        assert(stub.feedAlias("/arkszept " .. word) == nil, word .. " nie jest aliasem")
+        _G.matches = { "/arkszept " .. word }
+        local r = T.onAlias()
+        assert(r == true, "onAlias otwiera natywne okno, nie stary panel")
+      end
+    end)
+  end)
+  assert(hostLoaded == false, "stary modul host nigdy nie jest ladowany")
+end
+
+
 local function t_send()
   resetSends()
   T.send("szepnij Ktos ramka")
@@ -266,7 +327,6 @@ local function t_reinit()
   assert(#S().triggers == 9 and #S().aliases == 1, "reinit: 9 + 1")
 end
 
--- --- T17: komendy wysylki 1:1 z rp (wire.js:422/:435) ---
 local function t_commands()
   assert(W.whisperCommand("komus", "ramka") == "szepnij komus ramka",
     "whisperCommand")
@@ -285,7 +345,7 @@ local function t_split()
   resetHandlers()
 end
 
-local function withModule(name, loader, fn)
+withModule = function(name, loader, fn)
   local oldPreload, oldLoaded = package.preload[name], package.loaded[name]
   package.preload[name], package.loaded[name] = loader, nil
   local ok, err = pcall(fn)
@@ -309,14 +369,6 @@ local function withDefs(defs, fn)
   end
 end
 
-local function withSend(fn, body)
-  local old = T.send
-  T.send = fn
-  local ok, err = pcall(body)
-  T.send = old
-  assert(ok, err)
-end
-
 -- T19: nieznany trigger, brak handlera i pusta definicja sa cicha.
 local function t_dispatch_guards()
   local c = cap()
@@ -335,20 +387,32 @@ local function t_dispatch_guards()
   assert(#S().triggers == 9 and #S().aliases == 1, "DEFS przywrocone")
 end
 
--- T20: alias bez matches oraz wszystkie warianty opcjonalnego updatera.
+-- T20: alias aktualizuj i sciezki natywnego okna (matches[2] nil/false/inny).
 local function t_alias_update_dependencies()
   local oldMatches = _G.matches
+  local opens = 0
+  local function nativeCounting()
+    return nativeGsMock(function() opens = opens + 1 end)
+  end
   _G.matches = nil
-  local c = cap()
-  T.onAlias()
-  assert(c.ev == "panel", "brak matches otwiera zwykly panel")
-  resetHandlers()
+  withModule("arkszept.gui_session", nativeCounting(), function()
+    assert(T.onAlias() == true, "brak matches otwiera natywne okno")
+    _G.matches = {}
+    assert(T.onAlias() == true, "brak grupy otwiera natywne okno")
+    _G.matches = { [2] = false }
+    assert(T.onAlias() == true, "grupa false otwiera natywne okno")
+    _G.matches = { [2] = 123 }
+    assert(T.onAlias() == true, "grupa liczbowa otwiera natywne okno")
+    _G.matches = { [2] = "inny" }
+    assert(T.onAlias() == true, "inna grupa otwiera natywne okno")
+  end)
+  assert(opens == 5, "piec sciezek okna, jest " .. opens)
 
   local checks = 0
   local function updateWith(loader)
     withModule("arkszept.updater", loader, function()
       _G.matches = {[2] = "AKTUALIZUJ"}
-      T.onAlias()
+      assert(T.onAlias() == true, "aktualizuj zwraca true")
     end)
   end
   updateWith(function() error("brak updatera") end)
@@ -421,229 +485,50 @@ local function t_alias_filter_dependencies()
 end
 
 -- T23: odrzucenie komendy cofa tylko zarejestrowany token korelacji.
-local function t_send_conscious_failures()
-  local registered, discarded, sent = {}, {}, {}
-  local ref
-  ref = {sendErrors = {
-    register = function(self, record)
-      assert(self == ref, "register dostaje sentRef")
-      assert(record.bearer and record.recipient and record.payload,
-        "register dostaje kompletny rekord")
-      registered[#registered + 1] = record
-      return "token-" .. #registered
-    end,
-    discard = function(token) discarded[#discarded + 1] = token end,
-  }}
-  withSend(function() error("odrzucenie lokalne") end, function()
-    local ok, err = T.sendConscious("szepnij Ktos tajne", ref)
-    assert(not ok and tostring(err):match("odrzucenie lokalne"), "blad wysylki")
-    assert(#registered == 1 and #discarded == 1 and discarded[1] == "token-1",
-      "token cofniety po odrzuceniu")
-    ok = T.sendConscious("pokaz mape", ref)
-    assert(not ok and #registered == 1 and #discarded == 1,
-      "nieznana komenda nie tworzy tokenu")
-    ok = T.sendConscious("pomysl do Ktos tajne", nil)
-    assert(not ok, "blad bez sentRef jest zwracany")
-  end)
-  withSend(function(cmd) sent[#sent + 1] = cmd end, function()
-    assert(T.sendConscious("pomysl do Ktos tajne", ref))
-    assert(#registered == 2 and registered[2].bearer == "telepatia",
-      "telepatia rejestruje wlasciwy nosnik")
-    assert(#discarded == 1 and #sent == 1, "sukces nie cofa tokenu")
-  end)
-end
-
--- T24: granice zbroi, telepatii, form adresata i bledu pojedynczej linii.
-local function t_send_frame_boundaries()
-  local lines, armorError, armorArgs = {}, nil, nil
-  local fake = {
-    armorPayload = function(frame, msgId)
-      armorArgs = {frame, msgId}
-      if armorError then error(armorError) end
-      return lines
-    end,
-    whisperCommand = function(who, line)
-      return "szepnij " .. tostring(who) .. " " .. line
-    end,
-    telepathyCommand = function(who, line)
-      return "pomysl do " .. tostring(who) .. " " .. line
-    end,
-  }
-  withModule("arkszept.wire", function() return fake end, function()
-    armorError = "za dluga"
-    local result = T.sendFrameLines(nil, {type = "msg"}, "abc")
-    assert(not result.ok and result.status == "nie-wyslano" and
-      result.sentLines == 0 and result.totalLines == 0 and
-      result.reason == "Wiadomość za długa", "blad zbroi jest mapowany")
-    assert(armorArgs[1].type == "msg" and armorArgs[2] == "abc",
-      "armorPayload dostaje ramke i msgId")
-
-    armorError, lines = nil, {"x"}
-    result = T.sendFrameLines({bearer = "telepatia", recipients = {"A", "B"}},
-      {}, "abc")
-    assert(not result.ok and result.reason:match("multicast"), "telepatia 1:1")
-
-    lines = {"1", "2", "3"}
-    result = T.sendFrameLines({bearer = "telepatia", name = "Ktos"}, {}, "abc")
-    assert(not result.ok and result.reason:match("Za długie na telepatię"),
-      "telepatia ma najwyzej dwie linie")
-
-    lines = {}
-    resetSends()
-    result = T.sendFrameLines(nil, {}, "abc", "telepatia")
-    assert(not result.ok and result.status == "nie-wyslano" and
-      result.sentLines == 0 and result.totalLines == 0 and
-      result.reason == "Brak linii do wysłania" and #S().sends == 0,
-      "pusta zbroja jest bledem lokalnym bez wysylki")
-
-    lines = {"x"}
-    resetSends()
-    assert(T.sendFrameLines(nil, {}, "abc", "telepatia").ok)
-    assert(T.sendFrameLines({}, {}, "abc", "telepatia").ok)
-    assert(T.sendFrameLines(nil, {}, "abc").ok)
-    assert(T.sendFrameLines({}, {}, "abc").ok)
-    assert(#S().sends == 4, "brak kontaktu i pol nazw nie blokuja transportu")
-
-    resetSends()
-    assert(T.sendFrameLines({bearer = "telepatia", name = "Ktos", genitive = ""},
-      {}, "abc").ok)
-    assert(T.sendFrameLines({bearer = "telepatia", name = "Ktos", genitive = "Kogos"},
-      {}, "abc").ok)
-    assert(S().sends[1].cmd == "pomysl do Ktos x" and
-      S().sends[2].cmd == "pomysl do Kogos x", "genitive i nazwa zapasowa")
-
-    resetSends()
-    assert(T.sendFrameLines({name = "Ktos", dative = ""}, {}, "abc").ok)
-    assert(T.sendFrameLines({name = "Ktos", dative = "Komus"}, {}, "abc").ok)
-    assert(S().sends[1].cmd == "szepnij Ktos x" and
-      S().sends[2].cmd == "szepnij Komus x", "dative i nazwa zapasowa")
-
-    withSend(function() error("brak polaczenia") end, function()
-      result = T.sendFrameLines({name = "Ktos"}, {}, "abc")
-      assert(not result.ok and result.status == "nie-wyslano" and
-        result.sentLines == 0 and result.totalLines == 1 and
-        result.reason == "Błąd wysyłki (linia 1/1)",
-        "blad linii przerywa wysylke")
-    end)
-  end)
-end
-
--- T25: pelny wynik transportu 1:1 z norma: sukces, czesc i blad gry.
-local function t_send_frame_result_contract()
-  local lines = {"a", "b", "c"}
-  local fake = {
-    armorPayload = function() return lines end,
-    whisperCommand = function(who, line)
-      return "szepnij " .. tostring(who) .. " " .. line
-    end,
-    telepathyCommand = function(who, line)
-      return "pomysl do " .. tostring(who) .. " " .. line
-    end,
-  }
-  withModule("arkszept.wire", function() return fake end, function()
-    local calls = 0
-    local ref = {}
-    withSend(function() calls = calls + 1 end, function()
-      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
-      assert(result.ok and result.status == "wyslano" and
-        result.sentLines == 3 and result.totalLines == 3,
-        "pelny transport zwraca status i liczby linii")
-      assert(ref.sentLines == 3 and ref.totalLines == 3 and
-        ref.transportComplete == true, "sentRef zamyka pelny transport")
-    end)
-
-    calls, ref = 0, {}
-    withSend(function()
-      calls = calls + 1
-      if calls == 3 then error("odrzucenie trzeciej linii") end
-    end, function()
-      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
-      assert(not result.ok and result.status == "wyslano-czesciowo" and
-        result.sentLines == 2 and result.totalLines == 3 and
-        result.reason == "Błąd wysyłki (linia 3/3)",
-        "wyjatek po dwoch liniach daje wynik czesciowy")
-      assert(ref.sentLines == 2 and ref.totalLines == 3 and
-        ref.transportComplete == nil, "czesciowy transport nie jest kompletny")
-    end)
-
-    calls, ref = 0, {}
-    withSend(function()
-      calls = calls + 1
-      error("odrzucenie pierwszej linii")
-    end, function()
-      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
-      assert(not result.ok and result.status == "nie-wyslano" and
-        result.sentLines == 0 and result.totalLines == 3 and
-        result.reason == "Błąd wysyłki (linia 1/3)",
-        "wyjatek pierwszej linii daje blad lokalny z pozycja")
-    end)
-
-    calls, ref = 0, {}
-    withSend(function()
-      calls = calls + 1
-      ref.failed = true
-    end, function()
-      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
-      assert(not result.ok and result.status == "nie-wyslano" and
-        result.sentLines == 0 and result.totalLines == 3 and
-        result.reason == "Błąd wysyłki w grze (linia 1/3)",
-        "blad gry rozstrzyga biezaca linie bez globalnej ostatniej wysylki")
-    end)
-
-    calls, ref = 0, {}
-    withSend(function()
-      calls = calls + 1
-      if calls == 2 then ref.failed = true end
-    end, function()
-      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
-      assert(not result.ok and result.status == "wyslano-czesciowo" and
-        result.sentLines == 1 and result.totalLines == 3 and
-        result.reason == "Błąd wysyłki w grze (linia 2/3)",
-        "blad gry po pierwszej linii daje status czesciowy")
-    end)
-
-    lines = {"a"}
-    ref = {transportComplete = true, sentLines = 99, totalLines = 99}
-    withSend(function() end, function()
-      local result = T.sendFrameLines({name = "Ktos"}, {}, "abc", nil, ref)
-      assert(result.ok and result.status == "wyslano" and
-        result.sentLines == 1 and result.totalLines == 1 and
-        ref.sentLines == 1 and ref.totalLines == 1 and ref.transportComplete,
-        "liczniki sentRef sa resetowane dla nowej operacji")
-    end)
-  end)
-end
-
--- T26: "/arkszept okno" otwiera okno GUI (spin sesji); brak modulu/spina
--- jest cichy jak "aktualizuj" (bez panelu, bez wyjatku).
 local function t_alias_window_dependencies()
   local oldMatches = _G.matches
-  local opens = 0
+  _G.matches = {}
   local function windowWith(loader)
+    local result
     withModule("arkszept.gui_session", loader, function()
-      resetHandlers()
-      _G.matches = { [7] = "OKNO" }
-      T.onAlias()
+      result = T.onAlias()
     end)
+    return result
   end
-  windowWith(function() error("brak gui_session") end)
-  windowWith(function() return false end)
-  windowWith(function() return {} end)
-  windowWith(function()
+  assert(windowWith(function() error("brak gui_session") end) == false, "require error -> false")
+  assert(windowWith(function() return false end) == false, "modul false -> false")
+  assert(windowWith(function() return 42 end) == false, "modul nie-tabela -> false")
+  assert(windowWith(function() return {} end) == false, "brak ensure -> false")
+  assert(windowWith(function()
+    return { ensure = function() error("ensure boom") end }
+  end) == false, "ensure wyjatek -> false")
+  assert(windowWith(function()
     return { ensure = function() return nil end }
-  end)
-  windowWith(function()
-    return {
-      ensure = function()
-        return { openWindow = function() opens = opens + 1 end }
-      end,
-    }
-  end)
-  assert(opens == 1, "openWindow wywolany dokladnie raz z dostepnym spinem")
+  end) == false, "ensure nil -> false")
+  assert(windowWith(function()
+    return { ensure = function() return 7 end }
+  end) == false, "ensure nie-tabela -> false")
+  assert(windowWith(function()
+    return { ensure = function() return {} end }
+  end) == false, "brak showOrFocusWindow -> false")
+  assert(windowWith(function()
+    return { ensure = function()
+      return { showOrFocusWindow = function() error("show boom") end }
+    end }
+  end) == false, "showOrFocusWindow wyjatek -> false")
+  local gotSelf = false
+  assert(windowWith(function()
+    return { ensure = function()
+      return { showOrFocusWindow = function(self)
+        gotSelf = self ~= nil
+        return nil, "brak helpera juz zgloszony przez sesje"
+      end }
+    end }
+  end) == true, "poprawne wykonanie pcall zwraca true takze przy nil wyniku metody")
+  assert(gotSelf, "showOrFocusWindow wywolane z self (metoda dwukropkowa)")
   _G.matches = oldMatches
 end
 
--- T25: modul bez opcjonalnych API laduje sie bez inicjalizacji.
 local function t_load_without_optional_api()
   local oldPerm, oldGlobal, oldRegister =
     _G.permGroup, _G.arkszept, _G.registerAnonymousEventHandler
@@ -672,16 +557,11 @@ return function()
   t_send()
   t_dispatch_guards()
   t_alias_update_dependencies()
-  t_alias_width_dependencies()
-  t_alias_filter_dependencies()
-  t_send_conscious_failures()
-  t_send_frame_boundaries()
-  t_send_frame_result_contract()
+  t_alias_rejects_legacy_subcommands()
   t_alias_window_dependencies()
   t_load_without_optional_api()
   t_teardown()
   t_uninstall_event()
   t_reinit()
-  t_commands()
   t_split()
 end

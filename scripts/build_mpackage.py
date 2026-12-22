@@ -356,18 +356,6 @@ def build_zip(out_dir, helpers_dir=None):
         "THIRD-PARTY-NOTICES.md": (
             Path(ROOT, "THIRD-PARTY-NOTICES.md").read_bytes(), 0o644),
     }
-    # Ikony panelu (UI-D9): wygenerowane przez build_icons.py do
-    # src/arkszept/icons/. W paczce laduja jako icons/<nazwa>.png;
-    # host.lua czyta je spod katalogu profilu pakietu (M10b).
-    icons_dir = os.path.join(ROOT, "src", "arkszept", "icons")
-    if not os.path.isdir(icons_dir):
-        raise SystemExit(
-            "BLAD: brak src/arkszept/icons/ — uruchom scripts/build_icons.py")
-    for fname in sorted(os.listdir(icons_dir)):
-        if not fname.endswith(".png"):
-            continue
-        with open(os.path.join(icons_dir, fname), "rb") as f:
-            entries["icons/" + fname] = (f.read(), 0o644)
     helper_entries, manifest = collect_helpers(helpers_dir or default_helpers_dir())
     entries.update(helper_entries)
     # Fala B: strona webview mostka GUI — index z miejscem na token,

@@ -22,7 +22,7 @@ test("F0: macierz i kontrakt helpera są przypięte do ground truth i planu", ()
   assert.match(plan, /HELPER-AUDIO\.md/);
   assert.match(plan, /dokument historyczny/i);
   assert.match(readme, /PARYTET-F0\.md/);
-  assert.match(readme, /nie jest jeszcze pełnym portem 1:1/i);
+  assert.match(readme, /okno natywne webview/i);
 });
 
 test("F0: caps rozróżnia wartość bieżącą, docelową i dopuszczalną przez parser", () => {

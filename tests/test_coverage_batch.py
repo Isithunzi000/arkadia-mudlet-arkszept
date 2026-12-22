@@ -80,6 +80,35 @@ class CoverageBatchMeasurementTests(unittest.TestCase):
             "--expected-hit-files", "1", "--summary", summary,
         )
 
+    def test_validate_without_fixture_stage_accepts_log_without_fixtures(self):
+        text = self.log.read_text(encoding="utf-8")
+        self.log.write_text("\n".join(
+            line for line in text.splitlines() if not line.startswith("FIXTURES OK:")
+        ) + "\n", encoding="utf-8")
+        summary = self.work / "summary-no-fixtures.json"
+        args = list(self.validate_args(summary))
+        idx = args.index("--expected-fixtures")
+        args[idx + 1] = "0"
+        result = self.command(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(summary.read_text(encoding="utf-8"))
+        self.assertEqual(payload["fixtures"], 0)
+        self.assertEqual(payload["status"], "ok")
+
+    def test_validate_without_sas_stage_accepts_log_without_sas_summary(self):
+        text = self.log.read_text(encoding="utf-8")
+        lines = [line for line in text.splitlines()
+                 if not line.startswith("ℹ pass") and not line.startswith("ℹ fail")]
+        self.log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        summary = self.work / "summary-no-sas.json"
+        args = list(self.validate_args(summary)) + ["--expected-sas", "0"]
+        result = self.command(*args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(summary.read_text(encoding="utf-8"))
+        self.assertEqual(payload["sasPassed"], 0)
+        self.assertEqual(payload["sasFailed"], 0)
+        self.assertEqual(payload["status"], "ok")
+
     def test_validate_accepts_only_complete_measurement(self):
         summary = self.work / "summary.json"
         result = self.command(*self.validate_args(summary))
