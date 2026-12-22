@@ -18,8 +18,11 @@
 #include <array>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
+
+#include "gui_window_manager.h"
 
 // Przenosny poll: WSAPoll ma taki sam kontrakt jak POSIX poll
 // dla naszych flag (POLLIN/POLLOUT/POLLERR/POLLHUP).
@@ -544,6 +547,10 @@ public:
 
     uint16_t port;
 
+    void setWindowConfig(const WindowManagerConfig& cfg) {
+        windows.configure(cfg);
+    }
+
     // Petla serwera; zwraca status zakonczenia do wyniku (success()).
     // Shutdown dopiero po wyslaniu odpowiedzi na /shutdown — inaczej
     // helper wychodzi, zanim klient dostanie 200 (RemoteDisconnected).
@@ -553,6 +560,7 @@ public:
         for (;;) {
             sweepParked();
             pollOnce();
+            windows.tick();
             if (pendingShutdown) {
                 bool busy = false;
                 for (auto& connection : connections) {
@@ -568,6 +576,7 @@ public:
                 break;
             }
         }
+        windows.closeNow();
         return status;
     }
 
@@ -589,6 +598,7 @@ private:
     std::deque<Event> uiQueue;
     std::vector<Connection> connections;
     std::string uiDir;
+    WindowManager windows;
 
     Connection* wsClient() {
         for (auto& connection : connections) {
@@ -746,7 +756,42 @@ private:
             respond(connection, 200, "{\"ok\":true}");
             return;
         }
+        if (request.method == "POST" && request.path == "/window") {
+            handleWindow(connection, request);
+            return;
+        }
         respond(connection, 404, "{\"error\":\"not-found\"}");
+    }
+
+    void handleWindow(Connection& connection, const Request& request) {
+        JsonCursor shape(request.body);
+        shape.skipSpaces();
+        if (shape.atEnd() || request.body[shape.pos()] != '{') {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        JsonCursor check(request.body);
+        if (!check.skipValue()) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        check.skipSpaces();
+        if (!check.atEnd()) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string action;
+        JsonCursor field(request.body);
+        if (!field.fieldString("action", action)
+                || (action != "show-or-focus" && action != "close")) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string result = action == "show-or-focus"
+            ? windows.showOrFocus() : windows.closeGraceful();
+        respond(connection, 200, std::string("{\"ok\":true,\"action\":\"")
+            + result + "\",\"pid\":"
+            + std::to_string(windows.childPid()) + "}");
     }
 
     // Parametr seq (after / inboxAfter): same cyfry; brak = 0; zly = 400.
@@ -1223,6 +1268,15 @@ private:
 
 // Dispatch trybu: arkszept-audio gui serve ...
 static void guiCommand(const Arguments& args) {
+#ifdef ARKSZEPT_TEST_HOOKS
+    if (args.positional.size() >= 2
+            && args.positional[1] == "window-stub") {
+        std::string logDir = args.options.count("--log-dir")
+            ? required(args, "--log-dir") : std::string(".");
+        int code = gui::guiWindowStub(logDir);
+        std::exit(code);
+    }
+#endif
     require(args.positional.size() >= 2 && args.positional[1] == "serve",
             "nieznana operacja gui", "UNSUPPORTED", 3);
     std::string token = required(args, "--token");
@@ -1246,6 +1300,18 @@ static void guiCommand(const Arguments& args) {
     }
     gui::GuiServer server(static_cast<uint32_t>(portValue), token,
                           static_cast<int64_t>(leaseValue * 1000), uiDir);
+    gui::WindowManagerConfig wcfg;
+    wcfg.exePath = gui::selfExecutablePath();
+    wcfg.subcommand = "window";
+#ifdef ARKSZEPT_TEST_HOOKS
+    if (args.options.count("--window-subcommand")) {
+        wcfg.subcommand = required(args, "--window-subcommand");
+    }
+#endif
+    wcfg.url = "http://127.0.0.1:" + std::to_string(server.port) + "/";
+    std::string logDir = std::filesystem::path(readyPath).parent_path().string();
+    wcfg.logDir = logDir.empty() ? std::string(".") : logDir;
+    server.setWindowConfig(wcfg);
     std::string ready = std::string("{\"port\":")
         + std::to_string(server.port) + ",\"token\":\""
         + jsonEscape(token) + "\",\"protocol\":1}";
