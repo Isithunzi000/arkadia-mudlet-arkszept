@@ -1,5 +1,10 @@
 # PORT — ArkSzept na Mudlet (desktop + mudlet-web)
 
+> **Dokument historyczny.** Analiza wykonalności z października 2026 pod stary
+> panel Qt/Geyser i mudlet-web. Wydanie 1.10.0 rozwiązało temat przez okno
+> natywne webview i usunęło stary panel Lua. Dokument zachowany jako zapis
+> analizy; odnośniki do `UI-MUDLET.md` prowadzą do dokumentu historycznego.
+
 Analiza wykonalności portu 1:1 pluginu ArkSzept (źródło: `arkadia-dargoth-arkszept`
 v4.0.15) na klienta Mudlet desktop oraz mudlet-web.
 

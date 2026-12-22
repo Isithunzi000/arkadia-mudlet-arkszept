@@ -8,7 +8,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const planPath = process.env.ARKSZEPT_PLAN_PATH || join(ROOT, "docs", "PLAN-FALE.md");
 const plan = readFileSync(planPath, "utf8");
 
-test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
+test("historyczny plan MP zachowuje pin normy i jawne oznaczenie historyczne", () => {
   for (const sha of [
     "49ce096240af542e5fc7ca5aab127784a0d16620",
     "43875e80700b1ce3efd0c9a8c14b7f1435c2a749",
@@ -18,22 +18,18 @@ test("aktywny plan jest przypiety do pelnych wersji normy i bazy", () => {
   assert.match(plan, /WWW[^\n]*1\.11\.0/i);
   assert.match(plan, /Dargoth[^\n]*4\.6\.0/i);
   assert.match(plan, /PARYTET-F0\.md[^\n]*dokumentem historycznym/i);
+  assert.match(plan.slice(0, 700), /dokument historyczny/i);
+  assert.doesNotMatch(plan, /jedynym aktywnym planem prac/i);
 });
 
-test("aktywny plan zawiera wyłącznie pozostałe, ciągłe etapy i mierzalny warunek konca", () => {
-  const stages = [...plan.matchAll(/^### MP-(\d{2}) /gm)].map((match) => Number(match[1]));
-  assert.deepEqual(stages, [4, 5, 6, 7, 8, 9]);
-  assert.doesNotMatch(plan, /^### MP-00 /m);
-  assert.doesNotMatch(plan, /^### MP-02 /m);
-  assert.doesNotMatch(plan, /^### MP-03 /m);
+test("plan MP nie udaje aktywnego harmonogramu po wydaniu 1.10.0", () => {
+  assert.match(plan.slice(0, 900), /zakończon|zastąpion|superseded/i);
+  assert.match(plan.slice(0, 1200), /1\.10\.0/);
   assert.match(plan, /100% linii, funkcji i gałęzi/i);
   assert.match(plan, /per plik/i);
-  assert.match(plan, /jest jedynym progiem gotowości do wydania/i);
-  assert.match(plan, /fuzzing różnicowy/i);
-  assert.match(plan, /mutacje kontrolne/i);
 });
 
-test("aktywny plan chroni dowody i oddziela proby fizyczne", () => {
+test("historyczny plan MP zachowuje reguly dowodow i proby fizyczne", () => {
   assert.match(plan, /lokalnie[\s\S]{0,180}kodzie sprzed poprawki/i);
   assert.match(plan, /Test syntetyczny nie zastępuje/i);
   for (const id of [
@@ -44,7 +40,7 @@ test("aktywny plan chroni dowody i oddziela proby fizyczne", () => {
   assert.match(plan, /Bez odrębnego, jawnego polecenia/i);
 });
 
-test("aktywny plan nie przenosi zakonczonych historycznych etapow", () => {
+test("historyczny plan MP nie przenosi zakonczonych historycznych etapow", () => {
   assert.doesNotMatch(plan, /^## Zamknięte/m);
   assert.doesNotMatch(plan, /^### F[0-9]+/m);
   assert.doesNotMatch(plan, /Norma: dg v4\.0\.25/);

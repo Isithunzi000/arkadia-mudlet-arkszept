@@ -34,3 +34,14 @@ test("docs_audit: THIRD-PARTY-NOTICES.md z wpisem per zależność vendora", () 
   // wzmianka o helperze audio planowana w HA2
   assert.match(notices, /HA2/, "harmonogram wpisów audio (HA2)");
 });
+
+test("docs_audit: historyczne dokumenty Lua/UI sa jawnie oznaczone po 1.10.0", () => {
+  for (const rel of ["docs/UI-MUDLET.md", "docs/PORT.md", "docs/RELEASE-1.2.0.md", "PLAN.md"]) {
+    const body = readDoc(rel);
+    assert.match(body.slice(0, 700), /dokument historyczny/i, rel + ": brak oznaczenia historycznego");
+    assert.match(body.slice(0, 1200), /1\.10\.0/, rel + ": brak odniesienia do 1.10.0");
+  }
+  const ui = readDoc("docs/UI-MUDLET.md");
+  assert.match(ui.slice(0, 1400), /webview/, "UI-MUDLET.md wskazuje okno webview");
+  assert.match(ui.slice(0, 1400), /gui\/ui/, "UI-MUDLET.md wskazuje gui/ui");
+});

@@ -1,5 +1,11 @@
 # UI-MUDLET — specyfikacja implementacyjna UI portu ArkSzept
 
+> **Dokument historyczny.** Specyfikacja dawnego panelu Qt/Lua usuniętego w
+> wydaniu 1.10.0. Plik zachowany wyłącznie dla śladu historii i odnośników
+> `source` w `docs/WYMAGANIA-MP.json`. Bieżącym interfejsem jest okno natywne
+> webview z kodem `gui/ui/`; dawne pliki `ui.lua`, `host.lua` oraz podkomendy
+> `/arkszept okno`, `szerokosc`, `szukaj` już nie istnieją.
+
 Data: 2026-10-04. Źródła normatywne (nie duplikują ich — stosują):
 `arkadia-dargoth-arkszept/docs/UI-v2.md` (tokeny, ikony, tarcza 4 stany,
 SAS, stany puste, dostępność) i `docs/UI-v3.md` (layout, lista, nagłówek,

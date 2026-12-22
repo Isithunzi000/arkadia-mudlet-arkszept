@@ -14,10 +14,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const matrix = JSON.parse(readFileSync(join(ROOT, "docs", "WYMAGANIA-MP.json"), "utf-8"));
 const wer = readFileSync(join(ROOT, "docs", "WERYFIKACJE.md"), "utf-8");
 
-// Jawne wyjątki „open" z uzasadnieniem (wydanie należy do MP-09).
-const OPEN_EXCEPTIONS = {
-  "MP-RELEASE-001": "wydanie 1.2.0 po probach F9B, etap MP-09",
-};
+// Po wydaniu 1.10.0 nie ma nie-fizycznych wyjatkow w stanie open.
+const OPEN_EXCEPTIONS = {};
 
 function werSections() {
   return new Set([...wer.matchAll(/^#{2,3} (§\d+[a-z]?) — /gm)].map((m) => m[1]));

@@ -1,5 +1,8 @@
 # ArkSzept v1.2.0
 
+> **Dokument historyczny.** Archiwalny opis wydania 1.2.0 z dawnego panelu Lua.
+> Aktualne wydanie po przejściu na okno webview to 1.10.0 — patrz `docs/RELEASES.md`.
+
 Wydanie F10 paczki ArkSzept dla Mudleta. Ground truth protokołu pozostaje
 `arkadia-dargoth-arkszept` v4.0.15 @ `6050cd8a`.
 

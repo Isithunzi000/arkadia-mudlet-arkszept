@@ -116,9 +116,10 @@ test("macierz F7 pozostaje historyczna i nie zastępuje aktualnej normy", () => 
   assert.ok(plan.includes("43875e80700b1ce3efd0c9a8c14b7f1435c2a749"));
 });
 
-test("aktywny plan nie zawiera zakończonych wpisów F7 i F8", () => {
+test("historyczny plan MP nie zawiera zakończonych wpisów F7 i F8", () => {
   const plan = readFileSync(join(ROOT, "docs", "PLAN-FALE.md"), "utf-8");
   assert.doesNotMatch(plan, /^## Zamknięte/m);
   assert.doesNotMatch(plan, /^- Fala [78] \(/m);
-  assert.match(plan, /Wykonane etapy są usuwane z tego dokumentu/i);
+  assert.match(plan.slice(0, 700), /dokument historyczny/i);
+  assert.doesNotMatch(plan, /jedynym aktywnym planem prac/i);
 });

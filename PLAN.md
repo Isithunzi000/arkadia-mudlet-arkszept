@@ -10,6 +10,8 @@ wydania ani kolejności prac po 1.1.1. Wiążącym audytem ground truth
 z tych dwóch dokumentów. Historyczne analizy platform pozostają w
 `docs/PORT.md`, a dawne harmonogramy poniżej nie są deklaracją wykonanej pracy.
 
+Wydanie 1.10.0 przeniosło interfejs do okna natywnego webview i usunęło stary panel Geyser/Lua.
+
 Pierwotny plan obejmował **Mudlet desktop** (Windows / macOS / Linux) oraz
 **mudlet-web**, jako paczkę `.mpackage` (Lua 5.1 + Geyser). Jego zasady
 bezpieczeństwa, determinizmu, higieny i lokalnego RED→GREEN pozostają ważne.

@@ -1,8 +1,12 @@
 # Plan pełnego parytetu ArkSzept Mudlet
 
-Dokument jest jedynym aktywnym planem prac. Zastępuje zakończone plany F1–F9A.
-Wykonane etapy są usuwane z tego dokumentu, a ich wyniki pozostają w historii
-Git, dokumentacji wymagań i raportach weryfikacji.
+**Dokument historyczny** — plan MP jest zakończony i zastąpiony przez wydanie
+1.10.0 (interfejs okna natywnego webview i jeden silnik JS, dawny silnik Lua
+usunięty). Nie jest to już aktywny harmonogram prac. Bieżący stan opisują
+`README.md` oraz `docs/RELEASES.md`, a dowody wykonania pozostają w historii
+Git, dokumentacji wymagań i raportach weryfikacji. Poniższa treść zachowuje
+dawną treść planu łącznie z przypiętymi wersjami normy i identyfikatorami prób
+fizycznych.
 
 Zatwierdzenie: 2026-11-21, jedno jawne zatwierdzenie całego zakresu MP-00–MP-09.
 Rozszerzenie natywne zatwierdzone 2026-11-23.
@@ -11,7 +15,7 @@ Definicja ukończenia zmieniona 2026-12-03: 100% wymagań jako jedyny próg,
 rdzeń kryptograficzno-transportowy na pełnym standardzie, weryfikacja
 różnicowa (złoty test i fuzzing) zamiast kampanii pokrycia kodu.
 
-## 0. Aktualne środowisko natywne i kolejność wykonania
+## 0. Środowisko natywne z czasu planu MP (treść historyczna)
 
 1. Pobrać stabilne AppImage z oficjalnej strony Mudleta, ustalić końcowy adres,
    wersję, rozmiar i SHA-256 oraz przypiąć kontrole do konkretnych bajtów. Adres
