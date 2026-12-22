@@ -99,6 +99,34 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn("WebView2", doc)
         self.assertIn("WebView2Loader.dll", doc)
 
+    def test_linux_window_launcher_isolated_from_helper_media_libs(self):
+        cm = self.read("CMakeLists.txt")
+        self.assertIn("add_executable(arkszept-webview-window gui_window_launcher_linux.cpp)", cm)
+        self.assertIn("target_link_libraries(arkszept-webview-window PRIVATE dl)", cm)
+        self.assertNotIn("arkszept-webview-window PRIVATE ${ARKSZEPT_MEDIA_LIBRARIES}", cm)
+        launcher = self.read("gui_window_launcher_linux.cpp")
+        self.assertIn('"/proc/self/exe"', launcher)
+        self.assertIn("lib/libarkszept_webview.so", launcher)
+        self.assertIn("arkszept_webview_main", launcher)
+        self.assertIn("dlopen", launcher)
+
+    def test_linux_gui_window_execs_launcher_and_chmods_drop_in(self):
+        s = self.read("gui_server.h")
+        self.assertIn('"arkszept-webview-window"', s)
+        self.assertIn("::execv(launcher.c_str(), execArgv.data())", s)
+        self.assertIn("::chmod(launcher.c_str(), 0755)", s)
+        self.assertIn('require(std::filesystem::is_regular_file(launcher)', s)
+
+    def test_window_startup_failure_bridged_to_ui_inbox(self):
+        wm = self.read("gui_window_manager.h")
+        self.assertIn("onError", wm)
+        self.assertIn("errorReported_", wm)
+        self.assertIn("reportStartupFailure", wm)
+        self.assertIn("closingSinceMs_", wm)
+        gs = self.read("gui_server.h")
+        self.assertIn('type\\":\\"window-error', gs)
+        self.assertIn("windows.onError", gs)
+
 
 if __name__ == "__main__":
     unittest.main()

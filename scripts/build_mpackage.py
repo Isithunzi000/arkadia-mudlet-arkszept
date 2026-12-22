@@ -134,6 +134,8 @@ def default_helpers_dir():
 
 
 def helper_mode(artifact, relative):
+    if artifact == "linux-x86_64" and relative == "arkszept-webview-window":
+        return 0o755
     if artifact != "windows-x86_64" and relative == ARTIFACTS[artifact]:
         return 0o755
     return 0o644

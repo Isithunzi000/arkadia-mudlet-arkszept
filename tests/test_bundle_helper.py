@@ -123,5 +123,43 @@ Load command 2
         self.assertFalse(bundle.macos_system_library("/opt/homebrew/lib/libavif.16.dylib"))
 
 
+
+    def test_bundle_linux_includes_window_launcher_without_polluting_lib_list(self):
+        import sys as _sys
+        from pathlib import Path as _P
+        _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        import bundle_helper as bundle
+        import build_mpackage as bmp
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bdir = root / "b"
+            (bdir / "lib").mkdir(parents=True)
+            binary = bdir / "arkszept-audio"
+            binary.write_bytes(b"bin")
+            launcher = bdir / "arkszept-webview-window"
+            launcher.write_bytes(b"launcher")
+            (bdir / "lib" / "libarkszept_webview.so").write_bytes(b"so")
+            patched = []
+
+            def fake_inspect(path):
+                if Path(path).name == "arkszept-webview-window":
+                    return {"libm.so.6": "/lib/libm.so.6"}
+                return {"liba.so": str(root / "liba.so"), "libc.so.6": "/lib/libc.so.6"}
+
+            (root / "liba.so").write_bytes(b"liba")
+            files = bundle.bundle_linux(
+                binary, root / "out", inspect=fake_inspect,
+                patch=lambda p, r: patched.append((Path(p).name, r)))
+
+            out_launcher = root / "out" / "arkszept-webview-window"
+            self.assertTrue(out_launcher.is_file(), "launcher skopiowany do katalogu glownego")
+            self.assertTrue(out_launcher.stat().st_mode & 0o111, "launcher ma bit wykonywalny")
+            self.assertIn(("arkszept-webview-window", "$ORIGIN/lib"), patched)
+            self.assertNotIn("arkszept-webview-window", " ".join(files))
+            self.assertEqual(bmp.helper_mode("linux-x86_64", "arkszept-webview-window"), 0o755)
+            self.assertEqual(bmp.helper_mode("linux-x86_64", "arkszept-audio"), 0o755)
+            self.assertEqual(bmp.helper_mode("windows-x86_64", "arkszept-audio.exe"), 0o644)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

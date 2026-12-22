@@ -289,14 +289,14 @@
    "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   },
   {
-   "bytes": 4474,
+   "bytes": 4606,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "9b88c6f26693400447491b2791548a526894f5bffb80f22dbfd74134832c3fe0"
+   "sha256": "e67c7448bb35235a118e5e42055972f681b42dc2828391c3f68975b5b2082532"
   },
   {
    "bytes": 637,
@@ -359,7 +359,7 @@
    "sha256": "64d736d41ea4bc0044450120af1c5f67741d741dbe15d2db9035ad640a4226f4"
   },
   {
-   "bytes": 61283,
+   "bytes": 61340,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -371,7 +371,22 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "805a433a3f2d0e5a8b6278b2b21220f248d5aacf873847ec78e6c5f09668efb3"
+   "sha256": "92b3679df8e6312b96cbd25faa97fa70da15228dbecfc62167b941aa45d44c21"
+  },
+  {
+   "bytes": 2446,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C++",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/gui_window_launcher_linux.cpp",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "7f3f69bb2dc0129120797a1200f20d1a85464a124fe32801a1fba69aa27af86b"
   },
   {
    "bytes": 8928,
@@ -404,7 +419,7 @@
    "sha256": "5e4cea3fbd354276c29b8732b86873b129616d6fde71550cb3e4035e373a4ff7"
   },
   {
-   "bytes": 23645,
+   "bytes": 27313,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -416,7 +431,7 @@
    "path": "helper/ha0/gui_window_manager.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "21d3e72f34c75e5a18dad0bfb76eea57a0028c416d40c729695aace14545c20f"
+   "sha256": "b156452c29ca7a5d90c954f2856faefcd70b6a7adebb885b18c753a948e69901"
   },
   {
    "bytes": 17895,
@@ -559,14 +574,14 @@
    "sha256": "38760d715226e794d45d0df059634cec798dc9eb3d944bbe7e3e7270ffc79fb9"
   },
   {
-   "bytes": 11577,
+   "bytes": 13565,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_window_manager.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "2ce09447f89d1fa01ce650a03ea190306e0136bab68cdc97dd85f3ce1bac0714"
+   "sha256": "bd75b342c7bbb431b57bb570d95ba962b8ff22656640ddf56b668274ef3113ab"
   },
   {
    "bytes": 18005,
@@ -645,14 +660,14 @@
    "sha256": "f655ff618bd050bc93a60ef5379d50cbc995265b4c3e16b94096a736dd4d5f97"
   },
   {
-   "bytes": 19247,
+   "bytes": 19345,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/build_mpackage.py",
    "platform": "build-host",
    "role": "build-tool",
-   "sha256": "3f42d8ad1c93f78c284ec8c2e2ad0cba945ad0bcaef84a8bb1ae107b78f7b633"
+   "sha256": "03a3dd5b22f54d35779bd2229fc9052c0914e07dbcdb5963c465f4f31954a7c3"
   },
   {
    "bytes": 8450,
@@ -665,14 +680,14 @@
    "sha256": "8d34b5c1188f9980329671326cbc5948113d7b81d847eb3e1c3c562952c24cb0"
   },
   {
-   "bytes": 9375,
+   "bytes": 9717,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/bundle_helper.py",
    "platform": "build-host",
    "role": "build-tool",
-   "sha256": "abc695d79fee08725fbc9a29a8eecfc7c21b0fc0f12bc6b61b079656bd5a7820"
+   "sha256": "f9d3e22fe43faea8306584155080ce14eb971a39bb5577078cb77284d3659367"
   },
   {
    "bytes": 4527,
@@ -1050,7 +1065,7 @@
    "sha256": "d08c4feda3ca0041e9717154721d1db5966a0021d892d40eba026aa77a5d674e"
   },
   {
-   "bytes": 13292,
+   "bytes": 13716,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -1062,7 +1077,7 @@
    "path": "src/arkszept/gui_session.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "75ef266225d9d51a811cf1bfd6f70edec221ef17aa4e5f8cfc203dff56100f46"
+   "sha256": "343cebb2d3a3dbc76038be23b816e5c2c5be057afb8bb6f4edd22b4d5f94c6a9"
   },
   {
    "bytes": 6416,

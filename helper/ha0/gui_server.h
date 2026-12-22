@@ -18,6 +18,7 @@
 
 #include <array>
 #include <cstring>
+#include <sys/stat.h>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -551,6 +552,10 @@ public:
 
     void setWindowConfig(const WindowManagerConfig& cfg) {
         windows.configure(cfg);
+        windows.onError = [this](const std::string& message) {
+            enqueueUi(std::string("{\"v\":1,\"type\":\"window-error\",\"payload\":{\"message\":\"")
+                + wmJsonEscape(message) + "\"}}");
+        };
         windowEvalEnabled_ = cfg.evalEnabled;
     }
 
@@ -1574,26 +1579,20 @@ static void guiCommand(const Arguments& args, int argc, char** argv) {
         require(url.rfind("http://127.0.0.1:", 0) == 0,
                 "url okna musi wskazywac http://127.0.0.1 (loopback)",
                 "ARGUMENT", 2);
-        std::string soPath = (std::filesystem::path(gui::selfExecutablePath())
-            .parent_path() / "lib" / "libarkszept_webview.so").string();
-        if (args.options.count("--webview-lib")) {
-            soPath = required(args, "--webview-lib");
-        }
-        void* handle = dlopen(soPath.c_str(), RTLD_NOW | RTLD_LOCAL);
-        if (!handle) {
-            const char* why = dlerror();
-            require(false, std::string("nie mozna zaladowac biblioteki okna WebKitGTK: ")
-                    + (why ? why : "blad dlopen"), "UNSUPPORTED", 3);
-        }
-        void* sym = dlsym(handle, "arkszept_webview_main");
-        require(sym != nullptr,
-                "biblioteka okna bez symbolu arkszept_webview_main",
+        std::string launcher = (std::filesystem::path(gui::selfExecutablePath())
+            .parent_path() / "arkszept-webview-window").string();
+        require(std::filesystem::is_regular_file(launcher),
+                "brak pliku wykonywalnego okna arkszept-webview-window obok helpera",
                 "UNSUPPORTED", 3);
-        int (*entry)(int, char**) = nullptr;
-        std::memcpy(&entry, &sym, sizeof(entry));
-        int rc = entry(argc, argv);
-        std::fflush(nullptr);
-        std::_Exit(rc);
+        if (::access(launcher.c_str(), X_OK) != 0) {
+            ::chmod(launcher.c_str(), 0755);
+        }
+        std::vector<char*> execArgv;
+        for (int i = 0; i < argc; ++i) execArgv.push_back(argv[i]);
+        execArgv.push_back(nullptr);
+        ::execv(launcher.c_str(), execArgv.data());
+        require(false, std::string("nie mozna uruchomic procesu okna: ")
+                + std::strerror(errno), "UNSUPPORTED", 3);
     }
 #endif
 #if defined(__APPLE__) || defined(_WIN32)

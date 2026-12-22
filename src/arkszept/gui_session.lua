@@ -241,6 +241,7 @@ function M.new(deps)
   local session = { state = "new" }
   local pendingWindow = false
   local bridge = nil
+  local windowErrorNotified = false
 
   local function pushPtt()
     local kv = store:loadAll()
@@ -303,6 +304,19 @@ function M.new(deps)
       if type(envelope.payload) == "table" then
         if envelope.payload.event == "connected" then
           onSessionConnected()
+        end
+      end
+      return
+    end
+    if etype == "window-error" then
+      local p = envelope.payload
+      if type(p) == "table" then
+        local msg = p.message
+        if type(msg) == "string" and msg ~= "" then
+          if not windowErrorNotified then
+            windowErrorNotified = true
+            deps.printGame("ArkSzept: okno niedostepne: " .. msg)
+          end
         end
       end
       return

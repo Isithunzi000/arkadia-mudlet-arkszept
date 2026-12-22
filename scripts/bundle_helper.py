@@ -159,6 +159,12 @@ def bundle_linux(binary, output, inspect=inspect_linux, patch=patch_linux):
             raise RuntimeError("niezgodna istniejaca biblioteka okna")
         shutil.copy2(webview_lib, target_webview)
         copied["libarkszept_webview.so"] = webview_lib.resolve()
+    launcher_bin = Path(binary).resolve().parent / "arkszept-webview-window"
+    if launcher_bin.is_file() and not launcher_bin.is_symlink():
+        target_launcher = output / "arkszept-webview-window"
+        shutil.copy2(launcher_bin, target_launcher)
+        os.chmod(target_launcher, 0o755)
+        patch(target_launcher, "$ORIGIN/lib")
     patch(executable, "$ORIGIN/lib")
     for name in sorted(copied):
         patch(library_dir / name, "$ORIGIN")

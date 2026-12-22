@@ -836,6 +836,28 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
   assert(okT, tostring(errT))
 end)
 
+test("window-error z mostka drukuje pomaranczowy komunikat raz i znosi zle dane", function()
+  local f, deps = makeDeps()
+  local s = guiSession.new(deps)
+  -- payload nie-tabela: bez druku i bez bledu
+  s._handleEnvelope({ v = 1, type = "window-error", payload = "zle" })
+  s._handleEnvelope({ v = 1, type = "window-error" })
+  assert(f.prints == nil or #f.prints == 0, "nieprawidlowy payload nie drukuje")
+  -- message nie-string, pusty i niepusty:
+  s._handleEnvelope({ v = 1, type = "window-error", payload = { message = 7 } })
+  s._handleEnvelope({ v = 1, type = "window-error", payload = { message = "" } })
+  assert(f.prints == nil or #f.prints == 0, "pusty lub liczbowy komunikat nie drukuje")
+  s._handleEnvelope({ v = 1, type = "window-error", payload = { message = "brak biblioteki WebKitGTK" } })
+  assert(f.prints and #f.prints == 1, "pierwszy blad okna drukuje dokladnie raz")
+  assert(string.find(f.prints[1], "okno niedostepne: brak biblioteki WebKitGTK", 1, true) ~= nil,
+    "tresc komunikatu zawiera przyczyne: " .. tostring(f.prints[1]))
+  -- drugi komunikat w tej samej sesji nie spamuje konsoli:
+  s._handleEnvelope({ v = 1, type = "window-error", payload = { message = "kolejny blad" } })
+  assert(#f.prints == 1, "drugi blad okna w tej sesji thumiony")
+  -- inne typy nadal dzialaja normalnie (galaz false nowego warunku):
+  s._handleEnvelope({ v = 1, type = "nieznany-typ", payload = {} })
+end)
+
 return function()
   for _, t in ipairs(tests) do
     local ok, err = pcall(t.fn)

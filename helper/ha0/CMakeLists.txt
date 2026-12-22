@@ -69,6 +69,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   pkg_check_modules(WEBKITGTK REQUIRED IMPORTED_TARGET webkit2gtk-4.1 gtk+-3.0)
   add_library(arkszept_webview SHARED gui_window_linux.cpp)
   target_link_libraries(arkszept_webview PRIVATE PkgConfig::WEBKITGTK)
+  add_executable(arkszept-webview-window gui_window_launcher_linux.cpp)
+  target_link_libraries(arkszept-webview-window PRIVATE dl)
   target_compile_options(arkszept_webview PRIVATE -Wno-deprecated-declarations)
   set_target_properties(arkszept_webview PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")

@@ -40,7 +40,7 @@ def pid_alive(pid):
 
 
 class WindowServe:
-    def __init__(self, directory, lease=30, extra_env=None):
+    def __init__(self, directory, lease=30, extra_env=None, subcommand="window-stub"):
         self.dir = Path(directory)
         self.port = free_port()
         self.token = "w" * 32
@@ -49,7 +49,7 @@ class WindowServe:
         args = [str(BIN), "gui", "serve", "--port", str(self.port),
                 "--token", self.token, "--ready", str(self.ready),
                 "--lease-seconds", str(lease), "--result", str(self.result),
-                "--window-subcommand", "window-stub"]
+                "--window-subcommand", subcommand]
         env = os.environ.copy()
         if extra_env:
             env.update(extra_env)
@@ -147,8 +147,9 @@ class TestGuiWindowManager(unittest.TestCase):
             self.serve.shutdown()
         self.tmp.cleanup()
 
-    def start(self, lease=30, extra_env=None):
-        self.serve = WindowServe(self.dir, lease=lease, extra_env=extra_env)
+    def start(self, lease=30, extra_env=None, subcommand="window-stub"):
+        self.serve = WindowServe(self.dir, lease=lease, extra_env=extra_env,
+                                 subcommand=subcommand)
         return self.serve
 
     def test_endpoint_walidacja_i_autoryzacja(self):
@@ -280,6 +281,56 @@ class TestGuiWindowManager(unittest.TestCase):
         s.wait_pid_gone(pid, timeout=4)
         self.assertIn("EOF", s.stub_log_lines())
         s.serve = None
+
+    def test_blad_startu_okna_dociera_do_inbox_raz_i_odzyskuje_sie(self):
+        s = self.start(subcommand="nieistniejaca-komenda-okna")
+        status, _ = s.post_window("show-or-focus")
+        self.assertEqual(status, 200)
+        seen = []
+        inbox_next = 0
+
+        def drain_new():
+            nonlocal inbox_next
+            try:
+                st, raw = s.request("GET",
+                                    "/poll?after=0&inboxAfter=%d" % inbox_next)
+            except OSError:
+                return
+            if st != 200:
+                return
+            body = json.loads(raw)
+            inbox_next = body.get("inboxNext", inbox_next)
+            for env in body.get("inbox", []):
+                if env.get("type") == "window-error":
+                    seen.append(env)
+
+        deadline = time.time() + 10
+        while time.time() < deadline and not seen:
+            drain_new()
+            s.ping()
+            time.sleep(0.05)
+        self.assertEqual(len(seen), 1,
+                         "brak pojedynczej koperty window-error, jest %r" % seen)
+        msg = seen[0].get("payload", {}).get("message", "")
+        self.assertIn("nieznana operacja gui", msg,
+                      "komunikat zachowuje przyczyne z procesu okna: %r" % msg)
+
+        # Kolejne cykle petli i odpytywania nie zglaszaja tego samego bledu drugi raz.
+        for _ in range(5):
+            s.ping()
+            time.sleep(0.1)
+            drain_new()
+        self.assertEqual(len(seen), 1, "duplikat window-error: %r" % seen)
+        s.shutdown()
+        self.serve = None
+
+        # Po bledzie startu kolejny zdrowy proces okna uruchamia sie normalnie.
+        s2_dir = self.dir / "second"
+        s2_dir.mkdir()
+        self.serve = WindowServe(s2_dir)
+        s2 = self.serve
+        body, _ = s2.open_until("noop", timeout=6)
+        self.assertGreater(body["pid"], 0)
 
 
 if __name__ == "__main__":

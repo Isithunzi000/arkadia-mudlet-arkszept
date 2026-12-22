@@ -13,8 +13,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -113,6 +116,43 @@ struct WindowManagerConfig {
     bool autostartHidden = false;
 };
 
+inline std::string wmJsonEscape(const std::string& value) {
+    std::string out;
+    for (char c : value) {
+        unsigned char uc = static_cast<unsigned char>(c);
+        if (c == '"' || c == '\\') { out += '\\'; out += c; }
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (uc < 0x20) {
+            char buf[7];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", uc);
+            out += buf;
+        } else out += c;
+    }
+    return out;
+}
+
+inline std::string wmExtractJsonMessage(const std::string& line) {
+    const std::string key = "\"message\":\"";
+    size_t p = line.find(key);
+    if (p == std::string::npos) return "";
+    p += key.size();
+    std::string out;
+    while (p < line.size()) {
+        char c = line[p++];
+        if (c == '"') return out;
+        if (c == '\\' && p < line.size()) {
+            char e = line[p++];
+            if (e == 'n') out += '\n';
+            else if (e == 'r') out += '\r';
+            else if (e == 't') out += '\t';
+            else out += e;
+        } else out += c;
+    }
+    return out;
+}
+
 class WindowManager {
 public:
     WindowManager() {
@@ -123,6 +163,8 @@ public:
     ~WindowManager() { closeNow(); }
     WindowManager(const WindowManager&) = delete;
     WindowManager& operator=(const WindowManager&) = delete;
+
+    std::function<void(const std::string&)> onError;
 
     void configure(const WindowManagerConfig& cfg) {
         closeNow();
@@ -247,6 +289,8 @@ private:
     bool showAfterLoad_ = false;
     int64_t closingSinceMs_ = 0;
     std::string stdoutBuf_;
+    std::string pendingError_;
+    bool errorReported_ = false;
     std::map<std::string, std::string> evalResults_;
 
 #ifdef _WIN32
@@ -303,12 +347,23 @@ private:
 #ifdef _WIN32
         DWORD code = 0;
         if (GetExitCodeProcess(process_, &code) && code != STILL_ACTIVE) {
+            drainStdout();
+            bool beforeLoad = !loaded_;
+            bool intentional = closingSinceMs_ != 0;
             resetPipes();
+            reportStartupFailure(static_cast<long>(code), beforeLoad, intentional);
         }
 #else
         int status = 0;
         pid_t r = waitpid(childPid_, &status, WNOHANG);
-        if (r == childPid_ || (r < 0 && errno == ECHILD)) resetPipes();
+        if (r == childPid_ || (r < 0 && errno == ECHILD)) {
+            drainStdout();
+            long code = (WIFEXITED(status)) ? static_cast<long>(WEXITSTATUS(status)) : -1L;
+            bool beforeLoad = !loaded_;
+            bool intentional = closingSinceMs_ != 0;
+            resetPipes();
+            reportStartupFailure(code, beforeLoad, intentional);
+        }
 #endif
     }
 
@@ -374,7 +429,46 @@ private:
 #endif
     }
 
+    void reportStartupFailure(long exitCode, bool beforeLoad, bool intentional) {
+        if (!beforeLoad || intentional || errorReported_) return;
+        errorReported_ = true;
+        if (!onError) return;
+        std::string msg = pendingError_;
+        std::string errPath = cfg_.logDir.empty()
+            ? std::string("gui-window-stderr.log")
+            : cfg_.logDir + "/gui-window-stderr.log";
+        std::ifstream in(errPath.c_str(), std::ios::binary);
+        if (in) {
+            in.seekg(0, std::ios::end);
+            std::streamoff size = in.tellg();
+            std::streamoff start = size > 8192 ? size - 8192 : 0;
+            in.seekg(start);
+            std::string tail(static_cast<size_t>(size - start), '\0');
+            if (!tail.empty()) in.read(&tail[0], static_cast<std::streamsize>(tail.size()));
+            size_t endPos = tail.find_last_not_of(" \t\r\n");
+            if (endPos != std::string::npos) {
+                size_t lineStart = tail.find_last_of('\n', endPos);
+                lineStart = (lineStart == std::string::npos) ? 0 : lineStart + 1;
+                std::string lastLine = tail.substr(lineStart, endPos - lineStart + 1);
+                if (lastLine.size() > 240) lastLine.resize(240);
+                if (!lastLine.empty() && msg.find(lastLine) == std::string::npos) {
+                    if (!msg.empty()) msg += " | ";
+                    msg += lastLine;
+                }
+            }
+        }
+        if (msg.empty()) {
+            msg = "proces okna zakonczyl sie przed zaladowaniem (kod "
+                + std::to_string(exitCode) + ")";
+        }
+        onError(msg);
+    }
+
     void handleLine(const std::string& line) {
+        if (line.rfind("{\"ok\":false", 0) == 0) {
+            pendingError_ = wmExtractJsonMessage(line);
+            return;
+        }
         if (line.rfind("eval-result ", 0) == 0) {
             size_t sep = line.find(' ', 12);
             if (sep != std::string::npos && sep > 12) {
@@ -581,6 +675,8 @@ private:
         stdinWriteFd_ = inPipe[1];
         stdoutReadFd_ = outPipe[0];
 #endif
+        pendingError_.clear();
+        errorReported_ = false;
         resetFlags();
     }
 };
