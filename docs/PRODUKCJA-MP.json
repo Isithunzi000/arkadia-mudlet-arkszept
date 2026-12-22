@@ -389,7 +389,7 @@
    "sha256": "bd6823f24f9a4c81cfad68c74ef8c1840a092ea6d2da65a2d93416bb7ceb2f5d"
   },
   {
-   "bytes": 10174,
+   "bytes": 10229,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Objective-C++",
@@ -401,7 +401,7 @@
    "path": "helper/ha0/gui_window_mac.mm",
    "platform": "macos",
    "role": "helper-runtime",
-   "sha256": "0db9872a582fec8d2bdc30f8c63dccb0e8febf79f34c44b2ab6bf19d5f13b695"
+   "sha256": "41f5ff5c5e42f6be9bb47442af260e19e16047cf3484de9c68127853092e239e"
   },
   {
    "bytes": 23286,

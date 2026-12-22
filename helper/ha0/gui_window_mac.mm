@@ -1,7 +1,8 @@
 // Natywne okno ArkSzept na macOS (WKWebView, zawsze na wierzchu).
 // Kompilowane wprost do arkszept-audio (Objective-C++). Proces startuje ukryty;
 // zamkniecie przez X/Command+W ukrywa okno bez zabijania procesu. Protokol
-// potokow identyczny z Linuxem: docs/GUI-MOSTEK.md.
+// potokow identyczny z Linuxem: docs/GUI-MOSTEK.md. Deklaracje Objective-C
+// sa w globalnym zakresie (wymog kompilatora Objective-C++).
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #include <fcntl.h>
@@ -10,9 +11,7 @@
 #include <cstring>
 #include <string>
 
-namespace {
-
-std::string hexEncode(const std::string& raw) {
+static std::string hexEncode(const std::string& raw) {
     static const char* digits = "0123456789abcdef";
     std::string out;
     out.reserve(raw.size() * 2);
@@ -23,7 +22,7 @@ std::string hexEncode(const std::string& raw) {
     return out;
 }
 
-bool hexDecode(const std::string& hex, std::string& out) {
+static bool hexDecode(const std::string& hex, std::string& out) {
     if ((hex.size() % 2) != 0) return false;
     auto val = [](char c) -> int {
         if (c >= '0' && c <= '9') return c - '0';
@@ -41,7 +40,7 @@ bool hexDecode(const std::string& hex, std::string& out) {
     return true;
 }
 
-bool validId(const std::string& id) {
+static bool validId(const std::string& id) {
     if (id.empty() || id.size() > 64) return false;
     for (char c : id) {
         bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
@@ -51,16 +50,17 @@ bool validId(const std::string& id) {
     return true;
 }
 
-void outLine(const std::string& line) {
+static void outLine(const std::string& line) {
     std::fwrite(line.data(), 1, line.size(), stdout);
     std::fputc('\n', stdout);
     std::fflush(stdout);
 }
 
-std::string jsonErrorString(const NSString* message) {
-    NSData* data = [NSJSONSerialization dataWithJSONObject:@{@"__error": message ?: @"native-eval-error"}
+static std::string jsonErrorString(NSString* message) {
+    NSString* msg = message != nil ? message : @"native-eval-error";
+    NSData* data = [NSJSONSerialization dataWithJSONObject:@{@"__error": msg}
                                                    options:0 error:nil];
-    if (!data) return "{\"__error\":\"native-eval-error\"}";
+    if (data == nil) return "{\"__error\":\"native-eval-error\"}";
     return std::string(static_cast<const char*>([data bytes]), [data length]);
 }
 
@@ -71,7 +71,11 @@ struct MacState {
     std::string inBuf;
 };
 
-MacState g_state;
+static MacState g_state;
+
+static void showWindow();
+static void hideWindow();
+static bool drainStdin(bool& shouldQuit);
 
 @interface ArkWindowDelegate : NSObject <NSWindowDelegate>
 @end
@@ -104,37 +108,36 @@ MacState g_state;
     requestMediaCapturePermissionForOrigin:(WKSecurityOrigin*)origin
                           initiatedByFrame:(WKFrameInfo*)frame
                                       type:(WKMediaCaptureType)type
-                            decisionHandler:(void (^)(WKMediaCapturePermissionDecision))decisionHandler {
+                            decisionHandler:(void (^)(WKPermissionDecision))decisionHandler {
     (void)webView; (void)origin; (void)frame; (void)type;
-    decisionHandler(WKMediaCapturePermissionDecisionGrant);
+    decisionHandler(WKPermissionDecisionGrant);
 }
 @end
 
-void showWindow() {
+static void showWindow() {
     [g_state.window setLevel:NSFloatingWindowLevel];
     [g_state.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     outLine("visible");
-    outLine("focused");
 }
 
-void hideWindow() {
+static void hideWindow() {
     [g_state.window orderOut:nil];
     outLine("hidden");
 }
 
-void runEvalJs(const std::string& id, const std::string& js) {
+static void runEvalJs(const std::string& id, const std::string& js) {
     std::string wrapped =
         "(function(){try{var r=(" + js
         + ");return JSON.stringify(r===undefined?null:r);}"
         "catch(e){return JSON.stringify({__error:String(e)});}})()";
-    NSString* script = [[NSString alloc] initWithUTF8String:wrapped.c_str()];
-    std::string* idCopy = new std::string(id);
+    NSString* script = [NSString stringWithUTF8String:wrapped.c_str()];
+    std::string idCopy(id);
     [g_state.view evaluateJavaScript:script
                    completionHandler:^(id result, NSError* error) {
         std::string jsonText;
         if (error != nil) {
-            jsonText = jsonErrorString(error.localizedDescription ?: @"eval-error");
+            jsonText = jsonErrorString(error.localizedDescription);
         } else if ([result isKindOfClass:[NSString class]]) {
             const char* utf8 = [(NSString*)result UTF8String];
             jsonText = utf8 ? std::string(utf8) : std::string("null");
@@ -145,14 +148,11 @@ void runEvalJs(const std::string& id, const std::string& js) {
             jsonText = data ? std::string(static_cast<const char*>([data bytes]), [data length])
                             : std::string("null");
         }
-        outLine("eval-result " + *idCopy + " " + hexEncode(jsonText));
-        delete idCopy;
-        [script release];
+        outLine("eval-result " + idCopy + " " + hexEncode(jsonText));
     }];
 }
 
-// Zwraca false gdy petla ma sie zakonczyc (quit albo EOF).
-bool drainStdin(bool& shouldQuit) {
+static bool drainStdin(bool& shouldQuit) {
     for (;;) {
         char buf[8192];
         ssize_t n = ::read(STDIN_FILENO, buf, sizeof(buf));
@@ -192,8 +192,6 @@ bool drainStdin(bool& shouldQuit) {
     if (g_state.inBuf.size() > 1048576) g_state.inBuf.clear();
     return true;
 }
-
-} // namespace
 
 extern "C" int arkszept_webview_main(int argc, char** argv) {
     @autoreleasepool {
@@ -237,13 +235,12 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
         [g_state.view setNavigationDelegate:navDelegate];
         [g_state.view setUIDelegate:navDelegate];
         [g_state.window setContentView:g_state.view];
-
         [cfg release];
 
         int flags = fcntl(STDIN_FILENO, F_GETFL, 0);
         if (flags >= 0) fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK);
 
-        NSURL* nsUrl = [NSURL URLWithString:[[NSString alloc] initWithUTF8String:url.c_str()]];
+        NSURL* nsUrl = [NSURL URLWithString:[NSString stringWithUTF8String:url.c_str()]];
         [g_state.view loadRequest:[NSURLRequest requestWithURL:nsUrl]];
 
         // Start ukryty: okno pokazuje dopiero komenda show/focus (albo showOrFocus).

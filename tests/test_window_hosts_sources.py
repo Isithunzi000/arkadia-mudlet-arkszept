@@ -22,8 +22,13 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn("orderOut", s)
         self.assertIn("evaluateJavaScript:", s)
         self.assertIn("requestMediaCapturePermissionForOrigin", s)
-        self.assertIn("WKMediaCapturePermissionDecisionGrant", s)
+        self.assertIn("WKPermissionDecisionGrant", s)
         self.assertIn('rfind("http://127.0.0.1:", 0)', s)
+
+    def test_macos_delegaty_objc_poza_przestrzenia_nazw_cpp(self):
+        s = self.read("gui_window_mac.mm")
+        self.assertNotIn("namespace {", s,
+                         "ObjC @interface/@implementation musza byc w globalnym zakresie")
 
     def test_macos_info_plist_mikrofon_i_cmake_embed(self):
         plist = self.read("Info.plist")
