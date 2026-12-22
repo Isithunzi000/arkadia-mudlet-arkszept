@@ -148,8 +148,8 @@ public:
 
     bool evalJs(const std::string& id, const std::string& js) {
         if (!cfg_.evalEnabled || !running() || closingSinceMs_ != 0) return false;
-        sendLine("eval " + id + " " + wmHexEncode(js) + "\n");
-        return true;
+        evalResults_.erase(id);
+        return sendLine("eval " + id + " " + wmHexEncode(js) + "\n");
     }
 
     bool evalResultDone(const std::string& id) const {
@@ -314,22 +314,51 @@ private:
         resetPipes();
     }
 
-    void sendLine(const std::string& line) {
-        if (!running() || closingSinceMs_ != 0) return;
+    bool sendLine(const std::string& line) {
+        if (!running() || closingSinceMs_ != 0) return false;
 #ifdef _WIN32
-        if (!stdinWrite_) return;
-        DWORD written = 0;
-        if (!WriteFile(stdinWrite_, line.data(),
-                       static_cast<DWORD>(line.size()), &written, nullptr)) {
-            closeWritePipe();
+        if (!stdinWrite_) return false;
+        size_t offset = 0;
+        while (offset < line.size()) {
+            DWORD chunk = static_cast<DWORD>(
+                (line.size() - offset) > 65536 ? 65536 : (line.size() - offset));
+            DWORD written = 0;
+            if (!WriteFile(stdinWrite_, line.data() + offset, chunk,
+                           &written, nullptr) || written == 0) {
+                closeWritePipe();
+                return false;
+            }
+            offset += written;
         }
+        return true;
 #else
-        if (stdinWriteFd_ < 0) return;
-        ssize_t n = ::write(stdinWriteFd_, line.data(), line.size());
-        if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK
-                && errno != EINTR) {
+        if (stdinWriteFd_ < 0) return false;
+        size_t offset = 0;
+        const int64_t deadlineMs = wmMonotonicMs() + 10000;
+        while (offset < line.size()) {
+            ssize_t n = ::write(stdinWriteFd_, line.data() + offset,
+                                line.size() - offset);
+            if (n > 0) {
+                offset += static_cast<size_t>(n);
+                continue;
+            }
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                if (wmMonotonicMs() >= deadlineMs || !running()) {
+                    closeWritePipe();
+                    return false;
+                }
+                struct pollfd pfd;
+                pfd.fd = stdinWriteFd_;
+                pfd.events = POLLOUT;
+                pfd.revents = 0;
+                ::poll(&pfd, 1, 25);
+                continue;
+            }
             closeWritePipe();
+            return false;
         }
+        return true;
 #endif
     }
 

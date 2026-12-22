@@ -404,7 +404,7 @@
    "sha256": "0db9872a582fec8d2bdc30f8c63dccb0e8febf79f34c44b2ab6bf19d5f13b695"
   },
   {
-   "bytes": 22200,
+   "bytes": 23286,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -416,7 +416,7 @@
    "path": "helper/ha0/gui_window_manager.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "191eace7449e3c57c9997f18dd7b4168b332b6d423dff5458b98ea4c2b6366d1"
+   "sha256": "2cadf56bbce45689d4d2045a8433e2b3dd46f413d6e1fa1f2661d058bc47d547"
   },
   {
    "bytes": 17895,
@@ -549,14 +549,14 @@
    "sha256": "6890a649926e6c93a8d2909d25e8061d74b48d01b387ac12dc945a72dcb43b2c"
   },
   {
-   "bytes": 10992,
+   "bytes": 13779,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_window.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "16e49bb9f1350146ef8dc9abe709a18e2571daa403ce3970f76b7d4fc700c325"
+   "sha256": "1d3e4b3a2b62420a00c614bb413afb36fafafc29b4cdd19c173948558a743a66"
   },
   {
    "bytes": 11577,

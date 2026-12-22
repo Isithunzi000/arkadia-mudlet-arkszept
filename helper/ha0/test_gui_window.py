@@ -218,6 +218,65 @@ class TestGuiWindowLinux(unittest.TestCase):
         self.assertFalse(pid_alive(pid), "proces okna zyje po shutdown serwera")
         self.serve = None
 
+    def test_eval_duzy_payload_przechodzi_caly(self):
+        self.serve = WindowServe(self.dir, extra_args=["--window-eval", "1"])
+        self.serve.request("POST", "/window", '{"action":"show-or-focus"}')
+        deadline = time.time() + 25
+        ready = False
+        while time.time() < deadline:
+            st, data = self.serve.request("POST", "/window",
+                                          '{"action":"show-or-focus"}')
+            if st == 200 and json.loads(data).get("action") == "noop":
+                ready = True
+                break
+            time.sleep(0.1)
+        self.assertTrue(ready, "okno gotowe")
+        js = "'" + ("a" * 80000) + "'.length"
+        self.assertEqual(self.serve.eval_js("big-1", js, timeout=12.0), 80000)
+
+    def test_eval_powtorny_id_nie_oddaje_starego_wyniku(self):
+        self.serve = WindowServe(self.dir, extra_args=["--window-eval", "1"])
+        self.serve.request("POST", "/window", '{"action":"show-or-focus"}')
+        deadline = time.time() + 25
+        ready = False
+        while time.time() < deadline:
+            st, data = self.serve.request("POST", "/window",
+                                          '{"action":"show-or-focus"}')
+            if st == 200 and json.loads(data).get("action") == "noop":
+                ready = True
+                break
+            time.sleep(0.1)
+        self.assertTrue(ready, "okno gotowe")
+        # Pierwsza ocena z id "dup" konczy sie bez odbioru wyniku — wynik zostaje
+        # zapisany w buforze wynikow serwera.
+        st, _ = self.serve.request(
+            "POST", "/window/eval",
+            json.dumps({"id": "dup", "js": "'pierwszy'" }))
+        self.assertEqual(st, 200)
+        time.sleep(1.0)
+        # Druga ocena z tym samym id trwa co najmniej 600 ms w stronie.
+        js2 = "(function(){var t=Date.now();while(Date.now()-t<600){};return 'drugi';})()"
+        st, data = self.serve.request(
+            "POST", "/window/eval", json.dumps({"id": "dup", "js": js2}))
+        self.assertEqual(st, 200, data)
+        st, data = self.serve.request(
+            "POST", "/window/eval", json.dumps({"id": "dup"}))
+        self.assertEqual(st, 200)
+        first_poll = json.loads(data)
+        self.assertEqual(first_poll.get("status"), "pending",
+                         "natychmiast po drugim zleceniu nie wolno oddac starego wyniku")
+        got = None
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            st, data = self.serve.request(
+                "POST", "/window/eval", json.dumps({"id": "dup"}))
+            payload = json.loads(data)
+            if payload.get("status") == "done":
+                got = payload.get("result")
+                break
+            time.sleep(0.05)
+        self.assertEqual(got, "drugi")
+
     def test_bezposredni_tryb_okna_potok_hide_quit_i_eof(self):
         self.serve = WindowServe(self.dir)
         url = "http://127.0.0.1:%d/" % self.serve.info["port"]
