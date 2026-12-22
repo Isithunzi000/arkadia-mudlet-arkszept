@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage --clobber
-            gh release edit "$TAG" --title "ArkSzept $TAG" --notes "$NOTES"
+            gh release edit "$TAG" --draft=false --title "ArkSzept $TAG" --notes "$NOTES"
           else
             gh release create "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage \
               --title "ArkSzept $TAG" \

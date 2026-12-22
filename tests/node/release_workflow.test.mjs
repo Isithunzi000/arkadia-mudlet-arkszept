@@ -50,6 +50,13 @@ test('release: gh create/upload --clobber, tytul ArkSzept $TAG', () => {
   assert.match(yml, /ArkSzept \$TAG/);
 });
 
+test('ponowny run na istniejacym szkicu publikuje wydanie (--draft=false)', () => {
+  const editLine = yml.split('\n').find((l) => l.includes('gh release edit'));
+  assert.ok(editLine, 'brak polecenia gh release edit');
+  assert.ok(editLine.includes('--draft=false'),
+    'gh release edit bez --draft=false zostawi szkic po cofnieciu tagu jako niewydany');
+});
+
 test('stale nazwy assetow (F3: brak wersji w nazwach)', () => {
   assert.match(yml, /arkadia_mudlet_arkszept\.xml/);
   assert.match(yml, /\.mpackage/);
