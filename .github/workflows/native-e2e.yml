@@ -40,7 +40,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth xdotool imagemagick \
-            libxkbcommon-x11-0 libxcb-cursor0 cmake pkg-config patchelf libwebp-dev libavif-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 cmake pkg-config patchelf libwebkit2gtk-4.1-dev libwebp-dev libavif-dev \
             libpng-dev libjpeg-dev libx11-dev libopengl0 libegl1 libgl1
 
       - name: Helper Linux ze zrodel repo

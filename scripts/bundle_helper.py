@@ -152,6 +152,13 @@ def bundle_linux(binary, output, inspect=inspect_linux, patch=patch_linux):
                 shutil.copy2(origin, target)
                 copied[name] = origin
                 queue.append(target)
+    webview_lib = Path(binary).resolve().parent / "lib" / "libarkszept_webview.so"
+    if webview_lib.is_file() and not webview_lib.is_symlink():
+        target_webview = library_dir / "libarkszept_webview.so"
+        if target_webview.exists() and target_webview.read_bytes() != webview_lib.read_bytes():
+            raise RuntimeError("niezgodna istniejaca biblioteka okna")
+        shutil.copy2(webview_lib, target_webview)
+        copied["libarkszept_webview.so"] = webview_lib.resolve()
     patch(executable, "$ORIGIN/lib")
     for name in sorted(copied):
         patch(library_dir / name, "$ORIGIN")

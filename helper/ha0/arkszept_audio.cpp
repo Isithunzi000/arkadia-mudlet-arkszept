@@ -1271,7 +1271,7 @@ int main(int argc, char** argv) {
         } else if (command == "audio") audioCommand(args);
         else if (command == "image") imageCommand(args);
         else if (command == "clipboard") clipboardCommand(args);
-        else if (command == "gui") guiCommand(args);
+        else if (command == "gui") guiCommand(args, argc, argv);
         else throw Failure("UNSUPPORTED", "nieznana operacja", 3);
         return 0;
     } catch (const Failure& error) {

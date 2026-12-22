@@ -289,17 +289,17 @@
    "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   },
   {
-   "bytes": 3105,
+   "bytes": 3504,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "7172c04e6fd35fdd01f8db6b7488286896f0140638548480d8c5a4af38ce2163"
+   "sha256": "d53f5562095c08cdc41b8f5d49444cce6757a91b414227741c1d8f5fb7573a4d"
   },
   {
-   "bytes": 52665,
+   "bytes": 52677,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C++",
@@ -311,7 +311,7 @@
    "path": "helper/ha0/arkszept_audio.cpp",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "c74335724f2595af06ddc67c46eb4f223942d9365eab2bddfd7c924a42a95dc8"
+   "sha256": "479daaf7caadea5aa1e88a3d43d5eb746397405fa95b2f5a0b8e8ce5202a8d2a"
   },
   {
    "bytes": 1253,
@@ -349,7 +349,7 @@
    "sha256": "64d736d41ea4bc0044450120af1c5f67741d741dbe15d2db9035ad640a4226f4"
   },
   {
-   "bytes": 55890,
+   "bytes": 60470,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -361,10 +361,25 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "030e7586c1aa4516609ed5fb6d0772b647ddadda03127b98119cb77a7added09"
+   "sha256": "af6521105e1eda76fab0690ea876591b15d0043d1986fb6ddc8a9c80a0712761"
   },
   {
-   "bytes": 19673,
+   "bytes": 8928,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C++",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/gui_window_linux.cpp",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "bd6823f24f9a4c81cfad68c74ef8c1840a092ea6d2da65a2d93416bb7ceb2f5d"
+  },
+  {
+   "bytes": 22200,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -376,7 +391,7 @@
    "path": "helper/ha0/gui_window_manager.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "c2ba35f97af745130222cf10f4d13c8eff6fba33c74b0b9ab9a1ccb633129630"
+   "sha256": "191eace7449e3c57c9997f18dd7b4168b332b6d423dff5458b98ea4c2b6366d1"
   },
   {
    "bytes": 10141,
@@ -484,14 +499,24 @@
    "sha256": "f68572dafcb5641d19ece510f9d5bb99e95ffa7102be37e001e5673d7eae1695"
   },
   {
-   "bytes": 9436,
+   "bytes": 10428,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_server.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "b19230a3bbe48dcf2cc02ab0edc84d2e70792d2d357bbc54879b19cbafb6a293"
+   "sha256": "6890a649926e6c93a8d2909d25e8061d74b48d01b387ac12dc945a72dcb43b2c"
+  },
+  {
+   "bytes": 10992,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_gui_window.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "16e49bb9f1350146ef8dc9abe709a18e2571daa403ce3970f76b7d4fc700c325"
   },
   {
    "bytes": 11577,
@@ -504,7 +529,7 @@
    "sha256": "2ce09447f89d1fa01ce650a03ea190306e0136bab68cdc97dd85f3ce1bac0714"
   },
   {
-   "bytes": 17812,
+   "bytes": 18005,
    "coverageRequired": false,
    "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
    "language": "binary",
@@ -512,7 +537,7 @@
    "path": "helper/ha0/test_gui_ws.py",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "d28f9caffdd38d6287c251c76ca67f464f65a26f299336d6db1e0edd8b6eebd2"
+   "sha256": "a60ba52b9d3b5ea07a1eeaf1aa102807278b1efe1541fb803033050aab06f27c"
   },
   {
    "bytes": 8938,
@@ -575,14 +600,14 @@
    "sha256": "8d34b5c1188f9980329671326cbc5948113d7b81d847eb3e1c3c562952c24cb0"
   },
   {
-   "bytes": 8883,
+   "bytes": 9375,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/bundle_helper.py",
    "platform": "build-host",
    "role": "build-tool",
-   "sha256": "db33946227d7eceecb59b66d54209970b0e59e9ea7d58d28d48bdaeb07b492c8"
+   "sha256": "abc695d79fee08725fbc9a29a8eecfc7c21b0fc0f12bc6b61b079656bd5a7820"
   },
   {
    "bytes": 4527,

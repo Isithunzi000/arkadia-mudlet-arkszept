@@ -39,7 +39,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake pkg-config patchelf libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev
+          sudo apt-get install -y --no-install-recommends cmake pkg-config patchelf libwebkit2gtk-4.1-dev libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev
 
       - name: Zaleznosci systemowe macOS
         if: runner.os == 'macOS'

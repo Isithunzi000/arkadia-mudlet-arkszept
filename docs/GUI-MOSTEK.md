@@ -46,11 +46,12 @@ Każde żądanie poza błędem protokołu wymaga tokenu: nagłówek
 | `POST /event` | Koperta pojedyncza albo tablica kopert. Odpowiedź: `200 {"ok":true,"queued":N}`. Zła wersja/brak pól/zły JSON → `400 {"error":"bad-request"}`. Zdarzenia lądują w kolejce shim→UI i są pychane ramką WS do podłączonego UI. |
 | `GET /poll?after=N` | Pobiera zdarzenia z seq > N. Są zdarzenia → natychmiast `200 {"events":[…],"next":M,"inbox":[…],"inboxNext":K}`. Brak → long-poll do 25 s; po timeout puste listy. `inbox` = koperty UI→shim z `inboxSeq` > `inboxAfter` (parametr, domyślnie 0). Zły `after`/`inboxAfter` → 400. Opcjonalne pole `clients` (obecne tylko gdy niepuste) zawiera obiekty `{"event":"connected"}` / `{"event":"disconnected"}` o zmianach podłączenia klienta WS; zmiana klienta budzi parkowany long-poll. |
 | `GET /ws?token=T` | WebSocket (RFC 6455, wersja 13). Dokładnie jeden klient; drugi → `409 {"error":"conflict"}`. Ramki tekstowe = koperty JSON (ta sama walidacja co `/event`); seq nadaje helper per kierunek. Ramki klienta muszą być maskowane; nienamaskowana → zamknięcie 1002, binarna → 1003, fragmentacja → 1003, ramka > 64 KB → 1009. Ping → pong; close → odpowiedź close i zamknięcie gniazda. Koperty trafiają do `inbox`. |
-| `GET /` oraz `/ui/*` | Statyczne assety UI z katalogu `--ui` (tryb `gui serve --ui D`). `/` = `index.html` z podstawionym tokenem (`<!--TOKEN-->`), wersją (`<!--VERSION-->`) i datą buildu (`<!--BUILD_DATE-->`) z opcjonalnych flag `--version` i `--build-date` (domyślnie puste). Typy MIME po rozszerzeniu (`.wasm` = `application/wasm`). Ścieżki z `..` → 400; brak pliku → 404; brak `--ui` → 404. |
+| `GET /` oraz `/ui/*` | Statyczne assety UI z katalogu `--ui` (tryb `gui serve --ui D`). `/` = `index.html` z podstawionym tokenem (`<!--TOKEN-->`), wersją (`<!--VERSION-->`) i datą buildu (`<!--BUILD_DATE-->`) z opcjonalnych flag `--version` i `--build-date` (domyślnie puste). Typy MIME po rozszerzeniu (`.wasm` = `application/wasm`). Ścieżki z `..` → 400; brak pliku → 404; brak `--ui` → 404. Statyczne pliki z `--ui` serwowane są pod `/` (`index.html`) oraz ścieżkami względnymi 1:1 z katalogu `--ui` (np. `/mudlet_main.js`, `/ui/arkszept_logic.js`) bez wymagania tokenu (moduły `<script type="module">` nie wysyłają nagłówka `Authorization`; token trafia do strony przez podstawienie w `index.html`). Wszystkie endpointy API (`/ws`, `/poll`, `/event`, `/ping`, `/shutdown`, `/window`, `/window/eval`, `/ptt`) wymagają tokenu. |
 | `POST /ping` | `200 {"ok":true}`; odświeża leasing. |
 | `POST /shutdown` | `200 {"ok":true}`; kończy pętlę, wynik `shutdown`. |
 | `POST /window` | Sterowanie procesem okna GUI. Ciało JSON `{"action":"show-or-focus"}` albo `{"action":"close"}`. Zła składnia/zła akcja → `400`; brak tokenu → `403`. Odpowiedź `200 {"ok":true,"action":…,"pid":N}`. |
 | `POST /ptt` | Konfiguracja monitora fizycznego PTT. Ciało JSON `{"enabled":bool,"code":"KeyV","ctrl":bool,"alt":bool,"shift":bool,"meta":bool}` (`enabled` domyślnie `true` gdy podano `code`, modyfikatory domyślnie `false`). `enabled:true` bez `code` lub zły typ pola → `400`; brak tokenu → `403`. Odpowiedź `200 {"ok":true,"enabled":…,"code":…}`. |
+| `POST /window/eval` | Wykonanie JS w oknie webview do testów (wymaga `gui serve --window-eval 1`; bez tej flagi `404`). Z ciałem `{"id":"…","js":"…"}` zleca wykonanie i zwraca `200 {"ok":true,"status":"submitted"}` (`409 {"error":"window-not-ready"}` gdy okno nie żyje). Z samym `{"id":"…"}` odpytuje wynik: `200 {"ok":true,"status":"done","result":…}` albo `{"status":"pending"}`. Złe `id` lub zły JSON → `400`. |
 
 Nieznana ścieżka/metoda → `404 {"error":"not-found"}`.
 
@@ -61,6 +62,20 @@ Serwer trzyma co najwyżej jeden proces potomny okna (`<binarka helpera> gui win
 - `show-or-focus`: brak procesu → uruchomienie (`action:"spawning"`, komenda `show` wysyłana po `loaded`); okno ukryte → pokazanie (`"show"`); okno widoczne bez fokusu → fokus (`"focus"`); okno widoczne z fokusem → bez akcji (`"noop"`). Kolejne wywołania nigdy nie tworzą drugiego procesu.
 - `close`: zamyka stronę zapisu potoku `stdin` okna (dziecko dostaje EOF i samo się zamyka); po okresie bezczynności okna zamykał się po PID (`action:"closing"`, następnie `"closed"` gdy proces nie żyje).
 - Koniec pętli serwera (`shutdown` lub `lease-expired`) zamyka potok i kończy proces okna. Twardy `SIGKILL` serwera również zamyka potok — dziecko dostaje EOF i kończy pracę bez sierot.
+
+### Okno Linux (WebKitGTK) i tryb `gui window`
+
+Na Linuxie proces potomny uruchamiany jest jako `<binarka helpera> gui window --url http://127.0.0.1:PORT/ [--eval-stdin yes]`. W trybie `gui window` na Linuxie binarka nie linkuje WebKitGTK bezpośrednio: ładuje przez `dlopen` bibliotekę `lib/libarkszept_webview.so` leżącą obok binarki (można nadpisać ścieżkę flagą `--webview-lib`). Brak biblioteki lub błąd `dlopen` daje czysty błąd na stderr/JSON błędu (`"error":"UNSUPPORTED"`, kod wyjścia 3) bez uruchamiania przeglądarki zewnętrznej. Adres `--url` musi zaczynać się od `http://127.0.0.1:` — inne adresy są odrzucane.
+
+Biblioteka `libarkszept_webview.so` tworzy okno GTK (`ArkSzept`, 980×720, `keep_above`) z `WebKitWebView`:
+- okno startuje ukryte; `show` i `focus` pokazują je i ustawiają fokus (`visible`, `focused`); `hide` ukrywa bez zabijania procesu (`hidden`);
+- zamknięcie okna przez menedżer okien (X / Alt+F4) ukrywa okno i zgłasza `hidden` — proces i strona JS żyją dalej;
+- `quit` albo zamknięcie potoku `stdin` (EOF) kończy proces kodem `0`;
+- `loaded` jest zgłaszane dopiero po `WEBKIT_LOAD_FINISHED` właściwego adresu `http://127.0.0.1:…`;
+- prośby dostępu do mikrofonu (`WEBKIT_PERMISSION_REQUEST_USER_MEDIA`) są zezwalane automatycznie;
+- przy `--eval-stdin yes` komenda wejściowa `eval <id> <hex-utf8-js>` wykonuje kod w stronie i zwraca `eval-result <id> <hex-json>` (wynik owinięty w `JSON.stringify`, wyjątek JS jako `{"__error":…}`). Wynik `undefined` jest zwracany jako `null`.
+
+Pakiet `scripts/bundle_helper.py` dla platformy `linux-x86_64` dołącza `lib/libarkszept_webview.so` do artefaktu (bez pakowania systemowych bibliotek GTK/WebKitGTK — te muszą być zainstalowane w systemie użytkownika).
 
 ## Monitor fizycznego PTT
 

@@ -13,6 +13,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <dlfcn.h>
 #endif
 
 #include <array>
@@ -550,6 +551,7 @@ public:
 
     void setWindowConfig(const WindowManagerConfig& cfg) {
         windows.configure(cfg);
+        windowEvalEnabled_ = cfg.evalEnabled;
     }
 
     void setAppMeta(const std::string& version, const std::string& buildDate) {
@@ -611,6 +613,7 @@ private:
     WindowManager windows;
     PttMonitor ptt;
     bool wsPresentPrev_ = false;
+    bool windowEvalEnabled_ = false;
     std::deque<std::string> clientEvents;
     std::string appVersion, appBuildDate;
 
@@ -760,7 +763,9 @@ private:
 
     void handle(Connection& connection, const Request& request,
                 size_t headerEnd) {
-        if (!authorized(request)) {
+        const bool isStatic = request.method == "GET"
+            && request.path != "/ws" && request.path != "/poll";
+        if (!isStatic && !authorized(request)) {
             respond(connection, 403, "{\"error\":\"forbidden\"}");
             return;
         }
@@ -774,7 +779,7 @@ private:
         }
         if (request.method == "GET"
             && request.path.rfind("/ui/", 0) == 0) {
-            handleStatic(connection, request.path.substr(4), false);
+            handleStatic(connection, request.path.substr(1), false);
             return;
         }
         if (request.method == "GET" && request.path == "/poll") {
@@ -803,12 +808,25 @@ private:
             handlePtt(connection, request);
             return;
         }
+        if (request.method == "POST" && request.path == "/window/eval") {
+            if (!windowEvalEnabled_) {
+                respond(connection, 404, "{\"error\":\"not-found\"}");
+            } else {
+                handleWindowEval(connection, request);
+            }
+            return;
+        }
 #ifdef ARKSZEPT_TEST_HOOKS
         if (request.method == "POST" && request.path == "/ptt-test-keys") {
             handlePttTestKeys(connection, request);
             return;
         }
 #endif
+        if (request.method == "GET" && request.path.size() > 1
+                && request.path[0] == '/') {
+            handleStatic(connection, request.path.substr(1), false);
+            return;
+        }
         respond(connection, 404, "{\"error\":\"not-found\"}");
     }
 
@@ -1090,6 +1108,70 @@ private:
             if (c.expect('}')) return true;
             return false;
         }
+    }
+
+    static bool validEvalId(const std::string& id) {
+        if (id.empty() || id.size() > 64) return false;
+        for (char c : id) {
+            bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9') || c == '_' || c == '-';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    void handleWindowEval(Connection& connection, const Request& request) {
+        if (!validJsonObjectBody(request.body)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string idRaw, jsRaw;
+        bool idFound = false, jsFound = false;
+        if (!jsonFieldRaw(request.body, "id", idRaw, idFound)
+                || !jsonFieldRaw(request.body, "js", jsRaw, jsFound)
+                || !idFound) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string id;
+        JsonCursor ic(idRaw);
+        if (!ic.readString(id)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        ic.skipSpaces();
+        if (!ic.atEnd() || !validEvalId(id)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        if (jsFound) {
+            std::string js;
+            JsonCursor jc(jsRaw);
+            if (!jc.readString(js)) {
+                respond(connection, 400, "{\"error\":\"bad-request\"}");
+                return;
+            }
+            jc.skipSpaces();
+            if (!jc.atEnd()) {
+                respond(connection, 400, "{\"error\":\"bad-request\"}");
+                return;
+            }
+            if (!windows.evalJs(id, js)) {
+                respond(connection, 409, "{\"error\":\"window-not-ready\"}");
+                return;
+            }
+            respond(connection, 200, "{\"ok\":true,\"status\":\"submitted\"}");
+            return;
+        }
+        if (windows.evalResultDone(id)) {
+            std::string result = windows.takeEvalResult(id);
+            if (result.empty()) result = "null";
+            respond(connection, 200,
+                    std::string("{\"ok\":true,\"status\":\"done\",\"result\":")
+                    + result + "}");
+            return;
+        }
+        respond(connection, 200, "{\"ok\":true,\"status\":\"pending\"}");
     }
 
     static bool validJsonObjectBody(const std::string& body) {
@@ -1472,7 +1554,7 @@ private:
 } // namespace gui
 
 // Dispatch trybu: arkszept-audio gui serve ...
-static void guiCommand(const Arguments& args) {
+static void guiCommand(const Arguments& args, int argc, char** argv) {
 #ifdef ARKSZEPT_TEST_HOOKS
     if (args.positional.size() >= 2
             && args.positional[1] == "window-stub") {
@@ -1480,6 +1562,34 @@ static void guiCommand(const Arguments& args) {
             ? required(args, "--log-dir") : std::string(".");
         int code = gui::guiWindowStub(logDir);
         std::exit(code);
+    }
+#endif
+#ifdef __linux__
+    if (args.positional.size() >= 2 && args.positional[1] == "window") {
+        std::string url = required(args, "--url");
+        require(url.rfind("http://127.0.0.1:", 0) == 0,
+                "url okna musi wskazywac http://127.0.0.1 (loopback)",
+                "ARGUMENT", 2);
+        std::string soPath = (std::filesystem::path(gui::selfExecutablePath())
+            .parent_path() / "lib" / "libarkszept_webview.so").string();
+        if (args.options.count("--webview-lib")) {
+            soPath = required(args, "--webview-lib");
+        }
+        void* handle = dlopen(soPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (!handle) {
+            const char* why = dlerror();
+            require(false, std::string("nie mozna zaladowac biblioteki okna WebKitGTK: ")
+                    + (why ? why : "blad dlopen"), "UNSUPPORTED", 3);
+        }
+        void* sym = dlsym(handle, "arkszept_webview_main");
+        require(sym != nullptr,
+                "biblioteka okna bez symbolu arkszept_webview_main",
+                "UNSUPPORTED", 3);
+        int (*entry)(int, char**) = nullptr;
+        std::memcpy(&entry, &sym, sizeof(entry));
+        int rc = entry(argc, argv);
+        std::fflush(nullptr);
+        std::_Exit(rc);
     }
 #endif
     require(args.positional.size() >= 2 && args.positional[1] == "serve",
@@ -1516,6 +1626,10 @@ static void guiCommand(const Arguments& args) {
     wcfg.url = "http://127.0.0.1:" + std::to_string(server.port) + "/";
     std::string logDir = std::filesystem::path(readyPath).parent_path().string();
     wcfg.logDir = logDir.empty() ? std::string(".") : logDir;
+    if (args.options.count("--window-eval")) {
+        std::string ev = args.options.at("--window-eval");
+        wcfg.evalEnabled = (ev == "1" || ev == "yes" || ev == "true");
+    }
     server.setWindowConfig(wcfg);
     std::string appVersion = args.options.count("--version")
         ? args.options.at("--version") : std::string("");

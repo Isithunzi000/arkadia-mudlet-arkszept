@@ -57,6 +57,29 @@ libpng16.so.16 => not found
                 bundle.bundle_linux(binary, Path(tmp) / "out",
                                     inspect=lambda path: {"libavif.so.16": None}, patch=lambda *a: None)
 
+    def test_07_linux_dolacza_biblioteke_okna_bez_ladowania_jej_zaleznosci(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "arkszept-audio"
+            binary.write_bytes(b"bin")
+            libdir = root / "lib"
+            libdir.mkdir()
+            webview = libdir / "libarkszept_webview.so"
+            webview.write_bytes(b"webview-so")
+            (root / "liba.so").write_bytes(b"liba")
+
+            def fake_inspect(path):
+                if path.name == "libarkszept_webview.so":
+                    raise AssertionError("bundler nie moze chodzic po zaleznosciach biblioteki okna")
+                return {"liba.so": str(root / "liba.so"), "libc.so.6": "/lib/libc.so.6"}
+
+            patches = []
+            files = bundle.bundle_linux(
+                binary, root / "out", inspect=fake_inspect,
+                patch=lambda path, rpath: patches.append((path.name, rpath)))
+            self.assertEqual(files, ["lib/liba.so", "lib/libarkszept_webview.so"])
+            self.assertEqual((root / "out/lib/libarkszept_webview.so").read_bytes(), b"webview-so")
+
     def test_04_macos_przepisuje_cale_drzewo_do_loader_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); binary = root / "arkszept-audio"; binary.write_bytes(b"bin")

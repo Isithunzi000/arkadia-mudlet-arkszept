@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -72,12 +73,43 @@ inline std::string selfExecutablePath() {
 #endif
 }
 
+inline std::string wmHexEncode(const std::string& raw) {
+    static const char* digits = "0123456789abcdef";
+    std::string out;
+    out.reserve(raw.size() * 2);
+    for (unsigned char c : raw) {
+        out.push_back(digits[c >> 4]);
+        out.push_back(digits[c & 15]);
+    }
+    return out;
+}
+
+inline bool wmHexDecode(const std::string& hex, std::string& out) {
+    if ((hex.size() % 2) != 0) return false;
+    auto val = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    out.clear();
+    out.reserve(hex.size() / 2);
+    for (size_t i = 0; i < hex.size(); i += 2) {
+        int hi = val(hex[i]);
+        int lo = val(hex[i + 1]);
+        if (hi < 0 || lo < 0) return false;
+        out.push_back(static_cast<char>((hi << 4) | lo));
+    }
+    return true;
+}
+
 struct WindowManagerConfig {
     std::string exePath;
     std::string subcommand = "window";
     std::string url;
     std::string logDir;
     int64_t closeGraceMs = 1000;
+    bool evalEnabled = false;
 };
 
 class WindowManager {
@@ -113,6 +145,24 @@ public:
     }
 
     bool isWindowFocused() const { return running() && focused_; }
+
+    bool evalJs(const std::string& id, const std::string& js) {
+        if (!cfg_.evalEnabled || !running() || closingSinceMs_ != 0) return false;
+        sendLine("eval " + id + " " + wmHexEncode(js) + "\n");
+        return true;
+    }
+
+    bool evalResultDone(const std::string& id) const {
+        return evalResults_.find(id) != evalResults_.end();
+    }
+
+    std::string takeEvalResult(const std::string& id) {
+        auto it = evalResults_.find(id);
+        if (it == evalResults_.end()) return "";
+        std::string out = it->second;
+        evalResults_.erase(it);
+        return out;
+    }
 
     // Jedno okno na serwer. Widoczne z fokusem = noop; widoczne bez fokusu
     // = focus; ukryte = show (po zaladowaniu strony); brak procesu = spawn.
@@ -185,6 +235,7 @@ private:
     bool showAfterLoad_ = false;
     int64_t closingSinceMs_ = 0;
     std::string stdoutBuf_;
+    std::map<std::string, std::string> evalResults_;
 
 #ifdef _WIN32
     HANDLE process_ = nullptr;
@@ -204,6 +255,7 @@ private:
         showAfterLoad_ = false;
         closingSinceMs_ = 0;
         stdoutBuf_.clear();
+        evalResults_.clear();
     }
 
     void closeWritePipe() noexcept {
@@ -282,6 +334,18 @@ private:
     }
 
     void handleLine(const std::string& line) {
+        if (line.rfind("eval-result ", 0) == 0) {
+            size_t sep = line.find(' ', 12);
+            if (sep != std::string::npos && sep > 12) {
+                std::string id = line.substr(12, sep - 12);
+                std::string decoded;
+                if (wmHexDecode(line.substr(sep + 1), decoded)) {
+                    if (evalResults_.size() >= 256) evalResults_.erase(evalResults_.begin());
+                    evalResults_[id] = decoded;
+                }
+            }
+            return;
+        }
         if (line == "loaded") {
             loaded_ = true;
             if (showAfterLoad_ && !visible_ && running()
@@ -387,6 +451,7 @@ private:
         };
         std::string cmd = quote(cfg_.exePath) + " gui " + cfg_.subcommand
             + " --url " + quote(cfg_.url) + " --log-dir " + quote(cfg_.logDir);
+        if (cfg_.evalEnabled) cmd += " --eval-stdin yes";
         std::vector<char> mutableCmd(cmd.begin(), cmd.end());
         mutableCmd.push_back('\0');
         STARTUPINFOA si{};
@@ -453,9 +518,16 @@ private:
             std::string a4 = url;
             std::string a5 = "--log-dir";
             std::string a6 = logDir;
-            char* argv[] = {a0.data(), a1.data(), a2.data(), a3.data(),
-                            a4.data(), a5.data(), a6.data(), nullptr};
-            execv(exe.c_str(), argv);
+            std::string a7 = "--eval-stdin";
+            std::string a8 = "yes";
+            std::vector<char*> argv = {a0.data(), a1.data(), a2.data(), a3.data(),
+                                       a4.data(), a5.data(), a6.data(), nullptr};
+            if (cfg_.evalEnabled) {
+                argv[argv.size() - 1] = a7.data();
+                argv.push_back(a8.data());
+                argv.push_back(nullptr);
+            }
+            execv(exe.c_str(), argv.data());
             _exit(127);
         }
         ::close(inPipe[0]);

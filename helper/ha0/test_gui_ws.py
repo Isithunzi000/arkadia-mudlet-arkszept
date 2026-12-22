@@ -381,9 +381,13 @@ class TestGuiStatic(unittest.TestCase):
         self.ui.mkdir()
         (self.ui / "index.html").write_text(
             "<html><body><!--TOKEN--></body></html>")
-        (self.ui / "app.js").write_text("console.log(1);")
-        (self.ui / "mod.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
-        sub = self.ui / "sub"
+        # Uklad 1:1 z paczka: --ui wskazuje katalog gui/, a moduly panelu
+        # i assety leza w jego podkatalogu ui/ (serwowane pod /ui/...).
+        subui = self.ui / "ui"
+        subui.mkdir()
+        (subui / "app.js").write_text("console.log(1);")
+        (subui / "mod.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
+        sub = subui / "sub"
         sub.mkdir()
         (sub / "style.css").write_text("body{}")
 

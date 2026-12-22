@@ -197,6 +197,26 @@ class TestGuiServer(unittest.TestCase):
         finally:
             serve.shutdown()
 
+    def test_statyczne_ui_bez_tokenu_api_chronione(self):
+        serve = Serve(self.dir, ui_dir=ROOT / "gui")
+        try:
+            status, body = serve.request("GET", "/", token=None)
+            self.assertEqual(status, 200)
+            text = body.decode("utf-8", "replace")
+            self.assertIn('window.__arkszeptToken = "' + serve.token + '"', text)
+            self.assertNotIn("<!--TOKEN-->", text)
+            status, _ = serve.request("GET", "/mudlet_main.js", token=None)
+            self.assertEqual(status, 200)
+            status, _ = serve.request("GET", "/ui/arkszept_logic.js", token=None)
+            self.assertEqual(status, 200)
+            status, _ = serve.request("GET", "/ui/..%2f..%2fCMakeLists.txt",
+                                      token=None)
+            self.assertNotEqual(status, 200)
+            status, _ = serve.request("GET", "/poll?after=0", token=None)
+            self.assertEqual(status, 403)
+        finally:
+            serve.shutdown()
+
     def test_ping_i_shutdown(self):
         serve = Serve(self.dir)
         status, data = serve.request("POST", "/ping", "{}")
