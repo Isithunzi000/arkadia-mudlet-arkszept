@@ -5,6 +5,21 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.3
+
+Data wydania: 2026-12-22.
+
+- Podpowiedź pod kursorem myszy w oknie wyboru emoji pokazuje teraz polską nazwę
+  emotki (na przykład „szeroki uśmiech”) zamiast samego symbolu — zarówno w pełnej
+  siatce, jak i w wynikach wyszukiwania po polskiej nazwie.
+- Lista ostatnio używanych emoji zachowuje symbol w podpowiedzi, zgodnie
+  z pozostałymi klientami.
+- Warstwa interfejsu `gui/ui` odpowiada w całości wersji 1.12.1 wtyczki
+  w przeglądarce (25 plików pilnowanych sumami kontrolnymi). Poprawiono
+  wyłącznie podpowiedzi emoji; kod szyfrowania i ramki protokołu się nie zmieniły.
+
+SHA-256: c12a3212661d2f73534cb9bf210f5043aa27ea2b1e269fd521d2983b86410723
+
 ## v1.10.2
 
 Data wydania: 2026-12-22.

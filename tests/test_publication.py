@@ -112,7 +112,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.2")
+        self.assertEqual(self.version, "1.10.3")
 
     def test_release_notes_and_weryfikacje_match_version_and_sha(self):
         import hashlib

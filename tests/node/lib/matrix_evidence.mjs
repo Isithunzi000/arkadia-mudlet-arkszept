@@ -7,12 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
-export const OPEN_EXCEPTIONS = {
-  "MP-PARITY-112": "Rozjazd wykryty audytem: siatka emoji wywoluje emojiItem(i.ch) bez przekazania i.name, "
-    + "wiec tooltip ma znak zamiast polskiej nazwy (Dargoth makeItem(i.ch, i.name), norma localizedTooltipNames=true). "
-    + "Poprawka jednej linii w gui/ui zmienia hash paczki i wymaga wersji 1.10.3; test RED potwierdzony lokalnie, "
-    + "wprowadzenie naprawy paczki i wydanie odlozone do osobnej decyzji.",
-};
+export const OPEN_EXCEPTIONS = {};
 
 function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
