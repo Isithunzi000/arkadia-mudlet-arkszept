@@ -54,9 +54,17 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn("LoadLibrary", s)
         self.assertIn('rfind("http://127.0.0.1:", 0)', s)
 
-    def test_mingw_eventtoken_shim_istnieje_i_wskazuje_systemowy(self):
+    def test_mingw_eventtoken_shim_definiuje_typ_samodzielnie(self):
         s = self.read("win_compat/EventToken.h")
-        self.assertIn("#include <eventtoken.h>", s)
+        self.assertIn("struct EventRegistrationToken", s)
+        self.assertIn("__eventtoken_h__", s)
+        self.assertNotIn("#include", s,
+                         "shim nie moze includowac eventtoken.h (na NTFS includowalby sam siebie)")
+
+    def test_cmake_objcxx_ma_fblocks(self):
+        cm = self.read("CMakeLists.txt")
+        self.assertIn("-fblocks", cm,
+                      "przy -std=c++17 strict Apple clang wymaga jawnego -fblocks dla blokow")
 
     def test_cmake_windows_target_i_loader_dll(self):
         cm = self.read("CMakeLists.txt")

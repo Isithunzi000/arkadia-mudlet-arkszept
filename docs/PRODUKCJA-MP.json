@@ -289,14 +289,14 @@
    "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   },
   {
-   "bytes": 4474,
+   "bytes": 4568,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "9b88c6f26693400447491b2791548a526894f5bffb80f22dbfd74134832c3fe0"
+   "sha256": "064f9d2809cd03d3185166758b93254e176d70a8dd80063f658be7833c0c79bf"
   },
   {
    "bytes": 637,
@@ -359,7 +359,7 @@
    "sha256": "64d736d41ea4bc0044450120af1c5f67741d741dbe15d2db9035ad640a4226f4"
   },
   {
-   "bytes": 61024,
+   "bytes": 61283,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -371,7 +371,7 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "41290dbdd094c2e39c031ffd3e096dff0b8bfaabd60064c3b03e3c9090081baf"
+   "sha256": "805a433a3f2d0e5a8b6278b2b21220f248d5aacf873847ec78e6c5f09668efb3"
   },
   {
    "bytes": 8928,
@@ -404,7 +404,7 @@
    "sha256": "41f5ff5c5e42f6be9bb47442af260e19e16047cf3484de9c68127853092e239e"
   },
   {
-   "bytes": 23286,
+   "bytes": 23645,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -416,7 +416,7 @@
    "path": "helper/ha0/gui_window_manager.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "2cadf56bbce45689d4d2045a8433e2b3dd46f413d6e1fa1f2661d058bc47d547"
+   "sha256": "21d3e72f34c75e5a18dad0bfb76eea57a0028c416d40c729695aace14545c20f"
   },
   {
    "bytes": 17895,
@@ -549,14 +549,14 @@
    "sha256": "6890a649926e6c93a8d2909d25e8061d74b48d01b387ac12dc945a72dcb43b2c"
   },
   {
-   "bytes": 13779,
+   "bytes": 15718,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_window.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "1d3e4b3a2b62420a00c614bb413afb36fafafc29b4cdd19c173948558a743a66"
+   "sha256": "38760d715226e794d45d0df059634cec798dc9eb3d944bbe7e3e7270ffc79fb9"
   },
   {
    "bytes": 11577,
@@ -620,7 +620,7 @@
    "sha256": "a8d0dd2f731b4b29ea980f97f313319dc86f464d189c51f32f910402c28fcdee"
   },
   {
-   "bytes": 271,
+   "bytes": 540,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -632,7 +632,7 @@
    "path": "helper/ha0/win_compat/EventToken.h",
    "platform": "windows",
    "role": "helper-runtime",
-   "sha256": "b67e394a59757a10bcc23c864f931f91cffe8c90bae318114aa2adc3af933131"
+   "sha256": "f20959280dfcb42e2e07987bf74f93b568a27c6111d3963eb63176a472a6d510"
   },
   {
    "bytes": 6651,

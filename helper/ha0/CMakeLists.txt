@@ -51,6 +51,8 @@ add_executable(arkszept-audio arkszept_audio.cpp)
 if(APPLE)
   enable_language(OBJCXX)
   target_sources(arkszept-audio PRIVATE platform_macos.mm gui_window_mac.mm)
+  target_compile_options(arkszept-audio PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fblocks>")
 endif()
 target_include_directories(arkszept-audio PRIVATE
   "${CODEC2_ROOT}/src" "${CODEC2_GENERATED_ROOT}"
