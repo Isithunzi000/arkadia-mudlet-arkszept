@@ -56,14 +56,6 @@ static void outLine(const std::string& line) {
     std::fflush(stdout);
 }
 
-static std::string jsonErrorString(NSString* message) {
-    NSString* msg = message != nil ? message : @"native-eval-error";
-    NSData* data = [NSJSONSerialization dataWithJSONObject:@{@"__error": msg}
-                                                   options:0 error:nil];
-    if (data == nil) return "{\"__error\":\"native-eval-error\"}";
-    return std::string(static_cast<const char*>([data bytes]), [data length]);
-}
-
 struct MacState {
     NSWindow* window = nil;
     WKWebView* view = nil;
@@ -126,30 +118,40 @@ static void hideWindow() {
     outLine("hidden");
 }
 
+@interface ArkEvalMessageHandler : NSObject <WKScriptMessageHandler>
+@end
+@implementation ArkEvalMessageHandler
+- (void)userContentController:(WKUserContentController*)userContentController
+      didReceiveScriptMessage:(WKScriptMessage*)message {
+    (void)userContentController;
+    id body = message.body;
+    if (![body isKindOfClass:[NSDictionary class]]) return;
+    NSDictionary* dict = (NSDictionary*)body;
+    id idVal = [dict objectForKey:@"id"];
+    id resVal = [dict objectForKey:@"result"];
+    if (![idVal isKindOfClass:[NSString class]]) return;
+    const char* idUtf8 = [(NSString*)idVal UTF8String];
+    if (!idUtf8) return;
+    std::string resStr = "null";
+    if ([resVal isKindOfClass:[NSString class]]) {
+        const char* rUtf8 = [(NSString*)resVal UTF8String];
+        if (rUtf8) resStr = rUtf8;
+    }
+    outLine(std::string("eval-result ") + idUtf8 + " " + hexEncode(resStr));
+}
+@end
+
 static void runEvalJs(const std::string& id, const std::string& js) {
-    std::string wrapped =
-        "(function(){try{var r=(" + js
-        + ");return JSON.stringify(r===undefined?null:r);}"
-        "catch(e){return JSON.stringify({__error:String(e)});}})()";
-    NSString* script = [NSString stringWithUTF8String:wrapped.c_str()];
-    std::string idCopy(id);
-    void (^completion)(id, NSError*) = ^(id valueObj, NSError* errorObj) {
-        std::string jsonText;
-        if (errorObj != nil) {
-            jsonText = jsonErrorString([errorObj localizedDescription]);
-        } else if ([valueObj isKindOfClass:[NSString class]]) {
-            const char* utf8 = [(NSString*)valueObj UTF8String];
-            jsonText = utf8 ? std::string(utf8) : std::string("null");
-        } else if (valueObj == nil || valueObj == [NSNull null]) {
-            jsonText = "null";
-        } else {
-            NSData* data = [NSJSONSerialization dataWithJSONObject:valueObj options:0 error:nil];
-            jsonText = data ? std::string(static_cast<const char*>([data bytes]), [data length])
-                            : std::string("null");
-        }
-        outLine("eval-result " + idCopy + " " + hexEncode(jsonText));
-    };
-    [g_state.view evaluateJavaScript:script completionHandler:completion];
+    std::string scriptStr =
+        "(function(){var __out;try{var r=(" + js
+        + ");__out=JSON.stringify(r===undefined?null:r);}"
+        "catch(e){try{__out=JSON.stringify({__error:String(e)});}"
+        "catch(e2){__out='{\"__error\":\"eval-error\"}';}}"
+        "if(typeof __out!=='string'){__out='null';}"
+        "try{window.webkit.messageHandlers.arkszeptEval.postMessage({id:\""
+        + id + "\",result:__out});}catch(ignore){}})()";
+    NSString* script = [NSString stringWithUTF8String:scriptStr.c_str()];
+    [g_state.view evaluateJavaScript:script completionHandler:nil];
 }
 
 static bool drainStdin(bool& shouldQuit) {
@@ -227,7 +229,9 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
         ArkNavDelegate* navDelegate = [[ArkNavDelegate alloc] init];
         [g_state.window setDelegate:winDelegate];
 
+        ArkEvalMessageHandler* msgHandler = [[ArkEvalMessageHandler alloc] init];
         WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
+        [cfg.userContentController addScriptMessageHandler:msgHandler name:@"arkszeptEval"];
         cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
         NSRect bounds = [[g_state.window contentView] bounds];
         g_state.view = [[WKWebView alloc] initWithFrame:bounds configuration:cfg];
@@ -262,6 +266,8 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
         }
 
         [g_state.view stopLoading];
+        [cfg.userContentController removeScriptMessageHandlerForName:@"arkszeptEval"];
+        [msgHandler release];
         [g_state.view setNavigationDelegate:nil];
         [g_state.view setUIDelegate:nil];
         [g_state.window setDelegate:nil];

@@ -289,14 +289,14 @@
    "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   },
   {
-   "bytes": 4532,
+   "bytes": 4474,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "7712bdbd401712e2b2fbf21dfdf9473aa80728524b6e4f35c22fb663144ad7d0"
+   "sha256": "9b88c6f26693400447491b2791548a526894f5bffb80f22dbfd74134832c3fe0"
   },
   {
    "bytes": 637,
@@ -389,7 +389,7 @@
    "sha256": "bd6823f24f9a4c81cfad68c74ef8c1840a092ea6d2da65a2d93416bb7ceb2f5d"
   },
   {
-   "bytes": 10284,
+   "bytes": 10428,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Objective-C++",
@@ -401,7 +401,7 @@
    "path": "helper/ha0/gui_window_mac.mm",
    "platform": "macos",
    "role": "helper-runtime",
-   "sha256": "7703ace88cb59e16a34c5a34a15f0d7ca7780e46f4c0ea85820227d6209dd85e"
+   "sha256": "5e4cea3fbd354276c29b8732b86873b129616d6fde71550cb3e4035e373a4ff7"
   },
   {
    "bytes": 23645,
