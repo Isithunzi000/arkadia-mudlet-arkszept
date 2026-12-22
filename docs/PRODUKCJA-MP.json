@@ -289,14 +289,14 @@
    "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   },
   {
-   "bytes": 4568,
+   "bytes": 4532,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "064f9d2809cd03d3185166758b93254e176d70a8dd80063f658be7833c0c79bf"
+   "sha256": "7712bdbd401712e2b2fbf21dfdf9473aa80728524b6e4f35c22fb663144ad7d0"
   },
   {
    "bytes": 637,

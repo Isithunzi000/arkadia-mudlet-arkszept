@@ -61,6 +61,10 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertNotIn("#include", s,
                          "shim nie moze includowac eventtoken.h (na NTFS includowalby sam siebie)")
 
+    def test_cmake_mac_objcxx_ma_bezposrednie_fblocks(self):
+        cm = self.read("CMakeLists.txt")
+        self.assertIn("target_compile_options(arkszept-audio PRIVATE -fblocks)", cm)
+
     def test_macos_blok_oceny_jako_typowana_zmienna_lokalna(self):
         s = self.read("gui_window_mac.mm")
         self.assertIn("void (^completion)(id, NSError*)", s)
