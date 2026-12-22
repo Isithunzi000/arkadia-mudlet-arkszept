@@ -280,6 +280,34 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("timeout -k 10", blk)
         self.assertIn("timeout-minutes: 12", blk.splitlines()[0] + "\n" + "\n".join(blk.splitlines()[1:8]))
 
+    def test_native_close_accepts_clean_exit_before_done_file(self):
+        from unittest.mock import Mock, patch
+        from tests.native.run_native import NativeRun
+
+        runner = object.__new__(NativeRun)
+        runner.roles = ["Bob"]
+        process = Mock()
+        process.pid = 4243
+        process.poll.return_value = 0
+        process.returncode = 0
+        process.wait.return_value = 0
+        runner.command = Mock(side_effect=RuntimeError("Mudlet Bob zakonczyl sie podczas close, RC=0"))
+        runner.processes = {"Bob": process}
+        with patch("tests.native.run_native.terminate_process_tree") as term:
+            runner.close()
+        self.assertEqual(runner.processes, {})
+        term.assert_not_called()
+
+        runner2 = object.__new__(NativeRun)
+        runner2.roles = ["Bob"]
+        p2 = Mock()
+        p2.pid = 4244
+        p2.poll.return_value = None
+        runner2.command = Mock(side_effect=RuntimeError("inny blad okna"))
+        runner2.processes = {"Bob": p2}
+        with self.assertRaises(RuntimeError):
+            runner2.close()
+
     def test_decode_eval_handles_json_and_plain_strings(self):
         from tests.native.run_native import NativeRun
         self.assertEqual(NativeRun._decode_eval('{"a":1}'), {"a": 1})

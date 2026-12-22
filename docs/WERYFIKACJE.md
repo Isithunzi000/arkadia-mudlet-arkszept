@@ -10972,11 +10972,11 @@ serwerze ciągłej integracji przed tagowaniem:
   gałęzie 833/833 (100%), wynik pomiaru kompletny.
 - Testy Node 24 (szeregowo, `--test-concurrency=1`): 91 testów, 91
   zaliczonych, 0 niezaliczonych.
-- Testy Python (`unittest discover -s tests -t .`): 110 testów,
+- Testy Python (`unittest discover -s tests -t .`): 113 testów,
   wynik OK (1 test natywny pomijany w tym przebiegu bez zmiennej
   `ARKSZEPT_MUDLET_BINARY`, uruchamiany osobno z włączonym scenariuszem).
 - Scenariusz natywny z prawdziwym Mudletem 5.1.1 (`tests.test_native_e2e`,
-  19 testów łącznie z kontraktowymi) przeszedł na serwerze ciągłej
+  22 testy łącznie z kontraktowymi) przeszedł na serwerze ciągłej
   integracji na czterech platformach: Linux x86_64 (WebKitGTK), Windows
   x86_64 (WebView2), macOS arm64 (WKWebView) oraz macOS Intel x86_64
   (WKWebView), w tym fizyczne kliknięcie przycisku zamykania okna i

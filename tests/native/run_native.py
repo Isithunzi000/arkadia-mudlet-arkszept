@@ -607,7 +607,13 @@ class NativeRun:
             if role not in self.processes:
                 continue
             process = self.processes[role]
-            self.command(role, "close", 30)
+            try:
+                self.command(role, "close", 30)
+            except RuntimeError:
+                if process.poll() is None:
+                    raise
+                if process.returncode not in (0, -signal.SIGTERM):
+                    raise
             terminated_after_timeout = False
             try:
                 process.wait(timeout=90)
