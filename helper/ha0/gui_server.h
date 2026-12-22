@@ -23,6 +23,7 @@
 #include <sstream>
 
 #include "gui_window_manager.h"
+#include "gui_ptt.h"
 
 // Przenosny poll: WSAPoll ma taki sam kontrakt jak POSIX poll
 // dla naszych flag (POLLIN/POLLOUT/POLLERR/POLLHUP).
@@ -551,16 +552,25 @@ public:
         windows.configure(cfg);
     }
 
+    void setAppMeta(const std::string& version, const std::string& buildDate) {
+        appVersion = version;
+        appBuildDate = buildDate;
+    }
+
     // Petla serwera; zwraca status zakonczenia do wyniku (success()).
     // Shutdown dopiero po wyslaniu odpowiedzi na /shutdown — inaczej
     // helper wychodzi, zanim klient dostanie 200 (RemoteDisconnected).
     std::string run() {
         enqueueShim("{\"v\":1,\"type\":\"hello\",\"payload\":{\"protocol\":1}}");
+        wsPresentPrev_ = wsClient() != nullptr;
         std::string status;
         for (;;) {
             sweepParked();
             pollOnce();
             windows.tick();
+            ptt.tick(windows.isWindowFocused(),
+                     [this](const std::string& env) { enqueueShim(env); });
+            syncWsPresence();
             if (pendingShutdown) {
                 bool busy = false;
                 for (auto& connection : connections) {
@@ -599,6 +609,10 @@ private:
     std::vector<Connection> connections;
     std::string uiDir;
     WindowManager windows;
+    PttMonitor ptt;
+    bool wsPresentPrev_ = false;
+    std::deque<std::string> clientEvents;
+    std::string appVersion, appBuildDate;
 
     Connection* wsClient() {
         for (auto& connection : connections) {
@@ -634,19 +648,44 @@ private:
             uint64_t inboxNext = connection.inboxAfter;
             drainUi(connection.inboxAfter, inbox, inboxNext);
             bool timeout = nowMs - connection.parkedAtMs >= kLongPollMs;
-            if (!events.empty() || !inbox.empty() || timeout) {
+            if (!events.empty() || !inbox.empty() || !clientEvents.empty()
+                    || timeout) {
+                std::string clients = drainClientEvents();
                 connection.parked = false;
                 respond(connection, 200,
-                        pollBody(events, next, inbox, inboxNext));
+                        pollBody(events, next, inbox, inboxNext, clients));
             }
         }
     }
 
+    void syncWsPresence() {
+        bool present = wsClient() != nullptr;
+        if (present != wsPresentPrev_) {
+            wsPresentPrev_ = present;
+            clientEvents.push_back(present
+                ? "{\"event\":\"connected\"}"
+                : "{\"event\":\"disconnected\"}");
+        }
+    }
+
+    std::string drainClientEvents() {
+        std::string out;
+        while (!clientEvents.empty()) {
+            if (!out.empty()) out += ",";
+            out += clientEvents.front();
+            clientEvents.pop_front();
+        }
+        return out;
+    }
+
     static std::string pollBody(const std::string& events, uint64_t next,
-                                const std::string& inbox, uint64_t inboxNext) {
-        return std::string("{\"events\":[") + events + "],\"next\":"
-            + std::to_string(next) + ",\"inbox\":[" + inbox
-            + "],\"inboxNext\":" + std::to_string(inboxNext) + "}";
+                                const std::string& inbox, uint64_t inboxNext,
+                                const std::string& clients) {
+        std::string out = std::string("{\"events\":[") + events
+            + "],\"next\":" + std::to_string(next) + ",\"inbox\":["
+            + inbox + "],\"inboxNext\":" + std::to_string(inboxNext);
+        if (!clients.empty()) out += ",\"clients\":[" + clients + "]";
+        return out + "}";
     }
 
     // Koperta w protokole ma pole seq nadawane przez helper
@@ -760,6 +799,16 @@ private:
             handleWindow(connection, request);
             return;
         }
+        if (request.method == "POST" && request.path == "/ptt") {
+            handlePtt(connection, request);
+            return;
+        }
+#ifdef ARKSZEPT_TEST_HOOKS
+        if (request.method == "POST" && request.path == "/ptt-test-keys") {
+            handlePttTestKeys(connection, request);
+            return;
+        }
+#endif
         respond(connection, 404, "{\"error\":\"not-found\"}");
     }
 
@@ -826,8 +875,10 @@ private:
         std::string inbox;
         uint64_t inboxNext = inboxAfter;
         drainUi(inboxAfter, inbox, inboxNext);
-        if (!events.empty() || !inbox.empty()) {
-            respond(connection, 200, pollBody(events, next, inbox, inboxNext));
+        if (!events.empty() || !inbox.empty() || !clientEvents.empty()) {
+            std::string clients = drainClientEvents();
+            respond(connection, 200,
+                    pollBody(events, next, inbox, inboxNext, clients));
             return;
         }
         connection.parked = true;
@@ -1007,6 +1058,161 @@ private:
         return "application/octet-stream";
     }
 
+    static void replaceMarker(std::string& body, const std::string& marker,
+                              const std::string& value) {
+        size_t at = 0;
+        while ((at = body.find(marker, at)) != std::string::npos) {
+            body.replace(at, marker.size(), value);
+            at += value.size();
+        }
+    }
+
+    static bool jsonFieldRaw(const std::string& body, const std::string& wanted,
+                             std::string& rawValue, bool& found) {
+        found = false;
+        JsonCursor c(body);
+        if (!c.expect('{')) return false;
+        c.skipSpaces();
+        if (c.expect('}')) return true;
+        for (;;) {
+            std::string key;
+            if (!c.readString(key)) return false;
+            if (!c.expect(':')) return false;
+            c.skipSpaces();
+            size_t start = c.pos();
+            if (!c.skipValue()) return false;
+            if (key == wanted) {
+                found = true;
+                rawValue = body.substr(start, c.pos() - start);
+            }
+            c.skipSpaces();
+            if (c.expect(',')) continue;
+            if (c.expect('}')) return true;
+            return false;
+        }
+    }
+
+    static bool validJsonObjectBody(const std::string& body) {
+        JsonCursor shape(body);
+        shape.skipSpaces();
+        if (shape.atEnd() || body[shape.pos()] != '{') return false;
+        JsonCursor check(body);
+        if (!check.skipValue()) return false;
+        check.skipSpaces();
+        return check.atEnd();
+    }
+
+    static bool parseJsonBool(const std::string& raw, bool& value) {
+        if (raw == "true") { value = true; return true; }
+        if (raw == "false") { value = false; return true; }
+        return false;
+    }
+
+    void handlePtt(Connection& connection, const Request& request) {
+        if (!validJsonObjectBody(request.body)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        bool enabled = false, found = false, b = false;
+        std::string raw;
+        if (!jsonFieldRaw(request.body, "enabled", raw, found)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        bool enabledExplicit = found;
+        if (found && !parseJsonBool(raw, enabled)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string codeRaw;
+        bool codeFound = false;
+        if (!jsonFieldRaw(request.body, "code", codeRaw, codeFound)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string code;
+        if (codeFound) {
+            JsonCursor vc(codeRaw);
+            if (!vc.readString(code)) {
+                respond(connection, 400, "{\"error\":\"bad-request\"}");
+                return;
+            }
+            vc.skipSpaces();
+            if (!vc.atEnd()) {
+                respond(connection, 400, "{\"error\":\"bad-request\"}");
+                return;
+            }
+        }
+        if (!enabledExplicit) enabled = codeFound;
+        GuiPttBinding bind;
+        bind.code = code;
+        struct Mod { const char* name; bool GuiPttBinding::* field; } mods[] = {
+            {"ctrl", &GuiPttBinding::ctrl}, {"alt", &GuiPttBinding::alt},
+            {"shift", &GuiPttBinding::shift}, {"meta", &GuiPttBinding::meta}};
+        for (const auto& m : mods) {
+            std::string mraw;
+            bool mfound = false;
+            if (!jsonFieldRaw(request.body, m.name, mraw, mfound)
+                    || (mfound && !parseJsonBool(mraw, b))) {
+                respond(connection, 400, "{\"error\":\"bad-request\"}");
+                return;
+            }
+            bind.*(m.field) = mfound ? b : false;
+        }
+        if (enabled && bind.code.empty()) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        ptt.configure(enabled, bind);
+        respond(connection, 200, std::string("{\"ok\":true,\"enabled\":")
+            + (enabled ? "true" : "false") + ",\"code\":\""
+            + pttEscapeJson(bind.code) + "\"}");
+    }
+
+#ifdef ARKSZEPT_TEST_HOOKS
+    void handlePttTestKeys(Connection& connection, const Request& request) {
+        if (!validJsonObjectBody(request.body)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string raw;
+        bool found = false;
+        if (!jsonFieldRaw(request.body, "keys", raw, found) || !found) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::vector<std::string> keys;
+        JsonCursor ac(raw);
+        if (!ac.expect('[')) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        ac.skipSpaces();
+        if (!ac.expect(']')) {
+            for (;;) {
+                std::string item;
+                if (!ac.readString(item)) {
+                    respond(connection, 400, "{\"error\":\"bad-request\"}");
+                    return;
+                }
+                keys.push_back(item);
+                ac.skipSpaces();
+                if (ac.expect(',')) continue;
+                if (ac.expect(']')) break;
+                respond(connection, 400, "{\"error\":\"bad-request\"}");
+                return;
+            }
+        }
+        ac.skipSpaces();
+        if (!ac.atEnd()) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        ptt.setTestKeys(keys);
+        respond(connection, 200, "{\"ok\":true}");
+    }
+#endif
+
     void handleStatic(Connection& connection, const std::string& relative,
                       bool substituteToken) {
         if (uiDir.empty()) {
@@ -1036,11 +1242,9 @@ private:
             return;
         }
         if (substituteToken) {
-            const std::string marker = "<!--TOKEN-->";
-            size_t at = body.find(marker);
-            if (at != std::string::npos) {
-                body.replace(at, marker.size(), token);
-            }
+            replaceMarker(body, "<!--TOKEN-->", token);
+            replaceMarker(body, "<!--VERSION-->", appVersion);
+            replaceMarker(body, "<!--BUILD_DATE-->", appBuildDate);
         }
         respondRaw(connection, 200, contentTypeFor(relative), body);
     }
@@ -1069,8 +1273,9 @@ private:
             if (!connection.outgoing.empty()) events |= POLLOUT;
             fds.push_back({connection.socket.fd, events, 0});
         }
+        int tickMs = ptt.active() ? 25 : static_cast<int>(kPollTickMs);
         int ready = pollSockets(fds.data(), static_cast<nfds_t>(fds.size()),
-                                static_cast<int>(kPollTickMs));
+                                tickMs);
         require(ready >= 0 || wouldBlock(lastSocketError()),
                 "poll nie powiodl sie", "INTERNAL", 8);
         if (ready > 0 && (fds[0].revents & POLLIN)) acceptPending();
@@ -1312,6 +1517,11 @@ static void guiCommand(const Arguments& args) {
     std::string logDir = std::filesystem::path(readyPath).parent_path().string();
     wcfg.logDir = logDir.empty() ? std::string(".") : logDir;
     server.setWindowConfig(wcfg);
+    std::string appVersion = args.options.count("--version")
+        ? args.options.at("--version") : std::string("");
+    std::string appBuildDate = args.options.count("--build-date")
+        ? args.options.at("--build-date") : std::string("");
+    server.setAppMeta(appVersion, appBuildDate);
     std::string ready = std::string("{\"port\":")
         + std::to_string(server.port) + ",\"token\":\""
         + jsonEscape(token) + "\",\"protocol\":1}";

@@ -211,9 +211,10 @@ class TestGuiWindowManager(unittest.TestCase):
         s = self.start(extra_env={"ARKSZEPT_STUB_NO_FOCUS": "1"})
         _, seen = s.open_until("noop", timeout=6)
         self.assertEqual(seen[0], "spawning")
-        self.assertIn("show", seen)
         self.assertIn("focus", seen,
                       "widoczne bez fokusu musi dostac komende focus")
+        self.assertIn("CMD show", s.stub_log_lines(),
+                      "okno dostalo komende pokazania")
         lines = s.stub_log_lines()
         self.assertIn("CMD focus", lines)
 

@@ -3,7 +3,7 @@
  "baseTree": "5badb874d7292ac236f8ef619602ac0b3da3caf6",
  "files": [
   {
-   "bytes": 300,
+   "bytes": 403,
    "coverageRequired": false,
    "exclusionReason": "static webview page served by helper; covered by helper end-to-end tests",
    "language": "HTML",
@@ -11,7 +11,7 @@
    "path": "gui/index.html",
    "platform": "webview",
    "role": "webview-shell",
-   "sha256": "97f87ad4c2bf02a58f5b6509dc40b285ffbe02c2a57319449b17efdf1f7284cb"
+   "sha256": "13a8724cf09488edb0499062ddaacfc0cc222b849fbab791c29a7d0be2b721f0"
   },
   {
    "bytes": 7187,
@@ -334,7 +334,22 @@
    "sha256": "a0ca7257052d17205ccd91144fe53e1fe0f52096f38e3535de72b47cc3861e3e"
   },
   {
-   "bytes": 48143,
+   "bytes": 10392,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/gui_ptt.h",
+   "platform": "cross-platform",
+   "role": "helper-runtime",
+   "sha256": "64d736d41ea4bc0044450120af1c5f67741d741dbe15d2db9035ad640a4226f4"
+  },
+  {
+   "bytes": 55890,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -346,10 +361,10 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "d97c20214f0875c8ef0058716549bdd6978274989e0b3f10a68f23a231ef104d"
+   "sha256": "030e7586c1aa4516609ed5fb6d0772b647ddadda03127b98119cb77a7added09"
   },
   {
-   "bytes": 19605,
+   "bytes": 19673,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -361,7 +376,7 @@
    "path": "helper/ha0/gui_window_manager.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "7082c91b91d0f0b7f1958059f1db9d8aa7af4b4e0791d10adea243e2939a70d2"
+   "sha256": "c2ba35f97af745130222cf10f4d13c8eff6fba33c74b0b9ab9a1ccb633129630"
   },
   {
    "bytes": 10141,
@@ -459,6 +474,16 @@
    "sha256": "3dad4520c1fcccc68b0273f955db75adcb6d09ccb2cf0442e2ca060f6f4289ad"
   },
   {
+   "bytes": 13924,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_gui_ptt_and_clients.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "f68572dafcb5641d19ece510f9d5bb99e95ffa7102be37e001e5673d7eae1695"
+  },
+  {
    "bytes": 9436,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
@@ -469,14 +494,14 @@
    "sha256": "b19230a3bbe48dcf2cc02ab0edc84d2e70792d2d357bbc54879b19cbafb6a293"
   },
   {
-   "bytes": 11503,
+   "bytes": 11577,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_window_manager.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "e8ff491160d9f0c8b3ae832de828bb375d8d6c968e65d20480a64f61eac8608e"
+   "sha256": "2ce09447f89d1fa01ce650a03ea190306e0136bab68cdc97dd85f3ce1bac0714"
   },
   {
    "bytes": 17812,

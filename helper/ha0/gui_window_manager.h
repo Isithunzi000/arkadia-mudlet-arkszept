@@ -112,6 +112,8 @@ public:
 #endif
     }
 
+    bool isWindowFocused() const { return running() && focused_; }
+
     // Jedno okno na serwer. Widoczne z fokusem = noop; widoczne bez fokusu
     // = focus; ukryte = show (po zaladowaniu strony); brak procesu = spawn.
     std::string showOrFocus() {

@@ -44,13 +44,29 @@ Każde żądanie poza błędem protokołu wymaga tokenu: nagłówek
 | Endpoint | Opis |
 |---|---|
 | `POST /event` | Koperta pojedyncza albo tablica kopert. Odpowiedź: `200 {"ok":true,"queued":N}`. Zła wersja/brak pól/zły JSON → `400 {"error":"bad-request"}`. Zdarzenia lądują w kolejce shim→UI i są pychane ramką WS do podłączonego UI. |
-| `GET /poll?after=N` | Pobiera zdarzenia z seq > N. Są zdarzenia → natychmiast `200 {"events":[…],"next":M,"inbox":[…],"inboxNext":K}`. Brak → long-poll do 25 s; po timeout puste listy. `inbox` = koperty UI→shim z `inboxSeq` > `inboxAfter` (parametr, domyślnie 0). Zły `after`/`inboxAfter` → 400. |
+| `GET /poll?after=N` | Pobiera zdarzenia z seq > N. Są zdarzenia → natychmiast `200 {"events":[…],"next":M,"inbox":[…],"inboxNext":K}`. Brak → long-poll do 25 s; po timeout puste listy. `inbox` = koperty UI→shim z `inboxSeq` > `inboxAfter` (parametr, domyślnie 0). Zły `after`/`inboxAfter` → 400. Opcjonalne pole `clients` (obecne tylko gdy niepuste) zawiera obiekty `{"event":"connected"}` / `{"event":"disconnected"}` o zmianach podłączenia klienta WS; zmiana klienta budzi parkowany long-poll. |
 | `GET /ws?token=T` | WebSocket (RFC 6455, wersja 13). Dokładnie jeden klient; drugi → `409 {"error":"conflict"}`. Ramki tekstowe = koperty JSON (ta sama walidacja co `/event`); seq nadaje helper per kierunek. Ramki klienta muszą być maskowane; nienamaskowana → zamknięcie 1002, binarna → 1003, fragmentacja → 1003, ramka > 64 KB → 1009. Ping → pong; close → odpowiedź close i zamknięcie gniazda. Koperty trafiają do `inbox`. |
-| `GET /` oraz `/ui/*` | Statyczne assety UI z katalogu `--ui-dir` (tryb `gui serve --ui D`). `/` = `index.html` z podstawionym tokenem (znacznik `<!--TOKEN-->`). Typy MIME po rozszerzeniu (`.wasm` = `application/wasm`). Ścieżki z `..` → 400; brak pliku → 404; brak `--ui-dir` → 404. |
+| `GET /` oraz `/ui/*` | Statyczne assety UI z katalogu `--ui` (tryb `gui serve --ui D`). `/` = `index.html` z podstawionym tokenem (`<!--TOKEN-->`), wersją (`<!--VERSION-->`) i datą buildu (`<!--BUILD_DATE-->`) z opcjonalnych flag `--version` i `--build-date` (domyślnie puste). Typy MIME po rozszerzeniu (`.wasm` = `application/wasm`). Ścieżki z `..` → 400; brak pliku → 404; brak `--ui` → 404. |
 | `POST /ping` | `200 {"ok":true}`; odświeża leasing. |
 | `POST /shutdown` | `200 {"ok":true}`; kończy pętlę, wynik `shutdown`. |
+| `POST /window` | Sterowanie procesem okna GUI. Ciało JSON `{"action":"show-or-focus"}` albo `{"action":"close"}`. Zła składnia/zła akcja → `400`; brak tokenu → `403`. Odpowiedź `200 {"ok":true,"action":…,"pid":N}`. |
+| `POST /ptt` | Konfiguracja monitora fizycznego PTT. Ciało JSON `{"enabled":bool,"code":"KeyV","ctrl":bool,"alt":bool,"shift":bool,"meta":bool}` (`enabled` domyślnie `true` gdy podano `code`, modyfikatory domyślnie `false`). `enabled:true` bez `code` lub zły typ pola → `400`; brak tokenu → `403`. Odpowiedź `200 {"ok":true,"enabled":…,"code":…}`. |
 
 Nieznana ścieżka/metoda → `404 {"error":"not-found"}`.
+
+## Proces okna
+
+Serwer trzyma co najwyżej jeden proces potomny okna (`<binarka helpera> gui window --url http://127.0.0.1:PORT/`). Rodzic i dziecko komunikują się przez potoki: rodzic pisze na `stdin` okna komendy `show`, `focus`, `quit`; dziecko zgłasza na `stdout` linie `loaded`, `visible`, `hidden`, `focused`, `blurred`. Serwer odpytuje stan potoków nieblokująco w swojej pętli.
+
+- `show-or-focus`: brak procesu → uruchomienie (`action:"spawning"`, komenda `show` wysyłana po `loaded`); okno ukryte → pokazanie (`"show"`); okno widoczne bez fokusu → fokus (`"focus"`); okno widoczne z fokusem → bez akcji (`"noop"`). Kolejne wywołania nigdy nie tworzą drugiego procesu.
+- `close`: zamyka stronę zapisu potoku `stdin` okna (dziecko dostaje EOF i samo się zamyka); po okresie bezczynności okna zamykał się po PID (`action:"closing"`, następnie `"closed"` gdy proces nie żyje).
+- Koniec pętli serwera (`shutdown` lub `lease-expired`) zamyka potok i kończy proces okna. Twardy `SIGKILL` serwera również zamyka potok — dziecko dostaje EOF i kończy pracę bez sierot.
+
+## Monitor fizycznego PTT
+
+Monitor odpytuje fizyczny stan klawisza i modyfikatorów co ~25 ms, gdy PTT jest włączone (bez użycia uprawnień Accessibility na macOS). Ramka `type:"key"` jest wysyłana do strony tylko przy zboczu wciśnięcia całej kombinacji i tylko gdy okno nie ma fokusu (gdy okno ma fokus, klawisze dostarcza do webview system operacyjny). Serwer zawsze domyka wysłane `down` ramką `up`, także gdy okno zyska fokus w trakcie trzymania klawisza albo gdy PTT zostanie wyłączone w trakcie nagrywania — strona nigdy nie zostanie w stanie wiszącego nagrywania.
+
+Wersje buildowane z `ARKSZEPT_TEST_HOOKS` (wyłącznie testy lokalne, nigdy artefakty wydania) zawierają dodatkowo proces testowy `gui window-stub`, flagę `--window-subcommand` oraz endpoint `POST /ptt-test-keys`. W binariach produkcyjnych (`ARKSZEPT_TEST_HOOKS=OFF`) nie istnieją i zwracają `404`.
 
 Przy starcie helper kolejkuje zdarzenie powitalne
 `{"v":1,"type":"hello","payload":{"protocol":1}}` z seq 1 — pierwszy
@@ -66,7 +82,7 @@ kolejnego odpytu.
 | `line` | shim → UI | Linia tekstu z sesji |
 | `session` | shim → UI | Stan sesji (połączono/rozłączono) |
 | `storage` | shim → UI | Pełny snapshot storage przy starcie mostka |
-| `key` | shim → UI | Klawisz skrótu z Mudleta, `payload` = `{key, phase:"down"\|"up"}` |
+| `key` | shim → UI | Zdarzenie fizycznego klawisza PTT z monitora helpera, `payload` = `{phase:"down"\|"up", code, key, ctrlKey, altKey, shiftKey, metaKey}` |
 | `send` | UI → shim | Komenda do wysłania do gry |
 | `print` | UI → shim | Notka do konsoli gry (pomarańczowa) |
 | `storage-set` | UI → shim | Zapis klucza storage (canonical w Lua) |
