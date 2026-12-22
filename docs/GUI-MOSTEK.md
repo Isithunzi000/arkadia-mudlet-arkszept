@@ -85,6 +85,8 @@ Pakiet `scripts/bundle_helper.py` dla platformy `linux-x86_64` dołącza `lib/li
 
 Monitor odpytuje fizyczny stan klawisza i modyfikatorów co ~25 ms, gdy PTT jest włączone (bez użycia uprawnień Accessibility na macOS). Ramka `type:"key"` jest wysyłana do strony tylko przy zboczu wciśnięcia całej kombinacji i tylko gdy okno nie ma fokusu (gdy okno ma fokus, klawisze dostarcza do webview system operacyjny). Serwer zawsze domyka wysłane `down` ramką `up`, także gdy okno zyska fokus w trakcie trzymania klawisza albo gdy PTT zostanie wyłączone w trakcie nagrywania — strona nigdy nie zostanie w stanie wiszącego nagrywania.
 
+Tryb `gui window` wymaga systemowego silnika webview (Linux: pakiet biblioteki WebKitGTK 4.1, Windows: WebView2 Runtime, macOS: wbudowany WKWebView). Helper nigdy nie otwiera zakładki zewnętrznej przeglądarki jako zastępstwa okna.
+
 Wersje buildowane z `ARKSZEPT_TEST_HOOKS` (wyłącznie testy lokalne, nigdy artefakty wydania) zawierają dodatkowo proces testowy `gui window-stub`, flagę `--window-subcommand` oraz endpoint `POST /ptt-test-keys`. W binariach produkcyjnych (`ARKSZEPT_TEST_HOOKS=OFF`) nie istnieją i zwracają `404`.
 
 Przy starcie helper kolejkuje zdarzenie powitalne
