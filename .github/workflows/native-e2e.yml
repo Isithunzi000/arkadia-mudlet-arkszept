@@ -60,9 +60,24 @@ jobs:
 
       - name: System GUI dla prawdziwego Mudleta i okna WebKitGTK
         if: runner.os == 'Linux'
+        timeout-minutes: 12
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool x11-utils imagemagick \
+          set -euo pipefail
+          apt_guard() {
+            local i
+            for i in 1 2 3 4; do
+              if sudo timeout -k 10 150 apt-get \
+                -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 "$@"; then
+                return 0
+              fi
+              echo "apt-get proba $i nieudana, ponawiam z nowym polaczeniem" >&2
+              sleep 10
+            done
+            return 1
+          }
+          apt_guard update
+          apt_guard install -y --no-install-recommends xvfb xauth xdotool x11-utils imagemagick \
             libxkbcommon-x11-0 libxcb-cursor0 cmake pkg-config patchelf libwebkit2gtk-4.1-dev \
             libwebkit2gtk-4.1-0 libwebp-dev libavif-dev libpng-dev libjpeg-dev libx11-dev \
             libopengl0 libegl1 libgl1

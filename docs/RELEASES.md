@@ -5,6 +5,30 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.1
+
+Data wydania: 2026-12-22.
+
+- Naprawa okna na systemie Windows: okno WebView2 przestawało działać
+  natychmiast po uruchomieniu, ponieważ sterownik zwalniał kontroler okna
+  od razu po jego utworzeniu. W efekcie żadne polecenie nie mogło zostać
+  wykonane w oknie. Poprawione zarządzanie cyklem życia kontrolera.
+- Usunięte błędy przekraczania rozmiaru bufora o jeden znak przy konwersji
+  napisów UTF-16 i UTF-8 w oknie na Windows.
+- Komunikaty błędów okna na Windows podają teraz szczegółowy kod błędu
+  systemowego HRESULT oraz wynik nawigacji.
+- Pomocnik dla systemu Windows w paczce jest nowy i zbudowany z kodu tego
+  wydania. Pomocniki dla systemów Linux i macOS są z zielonego budowania
+  na serwerze ciągłej integracji.
+- Pełny scenariusz okna na prawdziwym Mudlecie 5.1.1 sprawdzony automatycznie
+  na serwerach z systemami Linux x86_64, Windows x86_64 oraz macOS arm64,
+  a także macOS Intel x86_64. Wszystkie scenariusze zakończone wynikiem
+  pozytywnym. Poprawki testów na Windows i macOS nie zmieniają kodu Lua.
+- Czyszczenie dokumentacji: stare plany i opisy dawnego panelu w Lua mają
+  wyraźne oznaczenia historyczne i odniesienie do okna webview.
+
+SHA-256: ff616cd9f6f642ffe1085ecb2d78f2588bf10eb415c41f916bfa03be9ad5973b
+
 ## v1.10.0
 
 Data wydania: 2026-12-22.

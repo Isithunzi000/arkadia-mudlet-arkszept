@@ -944,12 +944,16 @@ class NativeRun:
         time.sleep(0.5)
         self.press_f5(True)
         try:
-            time.sleep(0.45)
+            time.sleep(1.2)
         finally:
             self.press_f5(False)
-        self.wait_until(
-            lambda: len(self.eval_sync(role, "window.__pttLog.slice()", timeout=10) or []) >= 2,
-            "keydown i keyup PTT w oknie", timeout=20)
+        try:
+            self.wait_until(
+                lambda: len(self.eval_sync(role, "window.__pttLog.slice()", timeout=10) or []) >= 2,
+                "keydown i keyup PTT w oknie", timeout=20)
+        except TimeoutError as exc:
+            seen_log = self.eval_sync(role, "window.__pttLog.slice()", timeout=10)
+            raise TimeoutError(f"{exc}; __pttLog={seen_log!r}") from exc
         log_events = self.eval_sync(role, "window.__pttLog.slice()")
         if log_events != ["keydown:F5", "keyup:F5"]:
             raise RuntimeError(f"nieoczekiwane zdarzenia PTT: {log_events!r}")

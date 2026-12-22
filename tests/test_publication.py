@@ -112,7 +112,27 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.0")
+        self.assertEqual(self.version, "1.10.1")
+
+    def test_release_notes_and_weryfikacje_match_version_and_sha(self):
+        import hashlib
+        ver = self.version
+        rel = (ROOT / "docs" / "RELEASES.md").read_text(encoding="utf-8")
+        m = re.search(r"(?ms)^## v" + re.escape(ver) + r"\n(.*?)(?=^## |\Z)", rel)
+        self.assertIsNotNone(m, "brak sekcji ## v" + ver + " w docs/RELEASES.md")
+        body = m.group(1)
+        import tempfile
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_mpackage
+        with tempfile.TemporaryDirectory() as tmp:
+            prod_zip, _, _ = build_mpackage.build_zip(tmp)
+            want_sha = hashlib.sha256(Path(prod_zip).read_bytes()).hexdigest()
+        self.assertIn("SHA-256: " + want_sha, body,
+                      "SHA-256 w notatkach wydań nie zgadza sie z paczka")
+        wer = (ROOT / "docs" / "WERYFIKACJE.md").read_text(encoding="utf-8")
+        self.assertIn("## Weryfikacja wydania " + ver + " ", wer,
+                      "brak wpisu weryfikacji wydania w docs/WERYFIKACJE.md")
 
 
 class TestGuiAssets(unittest.TestCase):

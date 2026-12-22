@@ -822,7 +822,7 @@
    "path": "src/arkszept/build.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "e621494bcdcd2b37179d11802972becb0214b1d8726f786606598341a9b52674"
+   "sha256": "86b79747159f56e7e4514f682736543613a04ec0d692036aebfcac71ab917a44"
   },
   {
    "bytes": 1069,
@@ -972,7 +972,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "a207949b7df2e71172379c70e8fe2a05615c1f65d34528605ca35afb9f54eadd"
+   "sha256": "fd1d715f1918fa74128ce4cbb08f1695e0e817d978631ff79959b961c086de6b"
   }
  ],
  "schemaVersion": 1,

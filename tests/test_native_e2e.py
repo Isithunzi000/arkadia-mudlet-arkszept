@@ -263,6 +263,23 @@ class NativeE2EContractTest(unittest.TestCase):
                    side_effect=lambda pid, vis: [555] if pid == 222 else []):
             self.assertEqual(runner.window_process("Alice", timeout=2), (100, 222))
 
+    def test_ptt_hold_covers_multiple_poll_ticks_and_reports_log(self):
+        orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        self.assertIn("time.sleep(1.2)", orchestrator)
+        self.assertNotIn("time.sleep(0.45)", orchestrator)
+        self.assertIn("__pttLog=", orchestrator)
+
+    def test_linux_apt_step_ma_timeouty_i_ponowienia_z_nowym_polaczeniem(self):
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        blocks = workflow.split("\n      - name: ")[1:]
+        apt_blocks = [b for b in blocks if "apt_guard update" in b]
+        self.assertEqual(len(apt_blocks), 1)
+        blk = apt_blocks[0]
+        self.assertIn("Acquire::http::Timeout=20", blk)
+        self.assertIn("Acquire::Retries=", blk)
+        self.assertIn("timeout -k 10", blk)
+        self.assertIn("timeout-minutes: 12", blk.splitlines()[0] + "\n" + "\n".join(blk.splitlines()[1:8]))
+
     def test_decode_eval_handles_json_and_plain_strings(self):
         from tests.native.run_native import NativeRun
         self.assertEqual(NativeRun._decode_eval('{"a":1}'), {"a": 1})

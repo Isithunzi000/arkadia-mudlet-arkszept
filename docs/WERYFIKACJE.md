@@ -10960,3 +10960,32 @@ serwerze ciągłej integracji przed tagowaniem:
   `gui/mudlet_main.js`, `helper/linux-x86_64/arkszept-audio`,
   `helper/linux-x86_64/arkszept-webview-window` z prawami wykonania
   oraz `helper/linux-x86_64/lib/libarkszept_webview.so` i brak plików `icons/`.
+
+## Weryfikacja wydania 1.10.1 (2026-12-22)
+
+Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.1 oraz na
+serwerze ciągłej integracji przed tagowaniem:
+
+- Testy Lua: 11 plików testowych, 11 zaliczonych, 0 niezaliczonych.
+- Pokrycie Lua produkcyjne: 13/13 plików w `src/arkszept` (wraz z
+  `audio/loader.lua`), linie 1168/1168 (100%), funkcje 162/162 (100%),
+  gałęzie 833/833 (100%), wynik pomiaru kompletny.
+- Testy Node 24 (szeregowo, `--test-concurrency=1`): 91 testów, 91
+  zaliczonych, 0 niezaliczonych.
+- Testy Python (`unittest discover -s tests -t .`): 110 testów,
+  wynik OK (1 test natywny pomijany w tym przebiegu bez zmiennej
+  `ARKSZEPT_MUDLET_BINARY`, uruchamiany osobno z włączonym scenariuszem).
+- Scenariusz natywny z prawdziwym Mudletem 5.1.1 (`tests.test_native_e2e`,
+  19 testów łącznie z kontraktowymi) przeszedł na serwerze ciągłej
+  integracji na czterech platformach: Linux x86_64 (WebKitGTK), Windows
+  x86_64 (WebView2), macOS arm64 (WKWebView) oraz macOS Intel x86_64
+  (WKWebView), w tym fizyczne kliknięcie przycisku zamykania okna i
+  wstrzyknięte zdarzenia klawisza F5 dla PTT. Na `main` potwierdzone dla
+  Linux, Windows i macOS arm64 (przebieg 51103844381).
+- Pomocniki w paczce pochodzą z zielonego przebiegu `Helper build`
+  (numer 51098878275 oraz przebieg na `main` 51103844554) i mają wpisane
+  sumy w `helper-artifacts/artifact-manifest.json` i manifeście paczki.
+- Budowanie paczki `.mpackage` wielokrotnie na tym samym drzewie dało
+  identyczny plik bajtowy i skrót SHA-256
+  `ff616cd9f6f642ffe1085ecb2d78f2588bf10eb415c41f916bfa03be9ad5973b`. Strażnik metadanych potwierdził zgodność
+  wersji `1.10.1` w `version.lua`, XML i `config.lua`.
