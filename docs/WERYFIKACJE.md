@@ -11071,6 +11071,8 @@ Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.4:
   `ldd` wskazuje systemowe `libstdc++.so.6`, a uruchomienie launchera bez
   argumentów kończy sprawdzeniem `dlopen` i komunikatem o braku URL (kod 2),
   zamiast błędem `UNSUPPORTED` ładowania biblioteki okna.
+  Na runnerach bez pakietu WebKitGTK test `dlopen` pomija się jawnie (jak test natywny bez Mudleta);
+  testy `ldd` i `readelf` wykonują się zawsze.
 - Testy Python (`unittest discover -s tests -t .`): 122 testy: 121 zaliczonych, 0 niezaliczonych, 1 test natywny pomijany bez `ARKSZEPT_MUDLET_BINARY`.
 - Testy Node 24 (`node --test tests/node/*.test.mjs`): 158 testów, 158 zaliczonych, 0 niezaliczonych.
 - Testy Lua: 11 plików testowych, 11 zaliczonych, 0 niezaliczonych. Pokrycie Lua

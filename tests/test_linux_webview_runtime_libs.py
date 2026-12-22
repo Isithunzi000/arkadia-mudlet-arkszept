@@ -7,6 +7,7 @@ wskazujacy na lib/ powodowal, ze proces okna ladowal stara libstdc++.so.6 z pacz
 po czym systemowy WebKitGTK podciagal systemowa libicu wymagajaca nowszego CXXABI
 i dlopen konczyl sie bledem (np. CXXABI_1.3.15 not found przy libicui18n.so.78).
 """
+import ctypes.util
 import os
 from pathlib import Path
 import re
@@ -69,6 +70,8 @@ class LinuxWebviewRuntimeLibsTest(unittest.TestCase):
                          "biblioteka okna ma ciagnac zaleznosci z systemu, nie z lib/ audio: " + str(from_lib))
 
     def test_dlopen_okna_wykonuje_sie_bez_uruchamiania_okna(self):
+        if not ctypes.util.find_library("webkit2gtk-4.1"):
+            self.skipTest("system testowy nie ma libwebkit2gtk-4.1.so.0 (pomijany tylko bez WebKitGTK)")
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp)
             shutil.copytree(LINUX_DIR / "lib", dest / "lib")
