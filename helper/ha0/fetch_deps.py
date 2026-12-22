@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import urllib.request
+import zipfile
 
 HERE = Path(__file__).resolve().parent
 DEPS = json.loads((HERE / "dependencies.json").read_text())
@@ -108,12 +109,59 @@ def run_cmake(args):
     subprocess.run(args, check=True, stdout=sys.stderr)
 
 
+def prepare_webview2(root, source_dir=None):
+    """Pobiera i rozpakowuje przypiety pakiet NuGet WebView2 (idempotentnie)."""
+    w2 = DEPS["webview2"]
+    archive = root / "webview2.nupkg"
+    download(w2["url"], archive, w2["archiveSha256"],
+             source_dir=source_dir, source_name="webview2.nupkg")
+    target_dir = root / "webview2-out"
+    include_dir = target_dir / "include"
+    loader = target_dir / "WebView2Loader.dll"
+    if (include_dir / "WebView2.h").is_file() and loader.is_file():
+        return {
+            "WEBVIEW2_INCLUDE_DIR": str(include_dir),
+            "WEBVIEW2_LOADER_DLL": str(loader),
+        }
+    staging = root / ("webview2-tmp-" + w2["version"])
+    if staging.exists():
+        shutil.rmtree(staging)
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            members = [
+                ("build/native/include/WebView2.h",
+                 staging / "include" / "WebView2.h"),
+                ("build/native/include/WebView2EnvironmentOptions.h",
+                 staging / "include" / "WebView2EnvironmentOptions.h"),
+                ("build/native/x64/WebView2Loader.dll",
+                 staging / "WebView2Loader.dll"),
+            ]
+            names = set(zf.namelist())
+            for member, dest in members:
+                if member not in names:
+                    raise RuntimeError("brak pliku w nupkg WebView2: " + member)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(zf.read(member))
+        if target_dir.exists():
+            shutil.rmtree(target_dir)
+        staging.rename(target_dir)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+    return {
+        "WEBVIEW2_INCLUDE_DIR": str(include_dir),
+        "WEBVIEW2_LOADER_DLL": str(loader),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dir", type=Path,
                         default=Path.home() / ".cache" / "arkszept-ha0")
     parser.add_argument("--cmake-arg", action="append", default=[],
                         help="dodatkowy argument CMake, także dla zależności")
+    parser.add_argument("--with-webview2", action="store_true",
+                        help="takze pakiet WebView2 (domyslnie na Windows)")
     parser.add_argument("--source-dir", type=Path,
                         help="katalog przypietych zrodel; wylacza pobieranie sieciowe")
     args = parser.parse_args()
@@ -169,6 +217,10 @@ def main():
     print("MINIAUDIO_ROOT=" + str(mini_dir))
     print("OPUS_ROOT=" + str(opus_source))
     print("OPUS_LIBRARY=" + str(opus_library))
+    if args.with_webview2 or sys.platform == "win32":
+        wv = prepare_webview2(root, args.source_dir)
+        print("WEBVIEW2_INCLUDE_DIR=" + wv["WEBVIEW2_INCLUDE_DIR"])
+        print("WEBVIEW2_LOADER_DLL=" + wv["WEBVIEW2_LOADER_DLL"])
 
 
 if __name__ == "__main__":

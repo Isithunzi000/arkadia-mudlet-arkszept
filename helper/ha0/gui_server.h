@@ -1554,6 +1554,9 @@ private:
 } // namespace gui
 
 // Dispatch trybu: arkszept-audio gui serve ...
+#if defined(__APPLE__) || defined(_WIN32)
+extern "C" int arkszept_webview_main(int argc, char** argv);
+#endif
 static void guiCommand(const Arguments& args, int argc, char** argv) {
 #ifdef ARKSZEPT_TEST_HOOKS
     if (args.positional.size() >= 2
@@ -1588,6 +1591,17 @@ static void guiCommand(const Arguments& args, int argc, char** argv) {
         int (*entry)(int, char**) = nullptr;
         std::memcpy(&entry, &sym, sizeof(entry));
         int rc = entry(argc, argv);
+        std::fflush(nullptr);
+        std::_Exit(rc);
+    }
+#endif
+#if defined(__APPLE__) || defined(_WIN32)
+    if (args.positional.size() >= 2 && args.positional[1] == "window") {
+        std::string url = required(args, "--url");
+        require(url.rfind("http://127.0.0.1:", 0) == 0,
+                "url okna musi wskazywac http://127.0.0.1 (loopback)",
+                "ARGUMENT", 2);
+        int rc = arkszept_webview_main(argc, argv);
         std::fflush(nullptr);
         std::_Exit(rc);
     }

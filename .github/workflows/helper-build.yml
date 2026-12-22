@@ -166,6 +166,7 @@ jobs:
           $package = "package/${{ matrix.artifact }}"
           New-Item -ItemType Directory -Force -Path $package | Out-Null
           Copy-Item helper/ha0/build-ci/arkszept-audio.exe $package/
+          Copy-Item helper/ha0/build-ci/WebView2Loader.dll $package/
           Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x64-mingw-dynamic/bin/*.dll" $package/
           foreach ($runtime in @('libstdc++-6.dll', 'libgcc_s_seh-1.dll', 'libwinpthread-1.dll')) {
             $runtimePath = & g++ "-print-file-name=$runtime"

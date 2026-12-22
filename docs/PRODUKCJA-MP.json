@@ -289,14 +289,24 @@
    "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   },
   {
-   "bytes": 3504,
+   "bytes": 4474,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "text",
    "path": "helper/ha0/CMakeLists.txt",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "d53f5562095c08cdc41b8f5d49444cce6757a91b414227741c1d8f5fb7573a4d"
+   "sha256": "9b88c6f26693400447491b2791548a526894f5bffb80f22dbfd74134832c3fe0"
+  },
+  {
+   "bytes": 637,
+   "coverageRequired": false,
+   "exclusionReason": "Static bundle metadata embedded in Mach-O binary; not executable code",
+   "language": "XML",
+   "path": "helper/ha0/Info.plist",
+   "platform": "macos",
+   "role": "metadata",
+   "sha256": "04d5761c0852f5fb9ca8e7d3f00ae4d3ff9928c7b33dbfa5ee7f36c7598e8dc8"
   },
   {
    "bytes": 52677,
@@ -314,24 +324,24 @@
    "sha256": "479daaf7caadea5aa1e88a3d43d5eb746397405fa95b2f5a0b8e8ce5202a8d2a"
   },
   {
-   "bytes": 1253,
+   "bytes": 1521,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "JSON",
    "path": "helper/ha0/dependencies.json",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "3641f7bcaa7b92566e6b1dbbb33432567a8d67c99edceab6bda6b2b8c29a1d61"
+   "sha256": "c1158bd4041a957f9f09db8946ac54d7dd069eac16ce49d5f2d427bbdd8cce46"
   },
   {
-   "bytes": 6873,
+   "bytes": 9072,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "helper/ha0/fetch_deps.py",
    "platform": "cross-platform",
    "role": "helper-build",
-   "sha256": "a0ca7257052d17205ccd91144fe53e1fe0f52096f38e3535de72b47cc3861e3e"
+   "sha256": "cea46a7924f7c2cf8d0c08fece646fb78936aaf969b49430be743f40c7299f73"
   },
   {
    "bytes": 10392,
@@ -349,7 +359,7 @@
    "sha256": "64d736d41ea4bc0044450120af1c5f67741d741dbe15d2db9035ad640a4226f4"
   },
   {
-   "bytes": 60470,
+   "bytes": 61024,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -361,7 +371,7 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "af6521105e1eda76fab0690ea876591b15d0043d1986fb6ddc8a9c80a0712761"
+   "sha256": "41290dbdd094c2e39c031ffd3e096dff0b8bfaabd60064c3b03e3c9090081baf"
   },
   {
    "bytes": 8928,
@@ -379,6 +389,21 @@
    "sha256": "bd6823f24f9a4c81cfad68c74ef8c1840a092ea6d2da65a2d93416bb7ceb2f5d"
   },
   {
+   "bytes": 10174,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Objective-C++",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/gui_window_mac.mm",
+   "platform": "macos",
+   "role": "helper-runtime",
+   "sha256": "0db9872a582fec8d2bdc30f8c63dccb0e8febf79f34c44b2ab6bf19d5f13b695"
+  },
+  {
    "bytes": 22200,
    "coverageRequired": true,
    "exclusionReason": null,
@@ -392,6 +417,21 @@
    "platform": "cross-platform",
    "role": "helper-runtime",
    "sha256": "191eace7449e3c57c9997f18dd7b4168b332b6d423dff5458b98ea4c2b6366d1"
+  },
+  {
+   "bytes": 17895,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C++",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/gui_window_win.cpp",
+   "platform": "windows",
+   "role": "helper-runtime",
+   "sha256": "e5e2697ad2b11cbbff43662629ddaaeb6c6786f81a5b43f1c934a808c5bf77f7"
   },
   {
    "bytes": 10141,
@@ -568,6 +608,31 @@
    "platform": "cross-platform",
    "role": "development-test",
    "sha256": "10e3cde9375b0995ab7b6c313cc7b69a588d59a44c02a74df8406f82604c93c4"
+  },
+  {
+   "bytes": 3632,
+   "coverageRequired": false,
+   "exclusionReason": "development-only test source; excluded from package",
+   "language": "Python",
+   "path": "helper/ha0/test_webview2_fetch.py",
+   "platform": "cross-platform",
+   "role": "development-test",
+   "sha256": "a8d0dd2f731b4b29ea980f97f313319dc86f464d189c51f32f910402c28fcdee"
+  },
+  {
+   "bytes": 271,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "C/C++ header",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "helper/ha0/win_compat/EventToken.h",
+   "platform": "windows",
+   "role": "helper-runtime",
+   "sha256": "b67e394a59757a10bcc23c864f931f91cffe8c90bae318114aa2adc3af933131"
   },
   {
    "bytes": 6651,

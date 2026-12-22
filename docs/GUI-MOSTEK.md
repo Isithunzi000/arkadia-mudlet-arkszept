@@ -65,6 +65,10 @@ Serwer trzyma co najwyżej jeden proces potomny okna (`<binarka helpera> gui win
 
 ### Okno Linux (WebKitGTK) i tryb `gui window`
 
+Na macOS `gui window` tworzy okno `WKWebView` (`NSFloatingWindowLevel`, start ukryty, X/Command+W ukrywa bez zamykania procesu, automatyczne zezwolenie na mikrofon w `WKUIDelegate`, `Info.plist` z `NSMicrophoneUsageDescription` osadzony w sekcji `__TEXT,__info_plist` binarki). Na Windows `gui window` tworzy okno Win32 z `WS_EX_TOPMOST` i `WebView2` (`WM_CLOSE` ukrywa, `PermissionRequested` zezwala na mikrofon); `WebView2Loader.dll` musi leżeć obok `arkszept-audio.exe` (pakowany z przypiętego NuGetu przez `fetch_deps.py`), a system wymaga zainstalowanego WebView2 Runtime. Na każdym systemie brak wymaganej biblioteki/systemowego runtime daje czysty komunikat błędu i kod wyjścia niezerowy — bez otwierania zewnętrznej karty przeglądarki i bez fallbacku do starego UI.
+
+### Okno Linux szczegolnie
+
 Na Linuxie proces potomny uruchamiany jest jako `<binarka helpera> gui window --url http://127.0.0.1:PORT/ [--eval-stdin yes]`. W trybie `gui window` na Linuxie binarka nie linkuje WebKitGTK bezpośrednio: ładuje przez `dlopen` bibliotekę `lib/libarkszept_webview.so` leżącą obok binarki (można nadpisać ścieżkę flagą `--webview-lib`). Brak biblioteki lub błąd `dlopen` daje czysty błąd na stderr/JSON błędu (`"error":"UNSUPPORTED"`, kod wyjścia 3) bez uruchamiania przeglądarki zewnętrznej. Adres `--url` musi zaczynać się od `http://127.0.0.1:` — inne adresy są odrzucane.
 
 Biblioteka `libarkszept_webview.so` tworzy okno GTK (`ArkSzept`, 980×720, `keep_above`) z `WebKitWebView`:
