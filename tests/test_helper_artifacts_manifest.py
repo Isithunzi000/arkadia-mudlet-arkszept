@@ -56,6 +56,8 @@ class TestHelperArtifactsManifest(unittest.TestCase):
         linux_files = {f["path"] for f in m["artifacts"]["linux-x86_64"]["files"]}
         self.assertIn("lib/libarkszept_webview.so", linux_files)
         self.assertTrue((ART / "linux-x86_64" / "lib" / "libarkszept_webview.so").is_file())
+        self.assertIn("arkszept-webview-window", linux_files)
+        self.assertTrue((ART / "linux-x86_64" / "arkszept-webview-window").is_file())
         win_files = {f["path"] for f in m["artifacts"]["windows-x86_64"]["files"]}
         self.assertIn("WebView2Loader.dll", win_files)
         self.assertTrue((ART / "windows-x86_64" / "WebView2Loader.dll").is_file())
