@@ -141,6 +141,7 @@ function M.new(deps)
     token = deps.token,
     randomHex = deps.randomHex,
     onEvent = function(envelope) return onEvent(envelope) end,
+    forwardPollEvents = true,
     binary = deps.binary,
     directory = deps.directory,
     uiDir = deps.uiDir,

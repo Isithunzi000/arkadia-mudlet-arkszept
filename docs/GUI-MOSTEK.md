@@ -125,8 +125,45 @@ podnoszą `v`.
 
 ## Bezpieczeństwo
 
-Token: min. 16 znaków, z `/dev/urandom` (nigdy `math.random`), pilnowany
-w shimie jak sekret sesji. Helper wiąże się tylko na pętli zwrotnej,
-nie otwiera firewalla, nie przyjmuje żądań spoza `127.0.0.1`. Leasing
-gwarantuje, że martwa sesja nie zostawia procesu na zawsze (Mudlet nie
-potrafi zabić procesu potomnego).
+Token: min. 16 znaków, na systemach POSIX z `/dev/urandom`; na Windows,
+gdzie `/dev/urandom` nie istnieje, stosowany jest zapasowy generator
+zapisu hex z jednorazowym ziarnem czasu. Token trzymany jest w pamięci
+sesji i przekazywany do okna wyłącznie przez podstawienie w `index.html`
+oraz nagłówek `Authorization` dla API HTTP. Helper wiąże się tylko na
+pętli zwrotnej, nie otwiera firewalla, nie przyjmuje żądań spoza
+`127.0.0.1`. Leasing gwarantuje, że martwa sesja nie zostawia procesu
+na zawsze (Mudlet nie potrafi zabić procesu potomnego).
+
+## Sesja shim Lua (`gui_session`, `gui_store`, `gui_marker`)
+
+Docelowa sesja okna (`gui_session`) łączy się z helperem w trybie
+`gui serve` z `--window-autostart 1` — proces okna i strona JS startują
+ukryte przy uruchomieniu mostka, a `/window` z `action: "show-or-focus"`
+pokazuje lub fokusuje już uruchomione okno (powtórne wywołanie przy
+sfokusowanym oknie zwraca `noop`, nigdy nie zamyka). Zamknięcie okna
+przyciskiem X chowa je w procesie okna bez zatrzymania silnika JS.
+
+- Lua z `/poll` czyta w docelowej sesji wyłącznie `inbox` (koperty UI→shim:
+  `send`, `print`, `storage-set`, `storage-remove`) i `clients`
+  (`connected`/`disconnected`); pole `events` z `shimQueue` jest fallbackiem
+  testowym dla WS i nie jest przekazywane do `onEvent` sesji docelowej
+  (opcja zgodności `forwardPollEvents = true` pozostawia je tylko dla
+  starszego modułu `gui_spin`). Kierunek shim→UI idzie wyłącznie ramką WS
+  z `enqueueShim`, więc Lua nie wybiera wiadomości przeznaczonych dla okna.
+- Po `clients` `connected` sesja wysyła pełny snapshot `storage` z
+  `gui_store` (z aktualnym `currentCharacter`), konfigurację PTT (`POST /ptt`),
+  sygnał gotowości do zrzutu GMCP oraz ewentualne oczekujące pokazanie okna
+  z czasu `/arkszept` wpisanego przed gotowością mostka.
+- Trwały magazyn klucz-wartość (`gui_store`) zapisuje każdy klucz jako osobny
+  plik `<hex-utf8-klucza>.kv` z surową treścią wartości, atomowo przez plik
+  `.tmp` i `rename`, w katalogu `<profil>/arkszept/gui_kv`. Port losowania
+  loopback nie kasuje danych użytkownika, a start sesji odczytuje wszystkie
+  pliki `.kv` do jednego snapshotu `storage` dla `localStorage` w oknie.
+- Fizyczny PTT: sesja synchronizuje `/ptt` na podstawie globalnego
+  `arkszept.voice_bind` (`code`, `ctrl`, `alt`, `shift`) oraz per-postaci
+  `<char>:arkszept.voice_ptt == "1"`, po każdym `storage-set`/`storage-remove`
+  tych kluczy oraz przy połączeniu klienta. Monitor klawiszy helpera emituje
+  koperty `key` do okna wyłącznie, gdy okno nie ma fokusu.
+- Flaga `--window-eval 1` jest przekazywana do helpera wyłącznie, gdy sesja
+  dostanie `windowEval = true` (lub `ARKSZEPT_WINDOW_EVAL=1` w środowisku —
+  używane przez testy automatyczne). Bez flagi `/window/eval` zwraca 404.

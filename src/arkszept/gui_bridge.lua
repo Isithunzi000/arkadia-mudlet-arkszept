@@ -43,6 +43,8 @@ function M.new(deps)
   local deadline = nil
   local stopped = false
   local onEvent = deps.onEvent
+  local onError = deps.onError
+  local forwardEvents = deps.forwardPollEvents == true
   local lease = deps.leaseSeconds or DEFAULT_LEASE_SECONDS
 
   local function setState(state, info, err)
@@ -67,6 +69,7 @@ function M.new(deps)
     disarmAll()
     cleanupFiles()
     setState("error", nil, failure(code, message))
+    if type(onError) == "function" then pcall(onError, failure(code, message)) end
   end
 
   local function authHeaders()
@@ -89,8 +92,10 @@ function M.new(deps)
     local body = type(response) == "table" and response.body or response
     local ok, data = pcall(deps.decode, body)
     if ok and type(data) == "table" and type(data.events) == "table" then
-      for _, event in ipairs(data.events) do
-        if type(onEvent) == "function" then pcall(onEvent, event) end
+      if forwardEvents then
+        for _, event in ipairs(data.events) do
+          if type(onEvent) == "function" then pcall(onEvent, event) end
+        end
       end
       seq = tonumber(data.next) or seq
       if type(data.inbox) == "table" then
@@ -98,6 +103,13 @@ function M.new(deps)
           if type(onEvent) == "function" then pcall(onEvent, message) end
         end
         inboxSeq = tonumber(data.inboxNext) or inboxSeq
+      end
+      if type(data.clients) == "table" then
+        for _, clientEvent in ipairs(data.clients) do
+          if type(onEvent) == "function" then
+            pcall(onEvent, { v = 1, type = "clients", payload = clientEvent })
+          end
+        end
       end
       poll()
       return
@@ -168,6 +180,26 @@ function M.new(deps)
       argv[#argv + 1] = "--ui"
       argv[#argv + 1] = uiDir
     end
+    local ver = options.version
+    if ver == nil then ver = deps.version end
+    if type(ver) == "string" and ver ~= "" then
+      argv[#argv + 1] = "--version"
+      argv[#argv + 1] = ver
+    end
+    local bd = options.buildDate
+    if bd == nil then bd = deps.buildDate end
+    if type(bd) == "string" and bd ~= "" then
+      argv[#argv + 1] = "--build-date"
+      argv[#argv + 1] = bd
+    end
+    if options.windowEval == true or deps.windowEval == true then
+      argv[#argv + 1] = "--window-eval"
+      argv[#argv + 1] = "1"
+    end
+    if options.windowAutostart == true or deps.windowAutostart == true then
+      argv[#argv + 1] = "--window-autostart"
+      argv[#argv + 1] = "1"
+    end
     deps.spawn(unpack(argv))
     setState("starting", nil, nil)
     timers.ready = deps.tempTimer(READY_POLL_SECONDS, readyTick)
@@ -183,6 +215,22 @@ function M.new(deps)
     end
     local body = deps.encode({ v = 1, type = typ, payload = payload or {} })
     pcall(deps.requestHTTP, baseUrl .. "/event", authHeaders(), body,
+      function() end)
+    return true
+  end
+
+  function bridge:post(path, bodyTable)
+    if self.state ~= "ready" or stopped or not baseUrl then
+      return nil, failure("NOT_READY", "Mostek GUI nie jest gotowy", true)
+    end
+    if type(path) ~= "string" or path == "" then
+      return nil, failure("BAD_ARGS", "Sciezka POST musi byc niepustym napisem")
+    end
+    local body = deps.encode(bodyTable)
+    if type(body) ~= "string" then
+      return nil, failure("BAD_ARGS", "Cialo POST musi sie kodowac do JSON")
+    end
+    pcall(deps.requestHTTP, baseUrl .. path, authHeaders(), body,
       function() end)
     return true
   end

@@ -225,15 +225,27 @@ test("ready file przechodzi w stan ready", function()
   assert(f.removed[1] == readyPathOf(), "ready sprzatany po odebraniu")
 end)
 
-test("hello z poll trafia do onEvent i ciagnie kolejny poll", function()
+test("events z poll sa fallbackiem i nie trafia do onEvent", function()
   local f, deps = fakeDeps()
   local bridge = startReady(f, deps)
   local poll = lastRequest(f, "/poll?after=0")
-  assert(poll, "poll po hello-ready")
+  assert(poll, "poll po ready")
   poll.cb('{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],"next":1}')
-  eq(#f.events, 1)
-  eq(f.events[1].type, "hello")
-  assert(lastRequest(f, "/poll?after=1"), "natychmiastowy kolejny poll")
+  eq(#f.events, 0, "events z shimQueue nie sa zwracane do Lua (routinguje je WS)")
+  assert(lastRequest(f, "/poll?after=1"), "next aktualizuje after kolejnego polla")
+end)
+
+test("blad onError przy bledzie mostka jest wywolywany", function()
+  local f, deps = fakeDeps()
+  local got = nil
+  deps.onError = function(err) got = err end
+  local bridge = bridgeModule.new(deps)
+  assert(bridge:start() == true)
+  f.nowValue = 1011
+  assert(fireTimer(f, 0.1), "timer gotowosci odpalony")
+  eq(bridge.state, "error")
+  assert(got ~= nil and got.code == "TIMEOUT" and type(got.message) == "string",
+    "onError dostal koperte bledu TIMEOUT")
 end)
 
 test("zly json odpala retry po 1 s", function()
@@ -338,23 +350,23 @@ test("start zajety odmawia drugi raz", function()
   eq(err.code, "BUSY")
 end)
 
-test("zdarzenia batch w kolejnosci seq", function()
+test("zdarzenia inbox batch w kolejnosci seq", function()
   local f, deps = fakeDeps()
   local bridge = startReady(f, deps)
   lastRequest(f, "/poll?after=0").cb(
-    '{"events":[{"v":1,"seq":2,"type":"line","payload":{}},'
-      .. '{"v":1,"seq":3,"type":"session","payload":{}}],"next":3}')
+    '{"events":[],"next":3,"inbox":[{"v":1,"seq":2,"type":"line","payload":{}},'
+      .. '{"v":1,"seq":3,"type":"session","payload":{}}],"inboxNext":3}')
   eq(#f.events, 2)
   eq(f.events[1].type, "line")
   eq(f.events[2].type, "session")
   assert(lastRequest(f, "/poll?after=3"), "next ciagnie kolejny poll")
 end)
 
-test("blad onEvent nie zabija mostka", function()
+test("blad onEvent w inbox nie zabija mostka", function()
   local f, deps = fakeDeps({ onEvent = function() error("wybuch") end })
   local bridge = startReady(f, deps)
   lastRequest(f, "/poll?after=0").cb(
-    '{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],"next":1}')
+    '{"events":[],"next":1,"inbox":[{"v":1,"type":"send","payload":{}}],"inboxNext":1}')
   eq(bridge.state, "ready", "mostek zyje mimo wyjatku onEvent")
 end)
 
@@ -441,8 +453,8 @@ test("start przyjmuje katalog i onEvent z opcji", function()
   assert(fireTimer(f, 0.1))
   eq(bridge.state, "ready")
   lastRequest(f, "/poll?after=0").cb(
-    '{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],"next":1}')
-  eq(#seen, 1, "onEvent z opcji obsluzyl zdarzenie")
+    '{"events":[],"next":1,"inbox":[{"v":1,"type":"send","payload":{"cmd":"c"}}],"inboxNext":1}')
+  eq(#seen, 1, "onEvent z opcji obsluzyl zdarzenie inbox")
 end)
 
 test("start bez katalogu uzywa katalogu tymczasowego", function()
@@ -539,9 +551,9 @@ test("poll przyjmuje odpowiedz tabelaryczna", function()
   local f, deps = fakeDeps()
   local bridge = startReady(f, deps)
   lastRequest(f, "/poll?after=0").cb(
-    { body = '{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],"next":1}' })
-  eq(#f.events, 1, "zdarzenie z body tabeli dostarczone")
-  eq(f.events[1].type, "hello")
+    { body = '{"events":[],"next":1,"inbox":[{"v":1,"type":"print","payload":{"text":"t"}}],"inboxNext":1}' })
+  eq(#f.events, 1, "inbox z body tabeli dostarczone")
+  eq(f.events[1].type, "print")
   assert(lastRequest(f, "/poll?after=1"), "kolejny poll po tabelarycznej odpowiedzi")
 end)
 
@@ -557,7 +569,7 @@ test("brak next w odpowiedzi zachowuje seq", function()
   local f, deps = fakeDeps()
   local bridge = startReady(f, deps)
   lastRequest(f, "/poll?after=0").cb(
-    '{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}]}')
+    '{"events":[],"inbox":[{"v":1,"type":"print","payload":{"text":"x"}}]}')
   eq(#f.events, 1)
   assert(lastRequest(f, "/poll?after=0"), "seq bez zmian bez next")
 end)
@@ -566,8 +578,8 @@ test("onEvent nieobowiazkowy", function()
   local f, deps = fakeDeps({ onEvent = false })
   local bridge = startReady(f, deps)
   lastRequest(f, "/poll?after=0").cb(
-    '{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],"next":1}')
-  eq(bridge.state, "ready", "mostek zyje bez onEvent")
+    '{"events":[],"next":1,"inbox":[{"v":1,"type":"send","payload":{"cmd":"x"}}],"inboxNext":1}')
+  eq(bridge.state, "ready", "mostek zyje bez onEvent przy inbox")
   assert(lastRequest(f, "/poll?after=1"), "poll ciagnie mimo braku onEvent")
 end)
 
@@ -593,7 +605,7 @@ test("zdarzenie moze zatrzymac mostek w trakcie obslugi", function()
   assert(fireTimer(f, 0.1))
   eq(bridge.state, "ready")
   lastRequest(f, "/poll?after=0").cb(
-    '{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],"next":1}')
+    '{"events":[],"next":1,"inbox":[{"v":1,"type":"send","payload":{}}],"inboxNext":1}')
   eq(bridge.state, "stopped", "mostek zatrzymany przez onEvent")
   assert(lastRequest(f, "/shutdown"), "shutdown wyslany w trakcie obslugi")
   assert(lastRequest(f, "/poll?after=1") == nil, "poll zablokowany po zatrzymaniu")
@@ -653,10 +665,9 @@ test("poll dolacza inboxAfter i rozdaje inbox do onEvent", function()
   poll.cb('{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],'
     .. '"next":1,"inbox":[{"v":1,"seq":1,"type":"send",'
     .. '"payload":{"cmd":"spojrz"}}],"inboxNext":1}')
-  eq(#f.events, 2, "hello i send w onEvent")
-  eq(f.events[1].type, "hello")
-  eq(f.events[2].type, "send")
-  eq(f.events[2].payload.cmd, "spojrz")
+  eq(#f.events, 1, "tylko inbox w onEvent, events pomijane")
+  eq(f.events[1].type, "send")
+  eq(f.events[1].payload.cmd, "spojrz")
   local nextPoll = lastRequest(f, "/poll?after=1")
   assert(nextPoll, "kolejny poll")
   assert(nextPoll.url:find("inboxAfter=1", 1, true),
@@ -714,6 +725,135 @@ test("odpowiedz shutdown moze byc wywolana", function()
   local shutdown = lastRequest(f, "/shutdown")
   shutdown.cb()
   eq(bridge.state, "stopped", "callback shutdown nie psuje mostka")
+end)
+
+
+local function spawnHasArg(spawnArgs, flag, value)
+  for i = 1, #spawnArgs do
+    if spawnArgs[i] == flag then
+      if value == nil then return true end
+      if spawnArgs[i + 1] == value then return true end
+    end
+  end
+  return false
+end
+
+test("clients notifications sa rozsykowane do onEvent", function()
+  local f, deps = fakeDeps()
+  startReady(f, deps)
+  lastRequest(f, "/poll?after=0").cb(
+    '{"events":[],"next":1,"inbox":[],"inboxNext":0,'
+      .. '"clients":[{"event":"connected"},{"event":"disconnected"}]}')
+  eq(#f.events, 2, "dwa zdarzenia clients trafia do onEvent")
+  eq(f.events[1].type, "clients", "koperta type clients")
+  eq(f.events[1].payload.event, "connected", "pierwsze connected")
+  eq(f.events[2].payload.event, "disconnected", "drugie disconnected")
+  lastRequest(f, "/poll").cb(
+    '{"events":[],"next":2,"inbox":[],"inboxNext":0,"clients":[]}')
+  lastRequest(f, "/poll").cb(
+    '{"events":[],"next":3,"inbox":[],"inboxNext":0}')
+end)
+
+test("clients z onEvent nie funkcja nie przerywa mostka", function()
+  local f, deps = fakeDeps({ onEvent = false })
+  startReady(f, deps)
+  lastRequest(f, "/poll?after=0").cb(
+    '{"events":[],"next":1,"clients":[{"event":"connected"}]}')
+  assert(lastRequest(f, "/poll"), "poll dziala mimo onEvent false")
+end)
+
+test("flagi version build-date i window-eval w spawn", function()
+  local f, deps = fakeDeps({ version = "9.8.7", buildDate = "01-02-2027", windowEval = true })
+  local bridge = bridgeModule.new(deps)
+  assert(bridge:start() == true)
+  assert(spawnHasArg(f.spawns[1], "--version", "9.8.7"), "deps version")
+  assert(spawnHasArg(f.spawns[1], "--build-date", "01-02-2027"), "deps build date")
+  assert(spawnHasArg(f.spawns[1], "--window-eval", "1"), "deps window eval")
+
+  local f2, deps2 = fakeDeps({ windowEval = false })
+  local b2 = bridgeModule.new(deps2)
+  assert(b2:start({ version = "", buildDate = "", windowEval = false }) == true)
+  assert(not spawnHasArg(f2.spawns[1], "--version"), "pusta options.version nie podaje flagi")
+  assert(not spawnHasArg(f2.spawns[1], "--build-date"), "pusta options.buildDate nie podaje flagi")
+  assert(not spawnHasArg(f2.spawns[1], "--window-eval"), "windowEval false nie podaje flagi")
+
+  local f3, deps3 = fakeDeps({ version = "1.0.0", buildDate = "10-10-2027", windowEval = false })
+  local b3 = bridgeModule.new(deps3)
+  assert(b3:start({ version = false, buildDate = false, windowEval = false }) == true)
+  assert(not spawnHasArg(f3.spawns[1], "--version"), "version false zastepuje deps i jest pominiete")
+  assert(not spawnHasArg(f3.spawns[1], "--build-date"), "buildDate false zastepuje deps")
+  assert(spawnHasArg(f3.spawns[1], "--version", "1.0.0") == false)
+
+  local f4, deps4 = fakeDeps({ windowEval = false })
+  local b4 = bridgeModule.new(deps4)
+  assert(b4:start({ windowEval = true, version = 123, buildDate = 456 }) == true)
+  assert(spawnHasArg(f4.spawns[1], "--window-eval", "1"), "options windowEval true wygrywa")
+  assert(not spawnHasArg(f4.spawns[1], "--version"), "version number pominiety")
+  assert(not spawnHasArg(f4.spawns[1], "--build-date"), "buildDate number pominiety")
+
+  local f5, deps5 = fakeDeps({ windowEval = true })
+  local b5 = bridgeModule.new(deps5)
+  assert(b5:start({ windowEval = false }) == true)
+  assert(spawnHasArg(f5.spawns[1], "--window-eval", "1"), "deps windowEval true gdy options false")
+  local f6, deps6 = fakeDeps({ windowAutostart = true })
+  local b6 = bridgeModule.new(deps6)
+  assert(b6:start({ windowAutostart = true }) == true)
+  assert(spawnHasArg(f6.spawns[1], "--window-autostart", "1"))
+  local f7, deps7 = fakeDeps({ windowAutostart = true })
+  local b7 = bridgeModule.new(deps7)
+  assert(b7:start({ windowAutostart = false }) == true)
+  assert(spawnHasArg(f7.spawns[1], "--window-autostart", "1"), "deps windowAutostart true")
+  local f8, deps8 = fakeDeps({ windowAutostart = false })
+  local b8 = bridgeModule.new(deps8)
+  assert(b8:start({}) == true)
+  assert(not spawnHasArg(f8.spawns[1], "--window-autostart"))
+end)
+
+test("bridge post endpoint", function()
+  local f0, deps0 = fakeDeps()
+  local b0 = bridgeModule.new(deps0)
+  local okN, errN = b0:post("/window", { action = "show-or-focus" })
+  assert(okN == nil and errN.code == "NOT_READY", "post przed ready odrzucony")
+
+  local f, deps = fakeDeps()
+  local bridge = startReady(f, deps)
+  assert(bridge:post("/window", { action = "show-or-focus" }) == true)
+  local req = lastRequest(f, "/window")
+  assert(req and req.body ~= nil, "POST /window wyslane z cialem")
+  assert(bridge:post("/ptt", { enabled = false }) == true)
+  req.cb()
+  lastRequest(f, "/ptt").cb()
+
+  local ok1, e1 = bridge:post("", {})
+  assert(ok1 == nil and e1.code == "BAD_ARGS")
+  local ok2, e2 = bridge:post(5, {})
+  assert(ok2 == nil and e2.code == "BAD_ARGS")
+  local origEncode = deps.encode
+  deps.encode = function() return nil end
+  local ok3, e3 = bridge:post("/window", {})
+  assert(ok3 == nil and e3.code == "BAD_ARGS")
+  deps.encode = origEncode
+
+  assert(bridge:stop() == true)
+  local okS = bridge:post("/window", {})
+  assert(okS == nil, "post po stop odrzucony")
+end)
+
+test("forwardPollEvents=true rozdaje events dla trybu zgodnosci", function()
+  local f, deps = fakeDeps({ forwardPollEvents = true })
+  local bridge = startReady(f, deps)
+  local poll = lastRequest(f, "/poll?after=0")
+  poll.cb('{"events":[{"v":1,"type":"a"},{"v":1,"type":"b"}],"next":7}')
+  eq(#f.events, 2, "oba events przekazane przy forwardPollEvents=true")
+  eq(f.events[1].type, "a")
+  assert(lastRequest(f, "/poll?after=7"), "after z next=7")
+  lastRequest(f, "/poll?after=7").cb('{"events":[],"next":7}')
+  eq(#f.events, 2, "pusta lista events pokrywa zero iteracji petli")
+
+  local f2, deps2 = fakeDeps({ forwardPollEvents = true, onEvent = false })
+  local bridge2 = startReady(f2, deps2)
+  lastRequest(f2, "/poll?after=0").cb('{"events":[{"v":1,"type":"a"}],"next":1}')
+  eq(bridge2.state, "ready", "forwardPollEvents z onEvent=false nie wywala mostka")
 end)
 
 local function run()
