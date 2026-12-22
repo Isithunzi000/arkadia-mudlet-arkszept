@@ -1,438 +1,426 @@
 {
-  "artifacts": {
-    "linux-x86_64": {
-      "files": [
-        {
-          "path": "arkszept-audio",
-          "sha256": "814c467aa75ed28e2e199c6d37edebebe1227389484407951792f9d4a6c7f707",
-          "size": 1956816,
-          "zipMode": "0o100755"
-        },
-        {
-          "path": "lib/libX11.so.6",
-          "sha256": "5199eacc1b693f0ee243437c53f19f643b9180e56717405d5de2f6a810c534ff",
-          "size": 1340408,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libXau.so.6",
-          "sha256": "2d65f5f899c484dc778df6a3bbbbff26be55e1d5311d34b4723f99c5797e31a0",
-          "size": 22480,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libXdmcp.so.6",
-          "sha256": "33b9ff4b57ae72efbb1f92559f26ed3b3b62a26fc9e97a16f04c46bf9a84fa6f",
-          "size": 30616,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_base.so.20210324",
-          "sha256": "ec9f6b98e413f9c327702f6c98c1c7d5f7391dd1dd90d75f938bddf78b7ffc34",
-          "size": 24048,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_debugging_internal.so.20210324",
-          "sha256": "78946085dc7c7d39776c342f8997ba4b62e87c997d5f45b5de8c7371053a4036",
-          "size": 28664,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_demangle_internal.so.20210324",
-          "sha256": "91ed40f0b299ed2b7da6a856698913dd616497f644ca2243046bbb5653b55f31",
-          "size": 42224,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_graphcycles_internal.so.20210324",
-          "sha256": "24cacd7cc51dd585efdacbccb0ef3c38d75664863d406b04efe21cad6b47c27c",
-          "size": 31496,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_int128.so.20210324",
-          "sha256": "a21c00cd41da2b5422b661438005a943667cac4672f47174980407659009b5b6",
-          "size": 34344,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_malloc_internal.so.20210324",
-          "sha256": "41013ee617d995bd693a8137b194e9eb4b53436e56848a675c6ee316fc709012",
-          "size": 23584,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_raw_logging_internal.so.20210324",
-          "sha256": "29ca37994d405674549459c9a424a5f84da23dc4146fc579afe6841bd4566091",
-          "size": 18632,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_spinlock_wait.so.20210324",
-          "sha256": "f8e6ae7ad0d71077455c7d9848ac30e3446090764cdbbf746123591d10388ce2",
-          "size": 17920,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_stacktrace.so.20210324",
-          "sha256": "99aca17f8892a5f1d27613891eb0d9d6d615ad4b729cdafacf6a126b140aa3ad",
-          "size": 18024,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_strings.so.20210324",
-          "sha256": "59f624ff5dc083cb4acf1875a88fe73b1ee39cce996fa09f07bc27253ea3a831",
-          "size": 137632,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_strings_internal.so.20210324",
-          "sha256": "1ac591e455eee4ba306216594f7863ec9993ae16d079535e913831362332f3d2",
-          "size": 23584,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_symbolize.so.20210324",
-          "sha256": "f6200aceda8480f66e97e2a47e1c12f2197e441eda6953131b6fefad340afb5a",
-          "size": 36936,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_synchronization.so.20210324",
-          "sha256": "e9b37f512c8504b9efebaae985915649c22b90deef5346de70d3795984b95892",
-          "size": 71368,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_throw_delegate.so.20210324",
-          "sha256": "3ba9a4167371cac2104b3b690a3be0c2c1498508596a2341f0b794f2978dc95b",
-          "size": 29104,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_time.so.20210324",
-          "sha256": "e3084a7a3e2a6450c3105a84a71ca1c21e16debd5a4b1864a754c35078f4c638",
-          "size": 85256,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libabsl_time_zone.so.20210324",
-          "sha256": "2cf6ffe2563498bd946a010dbfdd2edfc7d3bb2e614e6b3dfab5fcd90d033faa",
-          "size": 115744,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libaom.so.3",
-          "sha256": "b9ae0dd7579c9d477faa09966570bb2bfdda74b42f5c1307a60ea44a76f7a9fa",
-          "size": 5394048,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libavif.so.13",
-          "sha256": "61e3a32c2ca2051ba2c93cb9c8061da31a4a31bb30b75b7de0e0e81383718d4f",
-          "size": 143448,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libbsd.so.0",
-          "sha256": "85592d7edec05ee79ae45f4b29d284d2a81031da1c2c921aa4a2d303df0a9dd5",
-          "size": 94336,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libdav1d.so.5",
-          "sha256": "70a5df994c48ef133d7f4e2f6bb499a96fba6b9bb2db5f4c15f4275ecc2c5283",
-          "size": 1320560,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libgav1.so.0",
-          "sha256": "a3a81ee6f96983cac5fa29a20d2db9a5b8f2c770688915a046acb429d9fcb5c8",
-          "size": 888808,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libgcc_s.so.1",
-          "sha256": "44330146d5d3e158d130316d50a3a007890863f7d4aca38d4b2b7b3129eda593",
-          "size": 131392,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libjpeg.so.8",
-          "sha256": "112a389c1452c3a51d2fb90960cce8380fd68354a8fbbfd217546e5af7b8ec89",
-          "size": 528648,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libmd.so.0",
-          "sha256": "97f8bf366b8d343cfeff575443b72299e500f3d165f2f26b8401be6f0078801e",
-          "size": 51432,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libpng16.so.16",
-          "sha256": "b7df856495561b6ec07ca2a1646209cfd0dadba359d6c79d7f17e29c3a9b69f3",
-          "size": 246584,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libstdc++.so.6",
-          "sha256": "22965f5a645ffa9d638fe605858e339a3d23e9bfee9e8d88148aa33d19083b33",
-          "size": 2600304,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libwebp.so.7",
-          "sha256": "3ff80e190eb46aca63ef2c032c56a85da6eb4b55f070f435ecc4558c992e9c00",
-          "size": 437456,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libxcb.so.1",
-          "sha256": "9485a324b64ab6299dbcbbb9ec0cafa35996668a49f0952ea06a57ed57f77c93",
-          "size": 191776,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libyuv.so.0",
-          "sha256": "0067c13d20eae804f857000368ac3007d95dcfbbf3539cfd2616d52b1b9484f8",
-          "size": 562872,
-          "zipMode": "0o100644"
-        },
-        {
-          "path": "lib/libz.so.1",
-          "sha256": "141487afd4eba9d2ec4c105d3c0963a9f4ec12edcedc118d36f36f0ffe468308",
-          "size": 113536,
-          "zipMode": "0o100644"
-        }
-      ],
-      "id": 13387755104,
-      "zipSha256": "683fdd9e23ea221c88a0ab641d9cc1908284596243b119072adf06a70449edde"
+ "artifacts": {
+  "linux-x86_64": {
+   "files": [
+    {
+     "path": "arkszept-audio",
+     "sha256": "06d95515f338db315ac7e3620d9eeb1875328d2a36ba0bc31644309b6179d6f3",
+     "size": 2064416,
+     "zipMode": "0o755"
     },
-    "windows-x86_64": {
-      "files": [
-        {
-          "path": "arkszept-audio.exe",
-          "sha256": "129a66a9249b6724d9ef0e040bc70e3d722dfef8515202ba5feb8fdda56b0001",
-          "size": 2125604,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libavif.dll",
-          "sha256": "608e7b8e66a198d970971967b1e02aa830b86421d72be2db8c92c133b51af7de",
-          "size": 327205,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libgcc_s_seh-1.dll",
-          "sha256": "9e48a39710d35d506edcb0b12707872416ae8fd2ed8e92088eef0c5c2375a264",
-          "size": 140800,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libjpeg-62.dll",
-          "sha256": "87153771799301f631849f009051c4550c0a478ce7818ebfc142db6d9bd910a2",
-          "size": 1072131,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libpng16.dll",
-          "sha256": "2b3ca76da9b766e738a3a4bcbbde7fc2665d187cde49a5a50e99c45d35a9c44e",
-          "size": 368724,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libsharpyuv.dll",
-          "sha256": "3247eb26e37aa24391ebe460d664a00d68a2546fe6d6688bf06c8fefe71e305b",
-          "size": 77878,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libspng.dll",
-          "sha256": "cefc7c9a165fe71842331db63413e11eda739b57e89d76bcd98bbe2b2d31b021",
-          "size": 122375,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libstdc++-6.dll",
-          "sha256": "497687deb0f1d5fd7aac7f42fb37e30e5b826be7ea9313b6ecf73740e3108a84",
-          "size": 2320384,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libturbojpeg.dll",
-          "sha256": "deb1d0464074578012d2a9846364179afb556e4dbad53e9cd96001c0cac5a6f5",
-          "size": 1328108,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebp.dll",
-          "sha256": "a9ef0d2bdf580a451424abd39a8daaf8a72fa3f68b029d679071586315e25354",
-          "size": 862160,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebpdecoder.dll",
-          "sha256": "45948cd84aec47f66781e5a765f6669b82fcce638fb107b80594120c5c5975ca",
-          "size": 523780,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebpdemux.dll",
-          "sha256": "34a9ce6e78323d0ba11b6ae5a59367f419931fc61e8253bce397ec3476c1c033",
-          "size": 54494,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwebpmux.dll",
-          "sha256": "d71ee8294444d4160a1cff707477294f2536362241609f4bc0a7547834cea4c8",
-          "size": 85689,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libwinpthread-1.dll",
-          "sha256": "55774e39fda420143ea05738f4fc22a3142e35d3ca65ed1c81cea26d1bb670af",
-          "size": 57344,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libyuv.dll",
-          "sha256": "585dee95a3daaeae1670c6da24193d4b0d8e3122b8f38a44e78fd51c0f3288a5",
-          "size": 1163994,
-          "zipMode": "0o100666"
-        },
-        {
-          "path": "libz.dll",
-          "sha256": "8cb0afd45c4677d284d95785e78ab6c42b101252e389f296fe3f45b4862c2603",
-          "size": 161649,
-          "zipMode": "0o100666"
-        }
-      ],
-      "id": 13387053324,
-      "zipSha256": "a762be3b0ff6710a83785e60b8e12646e0a9f5b4bb86cd58e77abd57ae14c0e5"
+    {
+     "path": "lib/libX11.so.6",
+     "sha256": "5199eacc1b693f0ee243437c53f19f643b9180e56717405d5de2f6a810c534ff",
+     "size": 1340408,
+     "zipMode": "0o644"
     },
-    "macos-arm64": {
-      "files": [
-        {
-          "path": "arkszept-audio",
-          "sha256": "7bed9031fd958521a9d43f584c9b8ce08ffd7c99a8d744d47a2b462369ab0bd6",
-          "size": 1525712,
-          "zipMode": "0o100755"
-        },
-        {
-          "path": "lib/libaom.3.dylib",
-          "sha256": "57c459a4172f1d6e8bfb52146e173b2fd2491ca4e9489cbe88e16624926c5757",
-          "size": 4011024,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libavif.16.dylib",
-          "sha256": "0733e8d244b4c74e44273c6c4b3167ba89257ed290c1415365b0ca90a30df93e",
-          "size": 240832,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libdav1d.7.dylib",
-          "sha256": "a7ac6c6949d0192b8baa3eacbe77cd7d323efd7f164a1a36371e2140b113e265",
-          "size": 864608,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libjpeg.8.dylib",
-          "sha256": "0acd62ffb5e409ad7346743b2b9bcd7e3c7e55145b56c800fb310997dd3a1ed4",
-          "size": 458672,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libpng16.16.dylib",
-          "sha256": "33c324fe44755bc38a2d00b7c607da19f8ceaf7f3af7aeaa38ed20035c1a9381",
-          "size": 209440,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libsharpyuv.0.dylib",
-          "sha256": "13252c00f6276c41f4d0227014da3c7b0eb7a39c6f0a787d29c4185ecf097245",
-          "size": 69872,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libvmaf.3.dylib",
-          "sha256": "e784c82dfe9d5ea75af96afadca1cdf2d324a65b8de566aed97725b4a203fde7",
-          "size": 935280,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libwebp.7.dylib",
-          "sha256": "90a483e8f4e8d845602000a9dc911253e2a934e6a21101cd95762c4e8bcf46e6",
-          "size": 354320,
-          "zipMode": "0o100444"
-        }
-      ],
-      "id": 13387416778,
-      "zipSha256": "a9a3ec48a5d5cb19d7d9cf3b5a57738ddc7d039db0fd2258eedf63baf3fba232"
+    {
+     "path": "lib/libXau.so.6",
+     "sha256": "2d65f5f899c484dc778df6a3bbbbff26be55e1d5311d34b4723f99c5797e31a0",
+     "size": 22480,
+     "zipMode": "0o644"
     },
-    "macos-x86_64": {
-      "files": [
-        {
-          "path": "arkszept-audio",
-          "sha256": "28c22ed95fbb900b1e7b3ddd8b4bdf5c5bf9fef7eaa6c55817ce445c96fbd988",
-          "size": 1724720,
-          "zipMode": "0o100755"
-        },
-        {
-          "path": "lib/libaom.3.dylib",
-          "sha256": "861b1db306c2a0b5ce1acba0ac48224ffcb058ddef468f84a97ce108d43f25f0",
-          "size": 4920608,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libavif.16.dylib",
-          "sha256": "36f662349a12008fd26621ca3b7da36abd47cde84cb1f30434f70a71ea5e2509",
-          "size": 224320,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libdav1d.7.dylib",
-          "sha256": "0f65f4d29e88e80b68d1eac60c1b6fcfc0d7edfc66295b165d429536498d76d8",
-          "size": 2388512,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libjpeg.8.dylib",
-          "sha256": "c7e0b1a3578defbd40293087cb1669f502b3606f071896c2acf92825e322e504",
-          "size": 694928,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libpng16.16.dylib",
-          "sha256": "412c342cc68caa81370a7838b29388c7047d60343c3c5b8c93c7671e26e19fbc",
-          "size": 192400,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libsharpyuv.0.dylib",
-          "sha256": "3e214167655b29439c07959e0e6143b9fe8138f7dac3466c83831aae0938befb",
-          "size": 45264,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libvmaf.3.dylib",
-          "sha256": "e281d656ac9a875779f11e0bd193b6882aeb52fdd681e83fe4afe2a73485d387",
-          "size": 1113728,
-          "zipMode": "0o100444"
-        },
-        {
-          "path": "lib/libwebp.7.dylib",
-          "sha256": "18c04d28018f140f900f1e0ff64b84f15da23b2e7c950bf1512ecee3532b9458",
-          "size": 431536,
-          "zipMode": "0o100444"
-        }
-      ],
-      "id": 13387795176,
-      "zipSha256": "fe85a564187c132b509437b442b10a18fe578c00867e3278cdfebde2c554915d"
+    {
+     "path": "lib/libXdmcp.so.6",
+     "sha256": "33b9ff4b57ae72efbb1f92559f26ed3b3b62a26fc9e97a16f04c46bf9a84fa6f",
+     "size": 30616,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_base.so.20210324",
+     "sha256": "ec9f6b98e413f9c327702f6c98c1c7d5f7391dd1dd90d75f938bddf78b7ffc34",
+     "size": 24048,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_debugging_internal.so.20210324",
+     "sha256": "78946085dc7c7d39776c342f8997ba4b62e87c997d5f45b5de8c7371053a4036",
+     "size": 28664,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_demangle_internal.so.20210324",
+     "sha256": "91ed40f0b299ed2b7da6a856698913dd616497f644ca2243046bbb5653b55f31",
+     "size": 42224,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_graphcycles_internal.so.20210324",
+     "sha256": "24cacd7cc51dd585efdacbccb0ef3c38d75664863d406b04efe21cad6b47c27c",
+     "size": 31496,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_int128.so.20210324",
+     "sha256": "a21c00cd41da2b5422b661438005a943667cac4672f47174980407659009b5b6",
+     "size": 34344,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_malloc_internal.so.20210324",
+     "sha256": "41013ee617d995bd693a8137b194e9eb4b53436e56848a675c6ee316fc709012",
+     "size": 23584,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_raw_logging_internal.so.20210324",
+     "sha256": "29ca37994d405674549459c9a424a5f84da23dc4146fc579afe6841bd4566091",
+     "size": 18632,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_spinlock_wait.so.20210324",
+     "sha256": "f8e6ae7ad0d71077455c7d9848ac30e3446090764cdbbf746123591d10388ce2",
+     "size": 17920,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_stacktrace.so.20210324",
+     "sha256": "99aca17f8892a5f1d27613891eb0d9d6d615ad4b729cdafacf6a126b140aa3ad",
+     "size": 18024,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_strings.so.20210324",
+     "sha256": "59f624ff5dc083cb4acf1875a88fe73b1ee39cce996fa09f07bc27253ea3a831",
+     "size": 137632,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_strings_internal.so.20210324",
+     "sha256": "1ac591e455eee4ba306216594f7863ec9993ae16d079535e913831362332f3d2",
+     "size": 23584,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_symbolize.so.20210324",
+     "sha256": "f6200aceda8480f66e97e2a47e1c12f2197e441eda6953131b6fefad340afb5a",
+     "size": 36936,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_synchronization.so.20210324",
+     "sha256": "e9b37f512c8504b9efebaae985915649c22b90deef5346de70d3795984b95892",
+     "size": 71368,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_throw_delegate.so.20210324",
+     "sha256": "3ba9a4167371cac2104b3b690a3be0c2c1498508596a2341f0b794f2978dc95b",
+     "size": 29104,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_time.so.20210324",
+     "sha256": "e3084a7a3e2a6450c3105a84a71ca1c21e16debd5a4b1864a754c35078f4c638",
+     "size": 85256,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libabsl_time_zone.so.20210324",
+     "sha256": "2cf6ffe2563498bd946a010dbfdd2edfc7d3bb2e614e6b3dfab5fcd90d033faa",
+     "size": 115744,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libaom.so.3",
+     "sha256": "b9ae0dd7579c9d477faa09966570bb2bfdda74b42f5c1307a60ea44a76f7a9fa",
+     "size": 5394048,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libavif.so.13",
+     "sha256": "61e3a32c2ca2051ba2c93cb9c8061da31a4a31bb30b75b7de0e0e81383718d4f",
+     "size": 143448,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libbsd.so.0",
+     "sha256": "85592d7edec05ee79ae45f4b29d284d2a81031da1c2c921aa4a2d303df0a9dd5",
+     "size": 94336,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libdav1d.so.5",
+     "sha256": "8e55ddaecfe2f52e558d2cfa58c2f6061623b760d70f7e93b1f7b7d3df1a2212",
+     "size": 1320560,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libgav1.so.0",
+     "sha256": "a3a81ee6f96983cac5fa29a20d2db9a5b8f2c770688915a046acb429d9fcb5c8",
+     "size": 888808,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libgcc_s.so.1",
+     "sha256": "659e0de73dfec631651c145cb249525febf1cb5b4c62e683d9d3288c4afc5915",
+     "size": 131392,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libjpeg.so.8",
+     "sha256": "112a389c1452c3a51d2fb90960cce8380fd68354a8fbbfd217546e5af7b8ec89",
+     "size": 528648,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libmd.so.0",
+     "sha256": "97f8bf366b8d343cfeff575443b72299e500f3d165f2f26b8401be6f0078801e",
+     "size": 51432,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libpng16.so.16",
+     "sha256": "b7df856495561b6ec07ca2a1646209cfd0dadba359d6c79d7f17e29c3a9b69f3",
+     "size": 246584,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libstdc++.so.6",
+     "sha256": "11c7af3bc53e372a8115309b94e8f4fbf0d563d09c5a4e4a490272d9f8f8c427",
+     "size": 2600304,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libwebp.so.7",
+     "sha256": "3ff80e190eb46aca63ef2c032c56a85da6eb4b55f070f435ecc4558c992e9c00",
+     "size": 437456,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libxcb.so.1",
+     "sha256": "9485a324b64ab6299dbcbbb9ec0cafa35996668a49f0952ea06a57ed57f77c93",
+     "size": 191776,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libyuv.so.0",
+     "sha256": "0067c13d20eae804f857000368ac3007d95dcfbbf3539cfd2616d52b1b9484f8",
+     "size": 562872,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "lib/libz.so.1",
+     "sha256": "141487afd4eba9d2ec4c105d3c0963a9f4ec12edcedc118d36f36f0ffe468308",
+     "size": 113536,
+     "zipMode": "0o644"
     }
+   ],
+   "id": 17508861478,
+   "zipSha256": "a231cdeb8fb442e3474cd9433748101237371e45925a84fc9999867441d6e647"
   },
-  "headSha": "4a249a25e5c949a444378045bb9eebeeab1f67f6",
-  "run": "41965121058"
+  "windows-x86_64": {
+   "files": [
+    {
+     "path": "arkszept-audio.exe",
+     "sha256": "f0fb2489a3584f35c09712f4fe30471a10d18fd230b4f6b7411c0b9a250b625e",
+     "size": 2222719,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libavif.dll",
+     "sha256": "7e99ca5671440df42b7cb07184e61a32821ff33a8ff18cec3429312aed48ba40",
+     "size": 327205,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libgcc_s_seh-1.dll",
+     "sha256": "9e48a39710d35d506edcb0b12707872416ae8fd2ed8e92088eef0c5c2375a264",
+     "size": 140800,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libjpeg-62.dll",
+     "sha256": "e71891cb437df090c40db8d7328483d7b766db16859326ff0ae9f34819c633e1",
+     "size": 1072643,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libpng16.dll",
+     "sha256": "456f9e7e1fc80a2164fa7339c4d1c2841b9a75a8f4c47766e653998611fd8370",
+     "size": 368724,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libsharpyuv.dll",
+     "sha256": "d100f20768dec7350b3da3ed7a0cde80c9fc777ef157e9ff8d749ad6b725280e",
+     "size": 77878,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libstdc++-6.dll",
+     "sha256": "497687deb0f1d5fd7aac7f42fb37e30e5b826be7ea9313b6ecf73740e3108a84",
+     "size": 2320384,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libwebp.dll",
+     "sha256": "6db7a9fa459ab4465d50c0036d5ffb9e36fa3ad5b9f64ece5fc0e7f38065e99d",
+     "size": 862160,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libwebpdecoder.dll",
+     "sha256": "9abcf06440471130bc544345f1008e2e65aef75cdba07567f495940262d640a3",
+     "size": 523780,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libwebpdemux.dll",
+     "sha256": "ac6385cb52135e097965fb0361dc90ddb0553f51125e6d32e0b1f6d7467c5e94",
+     "size": 54494,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libwebpmux.dll",
+     "sha256": "c479b5610259f79595d11874254713b4cc5608868c39b8952efb525be2e70688",
+     "size": 85689,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libwinpthread-1.dll",
+     "sha256": "55774e39fda420143ea05738f4fc22a3142e35d3ca65ed1c81cea26d1bb670af",
+     "size": 57344,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libyuv.dll",
+     "sha256": "6deb15535e8b308f3287ac9a85bc7dcb1500ea269c789be645760adf76044fc3",
+     "size": 1458825,
+     "zipMode": "0o644"
+    },
+    {
+     "path": "libz.dll",
+     "sha256": "063de8de7e91ce7436417ac7e87b68e896bd7001414313c64bfaed5211029612",
+     "size": 163185,
+     "zipMode": "0o644"
+    }
+   ],
+   "id": 17507878592,
+   "zipSha256": "9fcee817691770e81d7666888fb69e12a13a815c83b4b3b9095d584800a7858d"
+  },
+  "macos-arm64": {
+   "files": [
+    {
+     "path": "arkszept-audio",
+     "sha256": "232fdddcc59a62f4e727f82f53e5c3bd4d5c55d7fb1762cd8e8339c43edaff35",
+     "size": 1602832,
+     "zipMode": "0o755"
+    },
+    {
+     "path": "lib/libaom.3.dylib",
+     "sha256": "4f9ef37b3d8db68d3270e88e9c884099810b9330b0c0460903fbff8b65c4f45d",
+     "size": 4382416,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libavif.16.dylib",
+     "sha256": "173f546ac95cee735ac648a1e3eb7398a39347c4f0c6e3476aa5ef48d0dce569",
+     "size": 240960,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libdav1d.7.dylib",
+     "sha256": "9834814278c82ae0c190f708d673b766fc7cb91fdd5b7ca22e265b8180e43225",
+     "size": 864832,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libjpeg.8.dylib",
+     "sha256": "0570f1ed4ee446d1d910cc9d1f2405cba2e41152e6b729258fdad859723803fc",
+     "size": 474896,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libpng16.16.dylib",
+     "sha256": "3dfb68f45e6e7e37c4fac2aae57a1b7e0ff3df173aa8fc82a158870dd869d6f8",
+     "size": 209392,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libsharpyuv.0.dylib",
+     "sha256": "8f66a26f05fcd2f34c2fde25c6e87bb6ef0274fc7843323b0abb95006c5234fa",
+     "size": 69856,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libvmaf.3.dylib",
+     "sha256": "0407ecf7a3caacece068980889e3979590d2a45be7d09334819893b34cf1033a",
+     "size": 919088,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libwebp.7.dylib",
+     "sha256": "f8a35f70ac3b6c40159c1a3e1b888147232057428d63628a51ec2e971138f7cc",
+     "size": 354208,
+     "zipMode": "0o444"
+    }
+   ],
+   "id": 17507979457,
+   "zipSha256": "024616efbfb9e92e8dd39755b46c510fbd87a8c83d541b5ccfa23479b86a9f47"
+  },
+  "macos-x86_64": {
+   "files": [
+    {
+     "path": "arkszept-audio",
+     "sha256": "83ebe5b231dd25643c8325adafd0c41b3d22ec1791c36d8447ca467a9ec201c9",
+     "size": 1797152,
+     "zipMode": "0o755"
+    },
+    {
+     "path": "lib/libaom.3.dylib",
+     "sha256": "861b1db306c2a0b5ce1acba0ac48224ffcb058ddef468f84a97ce108d43f25f0",
+     "size": 4920608,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libavif.16.dylib",
+     "sha256": "36f662349a12008fd26621ca3b7da36abd47cde84cb1f30434f70a71ea5e2509",
+     "size": 224320,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libdav1d.7.dylib",
+     "sha256": "0f65f4d29e88e80b68d1eac60c1b6fcfc0d7edfc66295b165d429536498d76d8",
+     "size": 2388512,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libjpeg.8.dylib",
+     "sha256": "c7e0b1a3578defbd40293087cb1669f502b3606f071896c2acf92825e322e504",
+     "size": 694928,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libpng16.16.dylib",
+     "sha256": "aeadfc22d1429b5fbad5a06ffe4c8d8213e87cf155fabcd1e05d2484a3ae58c7",
+     "size": 192352,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libsharpyuv.0.dylib",
+     "sha256": "3e214167655b29439c07959e0e6143b9fe8138f7dac3466c83831aae0938befb",
+     "size": 45264,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libvmaf.3.dylib",
+     "sha256": "e281d656ac9a875779f11e0bd193b6882aeb52fdd681e83fe4afe2a73485d387",
+     "size": 1113728,
+     "zipMode": "0o444"
+    },
+    {
+     "path": "lib/libwebp.7.dylib",
+     "sha256": "18c04d28018f140f900f1e0ff64b84f15da23b2e7c950bf1512ecee3532b9458",
+     "size": 431536,
+     "zipMode": "0o444"
+    }
+   ],
+   "id": 17508970591,
+   "zipSha256": "9d66f248893988c394486c23b0d2ba45da0e415f2aa925abc76d73817c13baaf"
+  }
+ },
+ "headSha": "50e831a708c1098703963c75e2412f5e708a860e",
+ "run": "50965672564"
 }
