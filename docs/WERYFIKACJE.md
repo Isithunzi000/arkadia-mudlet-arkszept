@@ -11047,3 +11047,36 @@ Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.3:
 - Budowanie paczki `.mpackage` wielokrotnie na tym samym drzewie dało identyczny
   plik bajtowy i skrót SHA-256 `c12a3212661d2f73534cb9bf210f5043aa27ea2b1e269fd521d2983b86410723`.
   Skrót XML `0b9c6db3647f66c7772cdddb66f7377423cdc12ecb88a44d72078583986f2616`.
+
+## Weryfikacja wydania 1.10.4 (2026-12-22)
+
+Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.4:
+
+- Przyczyna zgłoszenia z Linuxa (`CXXABI_1.3.15' not found` wymagane przez
+  systemową `libicui18n.so.78`): launcher `arkszept-webview-window` miał
+  `RUNPATH=$ORIGIN/lib`, a `libarkszept_webview.so` miał `RUNPATH=$ORIGIN`.
+  Proces okna ładował zatem dołączoną do pomocnika audio `libstdc++.so.6`
+  (maksymalnie `CXXABI_1.3.13`), po czym systemowy WebKitGTK podciągał nowszą
+  systemową ICU. Potwierdzone na `main` 1.10.3 poleceniem `ldd` (oba pliki
+  rozwiązywały `libstdc++.so.6` i `libgcc_s.so.1` do `lib/` paczki).
+- Dowód testu przed i po: nowe testy w `tests/test_linux_webview_runtime_libs.py`
+  i zaktualizowane oczekiwania w `tests/test_bundle_helper.py` dawały 6 błędów
+  na starych artefaktach i skrypcie bundlera (`Ran 13 tests`, failures 6).
+  Po poprawce `bundle_helper.py` (brak RPATH dla launchera i biblioteki okna;
+  `patch_linux(..., None)` wywołuje `patchelf --remove-rpath`) oraz usunięciu
+  RUNPATH z obu plików ELF w `helper-artifacts/linux-x86_64/` testy dają 16/16
+  OK. Zaktualizowane sumy w `helper-artifacts/artifact-manifest.json` (tylko
+  pola `sha256` tych dwóch plików; rozmiary bez zmian). Bez przebudowy C++.
+- Test na rozpakowanym gotowym `.mpackage`: oba pliki okna bez `RUNPATH`/`RPATH`,
+  `ldd` wskazuje systemowe `libstdc++.so.6`, a uruchomienie launchera bez
+  argumentów kończy sprawdzeniem `dlopen` i komunikatem o braku URL (kod 2),
+  zamiast błędem `UNSUPPORTED` ładowania biblioteki okna.
+  Na runnerach bez pakietu WebKitGTK test `dlopen` pomija się jawnie (jak test natywny bez Mudleta);
+  testy `ldd` i `readelf` wykonują się zawsze.
+- Testy Python (`unittest discover -s tests -t .`): 122 testy: 121 zaliczonych, 0 niezaliczonych, 1 test natywny pomijany bez `ARKSZEPT_MUDLET_BINARY`.
+- Testy Node 24 (`node --test tests/node/*.test.mjs`): 158 testów, 158 zaliczonych, 0 niezaliczonych.
+- Testy Lua: 11 plików testowych, 11 zaliczonych, 0 niezaliczonych. Pokrycie Lua
+  bez zmian w logice (`version.lua` zmienia tylko numer wersji w linii 4).
+- Budowanie paczki `.mpackage` dwukrotnie na tym samym drzewie dało identyczny
+  plik bajtowy i skrót SHA-256 `5f3f74f04b4dd7f11df7ca8cb02d306ec21c9a8a8bd2b0a03e0d5a0c6749d080`.
+  Skrót XML `c51eb5dd2bff159b6e642c33d8b97abe5c97ff96ee9a782aac1cda68776bd1bc`.

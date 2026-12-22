@@ -10,7 +10,7 @@
         },
         {
           "path": "arkszept-webview-window",
-          "sha256": "0d53c9a2dc2bc40156da6b09fcb5f175f3b894bf6c8c3853732289475c79e5ec",
+          "sha256": "07aa304da5fa9bf0a76e84f3a7bed2114131fd07a16277e1f064678bb94ce6a0",
           "size": 23088,
           "zipMode": "0o755"
         },
@@ -136,7 +136,7 @@
         },
         {
           "path": "lib/libarkszept_webview.so",
-          "sha256": "02e626f44153a2d4f52f2641289762c679598480f51dee833892e2da4288c89a",
+          "sha256": "aead98007fc748b4fea9d2554fe98f716913bdd1f71a59098c9627cc65d7e137",
           "size": 41184,
           "zipMode": "0o644"
         },
