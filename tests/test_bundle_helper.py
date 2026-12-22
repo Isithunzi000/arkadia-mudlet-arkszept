@@ -78,6 +78,8 @@ libpng16.so.16 => not found
                 binary, root / "out", inspect=fake_inspect,
                 patch=lambda path, rpath: patches.append((path.name, rpath)))
             self.assertEqual(files, ["lib/liba.so", "lib/libarkszept_webview.so"])
+            self.assertIn(("libarkszept_webview.so", None), patches,
+                          "biblioteka okna musi miec usuniety RPATH, nie $ORIGIN do lib paczki audio")
             self.assertEqual((root / "out/lib/libarkszept_webview.so").read_bytes(), b"webview-so")
 
     def test_04_macos_przepisuje_cale_drzewo_do_loader_path(self):
@@ -155,11 +157,23 @@ Load command 2
             out_launcher = root / "out" / "arkszept-webview-window"
             self.assertTrue(out_launcher.is_file(), "launcher skopiowany do katalogu glownego")
             self.assertTrue(out_launcher.stat().st_mode & 0o111, "launcher ma bit wykonywalny")
-            self.assertIn(("arkszept-webview-window", "$ORIGIN/lib"), patched)
+            self.assertIn(("arkszept-webview-window", None), patched)
+            self.assertIn(("libarkszept_webview.so", None), patched)
+            self.assertNotIn(("arkszept-webview-window", "$ORIGIN/lib"), patched)
             self.assertNotIn("arkszept-webview-window", " ".join(files))
             self.assertEqual(bmp.helper_mode("linux-x86_64", "arkszept-webview-window"), 0o755)
             self.assertEqual(bmp.helper_mode("linux-x86_64", "arkszept-audio"), 0o755)
             self.assertEqual(bmp.helper_mode("windows-x86_64", "arkszept-audio.exe"), 0o644)
+
+    def test_patch_linux_none_removes_rpath(self):
+        from unittest import mock
+        with mock.patch.object(bundle.subprocess, "run") as run:
+            bundle.patch_linux("/tmp/bin", None)
+            run.assert_called_once_with(["patchelf", "--remove-rpath", "/tmp/bin"], check=True)
+        with mock.patch.object(bundle.subprocess, "run") as run:
+            bundle.patch_linux("/tmp/bin", "$ORIGIN/lib")
+            run.assert_called_once_with(["patchelf", "--set-rpath", "$ORIGIN/lib", "/tmp/bin"], check=True)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

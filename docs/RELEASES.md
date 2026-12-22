@@ -5,6 +5,22 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.4
+
+Data wydania: 2026-12-22.
+
+- Naprawa otwierania okna komunikatora na nowszych dystrybucjach Linuksa.
+  Wcześniej proces okna ładował starszą bibliotekę języka C++ z katalogu
+  pomocnika audio zamiast biblioteki systemowej. Na systemach z nowszą
+  biblioteką ICU kończyło się to błędem braku wersji `CXXABI_1.3.15`
+  i komunikatem, że okno jest niedostępne.
+- Proces okna i biblioteka WebKitGTK korzystają teraz wyłącznie z bibliotek
+  systemowych hosta. Pomocnik audio zachowuje własne biblioteki w osobnym
+  procesie bez zmian.
+- Dodano testy kontraktu bibliotek okna oraz test ładowania biblioteki okna.
+
+SHA-256: 5f3f74f04b4dd7f11df7ca8cb02d306ec21c9a8a8bd2b0a03e0d5a0c6749d080
+
 ## v1.10.3
 
 Data wydania: 2026-12-22.

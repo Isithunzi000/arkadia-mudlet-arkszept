@@ -680,14 +680,14 @@
    "sha256": "b4413711eb3d5a0059700de37df9b2e974e929af1d59d8664e835c2e6d25462b"
   },
   {
-   "bytes": 9717,
+   "bytes": 10178,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/bundle_helper.py",
    "platform": "build-host",
    "role": "build-tool",
-   "sha256": "f9d3e22fe43faea8306584155080ce14eb971a39bb5577078cb77284d3659367"
+   "sha256": "f7dd67307c48e04cdf8f57d79f07145c97127c431bfc813ed6628e4bab13bb77"
   },
   {
    "bytes": 4527,
@@ -982,7 +982,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "c3dbc8cb8ca51f2636db1dd0cfc92d3c4b59a5b78a1ad00460a49dae56f67b16"
+   "sha256": "c855ed5043da8baad7554fde4e5df7856eef52a0abc7710770febf5215783fcb"
   }
  ],
  "schemaVersion": 1,

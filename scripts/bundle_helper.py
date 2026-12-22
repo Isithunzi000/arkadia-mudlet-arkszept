@@ -99,7 +99,10 @@ def resolve_macos_dependency(dependency, parent):
 
 
 def patch_linux(path, rpath):
-    subprocess.run(["patchelf", "--set-rpath", rpath, str(path)], check=True)
+    if rpath is None:
+        subprocess.run(["patchelf", "--remove-rpath", str(path)], check=True)
+    else:
+        subprocess.run(["patchelf", "--set-rpath", rpath, str(path)], check=True)
 
 
 def edit_macos(path, dependencies, rpath, ident):
@@ -164,10 +167,16 @@ def bundle_linux(binary, output, inspect=inspect_linux, patch=patch_linux):
         target_launcher = output / "arkszept-webview-window"
         shutil.copy2(launcher_bin, target_launcher)
         os.chmod(target_launcher, 0o755)
-        patch(target_launcher, "$ORIGIN/lib")
+        # Proces okna i biblioteka WebKitGTK laduja biblioteki systemowe z hosta.
+        # RPATH do lib/ zmuszal loader do wybrania starszej libstdc++.so.6 z paczki
+        # audio, a systemowa ICU na nowszych dystrybucjach wymaga nowszego CXXABI.
+        patch(target_launcher, None)
     patch(executable, "$ORIGIN/lib")
     for name in sorted(copied):
-        patch(library_dir / name, "$ORIGIN")
+        if name == "libarkszept_webview.so":
+            patch(library_dir / name, None)
+        else:
+            patch(library_dir / name, "$ORIGIN")
     return sorted("lib/" + name for name in copied)
 
 
