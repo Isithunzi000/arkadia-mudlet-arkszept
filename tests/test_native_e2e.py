@@ -1,4 +1,5 @@
 """Kontrakt natywnego E2E okna webview; wykonanie wymaga prawdziwego Mudleta 5.1.1."""
+import ast
 import configparser
 import os
 from pathlib import Path
@@ -317,6 +318,40 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertIn("--ssl-no-revoke", blk)
         self.assertIn("--retry-all-errors", blk)
         self.assertIn("$PSNativeCommandUseErrorActionPreference = $true", blk)
+
+    def test_native_runner_uses_real_panel_composer_dom(self):
+        import ast as _ast
+        source = (NATIVE / "run_native.py").read_text(encoding="utf-8")
+        tree = _ast.parse(source)
+        cls = next((n for n in tree.body if isinstance(n, _ast.ClassDef) and n.name == "NativeRun"), None)
+        self.assertIsNotNone(cls, "klasa NativeRun istnieje")
+        methods = {n.name: n for n in cls.body if isinstance(n, _ast.FunctionDef)}
+        self.assertIn("run_panel_dom_flow", methods,
+                      "runner natywny musi miec metode DOM panelu run_panel_dom_flow")
+
+        run_method = methods.get("run")
+        self.assertIsNotNone(run_method)
+        calls_run = [n for n in _ast.walk(run_method)
+                     if isinstance(n, _ast.Call) and isinstance(n.func, _ast.Attribute)
+                     and n.func.attr == "run_panel_dom_flow"]
+        self.assertTrue(calls_run, "run() wywoluje self.run_panel_dom_flow()")
+
+        fn = methods["run_panel_dom_flow"]
+        js_strings = [n.value for n in _ast.walk(fn)
+                      if isinstance(n, _ast.Constant) and isinstance(n.value, str)]
+        blob = "\n".join(js_strings)
+        for direct in (".sendText(", "logic.sendText", "logic.pair(", "logic.accept(", "logic.wipe("):
+            self.assertNotIn(direct, blob, "krok DOM nie moze omijac UI przez " + direct)
+        for marker in (".crow", ".bearer-chip", ".menu-item", ".composer textarea", ".send-btn",
+                       ".gear-btn", ".bind-label"):
+            self.assertIn(marker, blob, "scenariusz DOM uzywa selektora panelu " + marker)
+        self.assertGreaterEqual(blob.count(".click()"), 4, "realne klikniecia DOM kontrolek panelu")
+        self.assertIn("dispatchEvent", blob)
+        self.assertIn("input", blob)
+        self.assertIn("KeyboardEvent", blob)
+        self.assertIn("Escape", blob)
+        self.assertIn("Telepatia", blob)
+        self.assertIn("DomPanelPlainOmega", blob)
 
     def test_native_scenario_covers_dziennik_sentlog(self):
         orchestrator = (NATIVE / "run_native.py").read_text(encoding="utf-8")

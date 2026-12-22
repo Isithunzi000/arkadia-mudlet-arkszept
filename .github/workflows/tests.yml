@@ -7,6 +7,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # sha-pin zweryfikowany: git ls-remote actions/checkout v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -14,7 +15,19 @@ jobs:
       # Lua 5.1.5 (pin PLAN.md §11) — apt ubuntu-24.04 dostarcza 5.1.5-9,
       # ten sam silnik PUC; budowanie z tarballa lua.org pada na timeoutach upstream.
       - name: Lua 5.1.5 (pin PLAN.md §11)
-        run: sudo apt-get update && sudo apt-get install -y lua5.1
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            if sudo timeout -k 10 90 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update \
+              && sudo timeout -k 10 90 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y lua5.1; then
+              exit 0
+            fi
+            echo "Ponowienie instalacji lua5.1 (proba $attempt)" >&2
+            sleep 5
+          done
+          exit 1
 
       - name: Node 24 (pin PLAN.md §11)
         uses: actions/setup-node@v4
@@ -35,9 +48,25 @@ jobs:
       - name: Testy Lua (stdlib runner; apt dostarcza binarkę 'lua5.1' = 5.1.5 z pinu)
         run: lua5.1 tests/lua/run.lua
 
+      - name: Zależności testów referencyjnych UI poza repo (jsdom/ws przypięte)
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEPS="$RUNNER_TEMP/ui-ref-deps"
+          for attempt in 1 2 3; do
+            if timeout -k 10 120 npm install --prefix "$DEPS" --no-save --no-audit --no-fund --ignore-scripts jsdom@26.1.0 ws@8.22.2; then
+              exit 0
+            fi
+            echo "Ponowienie instalacji zależności testowych (proba $attempt)" >&2
+            sleep 3
+          done
+          exit 1
+
       - name: Testy node + strażnicy M0
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
+          ARKSZEPT_UI_REF_DEPS: ${{ runner.temp }}/ui-ref-deps
+          ARKSZEPT_UI_REF_CONCURRENCY: "3"
         run: node --test tests/node/*.test.mjs
 
       - name: Testy publikacyjne (gotowość release'u — opis/wersja/notices/zip)

@@ -1037,6 +1037,101 @@ class NativeRun:
         self.command("Bob", "expect_console_lacks 123ABDMalformedK9")
         self._print_metric("crypto-gag", "fp8 zgodne, szyfr zjadany, jawny tekst widoczny")
 
+    def run_panel_dom_flow(self) -> None:
+        role = "Alice"
+        self.wait_js(role,
+            "!!(window.__arkszeptMudlet && window.__arkszeptMudlet.panel && window.__arkszeptMudlet.panel._root)",
+            "panel dostepny dla scenariusza DOM", 30)
+
+        self.eval_sync(role,
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "var rows=r.querySelectorAll('.crow');"
+            "for(var i=0;i<rows.length;i++){if(rows[i].textContent.indexOf('Bob')!==-1){"
+            "rows[i].dispatchEvent(new MouseEvent('pointerdown',{bubbles:true,cancelable:true}));"
+            "rows[i].click();return true;}}"
+            "throw new Error('brak wiersza Bob w liscie .crow');})()", timeout=15)
+        self.wait_js(role,
+            "!!window.__arkszeptMudlet.panel._root.querySelector('.composer textarea')",
+            "kompozytor rozmowy z Bobem w DOM", 20)
+
+        def switch_bearer(target: str) -> None:
+            open_js = (
+                "(function(){var r=window.__arkszeptMudlet.panel._root;"
+                "var items=r.querySelectorAll('.menu-item');var found=false;"
+                "for(var i=0;i<items.length;i++){if(items[i].textContent==='" + target + "')found=true;}"
+                "if(!found){var chip=r.querySelector('.bearer-chip');"
+                "if(!chip)throw new Error('brak .bearer-chip');chip.click();}"
+                "return true;})()"
+            )
+            click_js = (
+                "(function(){var r=window.__arkszeptMudlet.panel._root;"
+                "var items=r.querySelectorAll('.menu-item');"
+                "for(var i=0;i<items.length;i++){if(items[i].textContent==='" + target + "'){"
+                "items[i].click();return true;}}"
+                "throw new Error('brak pozycji menu " + target + "');})()"
+            )
+            self.eval_sync(role, open_js, timeout=15)
+            self.eval_sync(role, click_js, timeout=15)
+
+        switch_bearer("Telepatia")
+        overcap_js = (
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "var ta=r.querySelector('.composer textarea');var btn=r.querySelector('.send-btn');"
+            "var draft='telepatia-draft-'+'x'.repeat(6000);"
+            "ta.value=draft;ta.dispatchEvent(new Event('input',{bubbles:true}));"
+            "var lc=r.querySelector('.lines-counter');"
+            "if(!btn.disabled)throw new Error('send-btn nie zablokowany przy telepatii overcap');"
+            "if(!lc||lc.className.indexOf('danger')===-1)throw new Error('brak klasy danger na liczniku');"
+            "btn.click();"
+            "if(ta.value!==draft)throw new Error('szkic zniknal po probie zablokowanej wysylki');"
+            "window.__domFlowDraft=draft;return true;})()"
+        )
+        self.eval_sync(role, overcap_js, timeout=15)
+        switch_bearer("Szept")
+        preserved_js = (
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "var ta=r.querySelector('.composer textarea');"
+            "if(!ta||ta.value!==window.__domFlowDraft)throw new Error('szkic nie zostal zachowany po zmianie nosnika');"
+            "ta.value='';ta.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"
+        )
+        self.eval_sync(role, preserved_js, timeout=15)
+
+        send_js = (
+            "(function(){if(window.__domFlowSentDone)return true;"
+            "var r=window.__arkszeptMudlet.panel._root;"
+            "var ta=r.querySelector('.composer textarea');var btn=r.querySelector('.send-btn');"
+            "ta.value='DomPanelPlainOmega';ta.dispatchEvent(new Event('input',{bubbles:true}));"
+            "if(btn.disabled)throw new Error('send-btn nadal disabled po poprawnym tekscie');"
+            "window.__domFlowSentDone=true;btn.click();return true;})()"
+        )
+        self.eval_sync(role, send_js, timeout=15)
+        self.wait_js(role,
+            "(function(){var ta=window.__arkszeptMudlet.panel._root.querySelector('.composer textarea');"
+            "return !!ta && ta.value==='';})()",
+            "szkic kompozytora wyczyszczony po wysylce z DOM", 20)
+        self.wait_js("Bob",
+            "window.__arkszeptMudlet.logic.getContact('Alice').history.some(function(e){return e.dir==='in' && e.text==='DomPanelPlainOmega';})",
+            "Bob odszyfrowal wiadomosc wyslana przez DOM panelu Alice", 45)
+
+        self.eval_sync(role,
+            "(function(){var r=window.__arkszeptMudlet.panel._root;"
+            "if(r.querySelector('.bind-label'))return true;"
+            "var g=r.querySelector('.gear-btn');if(!g)throw new Error('brak .gear-btn');"
+            "if(g.disabled)throw new Error('gear-btn disabled poza nagrywaniem');"
+            "g.click();return true;})()", timeout=15)
+        self.wait_js(role,
+            "(function(){var b=window.__arkszeptMudlet.panel._root.querySelector('.bind-label');"
+            "return !!b && b.textContent.indexOf('Aktualny:')!==-1;})()",
+            "ustawienia DOM pokazuja etykiete aktualnego bindu", 20)
+        self.eval_sync(role,
+            "(function(){if(!window.__arkszeptMudlet.panel._root.querySelector('.bind-label'))return true;"
+            "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));"
+            "return true;})()", timeout=15)
+        self.wait_js(role,
+            "!window.__arkszeptMudlet.panel._root.querySelector('.bind-label')",
+            "Escape zamknel widok ustawien", 20)
+        self._print_metric("panel-dom-flow", "klik wiersza, telepatia overcap, szkic, wysylka i Esc przez DOM")
+
     def run_dziennik_sentlog(self) -> None:
         role = "Alice"
         entries = self.eval_sync(role, "window.__arkszeptMudlet.logic.sentLogEntries()", timeout=10)
@@ -1183,6 +1278,7 @@ class NativeRun:
             self.run_window_lifecycle()
             self.run_ptt_chain()
             self.run_pair_and_crypto()
+            self.run_panel_dom_flow()
             self.run_dziennik_sentlog()
             self.run_restart_persistence()
             self.close()

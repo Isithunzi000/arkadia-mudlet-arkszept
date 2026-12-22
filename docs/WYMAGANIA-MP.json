@@ -21,11 +21,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/parity_contract.test.mjs#PARITY: schemaVersion, contractId, appliesTo i principles maja wartosci normy",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -40,11 +37,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/parity_contract.test.mjs#PARITY: schemaVersion, contractId, appliesTo i principles maja wartosci normy",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -62,11 +56,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/parity_contract.test.mjs#PARITY: schemaVersion, contractId, appliesTo i principles maja wartosci normy",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -81,11 +72,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/parity_contract.test.mjs#PARITY: schemaVersion, contractId, appliesTo i principles maja wartosci normy",
+    "tests/node/model_diff.test.mjs#MODEL: fuzz roznicowy z ustalonym ziarnem nie wykazuje rozjazdu z norma"
    ],
    "physical": false
   },
@@ -100,11 +88,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/parity_contract.test.mjs#PARITY: allowedArchitectureDifferences i allowedHostStringGroups zgodne z adapterem Mudlet",
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip"
    ],
    "physical": false
   },
@@ -119,11 +104,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: avatar używa palety tokenów i koloruje literę",
+    "tests/ui_ref/panel_visual_completion.test.mjs#visualCompletion: przyciski, formularze i stopka listy używają wzorcowych stylów"
    ],
    "physical": false
   },
@@ -138,11 +120,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/parity_contract.test.mjs#PARITY: allowedArchitectureDifferences i allowedHostStringGroups zgodne z adapterem Mudlet",
+    "tests/node/gui_ui_parity.test.mjs#gui/ui ma dokladnie zbior plikow z przypietego commitu www"
    ],
    "physical": false
   },
@@ -157,11 +136,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/node/model_diff.test.mjs#MODEL: zloty test deterministycznej sekwencji daje bajtowo identyczne wyjscia",
+    "tests/ui_ref/wire2.test.mjs#buildMsgFrame: typ 0x03 + licznik 8B BE + ct+tag",
+    "tests/ui_ref/wire2.test.mjs#TV-5: payload MSG licznik=7 bit w bit (bez krypto - z gotowego ct+tag)"
    ],
    "physical": false
   },
@@ -176,11 +153,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/storage_a.test.mjs#4.9 dodanie kontaktu: zapis kandydata przed zmiana RAM i prawdziwy blad",
+    "tests/ui_ref/storage_a.test.mjs#4.9 edycja kontaktu: blad zapisu nie zmienia form w RAM",
+    "tests/ui_ref/operation_result_b.test.mjs#4.7: awaria zapisu WIPE zachowuje historie i blokuje transport"
    ],
    "physical": false
   },
@@ -195,11 +170,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_audio.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -214,11 +187,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_audio.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -233,11 +204,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_audio.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -252,11 +221,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_audio_worklet.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -271,11 +238,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_audio_worklet.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -290,11 +255,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_audio_worklet.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -309,11 +272,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_codec2.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -328,11 +289,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_codec2.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -347,11 +306,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_codec2.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -366,11 +323,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_opus.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -385,11 +340,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_opus.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -404,11 +357,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: arkszept_opus.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -423,11 +374,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: avif_enc.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -442,11 +391,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: avif_enc.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -461,11 +408,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: avif_enc.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -480,11 +425,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: avif_wasm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -499,11 +442,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: avif_wasm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -518,11 +459,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: avif_wasm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -537,11 +476,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: character_context.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -556,11 +493,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: character_context.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -575,11 +510,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: character_context.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -594,11 +527,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: emoji.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -613,11 +544,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: emoji.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -632,11 +561,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: emoji.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -651,11 +578,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: ios.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -670,11 +595,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: ios.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -689,11 +612,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: ios.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -708,11 +629,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: ios_state.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -727,11 +646,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: ios_state.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -746,11 +663,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: ios_state.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -765,11 +680,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: profile.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -784,11 +697,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: profile.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -803,11 +714,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: profile.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -822,11 +731,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: storage.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -841,11 +748,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: storage.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -860,11 +765,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: storage.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -879,11 +782,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: vos.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -898,11 +799,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: vos.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -917,11 +816,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: vos.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -943,9 +840,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/docs_audit.test.mjs",
-    "tests/node/mp00_inventory.test.mjs",
-    "wer §150"
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalDocumentation ma 6 pozycji normy i przypiete dokumenty lokalne",
+    "tests/node/mp00_inventory.test.mjs#MP00: lokalne kopie normy maja zamrozone sumy SHA-256"
    ],
    "physical": false
   },
@@ -971,9 +867,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/docs_audit.test.mjs",
-    "tests/node/mp00_inventory.test.mjs",
-    "wer §150"
+    "tests/node/parity_contract.test.mjs#PARITY: allowedArchitectureDifferences i allowedHostStringGroups zgodne z adapterem Mudlet",
+    "tests/node/gui_ui_parity.test.mjs#gui/ui ma dokladnie zbior plikow z przypietego commitu www"
    ],
    "physical": false
   },
@@ -993,9 +888,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/docs_audit.test.mjs",
-    "tests/node/mp00_inventory.test.mjs",
-    "wer §150"
+    "tests/node/parity_contract.test.mjs#PARITY: allowedArchitectureDifferences i allowedHostStringGroups zgodne z adapterem Mudlet",
+    "tests/ui_ref/panel_w25.test.mjs#F6: szyfrowany wpis = klodka 'Wiadomość szyfrowana', telepatia = 'Nośnik: telepatia'"
    ],
    "physical": false
   },
@@ -1011,9 +905,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §167",
-    "wer §185"
+    "tests/node/parity_contract.test.mjs#PARITY: masek bazowego IoS (2) i AVIF (4) nie zastepuje bit glosu (1)",
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: bazowy IoS wystarcza, a sam AVIF nie odblokowuje obrazów"
    ],
    "physical": false
   },
@@ -1029,9 +922,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §167",
-    "wer §185"
+    "tests/node/parity_contract.test.mjs#PARITY: masek bazowego IoS (2) i AVIF (4) nie zastepuje bit glosu (1)",
+    "tests/ui_ref/ios_send.test.mjs#W6.1: E2E — procesuj -> podglad AVIF (caps bit2), wyslij -> ramka IMAGE, transport -> wyslano, cooldown start"
    ],
    "physical": false
   },
@@ -1047,10 +939,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny licznik telepatii i blokada wysylki dzialaja w DOM przed komenda",
+    "tests/ui_ref/ios_send.test.mjs#W6.1: telepatia cap 2 linie — 3-liniowy obraz odmówiony, szeptem przechodzi"
    ],
    "physical": false
   },
@@ -1066,10 +957,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny licznik telepatii i blokada wysylki dzialaja w DOM przed komenda"
    ],
    "physical": false
   },
@@ -1085,10 +974,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny licznik telepatii i blokada wysylki dzialaja w DOM przed komenda"
    ],
    "physical": false
   },
@@ -1104,10 +991,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny licznik telepatii i blokada wysylki dzialaja w DOM przed komenda"
    ],
    "physical": false
   },
@@ -1123,10 +1008,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/ui_ref/operation_result_b.test.mjs#6.8: bezposrednia szyfrowana wysylka kanonizuje historie i plaintext ramki",
+    "tests/ui_ref/wire2.test.mjs#parseFrame2: odrzuca nieznane typy i uciete ramki",
+    "tests/ui_ref/ios_send.test.mjs#W6.1: telepatia cap 2 linie — 3-liniowy obraz odmówiony, szeptem przechodzi"
    ],
    "physical": false
   },
@@ -1142,9 +1026,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §167",
-    "wer §185"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: sukces wysyła tekst bez końcowych białych znaków i czyści szkic",
+    "tests/ui_ref/wire.test.mjs#6.8: normalizeComposerText usuwa wylacznie koncowe biale znaki"
    ],
    "physical": false
   },
@@ -1160,9 +1043,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §167",
-    "wer §185"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: sukces wysyła tekst bez końcowych białych znaków i czyści szkic"
    ],
    "physical": false
   },
@@ -1181,9 +1062,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §167",
-    "wer §185"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: ok:false i wyjątek zachowują szkic",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny kompozytor zachowuje szkic przy blokadzie i bledzie wysylki"
    ],
    "physical": false
   },
@@ -1199,9 +1079,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186"
+    "tests/node/ui_overlay_contract.test.mjs#PARITY: jawna telepatia zapisuje bearer telepatia i ikone telepatii w dymku historii"
    ],
    "physical": false
   },
@@ -1217,9 +1095,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186"
+    "tests/node/ui_overlay_contract.test.mjs#PARITY: jawna telepatia zapisuje bearer telepatia i ikone telepatii w dymku historii"
    ],
    "physical": false
   },
@@ -1235,11 +1111,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1255,11 +1127,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1275,11 +1143,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1295,11 +1159,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1315,11 +1175,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1335,11 +1191,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1355,11 +1207,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1375,11 +1223,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1395,11 +1239,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1415,11 +1255,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1435,11 +1271,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1455,11 +1287,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1475,11 +1303,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1495,11 +1319,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §175",
-    "wer §188",
-    "natywne: §193 (natywny przebieg --ui-batch-cd: wskaznik m:ss, tykanie, bramka)"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1517,10 +1337,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §175",
-    "wer §188",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: przyszły timestamp VoS daje pełne 120 s",
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: przyszły timestamp IoS daje pełne 120 s",
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1535,10 +1354,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §175",
-    "wer §188",
-    "natywne: F9A phase_media"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze",
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: przyszły timestamp VoS daje pełne 120 s",
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: przyszły timestamp IoS daje pełne 120 s"
    ],
    "physical": false
   },
@@ -1553,10 +1371,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §175",
-    "wer §188",
-    "natywne: F9A phase_media"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1571,10 +1386,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §175",
-    "wer §188",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: przyszły timestamp VoS daje pełne 120 s",
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: przyszły timestamp IoS daje pełne 120 s",
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze"
    ],
    "physical": false
   },
@@ -1589,10 +1403,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §175",
-    "wer §188",
-    "natywne: F9A phase_media"
+    "tests/node/parity_contract.test.mjs#PARITY: iosCooldown ma dokladne wektory M:SS oraz pusty napis przy zerze",
+    "tests/ui_ref/ios_send.test.mjs#W6.1: cooldown 120 s blokuje kolejny obraz; persist globalny",
+    "tests/ui_ref/voice_send.test.mjs#W5.1: cooldown 120 s po PIERWSZEJ udanej nodze, .src='mic' w LS (V6)"
    ],
    "physical": false
   },
@@ -1607,9 +1420,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §172",
-    "wer §188"
+    "tests/ui_ref/parity_wave1a.test.mjs#PARITY-1A WWW: TTL pozostaje dostępne podczas busy"
    ],
    "physical": false
   },
@@ -1626,9 +1437,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §172",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: PTT keyup podczas pending start wywoluje abort i blokuje pozne nagranie"
    ],
    "physical": false
   },
@@ -1645,9 +1454,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §172",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: blur podczas pending start wywoluje abort bez podgladu"
    ],
    "physical": false
   },
@@ -1664,9 +1471,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §172",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: Escape podczas pending start wywoluje abort bez podgladu",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny Escape zamyka jedna najwyzsza warstwe, respektuje audio i nie zamyka okna"
    ],
    "physical": false
   },
@@ -1683,9 +1489,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §172",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close podczas pending start anuluje, reopen nie wskrzesza nagrania",
+    "tests/node/native_host_behavior.test.mjs#HOST: zamkniecie panelu podczas pending start anuluje start bez podgladu po reopen"
    ],
    "physical": false
   },
@@ -1702,9 +1507,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §176",
-    "wer §188"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close podczas pending start anuluje, reopen nie wskrzesza nagrania",
+    "tests/ui_ref/voice_start_race.test.mjs#logika: pozny wynik stop po abort nie tworzy podgladu i uzywa adapter abort"
    ],
    "physical": false
   },
@@ -1721,9 +1525,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §176",
-    "wer §188"
+    "tests/ui_ref/voice_start_race.test.mjs#logika: voiceAbort podczas startu zatrzymuje adapter i nie wskrzesza nagrania",
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: komunikaty zamknietej sesji nie zasilaja nowego nagrania"
    ],
    "physical": false
   },
@@ -1740,10 +1543,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §171",
-    "wer §172",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close aktywnego nagrania konczy do podgladu, kolejny reopen go zachowuje",
+    "tests/node/native_host_behavior.test.mjs#HOST: zamkniecie panelu konczy aktywne nagranie do podgladu zachowane po reopen"
    ],
    "physical": false
   },
@@ -1760,10 +1561,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §171",
-    "wer §172",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: rownolegle stop() jest single-flight i wysyla jeden flush",
+    "tests/ui_ref/voice_start_race.test.mjs#logika: rownolegle finish jest single-flight i daje jeden podglad"
    ],
    "physical": false
   },
@@ -1787,9 +1586,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §183",
-    "natywne: F9A phase_restart"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close aktywnego nagrania konczy do podgladu, kolejny reopen go zachowuje",
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close podczas pending start anuluje, reopen nie wskrzesza nagrania",
+    "tests/ui_ref/panel_overlays.test.mjs#close/reopen: zero starych warstw i potwierdzeń, szkic formularza zostaje"
    ],
    "physical": false
   },
@@ -1814,9 +1613,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §183",
-    "natywne: F9A phase_restart"
+    "tests/ui_ref/panel_overlays.test.mjs#close/reopen: zero starych warstw i potwierdzeń, szkic formularza zostaje",
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close aktywnego nagrania konczy do podgladu, kolejny reopen go zachowuje",
+    "tests/ui_ref/logic.test.mjs#persistence: nowa instancja na tym samym storage widzi kontakt i sesje"
    ],
    "physical": false
   },
@@ -1833,9 +1632,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: publiczny abort podczas getUserMedia konczy start i gasi pozny stream"
    ],
    "physical": false
   },
@@ -1852,9 +1649,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: close podczas getUserMedia nie czeka i gasi pozny stream",
+    "tests/ui_ref/audio_module_slots.test.mjs#5.8: close natychmiast odrzuca oczekujaca inicjalizacje"
    ],
    "physical": false
   },
@@ -1871,8 +1667,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §176"
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: NotSupportedError przy 8 kHz daje jeden fallback bez jawnego rate",
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: inny blad grafu nie jest maskowany fallbackiem i sprzata start",
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: inny blad konstruktora nie ma fallbacku i zatrzymuje stream"
    ],
    "physical": false
   },
@@ -1889,8 +1686,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §176"
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: komunikaty zamknietej sesji nie zasilaja nowego nagrania",
+    "tests/ui_ref/audio_module_slots.test.mjs#5.8: pozno zaladowany modul nie zastepuje zasobu po close"
    ],
    "physical": false
   },
@@ -1907,9 +1704,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §194",
-    "natywne: §194 (natywny przebieg --ui-batch-recstart: closeViews klik+bind)"
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: bind uzywa sciezki kliku i zamyka otwarte ustawienia"
    ],
    "physical": false
   },
@@ -1931,9 +1726,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §194",
-    "natywne: §194 (natywny przebieg --ui-batch-recstart: closeViews klik+bind)"
+    "tests/ui_ref/panel_rec_blocks.test.mjs#1.3.0: start nagrywania zamyka otwarte widoki TTL i Ustawień",
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: bind uzywa sciezki kliku i zamyka otwarte ustawienia"
    ],
    "physical": false
   },
@@ -1949,9 +1743,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §183"
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: aktywna rozmowa jest RAM-only, z pierwszym kontaktem jako fallback"
    ],
    "physical": false
   },
@@ -1971,9 +1763,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §183"
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: otwarcie wybiera najnowsza nieprzeczytana rozmowe",
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: aktywna rozmowa jest RAM-only, z pierwszym kontaktem jako fallback"
    ],
    "physical": false
   },
@@ -1989,9 +1780,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §183"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: waskie okno jednopanelowe startuje z widokiem listy kontaktow"
    ],
    "physical": false
   },
@@ -2007,9 +1796,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §183"
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: modal i przelaczanie zachowuja niezalezny scroll kazdego kontaktu",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny panel zachowuje scroll per kontakt i przywraca go przy powrocie"
    ],
    "physical": false
   },
@@ -2025,9 +1813,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §183"
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: modal i przelaczanie zachowuja niezalezny scroll kazdego kontaktu"
    ],
    "physical": false
   },
@@ -2043,12 +1829,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §179",
-    "wer §182",
-    "wer §85",
-    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: reopen scrolluje na dol i zeruje przeczytane przy dole",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny panel zachowuje scroll per kontakt i przywraca go przy powrocie"
    ],
    "physical": false
   },
@@ -2064,12 +1846,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §179",
-    "wer §182",
-    "wer §85",
-    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: modal i przelaczanie zachowuja niezalezny scroll kazdego kontaktu",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny panel zachowuje scroll per kontakt i przywraca go przy powrocie"
    ],
    "physical": false
   },
@@ -2085,12 +1863,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §179",
-    "wer §182",
-    "wer §85",
-    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: nowa wiadomosc przy dole przykleja do dolu a przy czytaniu pokazuje nowe ponizej",
+    "tests/ui_ref/panel_keyboard_actions_6_6.test.mjs#6.6: aktywacja „nowe poniżej” przewija historię i zeruje licznik"
    ],
    "physical": false
   },
@@ -2106,12 +1880,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §179",
-    "wer §182",
-    "wer §85",
-    "natywne: §85 (--ui-conversation: scroll per kontakt, chip, granice kola)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: nowa wiadomosc przy dole przykleja do dolu a przy czytaniu pokazuje nowe ponizej",
+    "tests/ui_ref/panel_render_state_6_5.test.mjs#6.5: rerender poza dołem zachowuje przewijanie — kontrola bazy"
    ],
    "physical": false
   },
@@ -2127,9 +1897,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: emoji otwarty zamyka zadeklarowane widoki a brudny formularz chroni guardem"
    ],
    "physical": false
   },
@@ -2154,9 +1922,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: emoji otwarty zamyka zadeklarowane widoki a brudny formularz chroni guardem",
+    "tests/ui_ref/panel_overlays.test.mjs#TTL: otwarcie zamyka emoji i czysty formularz, widok jest rzeczywiście widoczny"
    ],
    "physical": false
   },
@@ -2177,9 +1944,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "tests/ui_ref/panel_emoji_contract.test.mjs#emoji: wstawienie uruchamia auto-grow, licznik telepatii i gate wysylania"
    ],
    "physical": false
   },
@@ -2193,11 +1958,9 @@
     "negative",
     "native"
    ],
-   "status": "verified",
+   "status": "open",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "oczekuje: poprawka emojiItem(i.ch, i.name) w gui/ui i wydanie paczki 1.10.3 — audyt wykazal tooltip znaku zamiast polskiej nazwy (lokalny test RED)"
    ],
    "physical": false
   },
@@ -2213,9 +1976,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "tests/ui_ref/panel_emoji_contract.test.mjs#emoji: nieprawidlowa kotwica albo za malo miejsca zamyka picker"
    ],
    "physical": false
   },
@@ -2234,9 +1995,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "tests/ui_ref/panel_overlays.test.mjs#emoji: resize okna przeglądarki rekotwiczy otwartą warstwę",
+    "tests/ui_ref/panel_overlays.test.mjs#emoji: zmiana geometrii kompozera natychmiast rekotwiczy panel"
    ],
    "physical": false
   },
@@ -2252,9 +2012,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §195",
-    "natywne: §195 (natywny przebieg --ui-batch-emoji: guard, closeOnOpen, wstawienie, resize)"
+    "tests/ui_ref/panel_emoji_contract.test.mjs#emoji: przycisk wskazuje host pickera przez aria-controls"
    ],
    "physical": false
   },
@@ -2270,9 +2028,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §169",
-    "natywne: §169 (natywny Escape)"
+    "tests/ui_ref/panel_overlays.test.mjs#TTL → Pomoc → Escape: najpierw Pomoc, dopiero potem TTL",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny Escape zamyka jedna najwyzsza warstwe, respektuje audio i nie zamyka okna"
    ],
    "physical": false
   },
@@ -2288,9 +2045,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §169",
-    "natywne: §169 (natywny Escape)"
+    "tests/ui_ref/panel_rec_blocks.test.mjs#1.3.0: ESC podczas nagrywania przerywa i mówi 'Nagrywanie przerwane'",
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: Escape podczas pending start wywoluje abort bez podgladu",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny Escape zamyka jedna najwyzsza warstwe, respektuje audio i nie zamyka okna"
    ],
    "physical": false
   },
@@ -2309,9 +2066,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §169",
-    "natywne: §169 (natywny Escape)"
+    "tests/ui_ref/panel_escape_processing_6_4.test.mjs#6.4: Escape przerywa samotne przetwarzanie obrazu",
+    "tests/ui_ref/panel_escape_processing_6_4.test.mjs#6.4: Escape przerywa samotne przetwarzanie pliku audio"
    ],
    "physical": false
   },
@@ -2327,9 +2083,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §169",
-    "natywne: §169 (natywny Escape)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: outside-click zamyka warstwe bez preventDefault i bez stopPropagation"
    ],
    "physical": false
   },
@@ -2345,9 +2099,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §169",
-    "natywne: §169 (natywny Escape)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: outside-click zamyka warstwe bez preventDefault i bez stopPropagation"
    ],
    "physical": false
   },
@@ -2363,9 +2115,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §196",
-    "natywne: §196 (natywny przebieg --ui-batch-outside: tranzyty, zoom, guard, confirmDelete, widoki)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: outside-click zamyka warstwe bez preventDefault i bez stopPropagation",
+    "tests/ui_ref/panel_overlays.test.mjs#menu: outside-click zamyka bez przejmowania kliknięcia"
    ],
    "physical": false
   },
@@ -2381,9 +2132,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §196",
-    "natywne: §196 (natywny przebieg --ui-batch-outside: tranzyty, zoom, guard, confirmDelete, widoki)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#dirty guard: alertdialog, outside-click zamyka tylko pytanie i zachowuje szkic"
    ],
    "physical": false
   },
@@ -2399,9 +2148,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §196",
-    "natywne: §196 (natywny przebieg --ui-batch-outside: tranzyty, zoom, guard, confirmDelete, widoki)"
+    "tests/node/ui_overlay_contract.test.mjs#OVERLAY: outside-click na potwierdzenie usuniecia kontaktu zamyka pytanie i zachowuje kontakt",
+    "tests/ui_ref/panel_overlays.test.mjs#remove-bar: Escape tylko anuluje pytanie i zachowuje kontakt"
    ],
    "physical": false
   },
@@ -2424,9 +2172,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §170",
-    "natywne: §170 (natywny zoom)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#bind głosowy: sześć warstw blokuje start, menu i emoji pozostają dozwolone",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny bind PTT blokowany przez warstwy i uzywa aktualnego klawisza zamiast F5"
    ],
    "physical": false
   },
@@ -2442,9 +2189,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §197",
-    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu"
    ],
    "physical": false
   },
@@ -2460,9 +2205,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §197",
-    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu",
+    "tests/ui_ref/panel_accessibility_6_7.test.mjs#6.7: modalny zoom obrazu ma powiązaną instrukcję obsługi"
    ],
    "physical": false
   },
@@ -2478,9 +2222,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §197",
-    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu"
    ],
    "physical": false
   },
@@ -2496,9 +2238,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §197",
-    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu"
    ],
    "physical": false
   },
@@ -2514,9 +2254,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §197",
-    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu"
    ],
    "physical": false
   },
@@ -2532,9 +2270,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §197",
-    "natywne: §197 (natywny przebieg --ui-batch-zoom: deskryptor, PNG, modalBlock, Escape, linia komend)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu",
+    "tests/ui_ref/panel_keyboard_actions_6_6.test.mjs#6.6: zamknięcie zoomu przywraca fokus do przycisku tej samej miniatury"
    ],
    "physical": false
   },
@@ -2550,9 +2287,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §198",
-    "natywne: §198 (natywny przebieg --ui-batch-guard: deskryptor, blokada, Escape, szkic, linia)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#dirty guard: alertdialog, outside-click zamyka tylko pytanie i zachowuje szkic",
+    "tests/ui_ref/panel_accessibility_6_7.test.mjs#6.7: pytanie o niezapisane zmiany jest opisanym, niemodalnym alertdialogiem"
    ],
    "physical": false
   },
@@ -2568,9 +2304,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §198",
-    "natywne: §198 (natywny przebieg --ui-batch-guard: deskryptor, blokada, Escape, szkic, linia)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#dirty guard: alertdialog, outside-click zamyka tylko pytanie i zachowuje szkic",
+    "tests/ui_ref/panel_accessibility_6_7.test.mjs#6.7: pytanie o niezapisane zmiany jest opisanym, niemodalnym alertdialogiem"
    ],
    "physical": false
   },
@@ -2591,9 +2326,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §199",
-    "natywne: §199 (natywny przebieg --ui-batch-visual: paleta, letter, token hoveru)"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: avatar używa palety tokenów i koloruje literę"
    ],
    "physical": false
   },
@@ -2609,9 +2342,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §199",
-    "natywne: §199 (natywny przebieg --ui-batch-visual: paleta, letter, token hoveru)"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: avatar używa palety tokenów i koloruje literę"
    ],
    "physical": false
   },
@@ -2627,9 +2358,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §199",
-    "natywne: §199 (natywny przebieg --ui-batch-visual: paleta, letter, token hoveru)"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: hover kontaktu używa tokenu surface-2"
    ],
    "physical": false
   },
@@ -2648,10 +2377,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §171",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: nagrywanie pokazuje wyłącznie czerwoną kropkę i czas",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny wskaznik nagrywania ma kropke i czas bez dodatkowej etykiety"
    ],
    "physical": false
   },
@@ -2667,10 +2394,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §171",
-    "natywne: F9A phase_media"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: nagrywanie pokazuje wyłącznie czerwoną kropkę i czas",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny wskaznik nagrywania ma kropke i czas bez dodatkowej etykiety"
    ],
    "physical": false
   },
@@ -2686,10 +2411,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "wer §171",
-    "natywne: F9A phase_media"
+    "tests/node/native_host_behavior.test.mjs#HOST: ustawienia podczas nagrywania sa zablokowane z kanonicznym komunikatem",
+    "tests/ui_ref/panel_rec_blocks.test.mjs#1.3.0: ⏱⚙🖳 zablokowane podczas nagrywania, z powodem w tooltipie"
    ],
    "physical": false
   },
@@ -2705,10 +2428,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny licznik telepatii i blokada wysylki dzialaja w DOM przed komenda"
    ],
    "physical": false
   },
@@ -2724,9 +2445,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §200",
-    "natywne: §200 (natywny przebieg --ui-batch-canonical: rejestr, zrodlo deskryptorow)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#zoom: dialog ma ARIA, fokus początkowy, pułapkę Tab i przywracanie fokusu"
    ],
    "physical": false
   },
@@ -2742,9 +2461,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §200",
-    "natywne: §200 (natywny przebieg --ui-batch-canonical: rejestr, zrodlo deskryptorow)"
+    "tests/ui_ref/panel_layers_contract.test.mjs#dirty guard: alertdialog, outside-click zamyka tylko pytanie i zachowuje szkic",
+    "tests/ui_ref/panel_accessibility_6_7.test.mjs#6.7: pytanie o niezapisane zmiany jest opisanym, niemodalnym alertdialogiem"
    ],
    "physical": false
   },
@@ -2760,9 +2478,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §200",
-    "natywne: §200 (natywny przebieg --ui-batch-canonical: token wygladu emoji)"
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: emoji mają rozmiar, layout i typografię Dargotha"
    ],
    "physical": false
   },
@@ -2776,12 +2492,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/parity_contract.test.mjs#PARITY: completionAudit wymaga czystego repo i braku nieklasyfikowanych roznic",
+    "tests/node/model_diff.test.mjs#MODEL: fuzz roznicowy z ustalonym ziarnem nie wykazuje rozjazdu z norma"
    ],
    "physical": false
   },
@@ -2795,12 +2507,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/ui_ref/shared_core_files.test.mjs#kontrakt wymienia wszystkie wspolne moduly"
    ],
    "physical": false
   },
@@ -2814,12 +2522,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/parity_contract.test.mjs#PARITY: allowedArchitectureDifferences i allowedHostStringGroups zgodne z adapterem Mudlet",
+    "tests/node/model_diff.test.mjs#MODEL: wspolpraca Mudlet z przypieta norma JS dziala w obu kierunkach",
+    "tests/node/model_diff.test.mjs#MODEL: wspolpraca wire Mudlet z Dargoth przyjmuje stary i nowy REACTION w obu kierunkach"
    ],
    "physical": false
   },
@@ -2833,12 +2538,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/parity_contract.test.mjs#PARITY: completionAudit wymaga czystego repo i braku nieklasyfikowanych roznic"
    ],
    "physical": false
   },
@@ -2852,12 +2552,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/parity_contract.test.mjs#PARITY: completionAudit wymaga czystego repo i braku nieklasyfikowanych roznic"
    ],
    "physical": false
   },
@@ -2871,12 +2566,7 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/parity_contract.test.mjs#PARITY: completionAudit wymaga czystego repo i braku nieklasyfikowanych roznic"
    ],
    "physical": false
   },
@@ -2891,11 +2581,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: vos_wasm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -2910,11 +2598,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: vos_wasm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -2929,11 +2615,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: vos_wasm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -2948,11 +2632,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: webm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -2967,11 +2649,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: webm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -2986,11 +2666,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: webm.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -3005,11 +2683,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: wire.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -3024,11 +2700,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: wire.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -3043,11 +2717,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/mp00_inventory.test.mjs",
-    "tests/node/sync_pin.test.mjs",
-    "wer §150",
-    "wer §151",
-    "wer §184"
+    "tests/ui_ref/shared_core_files.test.mjs#wspolny modul ma skontraktowane bajty: wire.js",
+    "tests/node/parity_contract.test.mjs#PARITY: byteIdenticalFiles maja wlasny plik, sciezke www i sume zgodna z gui/ui",
+    "tests/node/mp00_inventory.test.mjs#MP00: macierz zawiera kazdy liść kanonicznego kontraktu dokładnie raz"
    ],
    "physical": false
   },
@@ -3062,13 +2734,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)",
+    "tests/ui_ref/wire.test.mjs#whisperCommand: format komendy szeptu",
+    "tests/ui_ref/wire.test.mjs#telepathyCommand: format komendy telepatii (dopelniacz)",
+    "tests/lua/test_transport.lua#t_send"
    ],
    "physical": false
   },
@@ -3083,13 +2752,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/draft_operation_b.test.mjs#4.2: starszy sukces nie kasuje nowszej edycji ani fokusu",
+    "tests/ui_ref/draft_operation_b.test.mjs#4.2: sukces starej rozmowy nie kasuje szkicu nowej",
+    "tests/ui_ref/character_context_a.test.mjs#4.10 transport: jawna wysylka przerwana zmiana postaci nie modyfikuje historii"
    ],
    "physical": false
   },
@@ -3104,13 +2769,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)",
+    "tests/ui_ref/voice_snapshot_5_1_5_2.test.mjs#5.2: anulowanie podgladu podczas enkodowania jest bierne",
+    "tests/ui_ref/ios_state.test.mjs#B4: wysyłka tylko z GOTOWY, z migawki",
+    "tests/lua/test_transport.lua#t_incoming"
    ],
    "physical": false
   },
@@ -3125,13 +2787,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/operation_result_b.test.mjs#4.7: WIPE ma osobny opis czesciowego transportu bez automatycznego ponowienia",
+    "tests/ui_ref/pair_accept_queue_b.test.mjs#3.3: dwa kliki akceptacji daja dokladnie jedna ramke",
+    "tests/ui_ref/pair-reject.test.mjs#B6: guard anty-spam — duplikat rejectu bez pending ignorowany",
+    "tests/ui_ref/wire2.test.mjs#MSG w stanie N: brak sesji = sciezka desync (UI + reset), zero auto-send"
    ],
    "physical": false
   },
@@ -3146,13 +2805,11 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)",
+    "tests/lua/test_transport.lua#t_incoming",
+    "tests/lua/test_transport.lua#t_tele_remote",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: notki ech sa izolowane per kontakt i echo nie wysyla komend",
+    "tests/ui_ref/reassembly_epoch_b.test.mjs#3.4 zmiana epoki uniewaznia zachowane fragmenty bez automatycznych odpowiedzi"
    ],
    "physical": false
   },
@@ -3167,13 +2824,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/character_context_a.test.mjs#4.10 transport: jawna wysylka przerwana zmiana postaci nie modyfikuje historii",
+    "tests/ui_ref/session_open_queue_b.test.mjs#3.2 open: timeout grace podczas ratcheta odrzuca stara kontynuacje",
+    "tests/ui_ref/voice_snapshot_5_1_5_2.test.mjs#5.2: zmiana sesji podczas enkodowania zatrzymuje publikacje i transport"
    ],
    "physical": false
   },
@@ -3188,13 +2841,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: wynik tekstu bez echa pozostaje wyslano takze po timeoutcie",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: adapter i UI nie uzywaja delivered ani braku echa jako bledu",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: sukces bez echa zostaje wyslano po timeoutach, a błąd gry koryguje bez retry"
    ],
    "physical": false
   },
@@ -3209,13 +2858,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: interfejs historii nie pokazuje dostarczenia, odczytania ani otwarcia przez odbiorce",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: adapter i UI nie uzywaja delivered ani braku echa jako bledu"
    ],
    "physical": false
   },
@@ -3231,13 +2875,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/operation_result_b.test.mjs#4.7: awaria zapisu WIPE zachowuje historie i blokuje transport",
+    "tests/ui_ref/wire2.test.mjs#seal: awaria zapisu PRZERYWA wysylke, licznik nie zuzyty",
+    "tests/ui_ref/send_counter_limit_b.test.mjs#UI pokazuje dokladny komunikat limitu i nie uruchamia transportu",
+    "tests/ui_ref/ios_limits.test.mjs#wszystkie rungi poza budzetem daja null i nie ma wyniku do wysylki"
    ],
    "physical": false
   },
@@ -3253,13 +2894,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/operation_result_b.test.mjs#4.1: odrzucenie pierwszej komendy zostawia wpis nie-wyslano i sprzata korelacje",
+    "tests/ui_ref/operation_result_b.test.mjs#4.3: odrzucenie drugiej linii daje wynik czesciowy i zatrzymuje multipart",
+    "tests/ui_ref/operation_result_b.test.mjs#4.7: odrzucone WIPE zachowuje historie i ma jednoznaczny wynik"
    ],
    "physical": false
   },
@@ -3275,13 +2912,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/operation_result_b.test.mjs#4.1: blad gry w trakcie transportu ustala wynik i nie jest nadpisywany sukcesem",
+    "tests/ui_ref/operation_result_b.test.mjs#4.8: rozpoznany blad gry REACTION cofa toggle bez sukcesu",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: sukces bez echa zostaje wyslano po timeoutach, a błąd gry koryguje bez retry"
    ],
    "physical": false
   },
@@ -3297,13 +2930,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: wynik tekstu bez echa pozostaje wyslano takze po timeoutcie",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: timeout usuwa tylko korelacje i nie zmienia lokalnego wyniku",
+    "tests/ui_ref/pair-deterministic.test.mjs#oferta: timeout korelacji nie dodaje błędu i nie zmienia wyniku"
    ],
    "physical": false
   },
@@ -3319,13 +2948,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: multicast bez ech konczy sie po transporcie z wynikiem wyslano",
+    "tests/ui_ref/operation_result_b.test.mjs#4.8: pelny transport zachowuje wlasna reakcje i publikuje sukces bez echa",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: sukces bez echa zostaje wyslano po timeoutach, a błąd gry koryguje bez retry"
    ],
    "physical": false
   },
@@ -3341,13 +2966,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: notki ech sa izolowane per kontakt i echo nie wysyla komend",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: timeout usuwa tylko korelacje i nie zmienia lokalnego wyniku",
+    "tests/ui_ref/send-error-correlation.test.mjs#echo zamyka tylko wlasna korelacje takze przy odwrotnej kolejnosci"
    ],
    "physical": false
   },
@@ -3362,13 +2983,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/wire2.test.mjs#seal: licznik od 0, zapis PRZED wyslaniem (persist widzi nextSend)",
+    "tests/ui_ref/operation_result_b.test.mjs#4.1: wpis pending i korelacja echa istnieja przed pierwszym transportem",
+    "tests/ui_ref/storage_a.test.mjs#4.9 persist sesji: false albo Promise zatrzymuje parowanie przed pierwsza komenda"
    ],
    "physical": false
   },
@@ -3383,13 +3000,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/operation_result_b.test.mjs#4.3: odrzucenie drugiej linii daje wynik czesciowy i zatrzymuje multipart",
+    "tests/ui_ref/operation_result_b.test.mjs#4.1: odrzucenie pierwszej komendy zostawia wpis nie-wyslano i sprzata korelacje",
+    "tests/ui_ref/sentlog-lifecycle.test.mjs#wpis czesciowy zachowuje flag partial i tylko wyslane linie"
    ],
    "physical": false
   },
@@ -3404,13 +3017,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "tests/lua/test_transport.lua",
-    "wer §152",
-    "wer §155",
-    "wer §159",
-    "wer §166",
-    "wer §185"
+    "tests/ui_ref/draft_operation_b.test.mjs#4.3: czesciowa wysylka zachowuje szkic do swiadomego ponowienia",
+    "tests/ui_ref/operation_result_b.test.mjs#4.3: blad gry na drugiej linii zachowuje czesciowy wynik i konczy transport",
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny kompozytor zachowuje szkic przy blokadzie i bledzie wysylki"
    ],
    "physical": false
   },
@@ -3425,8 +3034,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §186"
+    "tests/ui_ref/multicast.test.mjs#multicast: wysyłka szeregowa, nogi per odbiorca z counter+fp, agregat wyslano",
+    "tests/ui_ref/mc_leg_meta.test.mjs#C1: noga multicastu dostaje counter ramki po seal",
+    "tests/ui_ref/mc_leg_meta.test.mjs#C1: nogi inicjowane z polami meta (status pending, deleted domyślnie)"
    ],
    "physical": false
   },
@@ -3441,8 +3051,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §186"
+    "tests/ui_ref/operation_result_b.test.mjs#4.4: odrzucona linia multicastu daje niepowodzenie nogi bez cofania pozostalych",
+    "tests/ui_ref/operation_result_b.test.mjs#4.4: blad gry zachowuje czesciowy wynik nogi i nie zatrzymuje kolejnej",
+    "tests/ui_ref/multicast.test.mjs#multicast: późny błąd pierwszej nogi nie zmienia wyniku drugiej"
    ],
    "physical": false
   },
@@ -3457,9 +3068,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §82",
-    "wer §166"
+    "tests/ui_ref/operation_result_b.test.mjs#4.7: awaria zapisu WIPE zachowuje historie i blokuje transport",
+    "tests/ui_ref/operation_result_b.test.mjs#4.8: awaria zapisu podczas seal REACTION przywraca poprzednia reakcje",
+    "tests/ui_ref/wire2.test.mjs#seal: licznik od 0, zapis PRZED wyslaniem (persist widzi nextSend)"
    ],
    "physical": false
   },
@@ -3474,9 +3085,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §82",
-    "wer §166"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: sukces bez echa zostaje wyslano po timeoutach, a błąd gry koryguje bez retry",
+    "tests/ui_ref/operation_result_b.test.mjs#4.8: pelny transport zachowuje wlasna reakcje i publikuje sukces bez echa",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: wynik tekstu bez echa pozostaje wyslano takze po timeoutcie"
    ],
    "physical": false
   },
@@ -3491,12 +3102,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §161",
-    "wer §162",
-    "wer §163",
-    "wer §164",
-    "wer §185"
+    "tests/ui_ref/unpair_lifecycle_b.test.mjs#zdalny UNPAIR ma kolejnosc persist, transport, lokalny zapis",
+    "tests/ui_ref/unpair_lifecycle_b.test.mjs#blad seal lub persist UNPAIR nie kasuje kluczy i nie daje ramki",
+    "tests/ui_ref/wire2.test.mjs#UNPAIR: ramka PRZED kasowaniem; obie strony w N; skrzyzowane UNPAIR-e zbiezne"
    ],
    "physical": false
   },
@@ -3511,12 +3119,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §161",
-    "wer §162",
-    "wer §163",
-    "wer §164",
-    "wer §185"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: odebrany UNPAIR kasuje sesje bez odpowiedzi na drut, a zdalny UNPAIR zachowuje kolejnosc",
+    "tests/ui_ref/wire2.test.mjs#applyInner: TEXT/WIPE_HISTORY/UNPAIR rozrozniane; UNPAIR kasuje stan",
+    "tests/ui_ref/ctrl_echo_gag.test.mjs#W1: echo wlasnego UNPAIR gagged mimo teardown sesji przed jego powrotem"
    ],
    "physical": false
   },
@@ -3531,12 +3136,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §161",
-    "wer §162",
-    "wer §163",
-    "wer §164",
-    "wer §185"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: lokalna finalizacja removePairingLocally na maszynie nie wysyla ramek",
+    "tests/ui_ref/unpair_local_removal.test.mjs#RED: API logiki nie eksportuje unpairLocal",
+    "tests/ui_ref/unpair_local_removal.test.mjs#RED: menu sparowanego kontaktu nie pokazuje lokalnego usuniecia parowania",
+    "tests/ui_ref/unpair_local_removal.test.mjs#maszyna ZACHOWUJE removePairingLocally (finalizacja zdalnego UNPAIR)"
    ],
    "physical": false
   },
@@ -3551,12 +3154,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §161",
-    "wer §162",
-    "wer §163",
-    "wer §164",
-    "wer §185"
+    "tests/ui_ref/wire2.test.mjs#RESET_NOTIFY: w P kasuje sesje -> N; w N no-op; clickResetNotify daje ramke",
+    "tests/ui_ref/unpair_lifecycle_b.test.mjs#4.6: logika nie wysyla RESET_NOTIFY po awarii zapisu sesji",
+    "tests/ui_ref/unpair_lifecycle_b.test.mjs#4.6: awaria zapisu RESET_NOTIFY zachowuje sesje i blokuje ramke"
    ],
    "physical": false
   },
@@ -3572,12 +3172,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §161",
-    "wer §162",
-    "wer §163",
-    "wer §164",
-    "wer §185"
+    "tests/ui_ref/wire2.test.mjs#najwyzej jedna oczekujaca oferta: kolejne kliki nie zmieniaja stanu ani echa",
+    "tests/ui_ref/pair_offer_lifecycle_b.test.mjs#druga oferta jest odrzucona przed keygen, persist i ramka",
+    "tests/ui_ref/pair_offer_lifecycle_b.test.mjs#swiadome anulowanie nie ma ramki i pozwala utworzyc nowa oferte"
    ],
    "physical": false
   },
@@ -3593,9 +3190,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §155",
-    "wer §166"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: multipart zuzywa jeden counter i zachowuje pelny uint32 bez zawijania",
+    "tests/ui_ref/send_counter_limit_b.test.mjs#DELETE i REACTION zachowuja pelny uint32 bez zawijania",
+    "tests/ui_ref/session_seal_queue_b.test.mjs#3.1 seal: rownolegle wysylki zuzywaja kolejne liczniki i klucze",
+    "tests/ui_ref/mc_leg_meta.test.mjs#C1: noga multicastu dostaje counter ramki po seal"
    ],
    "physical": false
   },
@@ -3611,9 +3209,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §155",
-    "wer §166"
+    "tests/ui_ref/send_counter_limit_b.test.mjs#seal akceptuje dwa ostatnie countery i blokuje kolejny przed AES oraz zapisem",
+    "tests/ui_ref/send_counter_limit_b.test.mjs#restart zachowuje wyczerpany counter i nadal blokuje seal",
+    "tests/ui_ref/wire2.test.mjs#seal: odmowa przy przepelnieniu licznika (limit drutu 2^32)"
    ],
    "physical": false
   },
@@ -3629,9 +3227,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §155",
-    "wer §166"
+    "tests/ui_ref/send_counter_limit_b.test.mjs#limit nie wywoluje automatycznego rekey; swiadomy re-pair otwiera nowa epoke",
+    "tests/ui_ref/wire2.test.mjs#re-pair w P: stara sesja dziala do PA, potem rekey; flaga kasowana; liczniki od 0",
+    "tests/ui_ref/wire2.test.mjs#TV-3: re-pair nowymi kluczami efemerycznymi = inne klucze sesji"
    ],
    "physical": false
   },
@@ -3647,9 +3245,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §155",
-    "wer §166"
+    "tests/ui_ref/wire2.test.mjs#restart: sesja odtworzona ze snapshotu kontynuuje liczniki",
+    "tests/ui_ref/wire2.test.mjs#open: recv_counter persistowany po akceptacji",
+    "tests/ui_ref/send_counter_limit_b.test.mjs#restart zachowuje wyczerpany counter i nadal blokuje seal"
    ],
    "physical": false
   },
@@ -3664,10 +3262,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/ttl_reveal.test.mjs#TTL nadawcy: expiresAt od wyslania, wygaszenie bez komend transportowych",
+    "tests/ui_ref/ios_send.test.mjs#TTL obrazu: termin startuje dopiero po pelnym sukcesie transportu",
+    "tests/ui_ref/operation_result_b.test.mjs#4.4: TTL multicastu startuje dopiero po pelnym sukcesie wszystkich nog"
    ],
    "physical": false
   },
@@ -3682,10 +3279,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/ttl_reveal.test.mjs#W7.1: revealTimed — expiresAt od odsłonięcia, sweep zabiera po wygaśnięciu",
+    "tests/ui_ref/ios_receive.test.mjs#W6.2: TTL z ramki (U5) — ttlSec na wpisie, expiresAt dopiero po odsłonięciu",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)"
    ],
    "physical": false
   },
@@ -3700,10 +3296,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/ios_send.test.mjs#TTL obrazu: blad kolejnej linii nie zostawia terminu ani licznika",
+    "tests/ui_ref/ios_send.test.mjs#TTL obrazu: blad pierwszej linii nie zostawia terminu ani licznika"
    ],
    "physical": false
   },
@@ -3718,10 +3312,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/wire2.test.mjs#F9: buildTextTimedInner: [0x05, ttl 4B BE, utf8] (v3) + roundtrip A->B z ttlSec",
+    "tests/ui_ref/ttl_reveal.test.mjs#W7.1: odbiór TTL bez odsłonięcia — ttlSec na wpisie, bez expiresAt; sweep NIE zabiera (non-retroactive)"
    ],
    "physical": false
   },
@@ -3736,10 +3328,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/ttl_reveal.test.mjs#TTL nadawcy: expiresAt od wyslania, wygaszenie bez komend transportowych",
+    "tests/ui_ref/ios_receive.test.mjs#W6.2: sweep TTL zwalnia blob URL wygasłego wpisu",
+    "tests/ui_ref/image_revoke_5_18.test.mjs#5.18: kontrola TTL zachowuje pojedyncze zwolnienie adresu",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)"
    ],
    "physical": false
   },
@@ -3754,10 +3346,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/ttl_reveal.test.mjs#W7.1: odbiór TTL bez odsłonięcia — ttlSec na wpisie, bez expiresAt; sweep NIE zabiera (non-retroactive)",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)"
    ],
    "physical": false
   },
@@ -3772,10 +3362,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §156",
-    "wer §157",
-    "wer §187"
+    "tests/ui_ref/ttl_validation_b.test.mjs#TEXT_TIMED: serializer odrzuca wejscie spoza zakresu i typu number",
+    "tests/ui_ref/ttl_validation_b.test.mjs#TEXT_TIMED: parser odrzuca zero i wartosci ponad 3600",
+    "tests/ui_ref/ttl_validation_b.test.mjs#TEXT_TIMED: granice 1 i 3600 maja zgodny serializer i parser"
    ],
    "physical": false
   },
@@ -3791,9 +3380,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §152",
-    "wer §160"
+    "tests/ui_ref/session_seal_queue_b.test.mjs#3.1 seal: rownolegle wysylki zuzywaja kolejne liczniki i klucze",
+    "tests/ui_ref/session_seal_queue_b.test.mjs#3.1 seal: rekey podczas AES uniewaznia stara operacje",
+    "tests/ui_ref/session_open_queue_b.test.mjs#3.2 open: rownolegle ramki zachowuja kolejnosc licznikow"
    ],
    "physical": false
   },
@@ -3809,9 +3398,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §152",
-    "wer §160"
+    "tests/ui_ref/draft_operation_b.test.mjs#4.2: wolna rozmowa nie blokuje wysylki w innej",
+    "tests/ui_ref/pair_accept_queue_b.test.mjs#3.3: wysylka i akceptacja uzywaja tej samej kolejki"
    ],
    "physical": false
   },
@@ -3827,9 +3415,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §152",
-    "wer §185"
+    "tests/ui_ref/session_seal_queue_b.test.mjs#3.1 seal: rekey podczas AES uniewaznia stara operacje",
+    "tests/ui_ref/session_open_queue_b.test.mjs#3.2 open: timeout grace podczas AES odrzuca stara kontynuacje",
+    "tests/ui_ref/draft_operation_b.test.mjs#4.2: ta sama wersja szkicu ma najwyzej jedna wysylke"
    ],
    "physical": false
   },
@@ -3845,9 +3433,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §152",
-    "wer §185"
+    "tests/ui_ref/draft_operation_b.test.mjs#4.2: starszy sukces nie kasuje nowszej edycji ani fokusu",
+    "tests/ui_ref/ios_generation_5_13.test.mjs#5.13 kontrola: stary decode nie zmienia statusu ani zdarzen nowego picku",
+    "tests/ui_ref/ios_generation_5_13.test.mjs#5.13 kontrola: stary encode nie zmienia statusu ani zdarzen nowego picku",
+    "tests/ui_ref/panel_render_state_6_5.test.mjs#5.5: odlaczone pole podpisu nie zmienia nowszego podgladu"
    ],
    "physical": false
   },
@@ -3863,8 +3452,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §157"
+    "tests/ui_ref/wire2.test.mjs#seal: awaria zapisu PRZERYWA wysylke, licznik nie zuzyty",
+    "tests/ui_ref/wire-ratchet.test.mjs#seal: awaria persistu cofa klucz i licznik; retry daje ten sam stan co bez awarii",
+    "tests/ui_ref/storage_a.test.mjs#4.9 persist sesji: false albo Promise zatrzymuje parowanie przed pierwsza komenda"
    ],
    "physical": false
   },
@@ -3881,8 +3471,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §160"
+    "tests/ui_ref/character_context_a.test.mjs#4.10 synchronizacja: zmiana postaci przeładowuje kontakty i jest idempotentna",
+    "tests/ui_ref/character_context_a.test.mjs#4.10 sesja: stara maszyna nie zapisuje kluczy w przestrzeni nowej postaci",
+    "tests/ui_ref/character_context_a.test.mjs#4.10 kontekst: brak aktywnej postaci nie zapisuje do przestrzeni wspolnej"
    ],
    "physical": false
   },
@@ -3897,9 +3488,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §152",
-    "wer §166"
+    "tests/ui_ref/wire.test.mjs#Reassembler: zlozenie czysci timer; clear() gasi wszystko",
+    "tests/ui_ref/wire.test.mjs#TtlSet: clear() gasi wszystko",
+    "tests/ui_ref/reassembly_epoch_b.test.mjs#3.4 clearWhere usuwa tylko wybrane bufory i gasi ich timery",
+    "tests/ui_ref/echo_correlation_b.test.mjs#3.5: timeout usuwa tylko korelacje i nie zmienia lokalnego wyniku"
    ],
    "physical": false
   },
@@ -3914,9 +3506,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §152",
-    "wer §166"
+    "tests/ui_ref/ios_decode_timeout_parity.test.mjs#dekodowanie obrazu konczy sie po 15 s, a pozny wynik jest bierny",
+    "tests/ui_ref/ios_limits.test.mjs#timeout rungu konczy oczekiwanie, a pozne odrzucenie jest obsluzone",
+    "tests/ui_ref/voice_start_race.test.mjs#logika: watchdog startu capture abortuje zawieszony start (10 s)",
+    "tests/ui_ref/audio_lifecycle.test.mjs#adapter: timeout ACK przerywa stop, zwalnia zasoby i nie zwraca ucietych danych"
    ],
    "physical": false
   },
@@ -3931,9 +3524,13 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/plan_mp.test.mjs",
-    "tests/node/macierz_f7.test.mjs",
-    "wer §166"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: sukces bez echa zostaje wyslano po timeoutach, a błąd gry koryguje bez retry",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: odebrany UNPAIR kasuje sesje bez odpowiedzi na drut, a zdalny UNPAIR zachowuje kolejnosc",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: lokalna finalizacja removePairingLocally na maszynie nie wysyla ramek",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT: multipart zuzywa jeden counter i zachowuje pelny uint32 bez zawijania",
+    "tests/ui_ref/ios_send.test.mjs#5.11: czesciowy multipart obrazu zwraca niepowodzenie i pelny status",
+    "tests/ui_ref/voice_send.test.mjs#5.11: czesciowy multipart glosu zwraca niepowodzenie i pelny status"
    ],
    "physical": false
   },
@@ -3948,9 +3545,16 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/plan_mp.test.mjs",
-    "tests/node/macierz_f7.test.mjs",
-    "wer §166"
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: zero komend gry poza swiadomymi akcjami gracza (odbior, ramki bledne, TTL, timery, postac, destroy)",
+    "tests/node/transport_meaning.test.mjs#TRANSPORT-9: sukces bez echa zostaje wyslano po timeoutach, a błąd gry koryguje bez retry",
+    "tests/ui_ref/multicast.test.mjs#multicast: błędy obu nóg bez ech zachowują niezależne korekty",
+    "tests/ui_ref/send-error-correlation.test.mjs#bledy gry koryguja operacje w kolejnosci odpowiedzi, nie ostatniej komendy",
+    "tests/ui_ref/pair-reject.test.mjs#B6: odrzucenie oferty — nadawca dostaje PAIR_REJECT i wraca do N",
+    "tests/ui_ref/pair_offer_lifecycle_b.test.mjs#skrzyzowane oferty zachowuje regule pierwszenstwa strony HI",
+    "tests/ui_ref/operation_result_b.test.mjs#4.7: WIPE czysci historie i media dopiero po pelnym transporcie",
+    "tests/ui_ref/operation_result_b.test.mjs#4.8: kolejka REACTION zachowuje kolejnosc klikniec i izoluje starszy rollback",
+    "tests/ui_ref/panel_ttl_react.test.mjs#W7.2/U7c: picker reakcji — 5 emoji, tooltip 'Reaguj: X', wysyłka = ramka na drut + optymistyczny wiersz",
+    "tests/ui_ref/wire2.test.mjs#parseFrame2: odrzuca nieznane typy i uciete ramki"
    ],
    "physical": false
   },
@@ -3965,9 +3569,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/docs_audit.test.mjs",
-    "tests/node/mp00_inventory.test.mjs",
-    "wer §150"
+    "tests/node/parity_contract.test.mjs#DOCS: dokumentacja portu uzywa znaczen sukcesu lokalnego i brak statusow dostarczenia",
+    "tests/node/mp00_inventory.test.mjs#MP00: lokalne kopie normy maja zamrozone sumy SHA-256",
+    "tests/node/docs_audit.test.mjs#docs_audit: docs/PORT.md i PLAN.md istnieją i są niepuste"
    ],
    "physical": false
   },
@@ -3984,8 +3588,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §159"
+    "tests/ui_ref/reassembly_epoch_b.test.mjs#3.4 klucz bufora rozdziela wlasciciela, epoke i nosnik",
+    "tests/ui_ref/wire.test.mjs#bufferKey: nadawca izoluje bufory przy tym samym msgId",
+    "tests/ui_ref/reassembly_epoch_b.test.mjs#3.4 fragmenty szeptu i telepatii nie tworza jednej wiadomosci",
+    "tests/ui_ref/reassembly_epoch_b.test.mjs#3.4 ten sam msgId w dwoch epokach sklada sie niezaleznie"
    ],
    "physical": false
   },
@@ -4001,8 +3607,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §159"
+    "tests/ui_ref/wire2.test.mjs#reassembly: twardy cap 32 otwartych buforow na kontakt",
+    "tests/ui_ref/wire2.test.mjs#reassembly: timeout zwalnia miejsce w capie",
+    "tests/ui_ref/wire.test.mjs#Reassembler: duplikat fragmentu ignorowany (pierwszy wygrywa)",
+    "tests/ui_ref/wire.test.mjs#Reassembler: timeout zwraca zachowane fragmenty i czysci bufor"
    ],
    "physical": false
   },
@@ -4018,8 +3626,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §155"
+    "tests/ui_ref/send_counter_limit_b.test.mjs#seal akceptuje dwa ostatnie countery i blokuje kolejny przed AES oraz zapisem",
+    "tests/ui_ref/wire2.test.mjs#seal: odmowa przy przepelnieniu licznika (limit drutu 2^32)",
+    "tests/ui_ref/send_counter_limit_b.test.mjs#UI pokazuje dokladny komunikat limitu i nie uruchamia transportu"
    ],
    "physical": false
   },
@@ -4035,8 +3644,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §186"
+    "tests/ui_ref/wire4.test.mjs#rozszerzony layout przenosi kierunek wpisu reagujacego",
+    "tests/node/wire_reaction_dir.test.mjs#REACTION: bajt dir 0 oznacza out reagujacego a 1 in w 7-bajtowym ukladzie",
+    "tests/ui_ref/wire4.test.mjs#walidacja: emoji_id poza zakresem i counter poza uint32 odrzucane"
    ],
    "physical": false
   },
@@ -4052,8 +3662,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §186"
+    "tests/ui_ref/wire4.test.mjs#applyInner rozpoznaje reaction; nieznany typ dalej cicho (stary peer)",
+    "tests/ui_ref/wire4.test.mjs#typ 0x07, layout: emoji_id(1) || counter(4B BE)",
+    "tests/node/model_diff.test.mjs#MODEL: wspolpraca wire Mudlet z Dargoth przyjmuje stary i nowy REACTION w obu kierunkach"
    ],
    "physical": false
   },
@@ -4069,8 +3680,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/lua/test_shim.lua",
-    "wer §186"
+    "tests/node/wire_reaction_dir.test.mjs#REACTION: bajt dir 0 oznacza out reagujacego a 1 in w 7-bajtowym ukladzie",
+    "tests/node/wire_reaction_dir.test.mjs#REACTION: odbiorca odwraca kierunek zrodlowy wpisu reagujacego na realnym drucie",
+    "tests/ui_ref/wire4.test.mjs#rozszerzony layout przenosi kierunek wpisu reagujacego"
    ],
    "physical": false
   },
@@ -4086,9 +3698,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §167",
-    "natywne: F9A phase_text"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny kompozytor zachowuje szkic przy blokadzie i bledzie wysylki",
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: ok:false i wyjątek zachowują szkic",
+    "tests/ui_ref/draft_operation_b.test.mjs#4.3: czesciowa wysylka zachowuje szkic do swiadomego ponowienia"
    ],
    "physical": false
   },
@@ -4104,10 +3716,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §168",
-    "wer §168a",
-    "natywne: §168a (natywny przebieg CI licznika)"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny licznik telepatii i blokada wysylki dzialaja w DOM przed komenda",
+    "tests/ui_ref/parity_wave1.test.mjs#PARITY-1 WWW: overCap blokuje Wyślij i ustawia kanoniczny tooltip"
    ],
    "physical": false
   },
@@ -4123,9 +3733,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §169",
-    "natywne: §169 (natywny Escape)"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny Escape zamyka jedna najwyzsza warstwe, respektuje audio i nie zamyka okna",
+    "tests/ui_ref/panel_overlays.test.mjs#TTL → Pomoc → Escape: najpierw Pomoc, dopiero potem TTL"
    ],
    "physical": false
   },
@@ -4141,9 +3750,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §170",
-    "natywne: §170 (natywny zoom)"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny bind PTT blokowany przez warstwy i uzywa aktualnego klawisza zamiast F5",
+    "tests/ui_ref/panel_layers_contract.test.mjs#bind głosowy: sześć warstw blokuje start, menu i emoji pozostają dozwolone",
+    "tests/node/sentlog_lifecycle.test.mjs#Escape zamyka dziennik jako pierwsza warstwa, a bindy sa blokowane"
    ],
    "physical": false
   },
@@ -4159,9 +3768,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "natywne: F9A phase_media"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny wskaznik nagrywania ma kropke i czas bez dodatkowej etykiety",
+    "tests/ui_ref/panel_visual_contract.test.mjs#visualContract: nagrywanie pokazuje wyłącznie czerwoną kropkę i czas"
    ],
    "physical": false
   },
@@ -4177,9 +3785,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §173",
-    "natywne: F9A phase_media"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny bind PTT blokowany przez warstwy i uzywa aktualnego klawisza zamiast F5",
+    "tests/ui_ref/panel_voice.test.mjs#W5.3: bind — capture zapisuje kombinację, Wyczyść kasuje, Esc anuluje"
    ],
    "physical": false
   },
@@ -4195,12 +3802,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §178",
-    "wer §179",
-    "wer §182",
-    "wer §85",
-    "natywne: §85 (--ui-conversation: pozycja scrolla per kontakt, nowe ponizej)"
+    "tests/node/native_host_behavior.test.mjs#HOST: natywny panel zachowuje scroll per kontakt i przywraca go przy powrocie",
+    "tests/ui_ref/panel_navigation_scroll.test.mjs#nawigacja: modal i przelaczanie zachowuja niezalezny scroll kazdego kontaktu",
+    "tests/ui_ref/panel_render_state_6_5.test.mjs#6.5: rerender poza dołem zachowuje przewijanie — kontrola bazy"
    ],
    "physical": false
   },
@@ -4217,10 +3821,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §172",
-    "wer §201",
-    "natywne: §201 (--ui-batch-close: check_native_close)"
+    "tests/node/native_host_behavior.test.mjs#HOST: zamkniecie panelu konczy aktywne nagranie do podgladu zachowane po reopen",
+    "tests/node/native_host_behavior.test.mjs#HOST: zamkniecie panelu podczas pending start anuluje start bez podgladu po reopen",
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close aktywnego nagrania konczy do podgladu, kolejny reopen go zachowuje",
+    "tests/ui_ref/panel_voice.test.mjs#audio lifecycle: close podczas pending start anuluje, reopen nie wskrzesza nagrania"
    ],
    "physical": false
   },
@@ -4237,8 +3841,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §171"
+    "tests/node/native_host_behavior.test.mjs#HOST: ustawienia podczas nagrywania sa zablokowane z kanonicznym komunikatem",
+    "tests/ui_ref/panel_rec_blocks.test.mjs#1.3.0: ⏱⚙🖳 zablokowane podczas nagrywania, z powodem w tooltipie"
    ],
    "physical": false
   },
@@ -4254,10 +3858,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/native/run_native.py",
-    "tests/native/run_native.py --ui-smoke",
-    "wer §83",
-    "wer §144"
+    "tests/test_native_e2e.py#NativeE2EContractTest.test_native_runner_uses_real_panel_composer_dom",
+    "tests/test_native_e2e.py#NativeE2EContractTest.test_native_scenario_covers_dziennik_sentlog"
    ],
    "physical": false
   },
@@ -4273,9 +3875,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "scripts/coverage_batch.py",
-    "docs/POKRYCIE-E138FAF6.md",
-    "wer §153"
+    "tests/test_native_coverage_mp01.py#NativeCoverageMergeTests.test_merges_platform_outcomes_without_double_counting",
+    "tests/test_lua_coverage_mp01.py#LuaCoverageReportTests.test_report_rejects_incomplete_unknown_and_tampered_data",
+    "tests/test_coverage_batch.py#CoverageBatchMeasurementTests.test_validate_accepts_only_complete_measurement"
    ],
    "physical": false
   },
@@ -4291,8 +3893,11 @@
    ],
    "status": "verified",
    "evidence": [
-    "scripts/coverage_batch.py",
-    "wer §153"
+    "tests/test_native_coverage_mp01.py#NativeCoverageMergeTests.test_rejects_unknown_product_file_and_changed_sources",
+    "tests/test_native_coverage_mp01.py#NativeCoverageMergeTests.test_missing_required_file_is_not_vacuously_complete",
+    "tests/test_lua_coverage_mp01.py#LuaCoverageReportTests.test_report_rejects_incomplete_unknown_and_tampered_data",
+    "tests/node/mp00_inventory.test.mjs#MP00: caly wlasny kod wykonawczy wymaga trzech metryk, zasoby nie maskuja kodu",
+    "tests/node/mp00_inventory.test.mjs#MP00: manifest zawiera dokladnie wszystkie pliki zakresu z poprawnym SHA-256"
    ],
    "physical": false
   },
@@ -4308,8 +3913,8 @@
    ],
    "status": "verified",
    "evidence": [
-    "scripts/coverage_batch.py",
-    "wer §153"
+    "tests/test_native_coverage_mp01.py#NativeCoverageMergeTests.test_merges_linux_windows_macos_including_system_specific_code",
+    "tests/test_native_coverage_mp01.py#NativeCoverageMergeTests.test_merges_platform_outcomes_without_double_counting"
    ],
    "physical": false
   },
@@ -4325,8 +3930,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §184"
+    "tests/node/model_diff.test.mjs#MODEL: zloty test deterministycznej sekwencji daje bajtowo identyczne wyjscia",
+    "tests/node/model_diff.test.mjs#MODEL: fuzz roznicowy z ustalonym ziarnem nie wykazuje rozjazdu z norma",
+    "tests/node/model_diff.test.mjs#MODEL: kontrola mutacyjna dowodzi, ze porownanie wykrywa rozjazd modelu"
    ],
    "physical": false
   },
@@ -4342,12 +3948,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §185",
-    "wer §186",
-    "wer §187",
-    "wer §188",
-    "wer §189"
+    "tests/node/model_diff.test.mjs#MODEL: wspolpraca Mudlet z przypieta norma JS dziala w obu kierunkach",
+    "tests/node/model_diff.test.mjs#MODEL: wspolpraca wire Mudlet z Dargoth przyjmuje stary i nowy REACTION w obu kierunkach",
+    "tests/node/model_diff.test.mjs#MODEL: fuzz roznicowy z ustalonym ziarnem nie wykazuje rozjazdu z norma"
    ],
    "physical": false
   },
@@ -4363,9 +3966,11 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs",
-    "wer §152",
-    "wer §166"
+    "tests/node/mutation_control.test.mjs#MUTACJA: zaplanowane mutacje rdzenia wire sa wykrywane przez asercje",
+    "tests/node/mutation_control.test.mjs#MUTACJA: blad skladni lub runtime mutanta jest bledem infrastruktury, nie zabiciem",
+    "tests/node/mutation_control.test.mjs#MUTACJA: przetrwaly (lagodny) mutant nie jest liczony jako wykryty",
+    "tests/node/sync_pin.test.mjs#sync_pin: podmiana sha256 w PIN www wykrywana (mutacja kontrolna)",
+    "tests/node/model_diff.test.mjs#MODEL: kontrola mutacyjna dowodzi, ze porownanie wykrywa rozjazd modelu"
    ],
    "physical": false
   },
@@ -4381,8 +3986,9 @@
    ],
    "status": "verified",
    "evidence": [
-    "scripts/check_hygiene.py",
-    "wer §150"
+    "tests/node/hygiene.test.mjs#hygiene: tracked files czyste (wulgaryzmy/sekrety/ścieżki/imiona)",
+    "tests/node/mutation_control.test.mjs#MUTACJA: bramka higieny odrzuca podstawiony sekret, wulgaryzm, sciezke i postac",
+    "tests/node/parity_contract.test.mjs#PARITY: completionAudit wymaga czystego repo i braku nieklasyfikowanych roznic"
    ],
    "physical": false
   },
@@ -4398,8 +4004,13 @@
    ],
    "status": "verified",
    "evidence": [
-    "docs/RELEASES.md",
-    "docs/WERYFIKACJE.md"
+    "tests/node/release_workflow.test.mjs#guard: tag == ARKSZEPT_VERSION z version.lua (nie z XML)",
+    "tests/node/release_workflow.test.mjs#bramka determinizmu: build 2x, identyczny SHA-256",
+    "tests/node/release_workflow.test.mjs#release: gh create/upload --clobber, tytul ArkSzept $TAG",
+    "tests/node/release_workflow.test.mjs#walidacja XML po generacji (dist/ nie jest w repo)",
+    "tests/test_publication.py#TestGuiAssets.test_gui_tree_matches_working_copy",
+    "tests/test_publication.py#TestReleaseVersion.test_version_identical_in_code_and_pkg",
+    "tests/test_publication.py#TestReleaseAssetsContract.test_double_build_deterministic"
    ],
    "physical": false
   },
@@ -4498,7 +4109,10 @@
    ],
    "status": "verified",
    "evidence": [
-    "tests/node/gui_mudlet_main.test.mjs"
+    "tests/ui_ref/ctrl_echo_gag.test.mjs#W1: echo wlasnego UNPAIR gagged mimo teardown sesji przed jego powrotem",
+    "tests/ui_ref/ctrl_echo_gag.test.mjs#W2: echo kontrolki w locie przetrwa cudzy UNPAIR rozmowcy",
+    "tests/ui_ref/ctrl_echo_gag.test.mjs#W3: echo kontrolki przetrwa usuniecie kontaktu z listy",
+    "tests/ui_ref/ctrl_echo_gag.test.mjs#W4: echo kontrolki przetrwa relogin (reinit) w oknie echa"
    ],
    "physical": false
   }

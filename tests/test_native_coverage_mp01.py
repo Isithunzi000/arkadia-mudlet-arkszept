@@ -67,6 +67,55 @@ class NativeCoverageMergeTests(unittest.TestCase):
         with self.assertRaises(cov.CoverageError):
             cov.build_native_report(manifest, [("linux", linux)], require_complete=True)
 
+    def test_merges_linux_windows_macos_including_system_specific_code(self):
+        cov = load_module()
+        source = "int f(bool x) { if (x) return 1; return 0; }\n"
+        source_hash = hashlib.sha256(source.encode()).hexdigest()
+        manifest = {"files": [
+            {"path": "helper/ha0/a.cpp", "language": "C++", "coverageRequired": True,
+             "sha256": source_hash},
+            {"path": "helper/ha0/win.cpp", "language": "C++", "coverageRequired": True,
+             "sha256": source_hash},
+            {"path": "helper/ha0/mac.mm", "language": "Objective-C++", "coverageRequired": True,
+             "sha256": source_hash},
+        ]}
+        a = "/work/helper/ha0/a.cpp"
+        win = "/work/helper/ha0/win.cpp"
+        mac = "/work/helper/ha0/mac.mm"
+        linux = export_for(a, {1: 1, 2: 0, 3: 1}, {("f", 1): 1}, {4: [1, 0]})
+        windows = export_for(a, {1: 1, 2: 1, 3: 1}, {("f", 1): 1}, {4: [2, 1]})
+        windows["data"][0]["files"].append(
+            export_for(win, {1: 1}, {("w", 1): 1}, {2: [1, 1]})["data"][0]["files"][0])
+        windows["data"][0]["functions"].append({"name": "w", "count": 1,
+            "regions": [[1, 0, 1, 1, 1, 20, 0, 0]], "filenames": [win], "branches": []})
+        macos = export_for(a, {1: 1, 2: 1, 3: 0}, {("f", 1): 0}, {4: [0, 3]})
+        macos["data"][0]["files"].append(
+            export_for(mac, {1: 1}, {("m", 1): 1}, {2: [1, 1]})["data"][0]["files"][0])
+        macos["data"][0]["functions"].append({"name": "m", "count": 1,
+            "regions": [[1, 0, 1, 1, 1, 20, 0, 0]], "filenames": [mac], "branches": []})
+
+        reports = [("linux", linux), ("windows", windows), ("macos", macos)]
+        report = cov.build_native_report(manifest, reports, require_complete=True)
+        self.assertTrue(report["complete"])
+        by_path = {item["path"]: item for item in report["files"]}
+        self.assertEqual(set(by_path), {"helper/ha0/a.cpp", "helper/ha0/win.cpp", "helper/ha0/mac.mm"})
+        self.assertIn("windows", by_path["helper/ha0/win.cpp"]["platforms"])
+        self.assertIn("macos", by_path["helper/ha0/mac.mm"]["platforms"])
+        for path, entry in by_path.items():
+            for metric in ("lines", "functions", "branches"):
+                self.assertEqual(entry["metrics"][metric]["covered"],
+                                 entry["metrics"][metric]["total"], path + " " + metric)
+        cov.validate_native_report(manifest, report, reports, require_complete=True)
+
+        with self.assertRaises(cov.CoverageError):
+            cov.validate_native_report(manifest, dict(report, complete=False), reports,
+                                       require_complete=False)
+        with self.assertRaises(cov.CoverageError):
+            cov.build_native_report(manifest, reports + [("linux", linux)], require_complete=True)
+        partial = cov.build_native_report(manifest, [("linux", linux), ("windows", windows)],
+                                          require_complete=False)
+        self.assertFalse(partial["complete"], "brak raportu macOS nie moze byc pozytywnie domkniety")
+
     def test_rejects_unknown_product_file_and_changed_sources(self):
         cov = load_module()
         manifest = {"files": [{"path": "helper/ha0/a.cpp", "language": "C++",

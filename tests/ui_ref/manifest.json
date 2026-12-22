@@ -1,0 +1,235 @@
+{
+  "wwwCommit": "38a3021f5d188410babcc4b741c5a0b5d18d6f93",
+  "jsdomVersion": "26.1.0",
+  "wsVersion": "8.22.2",
+  "helpers": {
+    "overlay_testkit.mjs": "3878f7893598d744b020abeba81d492ff99ffc7063ffc82d06b9bca4f2f1490c",
+    "audio_worklet_testkit.mjs": "8a569651f4b71e53ea762af929475f0cfdcc2b928939a1195a06327fdd699638"
+  },
+  "files": {
+    "audio_lifecycle.test.mjs": {
+      "sha256": "5ffa9c59c5850775a592925585986dc2ed1bfa37b1f2bf66251c384daa53c8eb",
+      "passCount": 12
+    },
+    "audio_module_slots.test.mjs": {
+      "sha256": "2c906888a30cdb4444f384eff9238d7f5c66e46bad7ef8b0678be92e02cb1b9c",
+      "passCount": 6
+    },
+    "character_context_a.test.mjs": {
+      "sha256": "f78e9eff100cd4f3c2bfd7013bb104e0c670f78157be65b10335e62002ba7386",
+      "passCount": 6
+    },
+    "ctrl_echo_gag.test.mjs": {
+      "sha256": "a197c539e2f1df3c4e34a5bea39c24bfd9ba362feef2e711d08d5d225249b4d5",
+      "passCount": 4
+    },
+    "draft_operation_b.test.mjs": {
+      "sha256": "f1d6cbdb785374b403d255fe511abf3830e78688553c299438f70770a2ca1e37",
+      "passCount": 7
+    },
+    "echo_correlation_b.test.mjs": {
+      "sha256": "7463b1274e4dc00d3fac9aba3d358a961af1f89255d825dc317c61d3e55fa712",
+      "passCount": 12
+    },
+    "image_revoke_5_18.test.mjs": {
+      "sha256": "e868ca17a49f98cac2ee30f57d6016737fa0e7764b83e0283689db32bec38a3b",
+      "passCount": 12
+    },
+    "ios_decode_timeout_parity.test.mjs": {
+      "sha256": "bab26322be036d00292fc2d1d7cbe0838aa05345ce9d508449793a6dd314af5d",
+      "passCount": 1
+    },
+    "ios_generation_5_13.test.mjs": {
+      "sha256": "231fa4bbf8f4677e6c86231794330008bc5978f884d0f1a5d9d11584aa6f382b",
+      "passCount": 7
+    },
+    "ios_limits.test.mjs": {
+      "sha256": "6f51a719a3c36a115e2fbb55ef0e4dc7025e69c33ff509cc0fc1a37ae7615e73",
+      "passCount": 8
+    },
+    "ios_receive.test.mjs": {
+      "sha256": "e12b834a8bbaf2a5e56bfcee235f7e41a57b4fa094882c7eaeb46fd89f1d5c52",
+      "passCount": 7
+    },
+    "ios_send.test.mjs": {
+      "sha256": "553fd79b0eff0a070a9fa9f86e868dfe44288871816bc481f379167352f1fd2c",
+      "passCount": 28
+    },
+    "ios_state.test.mjs": {
+      "sha256": "6d4bc81ab610a754db3ed38b71eed5537237eef183b4ecd4bacac8c30f5dae25",
+      "passCount": 20
+    },
+    "logic.test.mjs": {
+      "sha256": "3f20f66b7d6e1a1ed08332968b9605af57eef7bcc404cd0ca6f279450fa8f4d8",
+      "passCount": 14
+    },
+    "mc_leg_meta.test.mjs": {
+      "sha256": "c7b65d0f1493fa6d8f273bcffa8bb42626a32050776dfc83f2e775a13a3b31ab",
+      "passCount": 2
+    },
+    "multicast.test.mjs": {
+      "sha256": "1781859569a44f468f0dbbe4bfb5957f0f6ffa3f946e7bc6e9bbb1cd3c0d5976",
+      "passCount": 13
+    },
+    "operation_result_b.test.mjs": {
+      "sha256": "4b087587f6fc555592dfd85ad84ae52a646d7afbbdd47a3b356e3344b231196f",
+      "passCount": 35
+    },
+    "pair-deterministic.test.mjs": {
+      "sha256": "63eaa948bbb7501f9563950911c0281e849be301ef9e054c2da06269fba2906f",
+      "passCount": 9
+    },
+    "pair-reject.test.mjs": {
+      "sha256": "7927de60d32f5a60b9cc67b377cf9cd26bceadf04f9ec23df5b30363841cac74",
+      "passCount": 6
+    },
+    "pair_accept_queue_b.test.mjs": {
+      "sha256": "8c4671cd8c5387806d1a8f26524148cba53e3a86f1c4cf2f8ba90c486bd31305",
+      "passCount": 7
+    },
+    "pair_offer_lifecycle_b.test.mjs": {
+      "sha256": "b2799d55e00bf481dafc4fb23c87e28b34aff56c030c246a8ae27d7397e94234",
+      "passCount": 12
+    },
+    "panel_accessibility_6_7.test.mjs": {
+      "sha256": "96a993f8014357c8113e0a73821e2b7631fc44d6c7d912735d05b3deef1ff6c0",
+      "passCount": 9
+    },
+    "panel_emoji_contract.test.mjs": {
+      "sha256": "7e50bfd9ebb69401e02afa81e8adb96e6af7c10bb9158e6a5dd0ff84e00cf80f",
+      "passCount": 3
+    },
+    "panel_escape_processing_6_4.test.mjs": {
+      "sha256": "0672c18ce6e3ab9c923190acde3f16882c1157eb7760e10fc95950707ba97054",
+      "passCount": 3
+    },
+    "panel_keyboard_actions_6_6.test.mjs": {
+      "sha256": "3a0b0b4aedc85591e691a9fa7bbb45c9d49d4ed006118c64aacfa381d75b0264",
+      "passCount": 9
+    },
+    "panel_layers_contract.test.mjs": {
+      "sha256": "ad0c8eae66d079eb397162437cce575ddba4d665bd870972bf858cfc079628f5",
+      "passCount": 3
+    },
+    "panel_navigation_scroll.test.mjs": {
+      "sha256": "ebc78bbd960845bc3e7efd1e85bfa2b267ba02bad3f9402cded6fb4ba1cf1397",
+      "passCount": 4
+    },
+    "panel_overlays.test.mjs": {
+      "sha256": "bbcb4a78b119c04520663080d830ecdcbfb2b0afb8354950783e656a6d9180a7",
+      "passCount": 26
+    },
+    "panel_rec_blocks.test.mjs": {
+      "sha256": "88b58c09343455686c23d6dcd55a88b896569b0c769f569f709a504f2d8118c3",
+      "passCount": 4
+    },
+    "panel_render_state_6_5.test.mjs": {
+      "sha256": "0029c168b6f6f4b497d6bf782cdc50f13efbd8a989658831a3b9e1ccc932587c",
+      "passCount": 9
+    },
+    "panel_ttl_react.test.mjs": {
+      "sha256": "92d4c3a86a27a3fd3308df429fa4f5502e229332727c70d3db310b615f0cc39d",
+      "passCount": 12
+    },
+    "panel_visual_completion.test.mjs": {
+      "sha256": "59c74d698fded03075b81e0625ccd24e9b38fa55ed86bb972e9525e2684e40cb",
+      "passCount": 9
+    },
+    "panel_visual_contract.test.mjs": {
+      "sha256": "cb9957ae04307005aac1d510d000da4c3632cd9d8aefe869604282d93b5b92b1",
+      "passCount": 4
+    },
+    "panel_voice.test.mjs": {
+      "sha256": "6dce84c6973b9e7ca93f49abf46edfafd3bef6b09fec8e58d078dd44c2276ab6",
+      "passCount": 23
+    },
+    "panel_w25.test.mjs": {
+      "sha256": "21ab619dfd8622f2f380335c7e238ffeccf4c4b22a919d9887a7633a044098eb",
+      "passCount": 24
+    },
+    "parity_wave1.test.mjs": {
+      "sha256": "15f39427036eef0bdfa92ac1d56eafe5beac46fdce379f8a457f879f1affeb1d",
+      "passCount": 4
+    },
+    "parity_wave1a.test.mjs": {
+      "sha256": "0937c26674ed7ab4519e3108de24f7ecd53e3cba6eadd96a32300eae534b4bfb",
+      "passCount": 3
+    },
+    "reassembly_epoch_b.test.mjs": {
+      "sha256": "64add257ee933ce63dc8377ed8a6e16101c9a4f8654201a0b038c258816e35c7",
+      "passCount": 11
+    },
+    "send-error-correlation.test.mjs": {
+      "sha256": "a5ed37b9dc6ca3558701b00394de8bf4aac6344e5f802a4eaa4975a1891985f7",
+      "passCount": 9
+    },
+    "send_counter_limit_b.test.mjs": {
+      "sha256": "35430e85d36bd692b01077280c733862141871e81a9d7073cdf1b093a8cadfee",
+      "passCount": 5
+    },
+    "sentlog-lifecycle.test.mjs": {
+      "sha256": "ef0ccae68c410f9db18567f8fcc9e8b5198f0178c95232e07a1e519adc32b98c",
+      "passCount": 17
+    },
+    "session_open_queue_b.test.mjs": {
+      "sha256": "9d4e098da84f8b03f36acdd5b3dc5a37522a1b2aabed08516a848e814c1e717c",
+      "passCount": 5
+    },
+    "session_seal_queue_b.test.mjs": {
+      "sha256": "72136381616179a7b6bf17b31754858e0ad520c6c2276e8b73d5658b83c86181",
+      "passCount": 3
+    },
+    "shared_core_files.test.mjs": {
+      "sha256": "0c4ee06a2a1d539fa7a8bf80fd51b8a7f1f0b66670afcb910c077f17ebf597de",
+      "passCount": 17
+    },
+    "storage_a.test.mjs": {
+      "sha256": "712438049f5a6ead38512bb4b06a079317cca01e1b8c5404f6c8c188c544b90d",
+      "passCount": 15
+    },
+    "ttl_reveal.test.mjs": {
+      "sha256": "a95059a074b67bbf50021ded301d6695ab038f6b1dfcad9653dc9972acf2375f",
+      "passCount": 8
+    },
+    "ttl_validation_b.test.mjs": {
+      "sha256": "2a6ba629bbbe600f804176031e0c303413e387c47d4d681ae83a5aa8de3b6e8a",
+      "passCount": 16
+    },
+    "unpair_lifecycle_b.test.mjs": {
+      "sha256": "a6ae1a251f812a787b96dd4a767bcfe169e7c992d40886de799962d416ee3c6f",
+      "passCount": 14
+    },
+    "unpair_local_removal.test.mjs": {
+      "sha256": "b7629e94b1223ff69f167c874d09d86ed4ba84bdd22f3787758ff61b605b9064",
+      "passCount": 4
+    },
+    "voice_send.test.mjs": {
+      "sha256": "f5ccd6d68ccfd8df2b3f030d08826ed3690c04f484c7ccd6043c0df078de9ac6",
+      "passCount": 24
+    },
+    "voice_snapshot_5_1_5_2.test.mjs": {
+      "sha256": "a17b847a545264a6b2bd43f8705da83b3e9b1b12b0a823fb4f87d2b25a2e1845",
+      "passCount": 6
+    },
+    "voice_start_race.test.mjs": {
+      "sha256": "86696e9e19e96bbbb6d78103d42cb3dd5be087cb0d942d93dedb34dd08c84fb2",
+      "passCount": 7
+    },
+    "wire-ratchet.test.mjs": {
+      "sha256": "98bfa93ddc5fb8d9e1e0985d05537ddfc083039c924169dc174a78b5c9c09927",
+      "passCount": 14
+    },
+    "wire.test.mjs": {
+      "sha256": "c17dc89159505a66f7025eb5c9fcbf9feb4e2ed674c6c2546e4d188f0e810361",
+      "passCount": 30
+    },
+    "wire2.test.mjs": {
+      "sha256": "ff49e93cdfc96bb1922334d358f012a3e7e89fb398ae8dfc7eb0f355bceeddb3",
+      "passCount": 85
+    },
+    "wire4.test.mjs": {
+      "sha256": "ca1e628fa47b50f97c04448ed3a4f44e66b140a5506e39accda747b5eb9823c6",
+      "passCount": 6
+    }
+  }
+}
