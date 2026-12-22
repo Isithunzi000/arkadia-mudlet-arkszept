@@ -1,9 +1,8 @@
 // gui_server.h — tryb `gui serve`: minimalny serwer HTTP/1.1 wiazany na
 // 127.0.0.1 dla mostka GUI (docs/GUI-MOSTEK.md). Jednowatkowy,
-// nieblokujacy, deterministyczny; jedno zadanie na polaczenie (brak
-// keep-alive). Fala A serwuje wylacznie HTTP — WebSocket dochodzi w
-// Fali B razem ze strona UI (i klientem testowym), zeby nie zostawiac
-// niepokrytego kodu.
+// nieblokujacy, deterministyczny; HTTP: jedno zadanie na polaczenie
+// (brak keep-alive). Fala B: WebSocket /ws (RFC 6455, jeden klient) i
+// statyczne assety UI z katalogu --ui-dir.
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -16,7 +15,10 @@
 #include <sys/socket.h>
 #endif
 
+#include <array>
+#include <cstring>
 #include <deque>
+#include <fstream>
 #include <sstream>
 
 // Przenosny poll: WSAPoll ma taki sam kontrakt jak POSIX poll
@@ -303,6 +305,175 @@ inline bool collectEnvelopes(const std::string& body,
     }
 }
 
+// --- SHA-1 + base64: reczna autoryzacja WebSocket (RFC 6455) ---
+// Zero zewnetrznych zaleznosci; SHA-1 tu nie jest kryptografia, tylko
+// element handshake'u zdefiniowanym przez standard.
+
+class Sha1 {
+public:
+    Sha1() { reset(); }
+
+    void reset() {
+        state[0] = 0x67452301u; state[1] = 0xEFCDAB89u;
+        state[2] = 0x98BADCFEu; state[3] = 0x10325476u;
+        state[4] = 0xC3D2E1F0u;
+        totalBytes = 0;
+        buffered = 0;
+    }
+
+    void update(const uint8_t* data, size_t size) {
+        totalBytes += size;
+        while (size > 0) {
+            size_t take = 64 - buffered;
+            if (take > size) take = size;
+            std::memcpy(block + buffered, data, take);
+            buffered += take;
+            data += take;
+            size -= take;
+            if (buffered == 64) {
+                process(block);
+                buffered = 0;
+            }
+        }
+    }
+
+    std::array<uint8_t, 20> digest() {
+        uint64_t bits = totalBytes * 8;
+        uint8_t marker = 0x80;
+        update(&marker, 1);
+        uint8_t zero = 0;
+        if (buffered > 56) {
+            while (buffered != 0) update(&zero, 1);
+        }
+        while (buffered != 56) update(&zero, 1);
+        uint8_t lengthBytes[8];
+        for (int i = 0; i < 8; ++i) {
+            lengthBytes[i] = static_cast<uint8_t>(bits >> (56 - 8 * i));
+        }
+        // recznie: update zmienilby totalBytes, a liczymy z zamrozonego bits
+        std::memcpy(block + buffered, lengthBytes, 8);
+        buffered += 8;
+        process(block);
+        std::array<uint8_t, 20> out{};
+        for (int i = 0; i < 5; ++i) {
+            out[static_cast<size_t>(4 * i)] =
+                static_cast<uint8_t>(state[i] >> 24);
+            out[static_cast<size_t>(4 * i) + 1] =
+                static_cast<uint8_t>(state[i] >> 16);
+            out[static_cast<size_t>(4 * i) + 2] =
+                static_cast<uint8_t>(state[i] >> 8);
+            out[static_cast<size_t>(4 * i) + 3] =
+                static_cast<uint8_t>(state[i]);
+        }
+        return out;
+    }
+
+private:
+    uint32_t state[5];
+    uint64_t totalBytes = 0;
+    uint8_t block[64];
+    size_t buffered = 0;
+
+    static uint32_t rotate(uint32_t value, int bits) {
+        return (value << bits) | (value >> (32 - bits));
+    }
+
+    void process(const uint8_t* chunk) {
+        uint32_t w[80];
+        for (int i = 0; i < 16; ++i) {
+            w[i] = (static_cast<uint32_t>(chunk[4 * i]) << 24)
+                | (static_cast<uint32_t>(chunk[4 * i + 1]) << 16)
+                | (static_cast<uint32_t>(chunk[4 * i + 2]) << 8)
+                | static_cast<uint32_t>(chunk[4 * i + 3]);
+        }
+        for (int i = 16; i < 80; ++i) {
+            w[i] = rotate(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        }
+        uint32_t a = state[0], b = state[1], c = state[2],
+                 d = state[3], e = state[4];
+        for (int i = 0; i < 80; ++i) {
+            uint32_t f, k;
+            if (i < 20) { f = (b & c) | (~b & d); k = 0x5A827999u; }
+            else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1u; }
+            else if (i < 60) {
+                f = (b & c) | (b & d) | (c & d);
+                k = 0x8F1BBCDCu;
+            } else { f = b ^ c ^ d; k = 0xCA62C1D6u; }
+            uint32_t temp = rotate(a, 5) + f + e + k + w[i];
+            e = d;
+            d = c;
+            c = rotate(b, 30);
+            b = a;
+            a = temp;
+        }
+        state[0] += a; state[1] += b; state[2] += c;
+        state[3] += d; state[4] += e;
+    }
+};
+
+inline std::string base64Encode(const uint8_t* data, size_t size) {
+    static const char* alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (size_t i = 0; i < size; i += 3) {
+        uint32_t value = static_cast<uint32_t>(data[i]) << 16;
+        if (i + 1 < size) value |= static_cast<uint32_t>(data[i + 1]) << 8;
+        if (i + 2 < size) value |= static_cast<uint32_t>(data[i + 2]);
+        out += alphabet[(value >> 18) & 63];
+        out += alphabet[(value >> 12) & 63];
+        out += i + 1 < size ? alphabet[(value >> 6) & 63] : '=';
+        out += i + 2 < size ? alphabet[value & 63] : '=';
+    }
+    return out;
+}
+
+// Zwraca zdekodowane bajty albo pusty string przy zlym formacie.
+inline std::string base64Decode(const std::string& text) {
+    auto rank = [](char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return -1;
+    };
+    std::string out;
+    int value = 0, bits = -8;
+    for (char c : text) {
+        if (c == '=') break;
+        int r = rank(c);
+        if (r < 0) return "";
+        value = (value << 6) | r;
+        bits += 6;
+        if (bits >= 0) {
+            out += static_cast<char>((value >> bits) & 0xFF);
+            bits -= 8;
+        }
+    }
+    return out;
+}
+
+// Ramka serwera (niezamaskowana, FIN=1).
+inline std::string wsFrame(unsigned opcode, const std::string& payload) {
+    std::string frame;
+    frame += static_cast<char>(0x80 | static_cast<char>(opcode));
+    if (payload.size() < 126) {
+        frame += static_cast<char>(payload.size());
+    } else if (payload.size() < 65536) {
+        frame += static_cast<char>(126);
+        frame += static_cast<char>((payload.size() >> 8) & 0xFF);
+        frame += static_cast<char>(payload.size() & 0xFF);
+    } else {
+        frame += static_cast<char>(127);
+        for (int i = 7; i >= 0; --i) {
+            frame += static_cast<char>(
+                (payload.size() >> (8 * i)) & 0xFF);
+        }
+    }
+    frame += payload;
+    return frame;
+}
+
 // --- model serwera ---
 
 struct Event {
@@ -325,7 +496,11 @@ struct Connection {
     bool respondAndClose = false;
     bool parked = false;
     uint64_t after = 0;
+    uint64_t inboxAfter = 0;
     int64_t parkedAtMs = 0;
+    // WebSocket: po handshake polaczenie mowi ramkami zamiast HTTP.
+    bool isWebsocket = false;
+    bool wsClosing = false;
 };
 
 inline std::string lower(std::string value) {
@@ -338,8 +513,9 @@ inline std::string lower(std::string value) {
 class GuiServer {
 public:
     GuiServer(uint32_t requestedPort, std::string authToken,
-              int64_t leaseMilliseconds)
-        : token(std::move(authToken)), leaseMs(leaseMilliseconds) {
+              int64_t leaseMilliseconds, std::string staticUiDir = "")
+        : token(std::move(authToken)), leaseMs(leaseMilliseconds),
+          uiDir(std::move(staticUiDir)) {
         lastPingMs = monotonicMs();
         Socket listener;
         listener.fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -408,10 +584,33 @@ private:
     bool pendingShutdown = false;
     uint64_t nextShimSeq = 1;
     std::deque<Event> shimQueue;
+    // Kolejka UI -> shim (WebSocket); zbierana przez shim z /poll.
+    uint64_t nextUiSeq = 1;
+    std::deque<Event> uiQueue;
     std::vector<Connection> connections;
+    std::string uiDir;
+
+    Connection* wsClient() {
+        for (auto& connection : connections) {
+            if (connection.isWebsocket && connection.socket) {
+                return &connection;
+            }
+        }
+        return nullptr;
+    }
 
     void enqueueShim(std::string json) {
-        shimQueue.push_back({nextShimSeq++, std::move(json)});
+        uint64_t seq = nextShimSeq++;
+        shimQueue.push_back({seq, json});
+        if (Connection* client = wsClient()) {
+            if (!client->wsClosing) {
+                client->outgoing += wsFrame(0x1, withSeq(seq, json));
+            }
+        }
+    }
+
+    void enqueueUi(std::string json) {
+        uiQueue.push_back({nextUiSeq++, std::move(json)});
     }
 
     void sweepParked() {
@@ -421,17 +620,23 @@ private:
             std::string events;
             uint64_t next = connection.after;
             drainShim(connection.after, events, next);
+            std::string inbox;
+            uint64_t inboxNext = connection.inboxAfter;
+            drainUi(connection.inboxAfter, inbox, inboxNext);
             bool timeout = nowMs - connection.parkedAtMs >= kLongPollMs;
-            if (!events.empty() || timeout) {
+            if (!events.empty() || !inbox.empty() || timeout) {
                 connection.parked = false;
-                respond(connection, 200, pollBody(events, next));
+                respond(connection, 200,
+                        pollBody(events, next, inbox, inboxNext));
             }
         }
     }
 
-    static std::string pollBody(const std::string& events, uint64_t next) {
+    static std::string pollBody(const std::string& events, uint64_t next,
+                                const std::string& inbox, uint64_t inboxNext) {
         return std::string("{\"events\":[") + events + "],\"next\":"
-            + std::to_string(next) + "}";
+            + std::to_string(next) + ",\"inbox\":[" + inbox
+            + "],\"inboxNext\":" + std::to_string(inboxNext) + "}";
     }
 
     // Koperta w protokole ma pole seq nadawane przez helper
@@ -461,15 +666,35 @@ private:
         }
     }
 
-    void respond(Connection& connection, int code, const std::string& body) {
-        const char* reason = code == 200 ? "200 OK"
+    void drainUi(uint64_t after, std::string& events, uint64_t& next) {
+        while (!uiQueue.empty()) {
+            Event event = std::move(uiQueue.front());
+            uiQueue.pop_front();
+            if (event.seq <= after) continue;
+            if (!events.empty()) events += ",";
+            events += withSeq(event.seq, event.json);
+            next = event.seq;
+        }
+    }
+
+    static const char* reasonPhrase(int code) {
+        return code == 200 ? "200 OK"
             : code == 400 ? "400 Bad Request"
-            : code == 403 ? "403 Forbidden" : "404 Not Found";
-        connection.outgoing = std::string("HTTP/1.1 ") + reason
-            + "\r\nContent-Type: application/json\r\nContent-Length: "
-            + std::to_string(body.size())
+            : code == 403 ? "403 Forbidden"
+            : code == 409 ? "409 Conflict" : "404 Not Found";
+    }
+
+    void respondRaw(Connection& connection, int code,
+                    const std::string& contentType, const std::string& body) {
+        connection.outgoing = std::string("HTTP/1.1 ") + reasonPhrase(code)
+            + "\r\nContent-Type: " + contentType
+            + "\r\nContent-Length: " + std::to_string(body.size())
             + "\r\nConnection: close\r\n\r\n" + body;
         connection.respondAndClose = true;
+    }
+
+    void respond(Connection& connection, int code, const std::string& body) {
+        respondRaw(connection, code, "application/json", body);
     }
 
     bool authorized(const Request& request) const {
@@ -484,9 +709,23 @@ private:
             && header->second.substr(prefix.size()) == token;
     }
 
-    void handle(Connection& connection, const Request& request) {
+    void handle(Connection& connection, const Request& request,
+                size_t headerEnd) {
         if (!authorized(request)) {
             respond(connection, 403, "{\"error\":\"forbidden\"}");
+            return;
+        }
+        if (request.method == "GET" && request.path == "/ws") {
+            handleWs(connection, request, headerEnd);
+            return;
+        }
+        if (request.method == "GET" && request.path == "/") {
+            handleStatic(connection, "index.html", true);
+            return;
+        }
+        if (request.method == "GET"
+            && request.path.rfind("/ui/", 0) == 0) {
+            handleStatic(connection, request.path.substr(4), false);
             return;
         }
         if (request.method == "GET" && request.path == "/poll") {
@@ -510,32 +749,255 @@ private:
         respond(connection, 404, "{\"error\":\"not-found\"}");
     }
 
+    // Parametr seq (after / inboxAfter): same cyfry; brak = 0; zly = 400.
+    static bool parseSeq(const Request& request, const char* name,
+                         uint64_t& value) {
+        auto it = request.query.find(name);
+        if (it == request.query.end()) {
+            value = 0;
+            return true;
+        }
+        bool digits = !it->second.empty();
+        for (char c : it->second) digits = digits && std::isdigit(c);
+        try {
+            if (digits) value = std::stoull(it->second);
+        } catch (...) {
+            digits = false;
+        }
+        return digits;
+    }
+
     void handlePoll(Connection& connection, const Request& request) {
         uint64_t after = 0;
-        auto value = request.query.find("after");
-        if (value != request.query.end()) {
-            bool digits = !value->second.empty();
-            for (char c : value->second) digits = digits && std::isdigit(c);
-            try {
-                if (digits) after = std::stoull(value->second);
-            } catch (...) {
-                digits = false;
-            }
-            if (!digits) {
-                respond(connection, 400, "{\"error\":\"bad-request\"}");
-                return;
-            }
+        uint64_t inboxAfter = 0;
+        if (!parseSeq(request, "after", after)
+            || !parseSeq(request, "inboxAfter", inboxAfter)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
         }
         std::string events;
         uint64_t next = after;
         drainShim(after, events, next);
-        if (!events.empty()) {
-            respond(connection, 200, pollBody(events, next));
+        std::string inbox;
+        uint64_t inboxNext = inboxAfter;
+        drainUi(inboxAfter, inbox, inboxNext);
+        if (!events.empty() || !inbox.empty()) {
+            respond(connection, 200, pollBody(events, next, inbox, inboxNext));
             return;
         }
         connection.parked = true;
         connection.after = after;
+        connection.inboxAfter = inboxAfter;
         connection.parkedAtMs = monotonicMs();
+    }
+
+    // --- WebSocket (RFC 6455): jeden klient, ramki tekstowe = koperty ---
+    // Klient testowy: helper/ha0/test_gui_ws.py; kontrakt GUI-MOSTEK.md.
+
+    void wsSendClose(Connection& connection, uint16_t code) {
+        std::string payload;
+        payload += static_cast<char>((code >> 8) & 0xFF);
+        payload += static_cast<char>(code & 0xFF);
+        connection.outgoing += wsFrame(0x8, payload);
+        connection.wsClosing = true;
+    }
+
+    void handleWs(Connection& connection, const Request& request,
+                  size_t headerEnd) {
+        if (wsClient()) {
+            respond(connection, 409, "{\"error\":\"conflict\"}");
+            return;
+        }
+        auto upgrade = request.headers.find("upgrade");
+        auto connectionHeader = request.headers.find("connection");
+        auto version = request.headers.find("sec-websocket-version");
+        auto key = request.headers.find("sec-websocket-key");
+        bool wantsUpgrade = upgrade != request.headers.end()
+            && lower(upgrade->second).find("websocket") != std::string::npos
+            && connectionHeader != request.headers.end()
+            && lower(connectionHeader->second).find("upgrade")
+                != std::string::npos;
+        bool keyOk = key != request.headers.end()
+            && base64Decode(key->second).size() == 16;
+        if (!wantsUpgrade || version == request.headers.end()
+            || version->second != "13" || !keyOk) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        Sha1 sha1;
+        std::string source = key->second + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+        sha1.update(reinterpret_cast<const uint8_t*>(source.data()),
+                    source.size());
+        auto digest = sha1.digest();
+        connection.outgoing = std::string(
+            "HTTP/1.1 101 Switching Protocols\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            "Sec-WebSocket-Accept: ")
+            + base64Encode(digest.data(), digest.size())
+            + "\r\n\r\n";
+        connection.isWebsocket = true;
+        connection.incoming.erase(0, headerEnd + 4);
+        // Kazdy klient WS dostaje dokladnie jedno hello: zalegla kolejka
+        // shim->UI (m.in. startowe hello z run()) albo — gdy pusta —
+        // syntetyczne hello per polaczenie. Seq monotoniczny per kierunek.
+        if (shimQueue.empty()) {
+            uint64_t seq = nextShimSeq++;
+            connection.outgoing += wsFrame(0x1, withSeq(seq,
+                "{\"v\":1,\"type\":\"hello\",\"payload\":{\"protocol\":1}}"));
+        }
+        while (!shimQueue.empty()) {
+            Event event = std::move(shimQueue.front());
+            shimQueue.pop_front();
+            connection.outgoing += wsFrame(0x1, withSeq(event.seq, event.json));
+        }
+        processWs(connection);
+    }
+
+    static const size_t kMaxWsPayload = 65536;
+
+    void processWs(Connection& connection) {
+        std::string& incoming = connection.incoming;
+        for (;;) {
+            if (connection.wsClosing) {
+                if (connection.outgoing.empty()) connection.socket.close();
+                return;
+            }
+            if (incoming.size() < 2) return;
+            unsigned char first =
+                static_cast<unsigned char>(incoming[0]);
+            unsigned char second =
+                static_cast<unsigned char>(incoming[1]);
+            bool fin = (first & 0x80) != 0;
+            unsigned opcode = first & 0x0F;
+            bool masked = (second & 0x80) != 0;
+            uint64_t length = second & 0x7F;
+            size_t headerSize = 2;
+            if (length == 126) {
+                if (incoming.size() < 4) return;
+                length = (static_cast<uint64_t>(
+                        static_cast<unsigned char>(incoming[2])) << 8)
+                    | static_cast<unsigned char>(incoming[3]);
+                headerSize = 4;
+            } else if (length == 127) {
+                if (incoming.size() < 10) return;
+                length = 0;
+                for (int i = 0; i < 8; ++i) {
+                    length = (length << 8)
+                        | static_cast<unsigned char>(incoming[2 + i]);
+                }
+                headerSize = 10;
+            }
+            if (length > kMaxWsPayload) {
+                wsSendClose(connection, 1009);
+                continue;
+            }
+            size_t frameSize = headerSize + (masked ? 4 : 0)
+                + static_cast<size_t>(length);
+            if (incoming.size() < frameSize) return;
+            if (!masked) {
+                incoming.erase(0, frameSize);
+                wsSendClose(connection, 1002);
+                continue;
+            }
+            std::string payload = incoming.substr(
+                headerSize + 4, static_cast<size_t>(length));
+            const unsigned char* mask =
+                reinterpret_cast<const unsigned char*>(
+                    incoming.data() + headerSize);
+            for (size_t i = 0; i < payload.size(); ++i) {
+                payload[i] = static_cast<char>(
+                    static_cast<unsigned char>(payload[i]) ^ mask[i % 4]);
+            }
+            incoming.erase(0, frameSize);
+            switch (opcode) {
+                case 0x1:
+                    if (!fin) {
+                        wsSendClose(connection, 1003);
+                        break;
+                    }
+                    {
+                        std::string type;
+                        if (!validEnvelopeRef(payload, type)) {
+                            wsSendClose(connection, 1003);
+                            break;
+                        }
+                        enqueueUi(payload);
+                    }
+                    break;
+                case 0x2:
+                    wsSendClose(connection, 1003);
+                    break;
+                case 0x8:
+                    connection.outgoing += wsFrame(0x8, payload);
+                    connection.wsClosing = true;
+                    break;
+                case 0x9:
+                    connection.outgoing += wsFrame(0xA, payload);
+                    break;
+                case 0xA:
+                    break;
+                default:
+                    wsSendClose(connection, 1002);
+                    break;
+            }
+        }
+    }
+
+    // --- statyczne assety UI (--ui-dir) ---
+
+    static std::string contentTypeFor(const std::string& name) {
+        std::string ext = lower(name);
+        size_t dot = ext.rfind('.');
+        ext = dot == std::string::npos ? "" : ext.substr(dot);
+        if (ext == ".html" || ext == ".htm") return "text/html";
+        if (ext == ".js" || ext == ".mjs") return "text/javascript";
+        if (ext == ".css") return "text/css";
+        if (ext == ".json") return "application/json";
+        if (ext == ".wasm") return "application/wasm";
+        if (ext == ".png") return "image/png";
+        if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+        if (ext == ".svg") return "image/svg+xml";
+        if (ext == ".ico") return "image/x-icon";
+        return "application/octet-stream";
+    }
+
+    void handleStatic(Connection& connection, const std::string& relative,
+                      bool substituteToken) {
+        if (uiDir.empty()) {
+            respond(connection, 404, "{\"error\":\"not-found\"}");
+            return;
+        }
+        if (relative.empty() || relative[0] == '/'
+            || relative[0] == '\\'
+            || relative.find("..") != std::string::npos) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::ifstream in(uiDir + "/" + relative,
+                         std::ios::binary | std::ios::ate);
+        if (!in.good()) {
+            respond(connection, 404, "{\"error\":\"not-found\"}");
+            return;
+        }
+        std::streamsize size = in.tellg();
+        in.seekg(0);
+        std::string body(static_cast<size_t>(size), '\0');
+        if (size > 0) {
+            in.read(&body[0], size);
+        }
+        if (!in.good() && !in.eof()) {
+            respond(connection, 404, "{\"error\":\"not-found\"}");
+            return;
+        }
+        if (substituteToken) {
+            const std::string marker = "<!--TOKEN-->";
+            size_t at = body.find(marker);
+            if (at != std::string::npos) {
+                body.replace(at, marker.size(), token);
+            }
+        }
+        respondRaw(connection, 200, contentTypeFor(relative), body);
     }
 
     void handleEvent(Connection& connection, const Request& request) {
@@ -583,8 +1045,18 @@ private:
             }
             if (connection.socket && (revents & POLLIN)) {
                 if (!receive(connection)) {
-                    connection.socket.close();
-                    connection.parked = false;
+                    // FIN od klienta: ostatnie ramki z bufora sa wazniejsze
+                    // niz zamkniecie — najpierw je wykorzystaj (echo close).
+                    if (connection.isWebsocket
+                        && !connection.incoming.empty()) {
+                        processWs(connection);
+                    }
+                    if (!(connection.isWebsocket && connection.wsClosing)) {
+                        connection.socket.close();
+                        connection.parked = false;
+                    }
+                } else if (connection.isWebsocket) {
+                    processWs(connection);
                 } else if (!connection.parked) {
                     process(connection);
                 }
@@ -596,7 +1068,9 @@ private:
         }
         for (auto it = connections.begin(); it != connections.end();) {
             bool done = !it->socket
-                || (it->respondAndClose && it->outgoing.empty());
+                || (it->respondAndClose && it->outgoing.empty())
+                || (it->isWebsocket && it->wsClosing
+                    && it->outgoing.empty());
             it = done ? connections.erase(it) : std::next(it);
         }
     }
@@ -692,7 +1166,7 @@ private:
             }
             return;
         }
-        handle(connection, request);
+        handle(connection, request, headerEnd);
     }
 
     static bool parseRequest(Connection& connection, Request& request,
@@ -765,8 +1239,13 @@ static void guiCommand(const Arguments& args) {
     }
     require(leaseValue >= 1 && leaseValue <= 3600,
             "nieprawidlowa leasa", "ARGUMENT", 2);
+    std::string uiDir;
+    if (args.options.count("--ui")) {
+        uiDir = required(args, "--ui");
+        require(!uiDir.empty(), "pusty katalog ui", "ARGUMENT", 2);
+    }
     gui::GuiServer server(static_cast<uint32_t>(portValue), token,
-                          static_cast<int64_t>(leaseValue * 1000));
+                          static_cast<int64_t>(leaseValue * 1000), uiDir);
     std::string ready = std::string("{\"port\":")
         + std::to_string(server.port) + ",\"token\":\""
         + jsonEscape(token) + "\",\"protocol\":1}";

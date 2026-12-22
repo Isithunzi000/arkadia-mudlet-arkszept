@@ -309,6 +309,11 @@ def inspect_zip(package_path):
                     for artifact, executable in ARTIFACTS.items()}
         if not required.issubset(set(paths)):
             raise RuntimeError("paczka nie zawiera kompletu binariow helpera")
+        for required_gui in ("gui/index.html", "gui/mudlet_main.js",
+                             "gui/ui/arkszept_logic.js"):
+            if required_gui not in names:
+                raise RuntimeError(
+                    "paczka nie zawiera strony webview GUI: " + required_gui)
         for item in items:
             path = item["path"]
             parsed = PurePosixPath(path)
@@ -363,6 +368,20 @@ def build_zip(out_dir, helpers_dir=None):
             entries["icons/" + fname] = (f.read(), 0o644)
     helper_entries, manifest = collect_helpers(helpers_dir or default_helpers_dir())
     entries.update(helper_entries)
+    # Fala B: strona webview mostka GUI — index z miejscem na token,
+    # adapter hosta (mudlet_main.js) i zbyt UI www (gui/ui/). Mudlet
+    # wypakowuje wpisy zipa do katalogu profilu; gui_session rozpoznaje
+    # katalog gui/ i spin serwuje go helperem z --ui.
+    gui_dir = os.path.join(ROOT, "gui")
+    if not os.path.isdir(gui_dir):
+        raise SystemExit("BLAD: brak gui/ — strona webview mostka GUI")
+    for dirpath, dirnames, filenames in os.walk(gui_dir):
+        dirnames[:] = sorted(dirnames)
+        for fname in sorted(filenames):
+            path = os.path.join(dirpath, fname)
+            rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+            with open(path, "rb") as f:
+                entries[rel] = (f.read(), 0o644)
     entries[HELPER_MANIFEST] = (
         (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),
         0o644,

@@ -37,6 +37,7 @@ function M.new(deps)
   local timers = {}
   local baseUrl = nil
   local seq = 0
+  local inboxSeq = 0
   local readyPath = nil
   local resultPath = nil
   local deadline = nil
@@ -92,6 +93,12 @@ function M.new(deps)
         if type(onEvent) == "function" then pcall(onEvent, event) end
       end
       seq = tonumber(data.next) or seq
+      if type(data.inbox) == "table" then
+        for _, message in ipairs(data.inbox) do
+          if type(onEvent) == "function" then pcall(onEvent, message) end
+        end
+        inboxSeq = tonumber(data.inboxNext) or inboxSeq
+      end
       poll()
       return
     end
@@ -102,7 +109,8 @@ function M.new(deps)
 
   poll = function()
     if stopped or bridge.state ~= "ready" then return end
-    deps.requestHTTP(baseUrl .. "/poll?after=" .. tostring(seq),
+    deps.requestHTTP(baseUrl .. "/poll?after=" .. tostring(seq)
+      .. "&inboxAfter=" .. tostring(inboxSeq),
       authHeaders(), nil, pollCallback)
   end
 
@@ -149,11 +157,18 @@ function M.new(deps)
     resultPath = directory .. "/gui-result-" .. stamp .. ".json"
     stopped = false
     seq = 0
+    inboxSeq = 0
     baseUrl = nil
     deadline = deps.now() + READY_TIMEOUT_SECONDS
-    deps.spawn(binary, "gui", "serve", "--port", "0",
+    local argv = {binary, "gui", "serve", "--port", "0",
       "--token", deps.token, "--ready", readyPath,
-      "--lease-seconds", tostring(lease), "--result", resultPath)
+      "--lease-seconds", tostring(lease), "--result", resultPath}
+    local uiDir = options.uiDir or deps.uiDir
+    if type(uiDir) == "string" and uiDir ~= "" then
+      argv[#argv + 1] = "--ui"
+      argv[#argv + 1] = uiDir
+    end
+    deps.spawn(unpack(argv))
     setState("starting", nil, nil)
     timers.ready = deps.tempTimer(READY_POLL_SECONDS, readyTick)
     return true

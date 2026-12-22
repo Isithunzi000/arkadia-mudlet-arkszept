@@ -61,12 +61,15 @@ local ALIAS_NAME = "arkszept_alias"
 -- /^\/arkszept$/i z rp (ALIAS_REGEX) jako PCRE per-litera; M8a: wariant
 -- "/arkszept aktualizuj" (kontrakt updatera, KONWENCJE §7 pkt 2);
 -- M10c: "/arkszept szerokosc waska|szeroka|auto" (UI-D4);
--- M12c-3: "/arkszept szukaj [fraza]" (UI-D2 — filtr listy z aliasu).
--- Grupy: 2 = aktualizuj, 3 = szerokosc, 4 = tryb, 5 = szukaj, 6 = fraza.
+-- M12c-3: "/arkszept szukaj [fraza]" (UI-D2 — filtr listy z aliasu);
+-- Fala B GUI: "/arkszept okno" otwiera okno przegladarki mostka GUI.
+-- Grupy: 2 = aktualizuj, 3 = szerokosc, 4 = tryb, 5 = szukaj, 6 = fraza,
+-- 7 = okno.
 local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]"
   .. "(?: ([Aa][Kk][Tt][Uu][Aa][Ll][Ii][Zz][Uu][Jj])"
   .. "| ([Ss][Zz][Ee][Rr][Oo][Kk][Oo][Ss][Cc])(?: ([A-Za-z]+))?"
-  .. "| ([Ss][Zz][Uu][Kk][Aa][Jj])(?: (.*))?)?$"
+  .. "| ([Ss][Zz][Uu][Kk][Aa][Jj])(?: (.*))?"
+  .. "| ([Oo][Kk][Nn][Oo]))?$"
 
 -- Kontrakt transport->logika (M3-D2): M3 testuje ze stubami, M4 podstawia
 -- implementacje bez zmiany sygnatur. Klucze: incoming(who, payload, line),
@@ -140,6 +143,20 @@ function EXPORT.onAlias()
     if okH and host and host.setFilter then host.setFilter(fraza) end
     local h = EXPORT.handlers.panel
     if h then h() end
+    return
+  end
+  -- Fala B: okno przegladarki mostka GUI (webview z UI www); spin sesji
+  -- startuje helper przy pierwszym uzyciu. Cicha jak "aktualizuj" gdy
+  -- modul/spin niedostepny — panel nie jest otwierany.
+  local subOkno = capAt(7) and string.lower(capAt(7)) or nil
+  if subOkno == "okno" then
+    local okG, guiSession = pcall(require, "arkszept.gui_session")
+    if okG and guiSession and type(guiSession.ensure) == "function" then
+      local spin = guiSession.ensure()
+      if spin and type(spin.openWindow) == "function" then
+        pcall(spin.openWindow, spin)
+      end
+    end
     return
   end
   local h = EXPORT.handlers.panel

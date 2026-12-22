@@ -15,6 +15,7 @@ Uruchomienie z repo root: python3 -m unittest discover -s tests -t . -v
 import hashlib
 import io
 import json
+import os
 import re
 import unittest
 import zipfile
@@ -111,7 +112,47 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.9.2")
+        self.assertEqual(self.version, "1.9.3")
+
+
+class TestGuiAssets(unittest.TestCase):
+    """Fala B: strona webview mostka GUI w paczce. Mudlet wypakowuje
+    wpisy zipa do katalogu profilu; spin serwuje je helperem z --ui."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mpackage_path, _, _ = build_zip()
+
+    def test_gui_tree_in_package(self):
+        with zipfile.ZipFile(self.mpackage_path) as zf:
+            names = set(zf.namelist())
+        self.assertIn("gui/index.html", names, "paczka bez strony webview")
+        self.assertIn("gui/mudlet_main.js", names,
+                      "paczka bez adaptera hosta webview")
+        self.assertIn("gui/ui/arkszept_logic.js", names,
+                      "paczka bez zbytu UI www")
+        self.assertIn("gui/ui/wire.js", names, "paczka bez silnika wire UI")
+        self.assertIn("gui/ui/manifest.json", names,
+                      "paczka bez manifestu UI")
+
+    def test_gui_tree_matches_working_copy(self):
+        with zipfile.ZipFile(self.mpackage_path) as zf:
+            zipped = {name: zf.read(name) for name in zf.namelist()
+                      if name.startswith("gui/")}
+        disk = {}
+        for dirpath, dirnames, filenames in os.walk(
+                os.path.join(ROOT, "gui")):
+            dirnames[:] = sorted(dirnames)
+            for fname in sorted(filenames):
+                path = os.path.join(dirpath, fname)
+                rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+                with open(path, "rb") as f:
+                    disk[rel] = f.read()
+        self.assertEqual(sorted(zipped), sorted(disk),
+                         "zawartosc gui/ w paczce != drzewo robocze")
+        for rel, data in disk.items():
+            self.assertEqual(zipped[rel], data,
+                             "bajty niezgodne z drzewem roboczym: " + rel)
 
 
 class TestThirdPartyNotices(unittest.TestCase):

@@ -3,51 +3,6 @@
  "baseTree": "5badb874d7292ac236f8ef619602ac0b3da3caf6",
  "files": [
   {
-   "bytes": 7913,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/audio/loader.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "31c8a26e91ce1708c76fc59bdf7bab9b8ddfc7c5ea2baf7ac77d758d80f4d84d"
-  },
-  {
-   "bytes": 10039,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/audio/process.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f"
-  },
-  {
-   "bytes": 6500,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/audio/runtime.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "2f94317a372c45f57d0989e907536b8f9d3043c63697c2c9000ee81e27fa1c0f"
-  },
-  {
    "bytes": 2459,
    "coverageRequired": true,
    "exclusionReason": null,
@@ -106,6 +61,451 @@
    "platform": "mudlet",
    "role": "runtime",
    "sha256": "192a1c8922a4a20d6406e11ffeb6badb3caecf782c5c0f3c44706b36532454c0"
+  },
+  {
+   "bytes": 4498,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/emoji.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "2bee974496109a0c76cc4593975aa80811ee063a8b9a727946c5bd299a3e5851"
+  },
+  {
+   "bytes": 2469,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/gmcp_objects.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
+  },
+  {
+   "bytes": 6839,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/gui_bridge.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "210cfff89d4b29ed72c297ea45b6d6430cc05331ca13b0712d69d267388ad65a"
+  },
+  {
+   "bytes": 5758,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/gui_session.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "b1180e885ee50a383a520a1be42eabcb36554823e4784f13164b1c2c8e8a020a"
+  },
+  {
+   "bytes": 6386,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/gui_spin.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "825d11ec6a7abbbbe2ad8fca693ac24226b2ea6b13489253525e4bdc104054b9"
+  },
+  {
+   "bytes": 128746,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/host.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "7f297477be56e306a809afd8c9013f5b30ab56abfd381234053fa864bbfcc196"
+  },
+  {
+   "bytes": 10392,
+   "coverageRequired": false,
+   "exclusionReason": "not owned executable runtime source",
+   "language": "checksums",
+   "path": "src/arkszept/icons.sha256",
+   "platform": "mudlet",
+   "role": "runtime-asset",
+   "sha256": "79caa5e4ee63da23cee1a4016b4a270851d009bf68209512dac78bab3fa303d7"
+  },
+  {
+   "bytes": 3821,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "4b26c6cd72890218389059f175435cda56f32a2a3306e1592dde90e6a3ff894f"
+  },
+  {
+   "bytes": 9423,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios_io.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "c9cc03d2be45b5f906999211086e6891ebfb1373ea691a1f74db7d32b31c4b5d"
+  },
+  {
+   "bytes": 23207,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios_preview.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "5cdc47a3896df0e276f8fba96df35c1e57dfdcdea2760bc56d7cbb50869abbad"
+  },
+  {
+   "bytes": 3112,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ios_receiver.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
+  },
+  {
+   "bytes": 99621,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/logic.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "bbb3aa68f99e511b6c05f62d549d7b23a54f84807be182ef69551f270579e667"
+  },
+  {
+   "bytes": 9656,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/storage.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "1c850d8f134a94c80494aa33d0a955320b4bd4b280d5ef832ab9bdb436ed621a"
+  },
+  {
+   "bytes": 1426,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/timers.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "dc792419cb64ab70ccaf4f21481ec014a16b0c9fe758916f674389e16853f896"
+  },
+  {
+   "bytes": 13517,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/transport.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "f09361dc257965bd529ecbf5690c0b80cc9a771708fc010b5f632d3461248cd4"
+  },
+  {
+   "bytes": 134278,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/ui.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "78b139725cabcdc20216894ea7383eb05e7e908a4062b762cbfc844b455f63e1"
+  },
+  {
+   "bytes": 8656,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/updater.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "f3b8adc82a9bcc6db7af9b0e685f3976c931ff2176136aacd094db26eb81e358"
+  },
+  {
+   "bytes": 3811,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/utf8.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "707611a848d9eef7227ae2b21504ee1b6371909fc542bf94a5fc1bf4140f71ee"
+  },
+  {
+   "bytes": 225,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/version.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "e9737b6cd44d4fb0fcf9cdc367e2902b20335e14b5e14438311d8faee05b5851"
+  },
+  {
+   "bytes": 12599,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "1fd6ee82fffa2c7f8650b43fdab94297d69df3199a7b771a1966906b4ba4ea66"
+  },
+  {
+   "bytes": 22589,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos_controller.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "a54043d33c41f295c1489be2494f75296709cd81b263a9a1e737b93018dca601"
+  },
+  {
+   "bytes": 21305,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos_io.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "025d2b8658a0d539afa94e3026b3aa8b3745ceda84f20a74d5a336be52c70610"
+  },
+  {
+   "bytes": 3278,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/vos_receiver.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "4f0a1a062095bc4822025e06d2bbdcc0a3ae4f6a51123093b6d8132dd684e2e7"
+  },
+  {
+   "bytes": 3519,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/wav.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "1abf8a36ec22c399a09e0a24f09dd774cf92f7c2ba7ecf695d2a750dc915693e"
+  },
+  {
+   "bytes": 8943,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/webm.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
+  },
+  {
+   "bytes": 70222,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/wire.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "28b6e2c67bdd4cc9c817423c10d53d790748a24c05188e1a48d5b4abdd570396"
+  },
+  {
+   "bytes": 47840,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/wiring.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "174a4ffb8e5e7cabfe01fa52769aa13f6abfe40e58ce21bc0afa80f47aee31f0"
+  },
+  {
+   "bytes": 7913,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/audio/loader.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "31c8a26e91ce1708c76fc59bdf7bab9b8ddfc7c5ea2baf7ac77d758d80f4d84d"
+  },
+  {
+   "bytes": 10039,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/audio/process.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "56c0007034ce26b9008dabfa95ba17610dbf4b6b0f2bec4d8348f55f8b7f4f8f"
+  },
+  {
+   "bytes": 6500,
+   "coverageRequired": true,
+   "exclusionReason": null,
+   "language": "Lua",
+   "metrics": [
+    "lines",
+    "functions",
+    "branches"
+   ],
+   "path": "src/arkszept/audio/runtime.lua",
+   "platform": "mudlet",
+   "role": "runtime",
+   "sha256": "2f94317a372c45f57d0989e907536b8f9d3043c63697c2c9000ee81e27fa1c0f"
   },
   {
    "bytes": 8187,
@@ -201,66 +601,6 @@
    "platform": "mudlet",
    "role": "runtime",
    "sha256": "5bc9fc50f527c9c8dbd7c93452be72ec807b248391ccf710719c2cb6034258b2"
-  },
-  {
-   "bytes": 4498,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/emoji.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "2bee974496109a0c76cc4593975aa80811ee063a8b9a727946c5bd299a3e5851"
-  },
-  {
-   "bytes": 2469,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/gmcp_objects.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "1cccb2316eb7ecb3816606b73a1656fc373b080793138bb5962d88b9094c7919"
-  },
-  {
-   "bytes": 6314,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/gui_bridge.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "fcd635bddcf6daf7b98cd9d27ea2f5018ac2b218194db3621b089e22c7140307"
-  },
-  {
-   "bytes": 128746,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/host.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "7f297477be56e306a809afd8c9013f5b30ab56abfd381234053fa864bbfcc196"
   },
   {
    "bytes": 282,
@@ -1463,316 +1803,6 @@
    "sha256": "acff286c659a18bb8be27515611b2a7b3c1ee79598c061e2db5e6b8c23b7031c"
   },
   {
-   "bytes": 10392,
-   "coverageRequired": false,
-   "exclusionReason": "not owned executable runtime source",
-   "language": "checksums",
-   "path": "src/arkszept/icons.sha256",
-   "platform": "mudlet",
-   "role": "runtime-asset",
-   "sha256": "79caa5e4ee63da23cee1a4016b4a270851d009bf68209512dac78bab3fa303d7"
-  },
-  {
-   "bytes": 3821,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/ios.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "4b26c6cd72890218389059f175435cda56f32a2a3306e1592dde90e6a3ff894f"
-  },
-  {
-   "bytes": 9423,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/ios_io.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "c9cc03d2be45b5f906999211086e6891ebfb1373ea691a1f74db7d32b31c4b5d"
-  },
-  {
-   "bytes": 23207,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/ios_preview.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "5cdc47a3896df0e276f8fba96df35c1e57dfdcdea2760bc56d7cbb50869abbad"
-  },
-  {
-   "bytes": 3112,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/ios_receiver.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "e36d3fce02042ed4dcc91df7c5ef186d89c5c4617f1e66dcda220fe956808a12"
-  },
-  {
-   "bytes": 99621,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/logic.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "bbb3aa68f99e511b6c05f62d549d7b23a54f84807be182ef69551f270579e667"
-  },
-  {
-   "bytes": 9656,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/storage.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "1c850d8f134a94c80494aa33d0a955320b4bd4b280d5ef832ab9bdb436ed621a"
-  },
-  {
-   "bytes": 1426,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/timers.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "dc792419cb64ab70ccaf4f21481ec014a16b0c9fe758916f674389e16853f896"
-  },
-  {
-   "bytes": 12805,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/transport.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "0817b3a5d4f9acf839eb3d7faa27687f74a2b528a1da920800bb1e3b392f1f2f"
-  },
-  {
-   "bytes": 134278,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/ui.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "78b139725cabcdc20216894ea7383eb05e7e908a4062b762cbfc844b455f63e1"
-  },
-  {
-   "bytes": 8656,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/updater.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "f3b8adc82a9bcc6db7af9b0e685f3976c931ff2176136aacd094db26eb81e358"
-  },
-  {
-   "bytes": 3811,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/utf8.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "707611a848d9eef7227ae2b21504ee1b6371909fc542bf94a5fc1bf4140f71ee"
-  },
-  {
-   "bytes": 225,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/version.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "88214198fc4b627d15ac0696d658820ee805d0c9e6e1f1e2c36281693eb9fda6"
-  },
-  {
-   "bytes": 12599,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/vos.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "1fd6ee82fffa2c7f8650b43fdab94297d69df3199a7b771a1966906b4ba4ea66"
-  },
-  {
-   "bytes": 22589,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/vos_controller.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "a54043d33c41f295c1489be2494f75296709cd81b263a9a1e737b93018dca601"
-  },
-  {
-   "bytes": 21305,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/vos_io.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "025d2b8658a0d539afa94e3026b3aa8b3745ceda84f20a74d5a336be52c70610"
-  },
-  {
-   "bytes": 3278,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/vos_receiver.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "4f0a1a062095bc4822025e06d2bbdcc0a3ae4f6a51123093b6d8132dd684e2e7"
-  },
-  {
-   "bytes": 3519,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/wav.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "1abf8a36ec22c399a09e0a24f09dd774cf92f7c2ba7ecf695d2a750dc915693e"
-  },
-  {
-   "bytes": 8943,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/webm.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "99f44cd431a35e3c565b972169aa887e1b264724d80f0e9fad2a6bd24a6ce3e2"
-  },
-  {
-   "bytes": 70222,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/wire.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "28b6e2c67bdd4cc9c817423c10d53d790748a24c05188e1a48d5b4abdd570396"
-  },
-  {
-   "bytes": 45736,
-   "coverageRequired": true,
-   "exclusionReason": null,
-   "language": "Lua",
-   "metrics": [
-    "lines",
-    "functions",
-    "branches"
-   ],
-   "path": "src/arkszept/wiring.lua",
-   "platform": "mudlet",
-   "role": "runtime",
-   "sha256": "1e8b966cd8192a57ce389b7a8f909934870072fad1e2b3102d0c2275b8ce1449"
-  },
-  {
    "bytes": 3105,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
@@ -1818,7 +1848,7 @@
    "sha256": "a0ca7257052d17205ccd91144fe53e1fe0f52096f38e3535de72b47cc3861e3e"
   },
   {
-   "bytes": 27588,
+   "bytes": 45700,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -1830,7 +1860,7 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "babaf408459b6c6e7dac381163bbcacf4d609dccea8e814af4eab8e410fd7c63"
+   "sha256": "f63c757a8d8f5cb218a69aec3b64bcbcaebe09963ff41e4283ecac0935c2700a"
   },
   {
    "bytes": 10141,
@@ -1928,14 +1958,25 @@
    "sha256": "3dad4520c1fcccc68b0273f955db75adcb6d09ccb2cf0442e2ca060f6f4289ad"
   },
   {
-   "bytes": 9109,
+   "bytes": 9436,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_server.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "cf0f3d0ee1072bc2a518c4528ed1e0ef0e2312711e0cf1330101177eef687564"
+   "sha256": "b19230a3bbe48dcf2cc02ab0edc84d2e70792d2d357bbc54879b19cbafb6a293"
+  },
+  {
+   "bytes": 17812,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "binary",
+   "metrics": null,
+   "path": "helper/ha0/test_gui_ws.py",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "d28f9caffdd38d6287c251c76ca67f464f65a26f299336d6db1e0edd8b6eebd2"
   },
   {
    "bytes": 8938,
@@ -1978,14 +2019,14 @@
    "sha256": "f655ff618bd050bc93a60ef5379d50cbc995265b4c3e16b94096a736dd4d5f97"
   },
   {
-   "bytes": 18208,
+   "bytes": 19247,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/build_mpackage.py",
    "platform": "build-host",
    "role": "build-tool",
-   "sha256": "7b61a1915a9f58d6ac8a13614961c5eebd8fc00c0108c0dfc35027a745df8965"
+   "sha256": "3f42d8ad1c93f78c284ec8c2e2ad0cba945ad0bcaef84a8bb1ae107b78f7b633"
   },
   {
    "bytes": 8450,
@@ -2008,24 +2049,24 @@
    "sha256": "db33946227d7eceecb59b66d54209970b0e59e9ea7d58d28d48bdaeb07b492c8"
   },
   {
-   "bytes": 4193,
+   "bytes": 4527,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/check_hygiene.py",
    "platform": "build-host",
    "role": "quality-tool",
-   "sha256": "70468456ff7dff6c7b0c931cc59d98f99abdaabf9c4537688acee3676fb133ba"
+   "sha256": "2eb9669fc5eb2b0cdde2c4dfd2f2d7001f182a984db519256326627370aa67c2"
   },
   {
-   "bytes": 4192,
+   "bytes": 4827,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/check_metadata.py",
    "platform": "build-host",
    "role": "quality-tool",
-   "sha256": "88948b544ee55efa54ebb86efc14b3c6a8997eb6d8e223dbf8685024a23e5d73"
+   "sha256": "5f880eec0bc5bfe4cc955fec61b02679e66ab6bd90d3e164b9630283e86cd7ff"
   },
   {
    "bytes": 26554,
@@ -2106,12 +2147,299 @@
    "platform": "build-host",
    "role": "quality-tool",
    "sha256": "c03b58c3a2f82b017b406e95377d054acccbfef0e6892e9a1630c78ae725407e"
+  },
+  {
+   "bytes": 300,
+   "coverageRequired": false,
+   "exclusionReason": "static webview page served by helper; covered by helper end-to-end tests",
+   "language": "HTML",
+   "metrics": null,
+   "path": "gui/index.html",
+   "platform": "webview",
+   "role": "webview-shell",
+   "sha256": "97f87ad4c2bf02a58f5b6509dc40b285ffbe02c2a57319449b17efdf1f7284cb"
+  },
+  {
+   "bytes": 7187,
+   "coverageRequired": false,
+   "exclusionReason": "host adapter wired through Lua spin; covered by helper end-to-end tests",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/mudlet_main.js",
+   "platform": "webview",
+   "role": "webview-adapter",
+   "sha256": "4fc15f3abbe2eac0764f0492c3ce32bb60df5085c88919fe59e4683ece0d4257"
+  },
+  {
+   "bytes": 32558,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "Markdown",
+   "metrics": null,
+   "path": "gui/ui/THIRD-PARTY-NOTICES.md",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "e456865f59ba4a2994fbe56a70c4c113fc6b2c911650ba8f5d15bc2e4e702974"
+  },
+  {
+   "bytes": 24861,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "0295c8d96ec9a612f6d5e1167885d11f47a266614716fb559561ead6d1f04583"
+  },
+  {
+   "bytes": 16636,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_audio.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "5f7cd43304b16867489719b3d5ddd0f33c5c32ba4ac2a1023529a9a9527947d2"
+  },
+  {
+   "bytes": 1633,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_audio_worklet.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "79b9726b507375d20ac19622880438d7dc32873e94fc4e264d531c34ee139040"
+  },
+  {
+   "bytes": 9904,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_codec2.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "fa58cc882fa5a5c05abd675d7e77c2e9caf48c5fc20cf4735dc37e21eda2b65b"
+  },
+  {
+   "bytes": 15011,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_ios.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "bb4e6fb244c4f826cd7158ff5d43b2e62b745fead2443a3337acb0d3541c0c77"
+  },
+  {
+   "bytes": 1310,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_loader.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "ad25d6399af7689696d5c45bd89d533d02d22825bd1802a320f614daa07e867a"
+  },
+  {
+   "bytes": 168506,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_logic.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "3f267fc3f6fe03216227f73e17e5d9306dfba2b027c248a88bd660abaec84b7a"
+  },
+  {
+   "bytes": 9044,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_main.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "962e212e84c82a89966a04e9478b323fd9d8ca35bf353128bd4a5fe12126ebca"
+  },
+  {
+   "bytes": 13086,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_opus.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "6300b70006d20b2e889eb0e93f7be34eb966cd84bf12102045e0f87402e6e6bc"
+  },
+  {
+   "bytes": 235580,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/arkszept_panel.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "b4dca61f7831c9f0b8fbdb95c14688a22e8a7574481b5376ee0cf54a13d2bef9"
+  },
+  {
+   "bytes": 39621,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/avif_enc.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "c6805e62cae5c1b9870fcc0448437da9e4edfc58c3da264af52361281082c63c"
+  },
+  {
+   "bytes": 4648085,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/avif_wasm.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "6646984ec47193683e243517b367f5a9c5c1cd28e4f195573538a8df39b89a09"
+  },
+  {
+   "bytes": 1669,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/character_context.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "780197a2a4a3ae65ba630dabff4d0f07481c2eb8bacfd9f95ecc1bf38eb8695c"
+  },
+  {
+   "bytes": 4846,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/emoji.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "f3623e499577604ae26933e172f771fd9bbe08c9fdf3d5e66fa6f9f20dc4d9ee"
+  },
+  {
+   "bytes": 13433,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/ios.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "daa0d9712a503428d64be5f60d73545069b0233939a0e859ea6d3ece23320a6e"
+  },
+  {
+   "bytes": 8419,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/ios_state.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "14844f62b6e634a90227094e648609b0a1b70e08d1dedf9d871703ae605dff37"
+  },
+  {
+   "bytes": 1209,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JSON",
+   "metrics": null,
+   "path": "gui/ui/manifest.json",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "f1fcff85e13962c76159ffc22228ff0ac19607bb2e0022fc04927ae21ac35033"
+  },
+  {
+   "bytes": 4095,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/profile.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "7529dbec0304f550e96f197ef9304afda6eca9198666617b372b3d7217a3bf84"
+  },
+  {
+   "bytes": 1421,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/storage.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "cb4ed3bb93ab6d8b48b1641b9f225aa394aed35aa6436cb6af6e7ef50921e2e7"
+  },
+  {
+   "bytes": 20760,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/vos.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "b38b4cbda3ee0b17096df47b60ff688b69c87acdc01a468c8a5cc156505f559d"
+  },
+  {
+   "bytes": 719270,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/vos_wasm.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "789d6050d3653b856f1f75ad046ab34f2b5afb134531c7acce8d33e857bcd501"
+  },
+  {
+   "bytes": 12426,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/webm.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "381e41f391b3026563e74d6d98239eed02618174c89733995e05d87f06ffd43c"
+  },
+  {
+   "bytes": 98315,
+   "coverageRequired": false,
+   "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
+   "language": "JavaScript",
+   "metrics": null,
+   "path": "gui/ui/wire.js",
+   "platform": "webview",
+   "role": "webview-asset",
+   "sha256": "601987d065549e1a490776a1700e825df045220f2d2aed9be035c58800fce8c8"
   }
  ],
  "schemaVersion": 1,
  "scopeRoots": [
   "src",
   "helper/ha0",
-  "scripts"
+  "scripts",
+  "gui"
  ]
 }

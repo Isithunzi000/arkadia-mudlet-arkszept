@@ -130,7 +130,7 @@ test("MP00: wymagania fizyczne sa jawnie oddzielone od syntetycznych", () => {
 
 test("MP00: manifest zawiera dokladnie wszystkie pliki zakresu z poprawnym SHA-256", () => {
   const manifest = readJson(DOC("PRODUKCJA-MP.json"));
-  const roots = ["src", "helper/ha0", "scripts"];
+  const roots = ["src", "helper/ha0", "scripts", "gui"];
   const actual = roots.flatMap((root) => walk(join(ROOT, root)))
     .filter((path) => !relative(ROOT, path).split(/[\\/]/).includes("__pycache__"))
     .filter((path) => extname(path) !== ".pyc")

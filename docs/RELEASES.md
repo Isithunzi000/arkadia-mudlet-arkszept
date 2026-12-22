@@ -5,6 +5,26 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.9.3
+
+Data wydania: 2026-12-22.
+
+- Okno rozmów z pełnym interfejsem: paczka zawiera teraz gotowy
+  interfejs przeglądarkowy, wyświetlany w oknie gry po wpisaniu
+  komendy "okno" po nazwie paczki. Okno pokazuje listę rozmów,
+  historię wiadomości i pozwala pisać jak w zwykłym komunikatorze.
+- Dwukierunkowa łączność z oknem: komendy wpisane w oknie trafiają
+  do gry, a zawartość rozmów, dane postaci i obiekty z gry są
+  przesyłane do okna na bieżąco. Ustawienia okna zapisywane są
+  w profilu i przywracane przy kolejnym otwarciu.
+- Pewny start i koniec pracy okna: okno otwiera się dopiero, gdy
+  helper jest gotowy; zamknięcie gry lub odinstalowanie paczki
+  sprząta wszystkie procesy i pliki tymczasowe.
+- Pomarańczowe notki z okna: wiadomości systemowe z interfejsu
+  trafiają na ekran gry w dotychczasowym stylu.
+- Zestaw testów paczki rośnie do 104 plików, wszystkie zielone;
+  pokrycie kodu pozostaje w pełnym zakresie na wszystkich osiach.
+
 ## v1.9.2
 
 Data wydania: 2026-12-20.

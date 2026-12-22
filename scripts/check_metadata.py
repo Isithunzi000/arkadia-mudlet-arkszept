@@ -66,6 +66,17 @@ def main():
             if os.path.isdir(icons_dir):
                 expected += sorted("icons/" + f for f in os.listdir(icons_dir)
                                    if f.endswith(".png"))
+            # Fala B: strona webview mostka GUI — dokladnie drzewo gui/
+            # (jak w build_mpackage.build_zip; spojnosc dopiekuje
+            # TestGuiAssets w tests/test_publication.py).
+            gui_dir = os.path.join(ROOT, "gui")
+            if os.path.isdir(gui_dir):
+                for dirpath, dirnames, filenames in os.walk(gui_dir):
+                    dirnames[:] = sorted(dirnames)
+                    for fname in sorted(filenames):
+                        rel = os.path.relpath(
+                            os.path.join(dirpath, fname), ROOT)
+                        expected.append(rel.replace(os.sep, "/"))
             helper_manifest = json.loads(zf.read(build_mpackage.HELPER_MANIFEST))
             expected += [item["path"] for item in helper_manifest["files"]]
             source_manifest = json.loads(zf.read(build_mpackage.THIRD_PARTY_MANIFEST))

@@ -45,6 +45,11 @@ TEXT_EXT = re.compile(
     r"\.(lua|py|md|yml|yaml|json|xml|txt|mjs|js|ts|lua\.in)$", re.IGNORECASE)
 # Binaria vendoringowane (wektory) — bez skanowania tekstowego.
 ALWAYS_SKIP = re.compile(r"\.(bit|c2|armor|wasm|png)$", re.IGNORECASE)
+# Zbyt UI www (gui/ui/): kopiowany wiernie, przypięty sha256 w
+# docs/PRODUKCJA-MP.json; generowane bloby base64 (wasm w .js) dają
+# fałszywe trafienia wzorca wulgaryzmu. KOD WŁASNY (gui/index.html,
+# gui/mudlet_main.js) jest skanowany normalnie.
+VENDORED_UI = re.compile(r"^gui/ui/")
 
 
 def tracked_files():
@@ -82,7 +87,8 @@ def main():
 
     problems = []
     for rel in tracked_files():
-        if ALWAYS_SKIP.search(rel) or not TEXT_EXT.search(rel):
+        if ALWAYS_SKIP.search(rel) or VENDORED_UI.search(rel) \
+                or not TEXT_EXT.search(rel):
             continue
         path = os.path.join(ROOT, rel)
         if not os.path.isfile(path):

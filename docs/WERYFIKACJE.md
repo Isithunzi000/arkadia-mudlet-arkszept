@@ -10889,3 +10889,42 @@ nie da sie ich wyzwolic przez publiczne API. Callbacki HTTP
 cb — symuluje to realny cykl odpowiedzi. Gałęzie zatrzymania w
 trakcie obslugi zdarzenia (poll po stopie z onEvent) pokryte
 scenariuszem: handler zdarzenia zatrzymuje mostek.
+
+## §214 — Wydanie 1.9.3: spin GUI w sesji + pompowanie linii/GMCP + domkniecie pokrycia
+
+Kontynuacja §213. Fala B planu webview: gui_session (singleton spinu, deps z
+globali Mudleta, provider binarki z audio runtime), alias "okno" otwierajacy
+okno webview, pompowanie surowych linii i paczek GMCP (Objects.Nums/Data,
+Char.Name) do spinu przy kazdym zdarzeniu, sprzatanie sesji przy wyjsciu i
+odinstalowaniu, zawartosc interfejsu (gui/) spakowana do paczki.
+
+Lekcje techniczne: pułapka związania upvalue w Lua (funkcje zdefiniowane
+przed `local bridge` wiążą go jako global — pcall(onEvent) połknął błąd;
+rozwiązanie: deklaracje forward + wrapper), `{binary = nil}` w konstruktorze
+tabeli pusty zapis (nil nie nadpisuje), bridgeDeps odświezane w start()
+(provider dostarcza ścieżkę później niż chwila budowy spinu). Domkniecie
+pokrycia: eksport M.randomHex (jedyny CSPRNG pluginu, API publiczne — bez
+tego strażnik argumentów nieosiągalny z zewnątrz), pętla hex przepisana na
+gsub po bajtach (brak martwego wariantu zero obrotów), wybór uiDir bez petli
+(candidates zawsze dwa elementy), yajl czytany przy każdym wywołaniu
+wrapperów (degradacja lagodna, gałąz nil testowalna przez push po ready).
+Martwy strażnik pageUrl usunięty (MP-06/2: ready implikuje info z portem).
+
+Pomiar z kopii repo na lokalnym dysku — mount projektowy nadal ma przestoje
+I/O (log pomiaru z dziurą NUL); lekcja z §213 potwierdzona. Zestaw: 104
+pliki Lua, node, python; manifest PRODUKCJA-MP z odświeżonymi pinami
+(gui_session, gui_spin, version).
+
+Wynik pomiaru pokrycia (kopia repo na lokalnym dysku, RC=0, complete=true):
+linie 9895/9895 (100,00%), funkcje 1180/1180 (100,00%), gałęzie 10026/10026
+(100,00%), plików z pełnym pokryciem 38/38. Dowód: cov-final-100/ w archiwum
+roboczym (lua-report.json z complete=true, batch RC=0).
+
+Helper C++ zmieniony (gui_server.h: WebSocket i statyczna strona z gui/),
+więc binaria artefaktów wymagają odświeżenia z zielonej macierzy CI po
+commicie kodu (precedens: „odswiezone binaria helperow czterech platform
+z zielonej macierzy"). Lokalny komplet natywny helpera: 35/35 po dobudowaniu
+libaom do lokalnego prefixu — pakiet libavif w bundlu deps miał tylko dekoder
+dav1d, a test_06 wymaga kodowania AVIF (obraz ubuntu w CI ma libavif z
+koderem, stąd tam zielone bez dodatkowej pracy). Bez aom test_06 pada
+identycznie na starej binarce 1.9.2 — luka środowiska, nie regresja.

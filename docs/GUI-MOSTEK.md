@@ -43,8 +43,10 @@ Każde żądanie poza błędem protokołu wymaga tokenu: nagłówek
 
 | Endpoint | Opis |
 |---|---|
-| `POST /event` | Koperta pojedyncza albo tablica kopert. Odpowiedź: `200 {"ok":true,"queued":N}`. Zła wersja/brak pól/zły JSON → `400 {"error":"bad-request"}`. Zdarzenia lądują w kolejce shim→UI. |
-| `GET /poll?after=N` | Pobiera zdarzenia z seq > N. Są zdarzenia → natychmiast `200 {"events":[…],"next":M}`. Brak → long-poll do 25 s; po timeout pusta lista z `next=N`. Jedna kolejka — jeden konsument. Zły `after` → 400. |
+| `POST /event` | Koperta pojedyncza albo tablica kopert. Odpowiedź: `200 {"ok":true,"queued":N}`. Zła wersja/brak pól/zły JSON → `400 {"error":"bad-request"}`. Zdarzenia lądują w kolejce shim→UI i są pychane ramką WS do podłączonego UI. |
+| `GET /poll?after=N` | Pobiera zdarzenia z seq > N. Są zdarzenia → natychmiast `200 {"events":[…],"next":M,"inbox":[…],"inboxNext":K}`. Brak → long-poll do 25 s; po timeout puste listy. `inbox` = koperty UI→shim z `inboxSeq` > `inboxAfter` (parametr, domyślnie 0). Zły `after`/`inboxAfter` → 400. |
+| `GET /ws?token=T` | WebSocket (RFC 6455, wersja 13). Dokładnie jeden klient; drugi → `409 {"error":"conflict"}`. Ramki tekstowe = koperty JSON (ta sama walidacja co `/event`); seq nadaje helper per kierunek. Ramki klienta muszą być maskowane; nienamaskowana → zamknięcie 1002, binarna → 1003, fragmentacja → 1003, ramka > 64 KB → 1009. Ping → pong; close → odpowiedź close i zamknięcie gniazda. Koperty trafiają do `inbox`. |
+| `GET /` oraz `/ui/*` | Statyczne assety UI z katalogu `--ui-dir` (tryb `gui serve --ui D`). `/` = `index.html` z podstawionym tokenem (znacznik `<!--TOKEN-->`). Typy MIME po rozszerzeniu (`.wasm` = `application/wasm`). Ścieżki z `..` → 400; brak pliku → 404; brak `--ui-dir` → 404. |
 | `POST /ping` | `200 {"ok":true}`; odświeża leasing. |
 | `POST /shutdown` | `200 {"ok":true}`; kończy pętlę, wynik `shutdown`. |
 
@@ -55,7 +57,7 @@ Przy starcie helper kolejkuje zdarzenie powitalne
 `/poll?after=0` zawsze je zwraca; `next` z odpowiedzi jest `after` do
 kolejnego odpytu.
 
-## Rejestr typów (Fala A)
+## Rejestr typów
 
 | Typ | Kierunek | Znaczenie |
 |---|---|---|
@@ -63,12 +65,17 @@ kolejnego odpytu.
 | `gmcp` | shim → UI | Pakiet GMCP z sesji |
 | `line` | shim → UI | Linia tekstu z sesji |
 | `session` | shim → UI | Stan sesji (połączono/rozłączono) |
-| `send` | UI → shim (Fala B) | Komenda do wysłania do gry |
-| `key` | UI → shim (Fala B) | Naciśnięty klawisz skrótu |
+| `storage` | shim → UI | Pełny snapshot storage przy starcie mostka |
+| `key` | shim → UI | Klawisz skrótu z Mudleta, `payload` = `{key, phase:"down"\|"up"}` |
+| `send` | UI → shim | Komenda do wysłania do gry |
+| `print` | UI → shim | Notka do konsoli gry (pomarańczowa) |
+| `storage-set` | UI → shim | Zapis klucza storage (canonical w Lua) |
+| `storage-remove` | UI → shim | Usunięcie klucza storage |
 
-Kierunek UI → shim w Fali A istnieje wyłącznie jako rejestr typów;
-transport dodaje Fala B (WebSocket razem ze stroną UI i klientem
-testowym) — bez niepokrytego kodu w helperze.
+Kierunek UI → shim płynie WS-em do `inbox` i jest zbierany przez shim
+z `/poll`; kierunek shim → UI płynie ramką WS (i pozostaje w kolejce
+`/poll` jako fallback testowy). Leasing liczy wyłącznie `POST /ping`
+shimu — żywe UI przy martwym shimie nie przedłuża życia helpera.
 
 ## Wersjonowanie
 

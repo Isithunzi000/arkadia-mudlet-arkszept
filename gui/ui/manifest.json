@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "arkadia_arkszept",
+  "version": "1.11.0",
+  "description": "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane ramki (alias /arkszept).",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "arkadia_arkszept@isithunzi000",
+      "update_url": "https://isithunzi000.github.io/www-arkadia_arkszept/updates.json",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://arkadia.rpg.pl/*"
+      ],
+      "js": [
+        "arkszept_loader.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://arkadia.rpg.pl/*"
+      ],
+      "js": [
+        "arkszept.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": [
+    "https://arkadia.rpg.pl/*",
+    "https://isithunzi000.github.io/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "*.js"
+      ],
+      "matches": [
+        "https://arkadia.rpg.pl/*"
+      ]
+    }
+  ]
+}

@@ -614,6 +614,35 @@ local function t_send_frame_result_contract()
   end)
 end
 
+-- T26: "/arkszept okno" otwiera okno GUI (spin sesji); brak modulu/spina
+-- jest cichy jak "aktualizuj" (bez panelu, bez wyjatku).
+local function t_alias_window_dependencies()
+  local oldMatches = _G.matches
+  local opens = 0
+  local function windowWith(loader)
+    withModule("arkszept.gui_session", loader, function()
+      resetHandlers()
+      _G.matches = { [7] = "OKNO" }
+      T.onAlias()
+    end)
+  end
+  windowWith(function() error("brak gui_session") end)
+  windowWith(function() return false end)
+  windowWith(function() return {} end)
+  windowWith(function()
+    return { ensure = function() return nil end }
+  end)
+  windowWith(function()
+    return {
+      ensure = function()
+        return { openWindow = function() opens = opens + 1 end }
+      end,
+    }
+  end)
+  assert(opens == 1, "openWindow wywolany dokladnie raz z dostepnym spinem")
+  _G.matches = oldMatches
+end
+
 -- T25: modul bez opcjonalnych API laduje sie bez inicjalizacji.
 local function t_load_without_optional_api()
   local oldPerm, oldGlobal, oldRegister =
@@ -648,6 +677,7 @@ return function()
   t_send_conscious_failures()
   t_send_frame_boundaries()
   t_send_frame_result_contract()
+  t_alias_window_dependencies()
   t_load_without_optional_api()
   t_teardown()
   t_uninstall_event()

@@ -30,7 +30,8 @@ def free_port():
 class Serve:
     """Uruchomiony helper w trybie gui serve; sprzatanie w shutdown."""
 
-    def __init__(self, directory, port=None, lease=30, token="t" * 32):
+    def __init__(self, directory, port=None, lease=30, token="t" * 32,
+                 ui_dir=None):
         self.dir = Path(directory)
         self.port = free_port() if port is None else port
         self.token = token
@@ -39,6 +40,8 @@ class Serve:
         args = [str(BIN), "gui", "serve", "--port", str(self.port),
                 "--token", token, "--ready", str(self.ready),
                 "--lease-seconds", str(lease), "--result", str(self.result)]
+        if ui_dir is not None:
+            args += ["--ui", str(ui_dir)]
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL)
         deadline = time.time() + 5
@@ -104,6 +107,8 @@ class TestGuiServer(unittest.TestCase):
             self.assertEqual(body["events"][0]["type"], "hello",
                              "pierwsza ramka mostu = hello")
             self.assertEqual(body["next"], body["events"][0]["seq"])
+            self.assertEqual(body["inbox"], [], "inbox pusty na starcie")
+            self.assertEqual(body["inboxNext"], 0)
         finally:
             serve.shutdown()
         self.assertTrue(serve.result.is_file())
@@ -128,6 +133,8 @@ class TestGuiServer(unittest.TestCase):
             seqs = [e["seq"] for e in body["events"]]
             self.assertEqual(seqs, sorted(seqs), "seq rosnie per kierunek")
             self.assertEqual(body["next"], seqs[-1])
+            self.assertEqual(body["inbox"], [])
+            self.assertEqual(body["inboxNext"], 0)
         finally:
             serve.shutdown()
 

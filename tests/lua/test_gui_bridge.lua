@@ -619,6 +619,19 @@ test("stop przed ready nie wysyla shutdown", function()
   assert(lastRequest(f, "/shutdown") == nil, "brak shutdown bez gotowosci")
 end)
 
+test("start przekazuje uiDir do argv helpera", function()
+  local f, deps = fakeDeps()
+  local bridge = bridgeModule.new(deps)
+  assert(bridge:start({ uiDir = "/pkg/gui" }) == true)
+  local args = f.spawns[1]
+  local uiAt = nil
+  for i = 1, #args do
+    if args[i] == "--ui" then uiAt = i end
+  end
+  assert(uiAt, "--ui obecny w argv")
+  eq(args[uiAt + 1], "/pkg/gui", "katalog ui za flaga")
+end)
+
 test("stop po bledzie sprzata bez zadania shutdown", function()
   local f, deps = fakeDeps()
   local bridge = bridgeModule.new(deps)
@@ -629,6 +642,69 @@ test("stop po bledzie sprzata bez zadania shutdown", function()
   assert(bridge:stop() == true)
   eq(bridge.state, "stopped")
   assert(lastRequest(f, "/shutdown") == nil, "brak shutdown bez adresu helpera")
+end)
+
+test("poll dolacza inboxAfter i rozdaje inbox do onEvent", function()
+  local f, deps = fakeDeps()
+  local bridge = startReady(f, deps)
+  local poll = lastRequest(f, "/poll?after=0")
+  assert(poll, "poll po ready")
+  assert(poll.url:find("inboxAfter=0", 1, true), "pierwszy poll z inboxAfter=0")
+  poll.cb('{"events":[{"v":1,"seq":1,"type":"hello","payload":{}}],'
+    .. '"next":1,"inbox":[{"v":1,"seq":1,"type":"send",'
+    .. '"payload":{"cmd":"spojrz"}}],"inboxNext":1}')
+  eq(#f.events, 2, "hello i send w onEvent")
+  eq(f.events[1].type, "hello")
+  eq(f.events[2].type, "send")
+  eq(f.events[2].payload.cmd, "spojrz")
+  local nextPoll = lastRequest(f, "/poll?after=1")
+  assert(nextPoll, "kolejny poll")
+  assert(nextPoll.url:find("inboxAfter=1", 1, true),
+    "kolejny poll z inboxNext z odpowiedzi")
+end)
+
+test("kolejne inbox sa rozdawane po seq i winduja inboxAfter", function()
+  local f, deps = fakeDeps()
+  local bridge = startReady(f, deps)
+  lastRequest(f, "/poll?after=0").cb('{"events":[],"next":0,'
+    .. '"inbox":[{"v":1,"seq":1,"type":"print","payload":{"text":"a"}},'
+    .. '{"v":1,"seq":2,"type":"print","payload":{"text":"b"}}],'
+    .. '"inboxNext":2}')
+  eq(f.events[1].payload.text, "a", "kolejnosc inbox 1")
+  eq(f.events[2].payload.text, "b", "kolejnosc inbox 2")
+  local poll = lastRequest(f, "/poll?after=0")
+  assert(poll.url:find("inboxAfter=2", 1, true),
+    "najnowszy poll z inboxAfter=2")
+end)
+
+test("odpowiedz bez pola inbox jest tolerowana", function()
+  local f, deps = fakeDeps()
+  local bridge = startReady(f, deps)
+  lastRequest(f, "/poll?after=0").cb('{"events":[],"next":0}')
+  eq(#f.events, 0, "brak inbox = brak zdarzen inbox")
+  assert(lastRequest(f, "/poll?after=0"), "poll ciagnie mimo braku inbox")
+end)
+
+test("inbox bez onEvent jest tolerowany", function()
+  local f, deps = fakeDeps({ onEvent = false })
+  local bridge = startReady(f, deps)
+  lastRequest(f, "/poll?after=0").cb(
+    '{"events":[],"next":0,"inbox":[{"v":1,"seq":1,"type":"send",'
+      .. '"payload":{"cmd":"spojrz"}}],"inboxNext":1}')
+  eq(bridge.state, "ready", "mostek zyje mimo braku onEvent dla inbox")
+  assert(lastRequest(f, "/poll?after=0"), "poll ciagnie mimo braku onEvent")
+end)
+
+test("odpowiedz inbox bez inboxNext zachowuje inboxAfter", function()
+  local f, deps = fakeDeps()
+  local bridge = startReady(f, deps)
+  lastRequest(f, "/poll?after=0").cb(
+    '{"events":[],"next":0,"inbox":[{"v":1,"seq":1,"type":"print",'
+      .. '"payload":{"text":"a"}}]}')
+  eq(#f.events, 1, "inbox rozdamy mimo braku inboxNext")
+  local poll = lastRequest(f, "/poll?after=0")
+  assert(poll.url:find("inboxAfter=0", 1, true),
+    "brak inboxNext = inboxAfter bez zmian")
 end)
 
 test("odpowiedz shutdown moze byc wywolana", function()

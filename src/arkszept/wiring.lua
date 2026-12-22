@@ -244,6 +244,31 @@ local function readBinaryFile(path)
   return data
 end
 
+-- --- Fala B: pompowanie linii/GMCP do spinu GUI (webview UI www) ---
+-- Webview dostaje te same zdarzenia co UI www: surowe linie ze sciezek
+-- przychodzacych oraz paczki GMCP (Objects.Nums/Data, Char.Name).
+-- Wszystko przez sesje (singleton); brak modulu/spina = ciche no-op.
+local function pushGuiLine(line)
+  local okG, guiSession = pcall(require, "arkszept.gui_session")
+  if okG and guiSession and type(guiSession.pushLine) == "function" then
+    guiSession.pushLine(line)
+  end
+end
+
+local function pushGuiGmcp(module, body)
+  local okG, guiSession = pcall(require, "arkszept.gui_session")
+  if okG and guiSession and type(guiSession.pushGmcp) == "function" then
+    guiSession.pushGmcp(module, body)
+  end
+end
+
+local function stopGui()
+  local okG, guiSession = pcall(require, "arkszept.gui_session")
+  if okG and guiSession and type(guiSession.stop) == "function" then
+    pcall(guiSession.stop)
+  end
+end
+
 local function resetVos()
   local controller = M.vosController
   if controller and type(controller.cancel) == "function" then
@@ -874,11 +899,24 @@ end
 -- juz zaladowany, bo wiring laduje sie po nim alfabetycznie).
 function M.attach()
   if transport.handlers then
+    -- Fala B: provider binarki helpera GUI — ten sam artefikt co audio
+    -- runtime; sciezka znana dopiero gdy state == "ready".
+    local okG, guiSession = pcall(require, "arkszept.gui_session")
+    if okG and guiSession and type(guiSession.setBinaryProvider) == "function" then
+      guiSession.setBinaryProvider(function()
+        local audio = M.audio
+        if audio and audio.state == "ready" and audio.info then
+          return audio.info.path
+        end
+        return nil
+      end)
+    end
     transport.handlers.onFrame = onFrame
     -- M7a2: przychodzace linie przez wspolna sciezke odbioru szyfrogramu
     -- (rp ingestIncomingLine); transport ma gag=false — zjedzenie linii
     -- robi wiring (deleteLine po rozpoznaniu markera).
     transport.handlers.incoming = function(who, text, line)
+      pushGuiLine(line)
       M.ingestIncomingLine(who, text, "szept", line)
     end
     transport.handlers.teleRemote = function(who, text, line)
@@ -889,9 +927,11 @@ function M.attach()
       -- (sciezka kontrolek nie ma pętli D4 i ramka ginęła cicho).
       local cands = logic.findByGenitive(who)
       local name = #cands == 1 and cands[1].name or who
+      pushGuiLine(line)
       M.ingestIncomingLine(name, text, "telepatia", line)
     end
     transport.handlers.teleLocal = function(who, text, line)
+      pushGuiLine(line)
       M.ingestIncomingLine(who, text, "telepatia", line)
     end
     transport.handlers.onIncoming = onIncoming
@@ -1015,6 +1055,12 @@ end
 -- kolejnosci. Brak nazwy ZAMYKA zakres (legacy), nigdy nie cofa danych
 -- postaci do wspolnej przestrzeni. Zwraca true gdy nastapila zmiana.
 function onCharacterName()
+  -- Fala B: webview dostaje nazwe postaci jak UI www (GMCP Char.Name);
+  -- pchane przy KAZDYM evencie (tez bez zmiany) — spin, ktory powstanie
+  -- pozniej (pierwsze /arkszept okno), dostanie ja z kolejnego eventu
+  -- albo z pelnego przebiegu po zalogowaniu.
+  local gChar = rawget(_G, "gmcp")
+  pushGuiGmcp("Char.Name", gChar and gChar.Char and gChar.Char.Name or nil)
   local name = rawCharacterName()
   if name == currentCharacterName then return false end
   currentCharacterName = name
@@ -1090,6 +1136,8 @@ local function onSysExitEvent()
   if reassembly then reassembly.clear() end
   storage.saveContacts(M.contacts)
   stopAudio("exit")
+  -- Fala B: helper GUI dostaje POST /shutdown przez mostek
+  stopGui()
 end
 
 -- sysUninstallPackage: posprzataj triggery/akapia paczki (M4-D3).
@@ -1101,6 +1149,7 @@ local function onSysUninstallPackage(event, name)
     if logic.resetRuntime then logic.resetRuntime() end
     -- rp resetCharacterRuntime: bufory reassembly gasna tez przy reloadzie
     if reassembly then reassembly.clear() end
+    stopGui()
     transport.teardown()
     local okH, host = pcall(require, "arkszept.host")
     if okH and host and host.teardown then host.teardown() end
@@ -1115,14 +1164,16 @@ end
 -- _G.gmcp.Objects aktualne; eventy dzwonia po aktualizacji paczki.
 local function onObjectsNums()
   local okG, gmcp_objects = pcall(require, "arkszept.gmcp_objects")
-  if not okG then return end
   local g = rawget(_G, "gmcp")
+  pushGuiGmcp("Objects.Nums", g and g.Objects and g.Objects.Nums or nil)
+  if not okG then return end
   gmcp_objects.applyNums(g and g.Objects and g.Objects.Nums or nil)
 end
 local function onObjectsData()
   local okG, gmcp_objects = pcall(require, "arkszept.gmcp_objects")
-  if not okG then return end
   local g = rawget(_G, "gmcp")
+  pushGuiGmcp("Objects.Data", g and g.Objects and g.Objects.Data or nil)
+  if not okG then return end
   gmcp_objects.applyData(g and g.Objects and g.Objects.Data or nil)
 end
 
