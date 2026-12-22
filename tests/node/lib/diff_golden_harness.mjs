@@ -118,9 +118,6 @@ export function fakeMedia() {
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
-async function settle() {
-  for (let i = 0; i < 8; i++) await tick();
-}
 
 function toHex(bytes) {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -142,40 +139,40 @@ export function normAdapter(charName, seed, over) {
     transcript: side.transcript,
     async add(name, genitive, dative) {
       await side.logic.addContact(name, genitive, dative);
-      await settle();
+      await side.settle();
     },
     async pair(name) {
       const r = await side.logic.pair(name);
       assert.equal(r.ok, true, "norma: oferta " + name);
-      await settle();
+      await side.settle();
       return lastToken(side.sent[side.sent.length - 1]);
     },
     async accept(name) {
       const r = await side.logic.accept(name);
       assert.equal(r.ok, true, "norma: akceptacja " + name);
-      await settle();
+      await side.settle();
       return lastToken(side.sent[side.sent.length - 1]);
     },
     async echo(line) {
       side.logic.onLine(line);
-      await settle();
+      await side.settle();
     },
     async incoming(line) {
       side.logic.onLine(line);
-      await settle();
+      await side.settle();
     },
     async sendText(name, text) {
       const before = side.sent.length;
       const r = await side.logic.sendText(name, text);
       assert.equal(r.ok, true, "norma: szept " + name);
-      await settle();
+      await side.settle();
       return side.sent.slice(before).map(lastToken);
     },
     // MP-07/3: nosnik kontaktu (telepatia/szept) — polityka RAM-only
     async bearer(name, b) {
       const r = side.logic.setBearer(name, b);
       assert.equal(r.ok, true, "norma: nosnik " + name);
-      await settle();
+      await side.settle();
     },
     // MP-07/3: multicast; zwraca nogi {dative, payloads[]} z atrybucja
     // po celowniku z komendy gry (nogi zawsze szeptem wymuszonym)
@@ -183,7 +180,7 @@ export function normAdapter(charName, seed, over) {
       const before = side.transcript.length;
       const r = await side.logic.sendMulticast(host, text, targets);
       assert.equal(r.ok, true, "norma: multicast " + host);
-      await settle();
+      await side.settle();
       return parseLegs(side.transcript.slice(before));
     },
     // MP-07/3: reakcja do ostatniego wpisu przychodzacego z licznikiem
@@ -192,7 +189,7 @@ export function normAdapter(charName, seed, over) {
       const e = lastInEntry(side, name);
       const r = await side.logic.sendReaction(name, e, emojiIdx);
       assert.equal(r, true, "norma: reakcja " + name);
-      await settle();
+      await side.settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
     // MP-07/3: stary szesciobajtowy format REACTION (bez dir) — wysylka
@@ -210,7 +207,7 @@ export function normAdapter(charName, seed, over) {
         e.dir = savedDir;
       }
       assert.equal(r, true, "norma: reakcja stara " + name);
-      await settle();
+      await side.settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
     // MP-07/4: reakcja do wpisu o zadanym liczniku (np. starej epoki) —
@@ -222,19 +219,19 @@ export function normAdapter(charName, seed, over) {
       assert.ok(e, "norma: wpis o liczniku " + counter);
       const r = await side.logic.sendReaction(name, e, emojiIdx);
       assert.equal(r, true, "norma: reakcja do wpisu " + counter);
-      await settle();
+      await side.settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
     // MP-07/4: zegar maskowany — przesunięcie o ms (clock z diff_harness)
     async clock(ms) {
       side.clock.advance(ms);
-      await settle();
+      await side.settle();
     },
     // MP-07/4: preset TTL (F9) — LS pod kluczem kanonicznym normy
     async ttl(name, sec) {
       const r = await side.logic.setDisappearing(name, sec);
       assert.equal(r, true, "norma: preset TTL " + name);
-      await settle();
+      await side.settle();
     },
     // MP-07/4: odsłonięcie ostatniego wpisu przychodzącego z TTL
     async reveal(name) {
@@ -246,19 +243,19 @@ export function normAdapter(charName, seed, over) {
       assert.ok(e, "norma: wpis TTL do odsłonięcia");
       const r = side.logic.revealTimed(name, e);
       assert.equal(r, true, "norma: odsłonięcie " + name);
-      await settle();
+      await side.settle();
     },
     // MP-07/4: sweep wygasłych wpisów (w normie void — licznik bez znaczenia)
     async sweep() {
       side.logic.sweepExpired();
-      await settle();
+      await side.settle();
     },
     // MP-07/4: rozparowanie — ramka UNPAIR na drut
     async unpair(name) {
       const before = side.transcript.length;
       const r = await side.logic.unpair(name);
       assert.equal(r.ok, true, "norma: rozparowanie " + name);
-      await settle();
+      await side.settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
     // MP-07/5: wysyłka obrazu — procesowanie FAKEIMG 1280x960 (rung 0
@@ -275,7 +272,7 @@ export function normAdapter(charName, seed, over) {
       side.logic.setImageCaption(caption);
       const r2 = await side.logic.sendImage(name);
       assert.equal(r2.ok, true, "norma: wysyłka obrazu " + name);
-      await settle();
+      await side.settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
     // MP-07/5: wysyłka głosu — start, stop (atrapa daje 3000 ms PCM 8 kHz,
@@ -289,7 +286,7 @@ export function normAdapter(charName, seed, over) {
       side.logic.setVoiceCaption(caption);
       const r3 = await side.logic.sendVoice(name, [name]);
       assert.equal(r3.ok, true, "norma: wysyłka głosu " + name);
-      await settle();
+      await side.settle();
       return sendPayloadsOf(side.transcript.slice(before));
     },
     async waitOffer(name) {
@@ -301,13 +298,13 @@ export function normAdapter(charName, seed, over) {
         "norma: sparowany " + name);
     },
     async state(name) {
-      await settle();
+      await side.settle();
       const m = side.logic.getContact(name).machine;
       return { state: m.state, fp8: m.fp8 ? toHex(m.fp8) : null,
                sas: m.fp8 ? sasFromFp8(m.fp8) : null };
     },
     async history(name) {
-      await settle();
+      await side.settle();
       return side.logic.getContact(name).history.map(canonEntry);
     },
     async restart() {
@@ -316,7 +313,7 @@ export function normAdapter(charName, seed, over) {
         timers: side.timers, transcript: side.transcript,
         ios: over?.ios ?? null, audio: over?.audio ?? null,
       });
-      await settle();
+      await side.settle();
     },
     async close() {},
   };

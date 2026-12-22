@@ -65,6 +65,36 @@ const stableJson = (value) => JSON.stringify(stable(value));
 // strony; transkrypt/sent/timery akumuluja sie dalej w tych samych tablicach)
 // oraz adaptery medialne MP-07/5 (ios/audio — atrap determinystycznych;
 // null = brak adaptera, jak w dotychczasowych czesciach MP-07)
+// Licznik aktywnych wywolan WebCrypto dla barier oczekiwania w testach:
+// wire.js korzysta z globalnego crypto.subtle bezposrednio. Instalacja raz
+// na obiekcie SubtleCrypto (symbol z globalnym rejestrem chroni przed
+// podwojnym owinieciem przy importach z query string).
+const CRYPTO_TRACK_KEY = Symbol.for("arkszept.tests.cryptoTrack");
+const cryptoTrack = (() => {
+  const subtleObj = globalThis.crypto.subtle;
+  if (subtleObj[CRYPTO_TRACK_KEY]) return subtleObj[CRYPTO_TRACK_KEY];
+  const state = { pending: 0, delayMs: 0 };
+  for (const name of ["importKey", "sign", "encrypt", "decrypt", "digest"]) {
+    const orig = Reflect.get(subtleObj, name, subtleObj).bind(subtleObj);
+    Object.defineProperty(subtleObj, name, {
+      configurable: true,
+      value: (...args) => {
+        state.pending += 1;
+        const run = state.delayMs > 0
+          ? new Promise((r) => setTimeout(r, state.delayMs)).then(() => orig(...args))
+          : Promise.resolve().then(() => orig(...args));
+        return run.finally(() => { state.pending -= 1; });
+      },
+    });
+  }
+  Object.defineProperty(subtleObj, CRYPTO_TRACK_KEY, { value: state, configurable: true });
+  return state;
+})();
+
+export function setNormCryptoDelayForTest(ms) {
+  cryptoTrack.delayMs = Number(ms) || 0;
+}
+
 export function makeNormSide(charName, seed, over) {
   const transcript = over?.transcript ?? [];
   const rng = makeRng(seed);
@@ -99,15 +129,36 @@ export function makeNormSide(charName, seed, over) {
     audio: over?.audio ?? null,
   });
   logic.init();
+  const settleSide = () => settleQuiescent(() => transcript.length);
   return { logic, storage, sent, timers, transcript, clock,
-           charName, randomBytes };
+           charName, randomBytes, settle: settleSide };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+async function settleQuiescent(lengthOf) {
+  let lastLen = -1;
+  let stable = 0;
+  for (let i = 0; i < 500; i++) {
+    for (let j = 0; j < 4; j++) await tick();
+    const len = lengthOf();
+    if (cryptoTrack.pending === 0 && len === lastLen) {
+      stable += 1;
+      if (stable >= 2) return;
+    } else {
+      stable = 0;
+      lastLen = len;
+    }
+  }
+  throw new Error("settle normy: krypto nie ustabilizowalo sie (pending=" + cryptoTrack.pending + ")");
+}
 async function settle() {
-  // ustalenie asynchronicznych operacji (cryptoSubtle, promesy sendCommand)
-  for (let i = 0; i < 8; i++) await tick();
+  for (let i = 0; i < 200; i++) {
+    if (cryptoTrack.pending === 0) break;
+    await tick();
+  }
+  for (let j = 0; j < 16; j++) await tick();
+  if (cryptoTrack.pending !== 0) await settleQuiescent(() => 0);
 }
 
 export async function waitFor(predicate, message) {
