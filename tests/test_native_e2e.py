@@ -63,6 +63,9 @@ class NativeE2EContractTest(unittest.TestCase):
                         workflow.index("python3 scripts/build_mpackage.py"))
         self.assertIn("-DARKSZEPT_TEST_HOOKS=OFF", workflow)
         self.assertNotIn("-DARKSZEPT_TEST_HOOKS=ON", workflow)
+        self.assertIn("git config --global core.autocrlf false", workflow)
+        self.assertLess(workflow.index("git config --global core.autocrlf false"),
+                        workflow.index("actions/checkout@"))
         for obsolete in ("--ui-smoke", "--ui-conversation", "--ui-ptt", "--record-fault"):
             self.assertNotIn(obsolete, workflow)
 
@@ -138,7 +141,7 @@ class NativeE2EContractTest(unittest.TestCase):
             self.assertEqual(popen.call_count, 2)
             for call_obj in popen.call_args_list:
                 args = call_obj.args[0]
-                self.assertEqual(args[0], "/fake/mudlet")
+                self.assertEqual(Path(args[0]), Path("/fake/mudlet"))
                 self.assertNotIn("xvfb-run", args)
                 env = call_obj.kwargs["env"]
                 self.assertEqual(env["ARKSZEPT_WINDOW_EVAL"], "1")
@@ -160,6 +163,105 @@ class NativeE2EContractTest(unittest.TestCase):
             runner = object.__new__(NativeRun)
             self.assertEqual(runner.find_helper_pid("tok-abc", root), 111)
             self.assertIsNone(runner.find_helper_pid("missing", root))
+
+    def test_prepare_profiles_places_profiles_in_platform_config_root(self):
+        from tests.native.run_native import NativeRun, IS_MACOS
+
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            runner = object.__new__(NativeRun)
+            runner.home = base / "home"
+            runner.control = base / "control"
+            runner.control.mkdir()
+            runner.profiles = ("F9A-Alice",)
+            runner.package_name = "arkadia_mudlet_arkszept.mpackage"
+
+            runner.prepare_profiles(40123)
+            legacy_cfg = runner.home / ".config" / "mudlet"
+            self.assertTrue((legacy_cfg / "Mudlet.ini").is_file())
+            if IS_MACOS:
+                target_root = runner.home / "mudlet-data"
+                marker = legacy_cfg / "portable.txt"
+                self.assertTrue(marker.is_file())
+            else:
+                target_root = legacy_cfg
+                self.assertFalse((legacy_cfg / "portable.txt").exists(),
+                                 "bez portable.txt na Linux i Windows")
+            self.assertTrue((target_root / "profiles" / "F9A-Alice" / "current"
+                             / "2026-10-27#00-00-00.xml").is_file())
+
+    def test_write_command_file_atomically_replaces_existing_command(self):
+        from tests.native.run_native import write_command_file
+
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "Alice.command"
+            target.write_text("old-1 close\n", "utf-8")
+            write_command_file(target, "new-2 alias /arkszept\n")
+            self.assertEqual(target.read_text("utf-8"), "new-2 alias /arkszept\n")
+            self.assertFalse(Path(str(target) + ".tmp").exists())
+
+    def test_native_workflow_has_real_windows_and_macos_legs(self):
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        for marker in ("windows-latest", "macos-15", "macos-15-intel",
+                       "Mudlet-5.1.1-windows-64-installer.exe", "Mudlet-5.1.1-arm64.dmg",
+                       "Natywne E2E okna webview na Windows i macOS"):
+            self.assertIn(marker, workflow)
+        self.assertNotIn("-DARKSZEPT_TEST_HOOKS=ON", workflow)
+        self.assertIn("git config --global core.autocrlf false", workflow)
+        self.assertLess(workflow.index("git config --global core.autocrlf false"),
+                        workflow.index("actions/checkout@"))
+
+    def test_native_workflow_linux_kroki_ograniczone_i_swiezy_helper_windows(self):
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        blocks = workflow.split("\n      - name: ")[1:]
+        self.assertTrue(blocks)
+        xvfb_blocks = [b for b in blocks if "xvfb-run" in b]
+        self.assertTrue(xvfb_blocks)
+        for block in xvfb_blocks:
+            self.assertIn("if: runner.os == 'Linux'", block.split("\n", 6)[0] + "\n" + "\n".join(block.splitlines()[:8]),
+                          "krok xvfb-run musi byc tylko na Linux: " + block.splitlines()[0])
+        win_build_idx = workflow.find("rm -rf helper-artifacts/windows-x86_64")
+        self.assertGreater(win_build_idx, 0, "brak czystej podmiany helper-artifacts/windows-x86_64")
+        self.assertIn("vcpkg install", workflow)
+        self.assertIn("x64-mingw-dynamic", workflow)
+        nonlinux_pkg_idx = workflow.index("      - name: Paczki ze zrodel (mpackage z pomocnikiem dla platformy)")
+        self.assertLess(win_build_idx, nonlinux_pkg_idx,
+                        "helper Windows ze zrodel musi powstac przed budowa mpackage")
+
+    def test_mac_f5_uzywa_stalego_zrodla_hid_dla_down_i_up(self):
+        from unittest.mock import Mock, patch
+        import tests.native.run_native as rn
+        cg = Mock()
+        cf = Mock()
+        cg.CGEventSourceCreate.return_value = 0x1234
+        cg.CGEventCreateKeyboardEvent.return_value = 0x5678
+        old = getattr(rn, "_MAC_F5_SOURCE", None)
+        rn._MAC_F5_SOURCE = None
+        try:
+            with patch.object(rn, "_mac_quartz", return_value=(cg, cf)):
+                rn.mac_key_f5(True)
+                rn.mac_key_f5(False)
+            cg.CGEventSourceCreate.assert_called_once_with(1)
+            calls = cg.CGEventCreateKeyboardEvent.call_args_list
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0].args[0], 0x1234)
+            self.assertEqual(calls[1].args[0], 0x1234)
+            self.assertEqual(cg.CGEventPost.call_count, 2)
+        finally:
+            rn._MAC_F5_SOURCE = old
+
+    def test_window_process_windows_pomija_potomka_bez_okna(self):
+        from unittest.mock import patch
+        from tests.native.run_native import NativeRun
+        runner = object.__new__(NativeRun)
+        runner.bridge_info = lambda role: {"token": "tok-test"}
+        with patch("tests.native.run_native.IS_WINDOWS", True), \
+             patch.object(runner, "find_helper_pid", return_value=100), \
+             patch("tests.native.run_native.child_pids", return_value=[111, 222]), \
+             patch("tests.native.run_native.pid_running", return_value=True), \
+             patch("tests.native.run_native.win_top_windows",
+                   side_effect=lambda pid, vis: [555] if pid == 222 else []):
+            self.assertEqual(runner.window_process("Alice", timeout=2), (100, 222))
 
     def test_decode_eval_handles_json_and_plain_strings(self):
         from tests.native.run_native import NativeRun
@@ -183,10 +285,10 @@ class NativeE2EContractTest(unittest.TestCase):
         process.returncode = -signal.SIGTERM
         runner.processes = {"Alice": process}
 
-        with patch("tests.native.run_native.os.killpg") as killpg:
+        with patch("tests.native.run_native.terminate_process_tree") as term:
             runner.close()
 
-        killpg.assert_called_once_with(4242, signal.SIGTERM)
+        term.assert_called_once_with(process)
         self.assertEqual(runner.processes, {})
         runner.command.assert_called_once_with("Alice", "close", 30)
 
@@ -195,7 +297,7 @@ class NativeE2EContractTest(unittest.TestCase):
         unexpected.returncode = -signal.SIGTERM
         runner.processes = {"Alice": unexpected}
         runner.command.reset_mock()
-        with patch("tests.native.run_native.os.killpg") as unexpected_kill:
+        with patch("tests.native.run_native.terminate_process_tree") as unexpected_kill:
             with self.assertRaisesRegex(RuntimeError, "Mudlet Alice close RC=-15"):
                 runner.close()
         unexpected_kill.assert_not_called()
@@ -224,7 +326,7 @@ class NativeE2EContractTest(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(NATIVE / "run_native.py"),
              "--mudlet", os.environ["ARKSZEPT_MUDLET_BINARY"],
-             "--work-dir", "/tmp/arkszept-f9a-native-webview"],
+             "--work-dir", str(Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "arkszept-native-webview")],
             cwd=ROOT, env=env, timeout=1200,
         )
         self.assertEqual(result.returncode, 0)

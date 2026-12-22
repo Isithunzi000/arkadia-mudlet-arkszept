@@ -28,14 +28,38 @@ on:
   workflow_dispatch:
 
 jobs:
-  native-e2e:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+  prepare-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
     steps:
+      - id: set
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.ref_name }}" = "feat/native-e2e-platforms" ]; then
+            echo 'matrix={"include":[{"os":"ubuntu-24.04","artifact":"linux-x86_64","mudlet_asset":"Mudlet-5.1.1-linux-x64.AppImage.tar"},{"os":"windows-latest","artifact":"windows-x86_64","mudlet_asset":"Mudlet-5.1.1-windows-64-installer.exe"},{"os":"macos-15","artifact":"macos-arm64","mudlet_asset":"Mudlet-5.1.1-arm64.dmg"},{"os":"macos-15-intel","artifact":"macos-x86_64","mudlet_asset":"Mudlet-5.1.1-x86_64.dmg"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"os":"ubuntu-24.04","artifact":"linux-x86_64","mudlet_asset":"Mudlet-5.1.1-linux-x64.AppImage.tar"},{"os":"windows-latest","artifact":"windows-x86_64","mudlet_asset":"Mudlet-5.1.1-windows-64-installer.exe"},{"os":"macos-15","artifact":"macos-arm64","mudlet_asset":"Mudlet-5.1.1-arm64.dmg"}]}' >> "$GITHUB_OUTPUT"
+          fi
+
+  native-e2e:
+    needs: prepare-matrix
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare-matrix.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Git checkout bez konwersji LF na CRLF (piny bajtowe i pakiet)
+        shell: bash
+        run: git config --global core.autocrlf false
+
       # actions/checkout v4.2.2
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: System GUI dla prawdziwego Mudleta i okna WebKitGTK
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth xdotool x11-utils imagemagick \
@@ -44,6 +68,7 @@ jobs:
             libopengl0 libegl1 libgl1
 
       - name: Oficjalny Mudlet 5.1.1 AppImage
+        if: runner.os == 'Linux'
         run: |
           base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
           curl -fL --retry 3 -o Mudlet-5.1.1-linux-x64.AppImage.tar \
@@ -56,6 +81,7 @@ jobs:
           xvfb-run -a "$PWD/squashfs-root/AppRun" --version
 
       - name: Helper Linux ze zrodel repo
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           python3 helper/ha0/fetch_deps.py --dir "$RUNNER_TEMP/arkszept-deps" > "$RUNNER_TEMP/deps-output.txt"
@@ -71,7 +97,163 @@ jobs:
             --binary helper/ha0/build-ci/arkszept-audio --output helper-artifacts/linux-x86_64
           env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$PWD/helper-artifacts/linux-x86_64/arkszept-audio" probe
 
+      - name: Oficjalny Mudlet 5.1.1 Windows (instalator i suma SHA-256)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = "https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
+          $asset = "${{ matrix.mudlet_asset }}"
+          curl.exe -fL --retry 3 -o $asset "$base/$asset"
+          curl.exe -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
+          $line = Get-Content SHA256SUMS.txt | Where-Object { $_.EndsWith($asset) } | Select-Object -First 1
+          if (-not $line) { throw "brak wpisu sumy dla $asset" }
+          $expected = ($line -split '\s+')[0].ToLower()
+          $actual = (Get-FileHash -Algorithm SHA256 $asset).Hash.ToLower()
+          if ($actual -ne $expected) { throw "SHA256 nie zgodny: $actual != $expected" }
+          $dest = "$env:RUNNER_TEMP\mudlet511"
+          & "C:\Program Files\7-Zip\7z.exe" x $asset "-o$dest" -y | Out-Null
+          $exe = Get-ChildItem -Path $dest -Recurse -Filter mudlet.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $exe) {
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            $proc = Start-Process -FilePath (Resolve-Path $asset).Path -ArgumentList @('/S', "/D=$dest") -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "instalator Mudlet RC=$($proc.ExitCode)" }
+            $exe = Get-ChildItem -Path $dest -Recurse -Filter mudlet.exe | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (-not $exe) { throw "nie znaleziono mudlet.exe" }
+          "ARKSZEPT_MUDLET_BINARY=$exe" >> $env:GITHUB_ENV
+          "MUDLET_APP_DIR=$(Split-Path $exe)" >> $env:GITHUB_ENV
+
+      - name: Oficjalny Mudlet 5.1.1 macOS (DMG i suma SHA-256)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
+          asset="${{ matrix.mudlet_asset }}"
+          curl -fL --retry 3 -o "$asset" "$base/$asset"
+          curl -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
+          shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+          hdiutil attach "$asset" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mudlet-dmg"
+          cp -R "$RUNNER_TEMP/mudlet-dmg/"*.app "$RUNNER_TEMP/Mudlet.app"
+          hdiutil detach "$RUNNER_TEMP/mudlet-dmg" -quiet || true
+          xattr -dr com.apple.quarantine "$RUNNER_TEMP/Mudlet.app" 2>/dev/null || true
+          bin=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$RUNNER_TEMP/Mudlet.app/Contents/Info.plist")
+          chmod +x "$RUNNER_TEMP/Mudlet.app/Contents/MacOS/$bin"
+          echo "ARKSZEPT_MUDLET_BINARY=$RUNNER_TEMP/Mudlet.app/Contents/MacOS/$bin" >> "$GITHUB_ENV"
+          chmod +x "$PWD/helper-artifacts/${{ matrix.artifact }}/arkszept-audio"
+          env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" "$PWD/helper-artifacts/${{ matrix.artifact }}/arkszept-audio" probe > /dev/null
+
+      - name: Zaleznosci systemowe Windows dla helpera
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Install-VcpkgPkgs([string[]]$names) {
+            for ($i = 1; $i -le 3; $i++) {
+              vcpkg install @names --triplet x64-mingw-dynamic
+              if ($LASTEXITCODE -eq 0) { return }
+              Write-Host ("vcpkg install: proba $i nieudana (kod $LASTEXITCODE), ponawiam")
+              Start-Sleep -Seconds 20
+            }
+            throw "vcpkg install nie powiodl sie po 3 probach"
+          }
+          Install-VcpkgPkgs @('libjpeg-turbo')
+          $pcDirs = @(
+            "$env:VCPKG_INSTALLATION_ROOT/installed/x64-mingw-dynamic/lib/pkgconfig",
+            "$env:VCPKG_INSTALLATION_ROOT/installed/x64-mingw-dynamic/debug/lib/pkgconfig"
+          )
+          $pcLines = @(
+            'prefix=${pcfiledir}/../..',
+            'exec_prefix=${prefix}',
+            'libdir=${prefix}/lib',
+            'includedir=${prefix}/include',
+            '',
+            'Name: libjpeg',
+            'Description: JPEG image codec library (libjpeg API z libjpeg-turbo)',
+            'Version: 3.2.1',
+            'Libs: -L${libdir} -ljpeg',
+            'Cflags: -I${includedir}'
+          )
+          $pcBody = ($pcLines -join "`n") + "`n"
+          foreach ($pcDir in $pcDirs) {
+            New-Item -ItemType Directory -Force -Path $pcDir | Out-Null
+            [System.IO.File]::WriteAllText((Join-Path $pcDir 'libjpeg.pc'), $pcBody, [System.Text.Encoding]::ASCII)
+          }
+          Install-VcpkgPkgs @('libwebp', 'libavif', 'libpng')
+
+      - name: Zbuduj helper Windows ze zrodel repo
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:CMAKE_GENERATOR = 'MinGW Makefiles'
+          $env:CC = 'gcc'
+          $env:CXX = 'g++'
+          $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $deps = python helper/ha0/fetch_deps.py --dir "$env:RUNNER_TEMP/arkszept-deps-win" `
+            --cmake-arg="-DCMAKE_TOOLCHAIN_FILE=$toolchain" `
+            --cmake-arg='-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic'
+          if ($LASTEXITCODE -ne 0) { throw 'Nie udalo sie zbudowac zaleznosci' }
+          $cmakeArgs = @('-S', 'helper/ha0', '-B', 'helper/ha0/build-win-native',
+            '-DCMAKE_BUILD_TYPE=Release', '-DARKSZEPT_TEST_HOOKS=OFF',
+            "-DCMAKE_TOOLCHAIN_FILE=$toolchain", '-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic')
+          foreach ($line in $deps) {
+            if ($line -match '^[A-Z0-9_]+=') { $cmakeArgs += "-D$line" }
+          }
+          cmake @cmakeArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Konfiguracja CMake nie powiodla sie' }
+          cmake --build helper/ha0/build-win-native --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Build helpera nie powiodl sie' }
+
+      - name: Przenosny helper Windows ze zrodel do pakietu
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf helper-artifacts/windows-x86_64
+          dest="helper-artifacts/windows-x86_64"
+          mkdir -p "$dest"
+          cp helper/ha0/build-win-native/arkszept-audio.exe "$dest/"
+          cp helper/ha0/build-win-native/WebView2Loader.dll "$dest/"
+          cp "$VCPKG_INSTALLATION_ROOT"/installed/x64-mingw-dynamic/bin/*.dll "$dest/"
+          for runtime in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll; do
+            src=$(g++ "-print-file-name=$runtime")
+            if [ -z "$src" ] || [ "$src" = "$runtime" ] || [ ! -f "$src" ]; then
+              echo "brak biblioteki MinGW: $runtime" >&2
+              exit 1
+            fi
+            cp "$src" "$dest/"
+          done
+          "$PWD/$dest/arkszept-audio.exe" probe
+
+      - name: Paczki ze zrodel (mpackage z pomocnikiem dla platformy)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/build_xml.py
+          python3 scripts/validate_xml.py
+          python3 scripts/build_mpackage.py
+          python3 scripts/build_mpackage.py --inspect dist/arkadia_mudlet_arkszept.mpackage
+
+      - name: Natywne E2E okna webview na Windows i macOS
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          python3 -m unittest -v tests/test_native_e2e.py
+
+      - name: Logi i zrzuty natywnego E2E inne platformy
+        if: failure() && runner.os != 'Linux'
+        uses: actions/upload-artifact@65462800fd760344b1a7b4382951275a0abb4808
+        with:
+          name: native-e2e-logs-${{ matrix.artifact }}
+          path: |
+            ${{ runner.temp }}/arkszept-native-webview
+          if-no-files-found: ignore
+
       - name: Paczki ze zrodel (mpackage z aktualnym helperem linux)
+        if: runner.os == 'Linux'
         run: |
           python3 scripts/build_xml.py
           python3 scripts/validate_xml.py
@@ -79,6 +261,7 @@ jobs:
           python3 scripts/build_mpackage.py --inspect dist/arkadia_mudlet_arkszept.mpackage
 
       - name: Natywne E2E okna webview na prawdziwym Mudlecie 5.1.1
+        if: runner.os == 'Linux'
         env:
           ARKSZEPT_MUDLET_BINARY: ${{ github.workspace }}/squashfs-root/mudlet
         run: |

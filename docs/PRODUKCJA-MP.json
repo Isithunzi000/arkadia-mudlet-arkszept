@@ -434,7 +434,7 @@
    "sha256": "b156452c29ca7a5d90c954f2856faefcd70b6a7adebb885b18c753a948e69901"
   },
   {
-   "bytes": 17895,
+   "bytes": 19211,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C++",
@@ -446,7 +446,7 @@
    "path": "helper/ha0/gui_window_win.cpp",
    "platform": "windows",
    "role": "helper-runtime",
-   "sha256": "e5e2697ad2b11cbbff43662629ddaaeb6c6786f81a5b43f1c934a808c5bf77f7"
+   "sha256": "9a0706a3e8c254cf40255f3dd15b3c4443ac4f7c35cde32bbf386a8197c83e98"
   },
   {
    "bytes": 10141,

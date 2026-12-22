@@ -124,6 +124,7 @@ local function writeBridgeInfo(port, token, charName)
   local json = string.format('{"port":%d,"token":"%s","char":"%s"}', port, token, charName)
   local f = assert(io.open(control .. ".bridge.json.tmp", "wb"))
   f:write(json); f:close()
+  os.remove(control .. ".bridge.json")
   os.rename(control .. ".bridge.json.tmp", control .. ".bridge.json")
 end
 

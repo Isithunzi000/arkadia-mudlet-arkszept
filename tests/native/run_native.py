@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import time
+import time as _time
 import urllib.error
 import urllib.request
 import xml.sax.saxutils
@@ -29,7 +30,22 @@ import xml.sax.saxutils
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "tests" / "native"
 PROFILES = ("F9A-Alice", "F9A-Bob")
-HELPER_ID = "linux-x86_64"
+IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
+IS_LINUX = sys.platform.startswith("linux")
+
+
+def default_helper_id() -> str:
+    if IS_WINDOWS:
+        return "windows-x86_64"
+    if IS_MACOS:
+        import platform as _platform
+        mach = _platform.machine().lower()
+        return "macos-arm64" if mach in ("arm64", "aarch64") else "macos-x86_64"
+    return "linux-x86_64"
+
+
+HELPER_ID = default_helper_id()
 
 
 def qstring(value: str) -> bytes:
@@ -48,7 +64,8 @@ def profile_xml(script: str) -> str:
 
 
 def helper_target(home: Path, profile: str) -> Path:
-    return home / ".config" / "mudlet" / "profiles" / profile / "helper" / HELPER_ID
+    return (home / "mudlet-data" / "profiles" / profile
+            / "helper" / HELPER_ID)
 
 
 def install_helpers(home: Path, source: Path | None = None, *,
@@ -60,8 +77,21 @@ def install_helpers(home: Path, source: Path | None = None, *,
         if target.exists():
             shutil.rmtree(target)
         shutil.copytree(source, target, dirs_exist_ok=True)
-        if not plain:
-            (target / "arkszept-audio").chmod(0o755)
+        if not plain and not IS_WINDOWS:
+            (target / ("arkszept-audio.exe" if IS_WINDOWS else "arkszept-audio")).chmod(0o755)
+
+
+def write_command_file(path: Path, content: str) -> None:
+    """Atomowy zapis pliku polecenia z ponowieniami przy blokadzie pliku."""
+    tmp = Path(str(path) + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    for _ in range(40):
+        try:
+            os.replace(str(tmp), str(path))
+            return
+        except PermissionError:
+            _time.sleep(0.05)
+    os.replace(str(tmp), str(path))
 
 
 def remove_helpers(home: Path) -> None:
@@ -71,22 +101,76 @@ def remove_helpers(home: Path) -> None:
             shutil.rmtree(target)
 
 
-def process_alive(pid: int) -> bool:
-    try:
-        os.kill(int(pid), 0)
-        return True
-    except ProcessLookupError:
-        return False
-
-
 def pid_running(pid: int) -> bool:
-    """True tylko gdy proces istnieje i nie jest zombie."""
+    """True tylko gdy proces istnieje i nie jest zombie/zakonczony."""
+    pid = int(pid)
+    if IS_WINDOWS:
+        import ctypes.wintypes as wt
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+        k32.OpenProcess.restype = wt.HANDLE
+        k32.GetExitCodeProcess.argtypes = [wt.HANDLE, ctypes.POINTER(wt.DWORD)]
+        k32.GetExitCodeProcess.restype = wt.BOOL
+        k32.CloseHandle.argtypes = [wt.HANDLE]
+        handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = wt.DWORD(0)
+            if not k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(handle)
+    if IS_MACOS:
+        proc = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                              text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=5)
+        stat = proc.stdout.strip()
+        return bool(stat) and not stat.startswith("Z")
     try:
-        stat_text = Path(f"/proc/{int(pid)}/stat").read_text("ascii")
+        stat_text = Path(f"/proc/{pid}/stat").read_text("ascii")
     except OSError:
         return False
     end = stat_text.rfind(")")
     return end != -1 and stat_text[end + 2:end + 3] != "Z"
+
+
+def process_alive(pid: int) -> bool:
+    return pid_running(pid)
+
+
+def win_child_pids(ppid: int) -> list[int]:
+    import ctypes.wintypes as wt
+    k32 = ctypes.windll.kernel32
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD),
+                    ("th32ProcessID", wt.DWORD), ("th32DefaultHeapID", ctypes.POINTER(ctypes.c_ulong)),
+                    ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                    ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wt.DWORD), ("szExeFile", wt.WCHAR * 260)]
+
+    k32.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    k32.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.CloseHandle.argtypes = [wt.HANDLE]
+    snap = k32.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    if not snap or snap == wt.HANDLE(-1).value:
+        return []
+    out = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if int(entry.th32ParentProcessID) == int(ppid):
+                out.append(int(entry.th32ProcessID))
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return out
 
 
 def wait_file(path: Path, timeout: float = 90) -> None:
@@ -99,6 +183,12 @@ def wait_file(path: Path, timeout: float = 90) -> None:
 
 
 def child_pids(pid: int) -> list[int]:
+    if IS_WINDOWS:
+        return win_child_pids(pid)
+    if IS_MACOS:
+        proc = subprocess.run(["pgrep", "-P", str(int(pid))], text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
+        return [int(line) for line in proc.stdout.splitlines() if line.strip().isdigit()]
     try:
         text = Path(f"/proc/{int(pid)}/task/{int(pid)}/children").read_text("ascii")
     except OSError:
@@ -158,6 +248,189 @@ def send_wm_delete_message(wid: int) -> None:
     finally:
         x11.XCloseDisplay(display)
 
+def win_top_windows(pid: int, visible_only: bool) -> list[int]:
+    import ctypes.wintypes as wt
+    user32 = ctypes.windll.user32
+    user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+    user32.IsWindowVisible.argtypes = [wt.HWND]
+    user32.GetParent.argtypes = [wt.HWND]
+    user32.GetParent.restype = wt.HWND
+    found = []
+    enum_proc_type = ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+
+    def callback(hwnd, lparam):
+        wpid = wt.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
+        if int(wpid.value) == int(pid):
+            if not visible_only or user32.IsWindowVisible(hwnd):
+                if not user32.GetParent(hwnd):
+                    found.append(int(hwnd))
+        return True
+
+    cb = enum_proc_type(callback)
+    user32.EnumWindows.argtypes = [enum_proc_type, wt.LPARAM]
+    user32.EnumWindows(cb, 0)
+    return found
+
+
+def win_post_close(hwnd: int) -> None:
+    import ctypes.wintypes as wt
+    user32 = ctypes.windll.user32
+    user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
+    user32.PostMessageW.restype = wt.BOOL
+    if not user32.PostMessageW(int(hwnd), 0x0010, 0, 0):  # WM_CLOSE
+        raise RuntimeError(f"PostMessageW WM_CLOSE nie powiodl sie dla {hwnd}")
+
+
+def win_key_f5(down: bool) -> None:
+    user32 = ctypes.windll.user32
+    # F5 VK=0x74, scan code 0x3F, KEYEVENTF_KEYUP=0x0002
+    user32.keybd_event(0x74, 0x3F, 0 if down else 0x0002, 0)
+
+
+def _mac_quartz():
+    cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    return cg, cf
+
+
+_CF_STRING_UTF8 = 0x08000100
+_CF_NUMBER_DOUBLE = 13
+
+
+def _cfstr(cf, text: bytes) -> int:
+    cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+    cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+    return cf.CFStringCreateWithCString(None, text, _CF_STRING_UTF8)
+
+
+def _mac_windows_info(onscreen_only: bool = False) -> list[dict]:
+    cg, cf = _mac_quartz()
+    cf.CFArrayGetCount.argtypes = [ctypes.c_void_p]
+    cf.CFArrayGetCount.restype = ctypes.c_long
+    cf.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+    cf.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
+    cf.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    cf.CFDictionaryGetValue.restype = ctypes.c_void_p
+    cf.CFNumberGetValue.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+    cf.CFNumberGetValue.restype = ctypes.c_bool
+    cf.CFBooleanGetValue.argtypes = [ctypes.c_void_p]
+    cf.CFBooleanGetValue.restype = ctypes.c_bool
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+
+    keys = {}
+    for name in (b"kCGWindowOwnerPID", b"kCGWindowLayer", b"kCGWindowNumber",
+                 b"kCGWindowBounds", b"kCGWindowIsOnscreen", b"kCGWindowAlpha"):
+        keys[name] = _cfstr(cf, name)
+    bkeys = {}
+    for name in (b"X", b"Y", b"Width", b"Height"):
+        bkeys[name] = _cfstr(cf, name)
+
+    def num(d, key, default=None):
+        val = cf.CFDictionaryGetValue(d, key)
+        if not val:
+            return default
+        out = ctypes.c_double(0)
+        if not cf.CFNumberGetValue(val, _CF_NUMBER_DOUBLE, ctypes.byref(out)):
+            return default
+        return out.value
+
+    cg.CGWindowListCopyWindowInfo.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
+    cg.CGWindowListCopyWindowInfo.restype = ctypes.c_void_p
+    arr = cg.CGWindowListCopyWindowInfo(1 if onscreen_only else 0, 0)  # OnScreenOnly=1 lub All=0
+    items = []
+    try:
+        count = cf.CFArrayGetCount(arr)
+        for i in range(count):
+            d = cf.CFArrayGetValueAtIndex(arr, i)
+            onscreen = cf.CFDictionaryGetValue(d, keys[b"kCGWindowIsOnscreen"])
+            is_on = bool(cf.CFBooleanGetValue(onscreen)) if onscreen else False
+            bdict = cf.CFDictionaryGetValue(d, keys[b"kCGWindowBounds"])
+            bounds = {k.decode(): num(bdict, bk, 0.0) for k, bk in bkeys.items()} if bdict else {}
+            items.append({
+                "pid": int(num(d, keys[b"kCGWindowOwnerPID"], 0) or 0),
+                "layer": int(num(d, keys[b"kCGWindowLayer"], 1) or 0),
+                "id": int(num(d, keys[b"kCGWindowNumber"], 0) or 0),
+                "onscreen": is_on,
+                "bounds": bounds,
+            })
+    finally:
+        cf.CFRelease(arr)
+        for k in list(keys.values()) + list(bkeys.values()):
+            cf.CFRelease(k)
+    return items
+
+
+class CGPoint(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+def mac_click_point(x: float, y: float) -> None:
+    cg, cf = _mac_quartz()
+    cg.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, CGPoint, ctypes.c_uint32]
+    cg.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+    cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+    pt = CGPoint(float(x), float(y))
+    move = cg.CGEventCreateMouseEvent(None, 5, pt, 0)  # kCGEventMouseMoved
+    down = cg.CGEventCreateMouseEvent(None, 1, pt, 0)  # kCGEventLeftMouseDown
+    up = cg.CGEventCreateMouseEvent(None, 2, pt, 0)    # kCGEventLeftMouseUp
+    try:
+        cg.CGEventPost(0, move)  # kCGHIDEventTap
+        time.sleep(0.05)
+        cg.CGEventPost(0, down)
+        time.sleep(0.06)
+        cg.CGEventPost(0, up)
+    finally:
+        for ev in (move, down, up):
+            if ev:
+                cf.CFRelease(ev)
+
+
+_MAC_F5_SOURCE = None
+
+
+def mac_key_f5(down: bool) -> None:
+    global _MAC_F5_SOURCE
+    cg, cf = _mac_quartz()
+    cg.CGEventSourceCreate.argtypes = [ctypes.c_int]
+    cg.CGEventSourceCreate.restype = ctypes.c_void_p
+    cg.CGEventCreateKeyboardEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_bool]
+    cg.CGEventCreateKeyboardEvent.restype = ctypes.c_void_p
+    cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+    if not _MAC_F5_SOURCE:
+        _MAC_F5_SOURCE = cg.CGEventSourceCreate(1)  # kCGEventSourceStateHIDSystemState
+    ev = cg.CGEventCreateKeyboardEvent(_MAC_F5_SOURCE, 96, bool(down))  # macOS kVK_F5 = 96
+    try:
+        if not ev:
+            raise RuntimeError("CGEventCreateKeyboardEvent zwrocil NULL")
+        cg.CGEventPost(0, ev)
+    finally:
+        if ev:
+            cf.CFRelease(ev)
+
+
+def mac_close_button_point(win_id: int):
+    for item in _mac_windows_info():
+        if item["id"] == int(win_id):
+            b = item["bounds"]
+            if b.get("Width", 0) > 40 and b.get("Height", 0) > 20:
+                return b["X"], b["Y"], b["Width"], b["Height"]
+    return None
+
+
+def terminate_process_tree(process: subprocess.Popen) -> None:
+    if IS_WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+
 class JsEvalError(RuntimeError):
     pass
 
@@ -211,10 +484,23 @@ class NativeRun:
 
     def prepare_profiles(self, port: int) -> None:
         template = (NATIVE / "runner.lua").read_text("utf-8")
-        script = template.replace("__ROOT__", str(self.control)).replace(
-            "__PACKAGE__", str(ROOT / "dist" / self.package_name))
+        script = template.replace("__ROOT__", str(self.control).replace("\\", "/")).replace(
+            "__PACKAGE__", str(ROOT / "dist" / self.package_name).replace("\\", "/"))
+        legacy_cfg = self.home / ".config" / "mudlet"
+        legacy_cfg.mkdir(parents=True, exist_ok=True)
+        if IS_MACOS:
+            # Na macOS QDir::homePath moze pochodzic z getpwuid; portable.txt w
+            # legacyConfigDir gwarantuje izolowany katalog danych (MudletApp::resolveConfigRoot).
+            config_root = self.home / "mudlet-data"
+            config_root.mkdir(parents=True, exist_ok=True)
+            (legacy_cfg / "portable.txt").write_text(
+                str(config_root).replace("\\", "/") + "\n", encoding="utf-8")
+        else:
+            # Linux (XDG_CONFIG_HOME=<home>/.config) i Windows uzywaja domyslnie <home>/.config/mudlet.
+            config_root = legacy_cfg
+            (legacy_cfg / "portable.txt").unlink(missing_ok=True)
         for profile in self.profiles:
-            current = self.home / ".config" / "mudlet" / "profiles" / profile / "current"
+            current = config_root / "profiles" / profile / "current"
             current.mkdir(parents=True, exist_ok=True)
             (current / "2026-10-27#00-00-00.xml").write_text(profile_xml(script), "utf-8")
             base = current.parent
@@ -222,23 +508,24 @@ class NativeRun:
             (base / "port").write_bytes(qstring(str(port)))
             (base / "autolog").touch()
 
-        settings_path = self.home / ".config" / "mudlet" / "Mudlet.ini"
-        settings_path.parent.mkdir(parents=True, exist_ok=True)
         settings = configparser.RawConfigParser()
         settings.optionxform = str
-        if settings_path.exists():
-            with settings_path.open("r", encoding="utf-8") as source:
+        legacy_ini = legacy_cfg / "Mudlet.ini"
+        if legacy_ini.exists():
+            with legacy_ini.open("r", encoding="utf-8") as source:
                 settings.read_file(source)
         if not settings.has_section("DBLSQD"):
             settings.add_section("DBLSQD")
         settings.set("DBLSQD", "autoDownload", "false")
-        with settings_path.open("w", encoding="utf-8") as target:
-            settings.write(target)
+        for ini_path in (legacy_ini, config_root / "Mudlet.ini"):
+            with ini_path.open("w", encoding="utf-8", newline="\n") as target:
+                settings.write(target)
 
     def start_mudlet(self) -> None:
         env = os.environ.copy()
         env.update({
-            "HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config"),
+            "HOME": str(self.home), "USERPROFILE": str(self.home),
+            "XDG_CONFIG_HOME": str(self.home / ".config"),
             "XDG_DATA_HOME": str(self.home / ".local" / "share"),
             "LIBGL_ALWAYS_SOFTWARE": "1", "QT_LOGGING_RULES": "*.debug=false",
             "ARKSZEPT_WINDOW_EVAL": "1",
@@ -247,11 +534,18 @@ class NativeRun:
             role = profile.removeprefix("F9A-")
             log_path = self.work / f"mudlet-{self.phase}-{role}.log"
             args = [str(self.mudlet), "--mirror", "--profile", profile]
+            if IS_WINDOWS or IS_MACOS:
+                args = [str(self.mudlet), "--profile", profile]
             if not self.direct_display:
                 args = ["xvfb-run", "-a", *args]
-            self.processes[role] = subprocess.Popen(args, cwd=self.work, env=env,
-                stdout=log_path.open("wb"), stderr=subprocess.STDOUT,
-                start_new_session=True)
+            log_fh = log_path.open("wb")
+            try:
+                proc = subprocess.Popen(args, cwd=self.work, env=env,
+                    stdout=log_fh, stderr=subprocess.STDOUT,
+                    start_new_session=True)
+            finally:
+                log_fh.close()
+            self.processes[role] = proc
             wait_file(self.control / f"{role}.ready", 240)
             process = self.processes[role]
             if process.poll() is not None:
@@ -261,7 +555,7 @@ class NativeRun:
         self.counter += 1
         command_id = f"{self.phase}-{self.counter:03d}"
         prefix = self.control / role
-        Path(str(prefix) + ".command").write_text(f"{command_id} {command}\n", "utf-8")
+        write_command_file(Path(str(prefix) + ".command"), f"{command_id} {command}\n")
         return command_id
 
     def wait_command(self, role: str, command: str, command_id: str,
@@ -289,8 +583,8 @@ class NativeRun:
         self.counter += 1
         command_id = f"{self.phase}-{self.counter:03d}"
         for role in self.roles:
-            Path(str(self.control / role) + ".command").write_text(
-                f"{command_id} {command}\n", "utf-8")
+            write_command_file(Path(str(self.control / role) + ".command"),
+                               f"{command_id} {command}\n")
         for role in self.roles:
             done = Path(str(self.control / role) + ".done")
             deadline = time.monotonic() + timeout
@@ -318,10 +612,11 @@ class NativeRun:
             try:
                 process.wait(timeout=90)
             except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGTERM)
+                terminate_process_tree(process)
                 process.wait(timeout=20)
                 terminated_after_timeout = True
-            own_sigterm = terminated_after_timeout and process.returncode == -signal.SIGTERM
+            own_sigterm = terminated_after_timeout and (
+                IS_WINDOWS or process.returncode == -signal.SIGTERM)
             if process.returncode != 0 and not own_sigterm:
                 raise RuntimeError(f"Mudlet {role} close RC={process.returncode}")
             del self.processes[role]
@@ -336,11 +631,11 @@ class NativeRun:
     def stop(self) -> None:
         for role, process in list(self.processes.items()):
             if process.poll() is None:
-                os.killpg(process.pid, signal.SIGTERM)
+                terminate_process_tree(process)
                 try:
                     process.wait(timeout=15)
                 except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    process.kill()
                     process.wait(timeout=10)
             del self.processes[role]
         if self.server and self.server.poll() is None:
@@ -360,8 +655,44 @@ class NativeRun:
         return result.stdout.strip()
 
     # --- procesy helpera i okna natywnego ---
-    def find_helper_pid(self, token: str, proc_root: Path = Path("/proc")) -> int | None:
-        for entry in Path(proc_root).iterdir():
+    def find_helper_pid(self, token: str, proc_root: Path | None = None) -> int | None:
+        if proc_root is None and IS_WINDOWS:
+            ps = (
+                "Get-CimInstance Win32_Process -Filter \"Name='arkszept-audio.exe'\" | "
+                "Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress"
+            )
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], text=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
+            txt = (out.stdout or "").strip()
+            rows = []
+            if txt:
+                try:
+                    parsed = json.loads(txt)
+                    rows = parsed if isinstance(parsed, list) else [parsed]
+                except ValueError:
+                    rows = []
+            rx = re.compile(r"(?:^|\s)--token\s+" + re.escape(token) + r"(?:\s|$)")
+            for row in rows:
+                cmd = str(row.get("CommandLine") or "")
+                if "gui" in cmd and "serve" in cmd and rx.search(cmd):
+                    return int(row["ProcessId"])
+            return None
+        if proc_root is None and IS_MACOS:
+            out = subprocess.run(["ps", "-axww", "-o", "pid=,args="], text=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+            rx = re.compile(r"(?:^|\s)--token\s+" + re.escape(token) + r"(?:\s|$)")
+            for line in (out.stdout or "").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                head, _, args = line.partition(" ")
+                if head.isdigit() and "gui" in args and "serve" in args and rx.search(args):
+                    pid = int(head)
+                    if pid_running(pid):
+                        return pid
+            return None
+        scan_root = Path(proc_root) if proc_root is not None else Path("/proc")
+        for entry in scan_root.iterdir():
             if not entry.name.isdigit():
                 continue
             try:
@@ -382,20 +713,53 @@ class NativeRun:
             hpid = self.find_helper_pid(token)
             if hpid:
                 kids = [k for k in child_pids(hpid) if pid_running(k)]
+                if IS_WINDOWS:
+                    for k in kids:
+                        if win_top_windows(k, False):
+                            return hpid, k
+                    time.sleep(0.2)
+                    continue
                 if kids:
                     return hpid, kids[0]
             time.sleep(0.2)
         raise TimeoutError(f"brak procesu okna webview dla roli {role}")
 
     def visible_xids(self, pid: int) -> list[int]:
+        if IS_WINDOWS:
+            return win_top_windows(pid, visible_only=True)
+        if IS_MACOS:
+            return [w["id"] for w in _mac_windows_info(onscreen_only=True)
+                    if w["pid"] == int(pid)
+                    and w["bounds"].get("Width", 0) >= 100
+                    and w["bounds"].get("Height", 0) >= 100]
         proc = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(pid)],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
         return [int(line) for line in proc.stdout.splitlines() if line.strip().isdigit()]
 
     def any_xids(self, pid: int) -> list[int]:
+        if IS_WINDOWS:
+            return win_top_windows(pid, visible_only=False)
+        if IS_MACOS:
+            return [w["id"] for w in _mac_windows_info()
+                    if w["pid"] == int(pid)
+                    and w["bounds"].get("Width", 0) >= 100
+                    and w["bounds"].get("Height", 0) >= 100]
         proc = subprocess.run(["xdotool", "search", "--pid", str(pid)],
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
         return [int(line) for line in proc.stdout.splitlines() if line.strip().isdigit()]
+
+    def close_window_button(self, wid: int) -> None:
+        """Rownowaznosc klikniecia systemowego przycisku X / Alt+F4 per platforma."""
+        if IS_LINUX:
+            send_wm_delete_message(wid)
+        elif IS_WINDOWS:
+            win_post_close(wid)
+        else:
+            box = mac_close_button_point(wid)
+            if box is None:
+                raise RuntimeError(f"brak okna macOS o identyfikatorze {wid}")
+            # Przycisk zamykania lewy gorny rog belki tytulu AppKit (przyblizony srodek).
+            mac_click_point(box[0] + 14.0, box[1] + 14.0)
 
     def wait_until(self, fn, label: str, timeout: float = 30):
         deadline = time.monotonic() + timeout
@@ -420,7 +784,8 @@ class NativeRun:
             "Authorization": "Bearer " + info["token"],
             "Content-Type": "application/json",
         })
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     @staticmethod
@@ -483,12 +848,19 @@ class NativeRun:
         raise TimeoutError(f"eval_async timeout {role} dla: {expr[:120]}")
 
     def wait_js(self, role: str, expr: str, label: str, timeout: float = 45):
-        def probe():
+        deadline = time.monotonic() + timeout
+        last = None
+        last_err = ""
+        while time.monotonic() < deadline:
             try:
-                return self.eval_sync(role, expr, timeout=10)
-            except Exception:
-                return None
-        return self.wait_until(probe, label, timeout)
+                last = self.eval_sync(role, expr, timeout=10)
+                last_err = ""
+            except Exception as exc:
+                last_err = f"{type(exc).__name__}: {str(exc)[:200]}"
+            if last:
+                return last
+            time.sleep(0.25)
+        raise TimeoutError(f"timeout: {label} (ostatni stan: {last!r}, ostatni blad: {last_err})")
 
     # --- fazy scenariusza ---
     def wait_window_init(self, role: str) -> None:
@@ -523,7 +895,7 @@ class NativeRun:
         wids = self.visible_xids(wpid)
         if not wids:
             raise RuntimeError("brak widocznego okna przed WM_DELETE_WINDOW")
-        send_wm_delete_message(wids[0])
+        self.close_window_button(wids[0])
         self.wait_until(lambda: not self.visible_xids(wpid), "zamkniecie X ukrywa okno")
         if not pid_running(wpid) or wpid not in child_pids(hpid):
             raise RuntimeError("zamkniecie X zabito proces okna")
@@ -537,6 +909,17 @@ class NativeRun:
             raise RuntimeError("po ponownym pokazaniu okna PID dziecka sie zmienil")
         self._lifecycle_pids = (hpid, wpid)
         self._print_metric("window-lifecycle", "ok PID=" + str(wpid))
+
+    def press_f5(self, down: bool) -> None:
+        if IS_LINUX:
+            if down:
+                self.xdotool("keydown", "F5")
+            else:
+                self.xdotool("keyup", "F5")
+        elif IS_WINDOWS:
+            win_key_f5(down)
+        else:
+            mac_key_f5(down)
 
     def run_ptt_chain(self) -> None:
         role = "Bob"
@@ -559,11 +942,11 @@ class NativeRun:
         if ok_set is not True:
             raise RuntimeError(f"setVoiceBind/setVoicePtt zwrocily {ok_set!r}")
         time.sleep(0.5)
-        self.xdotool("keydown", "F5")
+        self.press_f5(True)
         try:
             time.sleep(0.45)
         finally:
-            self.xdotool("keyup", "F5")
+            self.press_f5(False)
         self.wait_until(
             lambda: len(self.eval_sync(role, "window.__pttLog.slice()", timeout=10) or []) >= 2,
             "keydown i keyup PTT w oknie", timeout=20)
@@ -575,16 +958,16 @@ class NativeRun:
         if off is not True:
             raise RuntimeError("wylaczenie PTT nie zapisalo sie")
         self.eval_sync(role, "(function(){window.__pttLog=[];return true;})()")
-        self.xdotool("keydown", "F5")
+        self.press_f5(True)
         try:
             time.sleep(0.3)
         finally:
-            self.xdotool("keyup", "F5")
+            self.press_f5(False)
         time.sleep(0.6)
         after_off = self.eval_sync(role, "window.__pttLog.slice()")
         if after_off != []:
             raise RuntimeError(f"po wylaczeniu PTT przyszly zdarzenia: {after_off!r}")
-        self._print_metric("ptt-x11", "keydown/up bez powtorzen i wylaczenie OK")
+        self._print_metric("ptt-keyboard", "keydown/up bez powtorzen i wylaczenie OK")
 
     def run_pair_and_crypto(self) -> None:
         add_a = self.eval_async("Alice", "(async function(){var r=await window.__arkszeptMudlet.logic.addContact('Bob','Boba','Bobowi');return {ok:!!r.ok,reason:r.reason||''};})()")
@@ -710,14 +1093,23 @@ class NativeRun:
         print(f"NATIVE-WEBVIEW {name}: {value}", flush=True)
 
     def run(self) -> None:
-        if not self.direct_display or not os.environ.get("DISPLAY"):
-            raise RuntimeError("scenariusz okna wymaga zewnetrznego DISPLAY (xvfb-run)")
+        if not self.direct_display:
+            raise RuntimeError("scenariusz okna wymaga trybu bezposredniego GUI")
+        if IS_LINUX and not os.environ.get("DISPLAY"):
+            raise RuntimeError("scenariusz okna na Linuksie wymaga zewnetrznego DISPLAY (xvfb-run)")
         package = ROOT / "dist" / self.package_name
         if not package.is_file():
             raise RuntimeError(f"brak paczki {package}; zbuduj build_mpackage.py")
         shutil.rmtree(self.home, ignore_errors=True)
         shutil.rmtree(self.control, ignore_errors=True)
         self.control.mkdir(parents=True, exist_ok=True)
+        # Brak starych plikow serwera/portu z wczesniejszych przebiegow w tym work-dir.
+        for stale in self.work.glob("server.port*"):
+            stale.unlink(missing_ok=True)
+        for stale in self.work.glob("server.jsonl"):
+            stale.unlink(missing_ok=True)
+        for stale in self.work.glob("mudlet-*.log"):
+            stale.unlink(missing_ok=True)
         try:
             port = self.start_server()
             self.prepare_profiles(port)

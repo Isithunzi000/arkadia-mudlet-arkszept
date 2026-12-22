@@ -127,6 +127,31 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn('type\\":\\"window-error', gs)
         self.assertIn("windows.onError", gs)
 
+    def test_windows_host_konwersje_utf_bez_przelewu_bufora(self):
+        s = self.read("gui_window_win.cpp")
+        self.assertIn("std::string out(static_cast<size_t>(needed), '\\0');", s)
+        self.assertIn("std::wstring out(static_cast<size_t>(needed), L'\\0');", s)
+        self.assertNotIn("std::string out(static_cast<size_t>(needed - 1)", s)
+        self.assertNotIn("std::wstring out(static_cast<size_t>(needed - 1)", s)
+        self.assertEqual(s.count("out.resize(static_cast<size_t>(needed - 1));"), 2)
+
+    def test_windows_host_blad_eval_podaje_kod_hresult(self):
+        s = self.read("gui_window_win.cpp")
+        self.assertIn("std::string hresultHex(HRESULT hr)", s)
+        self.assertIn('jsonErrorWithHresult("eval-submit-failed", hr)', s)
+        self.assertIn('jsonErrorWithHresult("native-eval-error", errorCode)', s)
+
+    def test_windows_host_com_utrzymuje_referencje_i_sprawdza_navigate(self):
+        s = self.read("gui_window_win.cpp")
+        self.assertIn("g_app->env = result;\n    result->AddRef();", s,
+                      "env przekazane do wywolania zwrotnego musi dostac AddRef przed zachowaniem wskaznika")
+        self.assertIn("g_app->controller = result;\n    result->AddRef();", s,
+                      "controller musi dostac AddRef, inaczej zwalnia go po powrocie z Invoke i zamyka WebView")
+        self.assertGreaterEqual(s.count("AddRef();"), 7,
+                                "kazde QueryInterface zwracajace sukces musi wolac AddRef")
+        self.assertIn("HRESULT navHr = g_app->webview->Navigate(g_app->url.c_str());", s)
+        self.assertIn("Navigate nie powiodl sie", s)
+
 
 if __name__ == "__main__":
     unittest.main()

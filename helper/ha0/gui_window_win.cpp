@@ -25,8 +25,9 @@ std::string wideToUtf8(const wchar_t* wide) {
     if (!wide) return std::string();
     int needed = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
     if (needed <= 1) return std::string();
-    std::string out(static_cast<size_t>(needed - 1), '\0');
+    std::string out(static_cast<size_t>(needed), '\0');
     WideCharToMultiByte(CP_UTF8, 0, wide, -1, out.data(), needed, nullptr, nullptr);
+    out.resize(static_cast<size_t>(needed - 1));
     return out;
 }
 
@@ -34,9 +35,16 @@ std::wstring utf8ToWide(const std::string& utf8) {
     if (utf8.empty()) return std::wstring();
     int needed = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
     if (needed <= 1) return std::wstring();
-    std::wstring out(static_cast<size_t>(needed - 1), L'\0');
+    std::wstring out(static_cast<size_t>(needed), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, out.data(), needed);
+    out.resize(static_cast<size_t>(needed - 1));
     return out;
+}
+
+std::string hresultHex(HRESULT hr) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "0x%08lx", static_cast<unsigned long>(hr));
+    return std::string(buf);
 }
 
 std::string hexEncode(const std::string& raw) {
@@ -94,6 +102,11 @@ std::string jsonError(const char* msg) {
     return out;
 }
 
+std::string jsonErrorWithHresult(const char* msg, HRESULT hr) {
+    std::string text = std::string(msg ? msg : "eval-error") + " hresult=" + hresultHex(hr);
+    return jsonError(text.c_str());
+}
+
 std::string moduleDir() {
     wchar_t path[MAX_PATH];
     DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -134,6 +147,7 @@ struct EnvHandler : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHa
         if (IsEqualIID(riid, IID_IUnknown)
                 || IsEqualIID(riid, IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler)) {
             *ppv = static_cast<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*>(this);
+            AddRef();
             return S_OK;
         }
         *ppv = nullptr;
@@ -150,6 +164,7 @@ struct CtrlHandler : public ICoreWebView2CreateCoreWebView2ControllerCompletedHa
         if (IsEqualIID(riid, IID_IUnknown)
                 || IsEqualIID(riid, IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler)) {
             *ppv = static_cast<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler*>(this);
+            AddRef();
             return S_OK;
         }
         *ppv = nullptr;
@@ -166,6 +181,7 @@ struct NavHandler : public ICoreWebView2NavigationCompletedEventHandler {
         if (IsEqualIID(riid, IID_IUnknown)
                 || IsEqualIID(riid, IID_ICoreWebView2NavigationCompletedEventHandler)) {
             *ppv = static_cast<ICoreWebView2NavigationCompletedEventHandler*>(this);
+            AddRef();
             return S_OK;
         }
         *ppv = nullptr;
@@ -174,7 +190,15 @@ struct NavHandler : public ICoreWebView2NavigationCompletedEventHandler {
     ULONG STDMETHODCALLTYPE AddRef() override { return ++ref; }
     ULONG STDMETHODCALLTYPE Release() override { return ref > 0 ? --ref : 0; }
     HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2* sender, ICoreWebView2NavigationCompletedEventArgs* args) override {
-        (void)args;
+        if (args) {
+            BOOL ok = TRUE;
+            if (SUCCEEDED(args->get_IsSuccess(&ok)) && !ok) {
+                COREWEBVIEW2_WEB_ERROR_STATUS st = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                args->get_WebErrorStatus(&st);
+                std::fprintf(stderr, "nawigacja okna nieudana status=%ld\n", static_cast<long>(st));
+                std::fflush(stderr);
+            }
+        }
         if (!g_app || !g_app->webview || !sender) return S_OK;
         LPWSTR uri = nullptr;
         if (SUCCEEDED(sender->get_Source(&uri)) && uri) {
@@ -192,6 +216,7 @@ struct PermHandler : public ICoreWebView2PermissionRequestedEventHandler {
         if (IsEqualIID(riid, IID_IUnknown)
                 || IsEqualIID(riid, IID_ICoreWebView2PermissionRequestedEventHandler)) {
             *ppv = static_cast<ICoreWebView2PermissionRequestedEventHandler*>(this);
+            AddRef();
             return S_OK;
         }
         *ppv = nullptr;
@@ -214,6 +239,7 @@ struct EvalHandler : public ICoreWebView2ExecuteScriptCompletedHandler {
         if (IsEqualIID(riid, IID_IUnknown)
                 || IsEqualIID(riid, IID_ICoreWebView2ExecuteScriptCompletedHandler)) {
             *ppv = static_cast<ICoreWebView2ExecuteScriptCompletedHandler*>(this);
+            AddRef();
             return S_OK;
         }
         *ppv = nullptr;
@@ -227,7 +253,7 @@ struct EvalHandler : public ICoreWebView2ExecuteScriptCompletedHandler {
     }
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT errorCode, LPCWSTR result) override {
         std::string jsonText = (FAILED(errorCode) || !result)
-            ? jsonError("native-eval-error") : wideToUtf8(result);
+            ? jsonErrorWithHresult("native-eval-error", errorCode) : wideToUtf8(result);
         outLine("eval-result " + id + " " + hexEncode(jsonText));
         return S_OK;
     }
@@ -253,6 +279,7 @@ HRESULT STDMETHODCALLTYPE CtrlHandler::Invoke(HRESULT errorCode, ICoreWebView2Co
         return S_OK;
     }
     g_app->controller = result;
+    result->AddRef();
     if (FAILED(result->get_CoreWebView2(&g_app->webview)) || !g_app->webview) {
         emitErrorAndExitLoop("WebView2 core nie jest dostepny");
         return S_OK;
@@ -261,7 +288,11 @@ HRESULT STDMETHODCALLTYPE CtrlHandler::Invoke(HRESULT errorCode, ICoreWebView2Co
     result->put_IsVisible(TRUE);
     g_app->webview->add_NavigationCompleted(&g_navHandler, &g_app->navToken);
     g_app->webview->add_PermissionRequested(&g_permHandler, &g_app->permToken);
-    g_app->webview->Navigate(g_app->url.c_str());
+    HRESULT navHr = g_app->webview->Navigate(g_app->url.c_str());
+    if (FAILED(navHr)) {
+        std::fprintf(stderr, "Navigate nie powiodl sie: %s\n", hresultHex(navHr).c_str());
+        std::fflush(stderr);
+    }
     return S_OK;
 }
 
@@ -271,6 +302,7 @@ HRESULT STDMETHODCALLTYPE EnvHandler::Invoke(HRESULT errorCode, ICoreWebView2Env
         return S_OK;
     }
     g_app->env = result;
+    result->AddRef();
     if (FAILED(result->CreateCoreWebView2Controller(g_app->hwnd, &g_ctrlHandler))) {
         emitErrorAndExitLoop("Nie mozna utworzyc kontrolera WebView2");
     }
@@ -327,7 +359,9 @@ void runEvalJs(const std::string& id, const std::string& js) {
     HRESULT hr = g_app->webview->ExecuteScript(wscript.c_str(), handler);
     handler->Release();
     if (FAILED(hr)) {
-        outLine("eval-result " + id + " " + hexEncode(jsonError("eval-submit-failed")));
+        std::fprintf(stderr, "ExecuteScript odrzucony: %s\n", hresultHex(hr).c_str());
+        std::fflush(stderr);
+        outLine("eval-result " + id + " " + hexEncode(jsonErrorWithHresult("eval-submit-failed", hr)));
     }
 }
 
