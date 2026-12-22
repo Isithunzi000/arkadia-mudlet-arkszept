@@ -59,6 +59,8 @@ Nieznana ścieżka/metoda → `404 {"error":"not-found"}`.
 
 Serwer trzyma co najwyżej jeden proces potomny okna (`<binarka helpera> gui window --url http://127.0.0.1:PORT/`). Rodzic i dziecko komunikują się przez potoki: rodzic pisze na `stdin` okna komendy `show`, `focus`, `quit`; dziecko zgłasza na `stdout` linie `loaded`, `visible`, `hidden`, `focused`, `blurred`. Serwer odpytuje stan potoków nieblokująco w swojej pętli.
 
+Flaga `gui serve --window-autostart 1` uruchamia proces okna ukrytego już przy starcie serwera (bez komendy `show` po `loaded`), tak żeby silnik JS w oknie pracował w tle od razu. Komenda `POST /window` `show-or-focus` pokazuje to ukryte okno.
+
 - `show-or-focus`: brak procesu → uruchomienie (`action:"spawning"`, komenda `show` wysyłana po `loaded`); okno ukryte → pokazanie (`"show"`); okno widoczne bez fokusu → fokus (`"focus"`); okno widoczne z fokusem → bez akcji (`"noop"`). Kolejne wywołania nigdy nie tworzą drugiego procesu.
 - `close`: zamyka stronę zapisu potoku `stdin` okna (dziecko dostaje EOF i samo się zamyka); po okresie bezczynności okna zamykał się po PID (`action:"closing"`, następnie `"closed"` gdy proces nie żyje).
 - Koniec pętli serwera (`shutdown` lub `lease-expired`) zamyka potok i kończy proces okna. Twardy `SIGKILL` serwera również zamyka potok — dziecko dostaje EOF i kończy pracę bez sierot.

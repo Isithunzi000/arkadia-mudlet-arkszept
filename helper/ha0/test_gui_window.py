@@ -218,6 +218,45 @@ class TestGuiWindowLinux(unittest.TestCase):
         self.assertFalse(pid_alive(pid), "proces okna zyje po shutdown serwera")
         self.serve = None
 
+    def test_window_autostart_uruchamia_ukryte_okno_bez_pokazywania(self):
+        self.serve = WindowServe(self.dir, extra_args=[
+            "--window-eval", "1", "--window-autostart", "1"])
+        # Bez zadnego wywolania /window show-or-focus okno potomne musi zyc
+        # i wykonywac skrypty w ukryciu po zaladowaniu strony.
+        eval_ok = False
+        deadline = time.time() + 15
+        while time.time() < deadline and not eval_ok:
+            st, data = self.serve.request("POST", "/window/eval",
+                                          json.dumps({"id": "as-title", "js": "document.title"}))
+            self.assertIn(st, (200, 409), data)
+            time.sleep(0.15)
+            st2, data2 = self.serve.request("POST", "/window/eval",
+                                            json.dumps({"id": "as-title"}))
+            self.assertEqual(st2, 200, data2)
+            p = json.loads(data2)
+            if p.get("status") == "done":
+                if p.get("result") == "ArkSzept":
+                    eval_ok = True
+                    break
+        self.assertTrue(eval_ok, "ukryte okno autostartu ma wykonywac JS bez komendy show")
+
+        # /window show-or-focus na ukrytym, zaladowanym oknie zwraca "show"
+        # (dowod, ze okno nie bylo pokazane przy starcie).
+        deadline = time.time() + 10
+        saw_show = False
+        while time.time() < deadline:
+            st, data = self.serve.request("POST", "/window",
+                                          '{"action":"show-or-focus"}')
+            self.assertEqual(st, 200)
+            action = json.loads(data).get("action")
+            if action == "show":
+                saw_show = True
+                break
+            self.assertNotEqual(action, "spawning",
+                                "proces okna ma juz istniec po autostarcie")
+            time.sleep(0.05)
+        self.assertTrue(saw_show, "ukryte okno zostaje pokazane komenda show")
+
     def test_eval_duzy_payload_przechodzi_caly(self):
         self.serve = WindowServe(self.dir, extra_args=["--window-eval", "1"])
         self.serve.request("POST", "/window", '{"action":"show-or-focus"}')

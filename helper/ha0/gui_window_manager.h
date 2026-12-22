@@ -110,6 +110,7 @@ struct WindowManagerConfig {
     std::string logDir;
     int64_t closeGraceMs = 1000;
     bool evalEnabled = false;
+    bool autostartHidden = false;
 };
 
 class WindowManager {
@@ -162,6 +163,17 @@ public:
         std::string out = it->second;
         evalResults_.erase(it);
         return out;
+    }
+
+    bool autostartHidden() const { return cfg_.autostartHidden; }
+
+    // Start procesu okna w ukryciu (bez komendy show po loaded).
+    bool startHidden() {
+        reapIfExited();
+        if (running() || closingSinceMs_ != 0) return false;
+        spawnChild();
+        showAfterLoad_ = false;
+        return true;
     }
 
     // Jedno okno na serwer. Widoczne z fokusem = noop; widoczne bez fokusu

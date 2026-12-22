@@ -563,6 +563,7 @@ public:
     // Shutdown dopiero po wyslaniu odpowiedzi na /shutdown — inaczej
     // helper wychodzi, zanim klient dostanie 200 (RemoteDisconnected).
     std::string run() {
+        if (windows.autostartHidden()) windows.startHidden();
         enqueueShim("{\"v\":1,\"type\":\"hello\",\"payload\":{\"protocol\":1}}");
         wsPresentPrev_ = wsClient() != nullptr;
         std::string status;
@@ -1643,6 +1644,10 @@ static void guiCommand(const Arguments& args, int argc, char** argv) {
     if (args.options.count("--window-eval")) {
         std::string ev = args.options.at("--window-eval");
         wcfg.evalEnabled = (ev == "1" || ev == "yes" || ev == "true");
+    }
+    if (args.options.count("--window-autostart")) {
+        std::string av = args.options.at("--window-autostart");
+        wcfg.autostartHidden = (av == "1" || av == "yes" || av == "true");
     }
     server.setWindowConfig(wcfg);
     std::string appVersion = args.options.count("--version")
