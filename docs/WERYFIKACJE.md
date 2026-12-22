@@ -10928,3 +10928,35 @@ libaom do lokalnego prefixu — pakiet libavif w bundlu deps miał tylko dekoder
 dav1d, a test_06 wymaga kodowania AVIF (obraz ubuntu w CI ma libavif z
 koderem, stąd tam zielone bez dodatkowej pracy). Bez aom test_06 pada
 identycznie na starej binarce 1.9.2 — luka środowiska, nie regresja.
+
+## Weryfikacja wydania 1.10.0 (2026-12-22)
+
+Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.0 oraz na
+serwerze ciągłej integracji przed tagowaniem:
+
+- Testy Lua: 11 plików testowych, 11 zaliczonych, 0 niezaliczonych.
+- Pokrycie Lua produkcyjne (partia pełna `coverage_batch.py measure`,
+  `complete=True`): 13/13 plików w `src/arkszept`, linie 1168/1168 (100%),
+  funkcje 162/162 (100%), gałęzie 833/833 (100%).
+- Testy Node 24 (szeregowo, `--test-concurrency=1`): 90 testów, 90
+  zaliczonych, 0 niezaliczonych, 18 plików testowych.
+- Testy Python (`unittest discover -s tests -t .`): 100 testów,
+  wynik OK (1 test natywny pomijany bez zmiennej `ARKSZEPT_MUDLET_BINARY`).
+- Scenariusz natywny z prawdziwym Mudletem 5.1.1, systemowym WebKitGTK 4.1
+  i pomocnikiem z paczki (`tests.test_native_e2e` z ustawioną ścieżką do
+  Mudleta): 13 testów, 13 zaliczonych, 0 niezaliczonych; fazy startu dwóch
+  profili, cyklu życia okna z ukrywaniem przez `WM_DELETE_WINDOW` bez zmiany
+  PID, PTT na klawiszu F5 bez powtórzeń, parowania zgodnego odcisku klucza,
+  szyfrowanej wymiany z zjedzeniem markera `123ABD` i restartu z zachowaniem
+  kontaktów, magazynu klucz-wartość, odcisku klucza i sesji szyfrowania.
+- Na serwerze ciągłej integracji dla przełączenia runtime na shim i usunięcia
+  silnika Lua zielone były wszystkie trzy uruchomione zestawy: `Tests`,
+  `Native Mudlet E2E` (świeży pomocnik OFF zbudowany ze źródeł na
+  `ubuntu-24.04`) i `Validate XML`.
+- Budowanie paczki `.mpackage` dwukrotnie na tym samym drzewie dało identyczny
+  plik bajtowy i ten sam sumaryczny skrót SHA-256
+  `0b60cea7c26e02bffff890cc5d166ed7cd1221af42824b0dc183d74b7774de05`.
+  W archiwum paczki potwierdzono obecność `gui/index.html`,
+  `gui/mudlet_main.js`, `helper/linux-x86_64/arkszept-audio`,
+  `helper/linux-x86_64/arkszept-webview-window` z prawami wykonania
+  oraz `helper/linux-x86_64/lib/libarkszept_webview.so` i brak plików `icons/`.

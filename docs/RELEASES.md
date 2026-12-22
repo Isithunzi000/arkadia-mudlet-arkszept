@@ -5,6 +5,37 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.0
+
+Data wydania: 2026-12-22.
+
+- Nowy natywny panel rozmów w osobnym oknie systemowym: ten sam interfejs
+  i silnik co w wersji webowej, wyświetlane w oknie webview bez użycia
+  przeglądarki. Okno uruchamia się ukryte w tle razem z paczką.
+- Komenda `/arkszept` pokazuje okno lub nadaje mu fokus i nigdy go nie
+  zamyka. Zamknięcie okna przyciskiem systemowym tylko je ukrywa, a silnik
+  działa dalej z tym samym procesem.
+- Jedno jądro protokołu i szyfrowania w JavaScript zamiast osobnego silnika
+  w Lua. Warstwa Lua odpowiada wyłącznie za triggery, natychmiastowe
+  zjedzenie linii z szyfrogramem, wysyłkę do gry, dane GMCP i zapis
+  ustawień w profilu.
+- Czysta konsola gry: szyfrogram jest usuwany lokalnie bez pokazywania
+  graczowi, a jawne wiadomości zwykłe pozostają widoczne. Gdy okno nie
+  może wystartować, w konsoli pojawia się jeden czytelny komunikat błędu
+  zamiast cichej awarii.
+- Obsługa PTT poza fokusem okna na Linuksie oraz osobny program okna
+  ładujący systemowy WebKitGTK bez konfliktu bibliotek kodeków.
+- Wymagania systemowe okna: Linux `libwebkit2gtk-4.1-0`, Windows WebView2
+  Runtime, macOS systemowy WKWebView. Paczka zawiera gotowe pomocniki dla
+  czterech platform z zielonego budowania na serwerze ciągłej integracji.
+- Testy i pokrycie: 11 plików testów Lua z pełnym pokryciem wszystkich 13
+  produkcyjnych modułów Lua w linijkach, funkcjach i gałęziach (100%),
+  90 testów w Node oraz pełny zestaw testów Pythona. Nowy scenariusz na
+  prawdziwym Mudlecie 5.1.1 z dwoma profilami przechodzi lokalnie i na
+  serwerze ciągłej integracji.
+
+SHA-256: 0b60cea7c26e02bffff890cc5d166ed7cd1221af42824b0dc183d74b7774de05
+
 ## v1.9.3
 
 Data wydania: 2026-12-22.
