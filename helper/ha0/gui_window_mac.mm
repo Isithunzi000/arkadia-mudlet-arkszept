@@ -133,23 +133,23 @@ static void runEvalJs(const std::string& id, const std::string& js) {
         "catch(e){return JSON.stringify({__error:String(e)});}})()";
     NSString* script = [NSString stringWithUTF8String:wrapped.c_str()];
     std::string idCopy(id);
-    [g_state.view evaluateJavaScript:script
-                   completionHandler:^(id result, NSError* error) {
+    void (^completion)(id, NSError*) = ^(id valueObj, NSError* errorObj) {
         std::string jsonText;
-        if (error != nil) {
-            jsonText = jsonErrorString(error.localizedDescription);
-        } else if ([result isKindOfClass:[NSString class]]) {
-            const char* utf8 = [(NSString*)result UTF8String];
+        if (errorObj != nil) {
+            jsonText = jsonErrorString([errorObj localizedDescription]);
+        } else if ([valueObj isKindOfClass:[NSString class]]) {
+            const char* utf8 = [(NSString*)valueObj UTF8String];
             jsonText = utf8 ? std::string(utf8) : std::string("null");
-        } else if (result == nil || result == [NSNull null]) {
+        } else if (valueObj == nil || valueObj == [NSNull null]) {
             jsonText = "null";
         } else {
-            NSData* data = [NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
+            NSData* data = [NSJSONSerialization dataWithJSONObject:valueObj options:0 error:nil];
             jsonText = data ? std::string(static_cast<const char*>([data bytes]), [data length])
                             : std::string("null");
         }
         outLine("eval-result " + idCopy + " " + hexEncode(jsonText));
-    }];
+    };
+    [g_state.view evaluateJavaScript:script completionHandler:completion];
 }
 
 static bool drainStdin(bool& shouldQuit) {

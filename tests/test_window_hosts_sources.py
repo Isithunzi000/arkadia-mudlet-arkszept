@@ -61,10 +61,11 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertNotIn("#include", s,
                          "shim nie moze includowac eventtoken.h (na NTFS includowalby sam siebie)")
 
-    def test_cmake_objcxx_ma_fblocks(self):
-        cm = self.read("CMakeLists.txt")
-        self.assertIn("-fblocks", cm,
-                      "przy -std=c++17 strict Apple clang wymaga jawnego -fblocks dla blokow")
+    def test_macos_blok_oceny_jako_typowana_zmienna_lokalna(self):
+        s = self.read("gui_window_mac.mm")
+        self.assertIn("void (^completion)(id, NSError*)", s)
+        self.assertNotIn("completionHandler:^(", s,
+                         "literal bloku wyciagamy do zmiennej lokalnej przed wywolaniem")
 
     def test_cmake_windows_target_i_loader_dll(self):
         cm = self.read("CMakeLists.txt")
