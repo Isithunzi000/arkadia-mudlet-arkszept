@@ -308,6 +308,16 @@ class NativeE2EContractTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             runner2.close()
 
+    def test_windows_download_mudlet_ma_retry_ssl_i_stop_po_bledzie_curl(self):
+        workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
+        blocks = workflow.split("\n      - name: ")[1:]
+        win_blocks = [b for b in blocks if "Mudlet-5.1.1-windows-64-installer.exe" in b or "$asset = \"${{ matrix.mudlet_asset }}\"" in b and "7z.exe" in b]
+        self.assertEqual(len(win_blocks), 1)
+        blk = win_blocks[0]
+        self.assertIn("--ssl-no-revoke", blk)
+        self.assertIn("--retry-all-errors", blk)
+        self.assertIn("$PSNativeCommandUseErrorActionPreference = $true", blk)
+
     def test_decode_eval_handles_json_and_plain_strings(self):
         from tests.native.run_native import NativeRun
         self.assertEqual(NativeRun._decode_eval('{"a":1}'), {"a": 1})

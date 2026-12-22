@@ -117,10 +117,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $base = "https://github.com/Mudlet/Mudlet/releases/download/Mudlet-5.1.1"
           $asset = "${{ matrix.mudlet_asset }}"
-          curl.exe -fL --retry 3 -o $asset "$base/$asset"
-          curl.exe -fL --retry 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
+          curl.exe -fL --ssl-no-revoke --retry 5 --retry-all-errors --retry-delay 3 -o $asset "$base/$asset"
+          curl.exe -fL --ssl-no-revoke --retry 5 --retry-all-errors --retry-delay 3 -o SHA256SUMS.txt "$base/SHA256SUMS.txt"
           $line = Get-Content SHA256SUMS.txt | Where-Object { $_.EndsWith($asset) } | Select-Object -First 1
           if (-not $line) { throw "brak wpisu sumy dla $asset" }
           $expected = ($line -split '\s+')[0].ToLower()

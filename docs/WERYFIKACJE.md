@@ -10972,7 +10972,7 @@ serwerze ciągłej integracji przed tagowaniem:
   gałęzie 833/833 (100%), wynik pomiaru kompletny.
 - Testy Node 24 (szeregowo, `--test-concurrency=1`): 91 testów, 91
   zaliczonych, 0 niezaliczonych.
-- Testy Python (`unittest discover -s tests -t .`): 113 testów,
+- Testy Python (`unittest discover -s tests -t .`): 114 testów,
   wynik OK (1 test natywny pomijany w tym przebiegu bez zmiennej
   `ARKSZEPT_MUDLET_BINARY`, uruchamiany osobno z włączonym scenariuszem).
 - Scenariusz natywny z prawdziwym Mudletem 5.1.1 (`tests.test_native_e2e`,
