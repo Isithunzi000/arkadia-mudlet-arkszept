@@ -83,5 +83,87 @@ class TestHelperArtifactsManifest(unittest.TestCase):
 
 
 
+
+    def test_artifact_helper_exposes_image_png_and_protected_record_endpoints(self):
+        import base64
+        import http.client
+        import json
+        import struct
+        import tempfile
+        import shutil
+        import socket
+        import subprocess
+        import sys
+        import time
+
+        sys.path.insert(0, str(ROOT / "helper" / "ha0"))
+        from test_gui_server import AVIF_32X24_B64, WEBP_32X24_B64, make_solid_png
+
+        bin_path = ROOT / "helper-artifacts" / "linux-x86_64" / "arkszept-audio"
+        if not bin_path.is_file():
+            self.fail("brak binarium helpera: " + str(bin_path))
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        token = "c" * 32
+        with tempfile.TemporaryDirectory(prefix="arkszept-art-bin-") as tmp:
+            bin_copy = Path(tmp) / "arkszept-audio"
+            bin_copy.write_bytes(bin_path.read_bytes())
+            bin_copy.chmod(0o755)
+            src_lib = bin_path.parent / "lib"
+            if src_lib.is_dir():
+                shutil.copytree(src_lib, Path(tmp) / "lib")
+            ready = Path(tmp) / "ready.json"
+
+            def post(path, body, auth=True):
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                headers = {"Content-Type": "application/octet-stream"}
+                if auth:
+                    headers["Authorization"] = "Bearer " + token
+                conn.request("POST", path, body=body, headers=headers)
+                resp = conn.getresponse()
+                data = resp.read()
+                st = resp.status
+                conn.close()
+                return st, data
+
+            proc = subprocess.Popen([
+                str(bin_copy), "gui", "serve", "--port", str(port),
+                "--token", token, "--ready", str(ready), "--lease-seconds", "60",
+            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline = time.time() + 8
+                while time.time() < deadline and not ready.is_file():
+                    self.assertIsNone(proc.poll(), "helper zakończył się przed plikiem ready")
+                    time.sleep(0.05)
+                self.assertTrue(ready.is_file(), "brak pliku ready helpera")
+
+                st, body = post("/image/png", base64.b64decode(AVIF_32X24_B64))
+                self.assertEqual(st, 200, "artefakt helper powinien konwertować AVIF do PNG: %r" % body[:120])
+                self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertEqual(struct.unpack(">II", body[16:24]), (32, 24))
+                st, body = post("/image/png", base64.b64decode(WEBP_32X24_B64))
+                self.assertEqual(st, 200)
+                self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"))
+                st, _ = post("/image/png", base64.b64decode(AVIF_32X24_B64), auth=False)
+                self.assertEqual(st, 403, "endpoint PNG wymaga tokena")
+                st, _ = post("/image/png", b"nie-obraz-123456")
+                self.assertEqual(st, 400, "błędny obraz daje 400")
+
+                st, _ = post("/record/start", "{}", auth=False)
+                self.assertEqual(st, 403, "record/start bez tokena daje 403")
+                st, body = post("/record/state", json.dumps({"id": "../zly"}).encode("utf-8"))
+                self.assertEqual(st, 400, "nieprawidłowe id sesji daje 400: %r" % body[:120])
+            finally:
+                try:
+                    post("/shutdown", "{}")
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=6)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+
 if __name__ == "__main__":
     unittest.main()

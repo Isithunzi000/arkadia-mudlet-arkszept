@@ -78,6 +78,13 @@ M.randomHex = randomHex
 local binaryProvider = nil
 local readyCallback = nil
 
+local CIPHER_MARKER = "123ABD"
+
+function M.isCipherLine(text)
+  if type(text) ~= "string" then return false end
+  return string.find(string.upper(text), CIPHER_MARKER, 1, true) ~= nil
+end
+
 function M.setBinaryProvider(provider)
   binaryProvider = provider
 end
@@ -207,6 +214,7 @@ local function buildDeps()
       if type(send) == "function" then send(cmd, false) end
     end,
     printGame = function(text)
+      if M.isCipherLine(text) then return false end
       local note = "arkszept: " .. tostring(text)
       if type(cecho) == "function" then
         pcall(cecho, "<dark_orange>" .. note .. "\n")
@@ -370,8 +378,9 @@ function M.new(deps)
     end
     if etype == "print" then
       if type(envelope.payload) == "table" then
-        if type(envelope.payload.text) == "string" then
-          deps.printGame(envelope.payload.text)
+        local ptext = envelope.payload.text
+        if type(ptext) == "string" and not M.isCipherLine(ptext) then
+          deps.printGame(ptext)
         end
       end
       return

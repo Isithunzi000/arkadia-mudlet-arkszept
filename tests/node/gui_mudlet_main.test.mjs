@@ -123,7 +123,7 @@ async function makeHost(h, opts = {}) {
     WebSocketImpl: h.FakeWS,
     logicFactory: opts.logicFactory || ((d) => { h.captured.deps = d; return h.logicStub; }),
     panelFactory: opts.panelFactory || ((o) => { h.captured.panelOpts = o; return h.panelStub; }),
-    vosAdapter: opts.vosAdapter || {},
+    vosAdapter: opts.vosAdapter,
     iosAdapter: opts.iosAdapter || {},
     KeyboardEventImpl: h.win.KeyboardEvent,
     setTimeoutFn: opts.realTimers ? undefined : (cb, ms) => {
@@ -485,5 +485,148 @@ test("sweep po inicjalizacji sam przywraca otwarty panel, przed init nie otwiera
   open = false;
   sweepCb();
   assert.equal(h.calls.panelOpen, 2, "zamkniety panel przywrocony przez sweep");
+  await host.destroy();
+});
+
+test("blokada surowych szyfrogramow: replace z 123ABD oraz printLine z 123ABD nie wysylaja print", async () => {
+  const h = makeHarness();
+  const host = await makeHost(h);
+  const ws = h.FakeWS.instances[0];
+  ws.openNow();
+  h.onLineSet(() => ({ action: "replace", text: "Szepczesz do Adal: 123ABDZZZABABABCDABCD", foreign: true }));
+  host.handleEnvelope({ v: 1, type: "line", payload: { text: "Szepczesz do Adal: 123ABDZZZABABABCDABCD" } });
+  h.captured.deps.printLine("Szepczesz do Adal: 123ABDZZZABABABCDABCD");
+  h.captured.deps.printLine("Boria szepcze do ciebie: 123ABDZZZABABABCDABCD");
+  assert.equal(ws.sent.length, 0, "zadny szyfrogram z 123ABD nie leci envelope print na konsole gry");
+
+  h.captured.deps.printLine("Boria zaprasza do rozmowy");
+  assert.equal(ws.sent.length, 1, "zwykly tekst notatki nadal idzie jako print");
+  assert.equal(JSON.parse(ws.sent[0]).type, "print");
+  await host.destroy();
+});
+
+function makeTestWavPcm(samples, sampleRate = 8000) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buf);
+  const writeAscii = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((v, i) => view.setInt16(44 + i * 2, v, true));
+  return buf;
+}
+
+test("parseWavPcm16: czyta fmt/data, pomija chunk JUNK z parzystoscia i waliduje naglowek", async () => {
+  const mod = await import(MODULE_URL);
+  assert.equal(typeof mod.parseWavPcm16, "function", "eksport parseWavPcm16");
+  const base = makeTestWavPcm([100, -200, 300, -400], 8000);
+  // Wstaw nieparzystego chunka JUNK o rozmiarze 3 przed data (z bajtem paddingu)
+  const baseBytes = new Uint8Array(base);
+  const junkLen = 8 + 3 + 1;
+  const out = new Uint8Array(baseBytes.length + junkLen);
+  out.set(baseBytes.subarray(0, 36), 0);
+  const dv = new DataView(out.buffer);
+  for (let i = 0; i < 4; i++) out[36 + i] = "JUNK".charCodeAt(i);
+  dv.setUint32(40, 3, true);
+  out[44] = 1; out[45] = 2; out[46] = 3; out[47] = 0;
+  out.set(baseBytes.subarray(36), 36 + junkLen);
+  dv.setUint32(4, out.length - 8, true);
+
+  const res = mod.parseWavPcm16(out.buffer);
+  assert.equal(res.sampleRate, 8000);
+  assert.ok(res.pcm instanceof Int16Array);
+  assert.deepEqual(Array.from(res.pcm), [100, -200, 300, -400]);
+  assert.throws(() => mod.parseWavPcm16(new Uint8Array([1, 2, 3]).buffer));
+});
+
+test("natywny adapter audio: start/stop/abort przez endpointy pomocnika, bez getUserMedia i bez blokowania", async () => {
+  const h = makeHarness();
+  const wavBuf = makeTestWavPcm([123, -456, 789, 1000], 8000);
+  const calls = [];
+  let statePolls = 0;
+  let mode = "record";
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : null;
+    const auth = init.headers && (init.headers.Authorization || init.headers.authorization);
+    calls.push({ path: u.pathname, body, auth, signal: init.signal });
+    const jsonRes = (obj) => ({ ok: true, status: 200, json: async () => obj, arrayBuffer: async () => new ArrayBuffer(0) });
+    if (u.pathname === "/record/start") {
+      assert.ok(body && typeof body === "object", "record/start z JSON body");
+      return jsonRes({ ok: true, id: "rec-1" });
+    }
+    if (u.pathname === "/record/state") {
+      assert.equal(body.id, "rec-1");
+      statePolls += 1;
+      if (mode === "fail-start") return jsonRes({ ok: true, state: "error", error: "device-missing" });
+      return jsonRes({ ok: true, state: mode === "stopped" ? "stopped" : (statePolls >= 2 ? "recording" : "starting") });
+    }
+    if (u.pathname === "/record/stop") {
+      assert.equal(body.id, "rec-1");
+      return jsonRes({ ok: true, state: "stopping" });
+    }
+    if (u.pathname === "/record/wav") {
+      assert.equal(body.id, "rec-1");
+      return { ok: true, status: 200, arrayBuffer: async () => wavBuf, json: async () => ({}) };
+    }
+    throw new Error("nieoczekiwany URL: " + url);
+  };
+  const webCalls = { start: 0, stop: 0, abort: 0, close: 0, play: 0 };
+  const fakeWeb = {
+    async start() { webCalls.start += 1; },
+    async stop() { webCalls.stop += 1; return { pcm: new Int16Array(1), sampleRate: 8000 }; },
+    async abort() { webCalls.abort += 1; },
+    async close() { webCalls.close += 1; },
+    async encodeCodec2() { return new Uint8Array([1]); },
+    async decodeCodec2() { return new Int16Array(1); },
+    async playPcm() {}, async playWebm() { webCalls.play += 1; },
+    async decodeAudioFile() { return { pcm: new Int16Array(1), sampleRate: 8000 }; },
+    async encodeOpusWebm() { return new Uint8Array([9]); },
+  };
+  const host = await makeHost(h, {
+    extraOpts: {
+      fetchImpl,
+      sleepFn: () => Promise.resolve(),
+      vosFactory: () => fakeWeb,
+    },
+  });
+  const audio = host.deps.audio;
+  for (const method of ["start", "stop", "abort", "close", "encodeCodec2", "decodeCodec2", "playPcm", "playWebm", "decodeAudioFile", "encodeOpusWebm"]) {
+    assert.equal(typeof audio[method], "function", "metoda " + method);
+  }
+
+  await audio.start();
+  assert.ok(statePolls >= 2, "start czeka na stan recording");
+  const stopCallsBefore = calls.filter((c) => c.path === "/record/stop").length;
+  mode = "stopped";
+  const stopped = await audio.stop();
+  assert.ok(stopped && stopped.pcm instanceof Int16Array && stopped.sampleRate === 8000);
+  assert.deepEqual(Array.from(stopped.pcm), [123, -456, 789, 1000]);
+  assert.ok(calls.some((c) => c.path === "/record/stop" && c.body.discard === false), "stop z discard=false");
+  assert.ok(calls.some((c) => c.path === "/record/wav"), "pobranie WAV po stop");
+  assert.equal(webCalls.start, 0, "nie uzyto webVos.start (getUserMedia WebKitGTK)");
+  assert.equal(webCalls.stop, 0, "nie uzyto webVos.stop");
+
+  // Abort podczas nagrywania
+  statePolls = 0; mode = "record";
+  await audio.start();
+  await audio.abort();
+  assert.ok(calls.some((c) => c.path === "/record/stop" && c.body.discard === true), "abort wysyla discard=true");
+
+  // start kończy się błędem zamiast wisieć przy błędzie urządzenia
+  statePolls = 0; mode = "fail-start";
+  await assert.rejects(audio.start(), /record|start|mikrofon|device/i);
+  assert.equal(webCalls.start, 0, "nadal zero getUserMedia WebKit");
+  assert.ok(calls.every((c) => c.auth && c.auth.includes("tok")), "wszystkie wywolania z autoryzacja Bearer token");
   await host.destroy();
 });

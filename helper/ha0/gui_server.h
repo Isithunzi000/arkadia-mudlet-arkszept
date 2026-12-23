@@ -13,9 +13,11 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <dlfcn.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <sys/stat.h>
@@ -23,6 +25,11 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 #include "gui_window_manager.h"
 #include "gui_ptt.h"
@@ -516,6 +523,201 @@ inline std::string lower(std::string value) {
     return value;
 }
 
+struct GuiRecordSession {
+    std::string id;
+    std::string dir;
+    std::string status = "starting";
+    std::string error;
+    bool discard = false;
+    int64_t createdMs = 0;
+    int64_t updatedMs = 0;
+};
+
+struct GuiRecordManager {
+    std::mutex mtx;
+    std::map<std::string, GuiRecordSession> sessions;
+    uint64_t counter = 0;
+
+    ~GuiRecordManager() {
+        for (const auto& kv : sessions) {
+            const GuiRecordSession& s = kv.second;
+            if (s.status == "starting" || s.status == "recording"
+                    || s.status == "stopping") {
+                try {
+                    RecordPaths p = recordPaths(s.id, s.dir);
+                    writeTextFile(p.stop, "shutdown\n");
+                } catch (...) { /* best effort */ }
+            }
+        }
+    }
+};
+
+inline bool validRecordId(const std::string& id) {
+    if (id.empty() || id.size() > 128) return false;
+    for (unsigned char c : id) {
+        if (!(std::isalnum(c) || c == '_' || c == '-')) return false;
+    }
+    return true;
+}
+
+inline std::vector<std::string> recordPathsCleanup(const RecordPaths& paths) {
+    return {paths.state, paths.result, paths.stop, paths.lock, paths.log};
+}
+
+// Uruchamia proces pomocniczy (CLI) z przekierowaniem wyjscia do logu i
+// twardym limitem czasu — wykonywane WYLACZNIE na watkach roboczych, nigdy
+// na glownej petli serwera GUI.
+inline bool runGuiChildProcess(const std::vector<std::string>& extraArgs,
+                               const std::string& logPath, int timeoutMs) {
+    const std::string exe = selfExecutablePath();
+    if (exe.empty() || extraArgs.empty()) return false;
+#ifdef _WIN32
+    auto quoteWin = [](const std::string& s) {
+        std::string out = "\"";
+        size_t slashes = 0;
+        for (char c : s) {
+            if (c == '\\') {
+                ++slashes;
+            } else if (c == '"') {
+                out.append(slashes * 2 + 1, '\\');
+                out += '"';
+                slashes = 0;
+            } else {
+                out.append(slashes, '\\');
+                slashes = 0;
+                out += c;
+            }
+        }
+        out.append(slashes * 2, '\\');
+        return out + "\"";
+    };
+    std::string line = quoteWin(exe);
+    for (const auto& part : extraArgs) line += " " + quoteWin(part);
+
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+    HANDLE hLog = CreateFileA(logPath.c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL, nullptr);
+    STARTUPINFOA si{};
+    si.cb = sizeof(si);
+    if (hLog != INVALID_HANDLE_VALUE) {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = hLog;
+        si.hStdError = hLog;
+    }
+    HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
+    if (hIn != nullptr && hIn != INVALID_HANDLE_VALUE) si.hStdInput = hIn;
+    std::vector<char> cmd(line.begin(), line.end());
+    cmd.push_back('\0');
+    PROCESS_INFORMATION pi{};
+    BOOL ok = CreateProcessA(exe.c_str(), cmd.data(), nullptr, nullptr,
+        hLog != INVALID_HANDLE_VALUE ? TRUE : FALSE, CREATE_NO_WINDOW,
+        nullptr, nullptr, &si, &pi);
+    if (hLog != INVALID_HANDLE_VALUE) CloseHandle(hLog);
+    if (!ok) {
+        if (pi.hProcess) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    DWORD waitRc = WaitForSingleObject(pi.hProcess, static_cast<DWORD>(timeoutMs));
+    DWORD exitCode = 1;
+    if (waitRc == WAIT_OBJECT_0) {
+        GetExitCodeProcess(pi.hProcess, &exitCode);
+    } else {
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, 2000);
+    }
+    CloseHandle(pi.hProcess);
+    return waitRc == WAIT_OBJECT_0 && exitCode == 0;
+#else
+    std::vector<std::string> full = {exe};
+    for (const auto& a : extraArgs) full.push_back(a);
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        int fd = ::open(logPath.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0600);
+        if (fd >= 0) {
+            dup2(fd, STDOUT_FILENO);
+            dup2(fd, STDERR_FILENO);
+            close(fd);
+        }
+        int nul = ::open("/dev/null", O_RDONLY);
+        if (nul >= 0) { dup2(nul, STDIN_FILENO); close(nul); }
+        std::vector<char*> argv;
+        for (auto& s : full) argv.push_back(const_cast<char*>(s.c_str()));
+        argv.push_back(nullptr);
+        execv(exe.c_str(), argv.data());
+        _exit(127);
+    }
+    int64_t deadline = monotonicMs() + timeoutMs;
+    int status = 0;
+    for (;;) {
+        pid_t done = waitpid(pid, &status, WNOHANG);
+        if (done == pid) return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        if (done < 0 && errno != EINTR) return false;
+        if (monotonicMs() > deadline) {
+            kill(pid, SIGKILL);
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+#endif
+}
+
+inline void launchRecordStopWorker(const std::shared_ptr<GuiRecordManager>& mgr,
+                                   const std::string& id,
+                                   const std::string& dir) {
+    auto task = [mgr, id, dir]() {
+        try {
+            RecordPaths paths = recordPaths(id, dir);
+            const std::string resultFile =
+                (std::filesystem::path(dir) / "cli-stop-result.json").string();
+            const std::string logFile =
+                (std::filesystem::path(dir) / "cli-stop.log").string();
+            bool stopped = false;
+            for (int attempt = 0; attempt < 30 && !stopped; ++attempt) {
+                std::vector<std::string> args = {
+                    "record", "stop", "--session", id, "--dir", dir,
+                    "--reason", "ui-stop", "--result", resultFile
+                };
+                runGuiChildProcess(args, logFile, 12000);
+                std::string st = stateString(readState(paths), "status", "");
+                if (st == "stopped") { stopped = true; break; }
+                if (st == "failed") break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            }
+            std::lock_guard<std::mutex> lock(mgr->mtx);
+            auto it = mgr->sessions.find(id);
+            if (it == mgr->sessions.end()) return;
+            it->second.status = stopped ? "stopped" : "error";
+            if (!stopped) it->second.error = "stop-failed";
+            it->second.updatedMs = monotonicMs();
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(mgr->mtx);
+            auto it = mgr->sessions.find(id);
+            if (it != mgr->sessions.end()) {
+                it->second.status = "error";
+                it->second.error = "stop-exception";
+                it->second.updatedMs = monotonicMs();
+            }
+        }
+    };
+    try {
+        std::thread(task).detach();
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(mgr->mtx);
+        auto it = mgr->sessions.find(id);
+        if (it != mgr->sessions.end()) {
+            it->second.status = "error";
+            it->second.error = "thread-failed";
+            it->second.updatedMs = monotonicMs();
+        }
+    }
+}
+
 class GuiServer {
 public:
     GuiServer(uint32_t requestedPort, std::string authToken,
@@ -574,6 +776,7 @@ public:
         std::string status;
         for (;;) {
             sweepParked();
+            sweepRecordSessions();
             pollOnce();
             windows.tick();
             ptt.tick(windows.isWindowFocused(),
@@ -620,6 +823,10 @@ private:
     PttMonitor ptt;
     bool wsPresentPrev_ = false;
     bool windowEvalEnabled_ = false;
+    std::shared_ptr<GuiRecordManager> recordMgr =
+        std::make_shared<GuiRecordManager>();
+    uint64_t imageSeq = 0;
+    int64_t lastRecordSweepMs = 0;
     std::deque<std::string> clientEvents;
     std::string appVersion, appBuildDate;
 
@@ -739,7 +946,8 @@ private:
         return code == 200 ? "200 OK"
             : code == 400 ? "400 Bad Request"
             : code == 403 ? "403 Forbidden"
-            : code == 409 ? "409 Conflict" : "404 Not Found";
+            : code == 409 ? "409 Conflict"
+            : code == 500 ? "500 Internal Server Error" : "404 Not Found";
     }
 
     void respondRaw(Connection& connection, int code,
@@ -814,6 +1022,26 @@ private:
             handlePtt(connection, request);
             return;
         }
+        if (request.method == "POST" && request.path == "/image/png") {
+            handleImagePng(connection, request);
+            return;
+        }
+        if (request.method == "POST" && request.path == "/record/start") {
+            handleRecordStart(connection, request);
+            return;
+        }
+        if (request.method == "POST" && request.path == "/record/state") {
+            handleRecordState(connection, request);
+            return;
+        }
+        if (request.method == "POST" && request.path == "/record/stop") {
+            handleRecordStop(connection, request);
+            return;
+        }
+        if (request.method == "POST" && request.path == "/record/wav") {
+            handleRecordWav(connection, request);
+            return;
+        }
         if (request.method == "POST" && request.path == "/window/eval") {
             if (!windowEvalEnabled_) {
                 respond(connection, 404, "{\"error\":\"not-found\"}");
@@ -834,6 +1062,307 @@ private:
             return;
         }
         respond(connection, 404, "{\"error\":\"not-found\"}");
+    }
+
+    struct TempDirGuard {
+        std::string path;
+        ~TempDirGuard() {
+            if (path.empty()) return;
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    };
+
+    void handleImagePng(Connection& connection, const Request& request) {
+        if (request.body.size() < 12 || request.body.size() > 16 * 1024 * 1024) {
+            respond(connection, 400, "{\"error\":\"bad-image\"}");
+            return;
+        }
+        try {
+            const uint64_t seq = ++imageSeq;
+            std::filesystem::path dir = std::filesystem::temp_directory_path()
+                / ("arkszept-img-" + std::to_string(seq) + "-"
+                   + std::to_string(monotonicMs()));
+            std::error_code ec;
+            if (!std::filesystem::create_directories(dir, ec) && ec) {
+                respond(connection, 400, "{\"error\":\"temp-failed\"}");
+                return;
+            }
+            TempDirGuard guard{dir.string()};
+            const std::string inPath = (dir / "input.bin").string();
+            const std::string outPath = (dir / "output.png").string();
+            writeFile(inPath, Bytes(request.body.begin(), request.body.end()));
+            Image img = decodeImage(inPath);
+            writePng(outPath, img);
+            Bytes png = readFile(outPath);
+            if (png.empty()) {
+                respond(connection, 400, "{\"error\":\"image-decode-failed\"}");
+                return;
+            }
+            std::string body(png.begin(), png.end());
+            respondRaw(connection, 200, "image/png", body);
+        } catch (const std::exception&) {
+            respond(connection, 400, "{\"error\":\"image-decode-failed\"}");
+        } catch (...) {
+            respond(connection, 400, "{\"error\":\"image-decode-failed\"}");
+        }
+    }
+
+    static bool parseRecordId(const Request& request, std::string& id) {
+        id.clear();
+        if (!validJsonObjectBody(request.body)) return false;
+        JsonCursor field(request.body);
+        if (!field.fieldString("id", id)) return false;
+        return validRecordId(id);
+    }
+
+    void handleRecordStart(Connection& connection, const Request& request) {
+        if (!request.body.empty() && !validJsonObjectBody(request.body)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string id;
+        std::string dir;
+        {
+            std::lock_guard<std::mutex> lock(recordMgr->mtx);
+            int active = 0;
+            for (const auto& kv : recordMgr->sessions) {
+                const std::string& st = kv.second.status;
+                if (st == "starting" || st == "recording" || st == "stopping") ++active;
+            }
+            if (active >= 4) {
+                respond(connection, 409, "{\"error\":\"busy\"}");
+                return;
+            }
+            id = "r" + std::to_string(++recordMgr->counter) + "_"
+                + std::to_string(monotonicMs() % 1000000);
+            dir = (std::filesystem::temp_directory_path() / ("arkszept-" + id)).string();
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            if (ec || !std::filesystem::is_directory(dir)) {
+                respond(connection, 400, "{\"error\":\"temp-failed\"}");
+                return;
+            }
+            GuiRecordSession s;
+            s.id = id;
+            s.dir = dir;
+            s.status = "starting";
+            s.createdMs = monotonicMs();
+            s.updatedMs = s.createdMs;
+            recordMgr->sessions[id] = s;
+        }
+
+        const auto mgr = recordMgr;
+        auto task = [mgr, id, dir]() {
+            try {
+                RecordPaths paths = recordPaths(id, dir);
+                const std::string resultFile =
+                    (std::filesystem::path(dir) / "cli-start-result.json").string();
+                const std::string logFile =
+                    (std::filesystem::path(dir) / "cli-start.log").string();
+                std::vector<std::string> args = {
+                    "record", "start", "--session", id, "--dir", dir,
+                    "--max-ms", "30000", "--bind", "F5", "--result", resultFile
+                };
+                bool okRun = runGuiChildProcess(args, logFile, 12000);
+                std::string rawState = readState(paths);
+                std::string st = stateString(rawState, "status", "");
+                std::lock_guard<std::mutex> lock(mgr->mtx);
+                auto it = mgr->sessions.find(id);
+                if (it == mgr->sessions.end()) return;
+                it->second.updatedMs = monotonicMs();
+                if (it->second.status == "stopping") return;
+                if (okRun && st == "recording") {
+                    it->second.status = "recording";
+                } else {
+                    it->second.status = "error";
+                    it->second.error = stateString(rawState, "errorCode", "DEVICE");
+                }
+            } catch (...) {
+                std::lock_guard<std::mutex> lock(mgr->mtx);
+                auto it = mgr->sessions.find(id);
+                if (it != mgr->sessions.end()) {
+                    if (it->second.status != "stopping") {
+                        it->second.status = "error";
+                        it->second.error = "start-exception";
+                    }
+                    it->second.updatedMs = monotonicMs();
+                }
+            }
+        };
+        try {
+            std::thread(task).detach();
+        } catch (...) {
+            std::lock_guard<std::mutex> lock(recordMgr->mtx);
+            recordMgr->sessions.erase(id);
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+            respond(connection, 500, "{\"error\":\"thread-failed\"}");
+            return;
+        }
+        respond(connection, 200, std::string("{\"ok\":true,\"id\":\"") + id + "\"}");
+    }
+
+    void handleRecordState(Connection& connection, const Request& request) {
+        std::string id;
+        if (!parseRecordId(request, id)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string status, err, dir;
+        {
+            std::lock_guard<std::mutex> lock(recordMgr->mtx);
+            auto it = recordMgr->sessions.find(id);
+            if (it == recordMgr->sessions.end()) {
+                respond(connection, 404, "{\"error\":\"not-found\"}");
+                return;
+            }
+            status = it->second.status;
+            err = it->second.error;
+            dir = it->second.dir;
+        }
+        if (status == "recording") {
+            try {
+                RecordPaths paths = recordPaths(id, dir);
+                std::string raw = readState(paths);
+                std::string diskSt = stateString(raw, "status", "");
+                if (diskSt == "stopped" || diskSt == "failed") {
+                    std::lock_guard<std::mutex> lock(recordMgr->mtx);
+                    auto it = recordMgr->sessions.find(id);
+                    if (it != recordMgr->sessions.end() && it->second.status == "recording") {
+                        it->second.status = (diskSt == "stopped") ? "stopped" : "error";
+                        if (diskSt == "failed") {
+                            it->second.error = stateString(raw, "errorCode", "DEVICE");
+                        }
+                        it->second.updatedMs = monotonicMs();
+                        status = it->second.status;
+                        err = it->second.error;
+                    }
+                }
+            } catch (...) { /* zostaw ostatni znany stan */ }
+        }
+        respond(connection, 200, std::string("{\"ok\":true,\"state\":\"")
+            + status + "\",\"error\":\"" + wmJsonEscape(err) + "\"}");
+    }
+
+    void handleRecordStop(Connection& connection, const Request& request) {
+        std::string id;
+        if (!parseRecordId(request, id)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string compact = request.body;
+        compact.erase(std::remove(compact.begin(), compact.end(), ' '), compact.end());
+        const bool discard = compact.find("\"discard\":true") != std::string::npos;
+        std::string dir;
+        std::string curStatus;
+        {
+            std::lock_guard<std::mutex> lock(recordMgr->mtx);
+            auto it = recordMgr->sessions.find(id);
+            if (it == recordMgr->sessions.end()) {
+                respond(connection, 404, "{\"error\":\"not-found\"}");
+                return;
+            }
+            curStatus = it->second.status;
+            dir = it->second.dir;
+            it->second.discard = it->second.discard || discard;
+            if (it->second.status == "stopping") {
+                respond(connection, 200, "{\"ok\":true,\"state\":\"stopping\"}");
+                return;
+            }
+            if (it->second.status == "stopped" || it->second.status == "error") {
+                recordMgr->sessions.erase(it);
+                std::error_code ec;
+                std::filesystem::remove_all(dir, ec);
+                respond(connection, 200, "{\"ok\":true,\"state\":\"stopped\"}");
+                return;
+            }
+            it->second.status = "stopping";
+            it->second.updatedMs = monotonicMs();
+        }
+        launchRecordStopWorker(recordMgr, id, dir);
+        respond(connection, 200, "{\"ok\":true,\"state\":\"stopping\"}");
+    }
+
+    void handleRecordWav(Connection& connection, const Request& request) {
+        std::string id;
+        if (!parseRecordId(request, id)) {
+            respond(connection, 400, "{\"error\":\"bad-request\"}");
+            return;
+        }
+        std::string dir;
+        {
+            std::lock_guard<std::mutex> lock(recordMgr->mtx);
+            auto it = recordMgr->sessions.find(id);
+            if (it == recordMgr->sessions.end()) {
+                respond(connection, 404, "{\"error\":\"not-found\"}");
+                return;
+            }
+            if (it->second.status != "stopped") {
+                respond(connection, 409, "{\"error\":\"not-stopped\"}");
+                return;
+            }
+            dir = it->second.dir;
+        }
+        try {
+            RecordPaths paths = recordPaths(id, dir);
+            if (!std::filesystem::is_regular_file(paths.output)) {
+                respond(connection, 404, "{\"error\":\"not-found\"}");
+                return;
+            }
+            Bytes wav = readFile(paths.output);
+            if (wav.size() < 44 || std::memcmp(wav.data(), "RIFF", 4) != 0
+                    || std::memcmp(wav.data() + 8, "WAVE", 4) != 0) {
+                respond(connection, 409, "{\"error\":\"invalid-wav\"}");
+                return;
+            }
+            std::string body(wav.begin(), wav.end());
+            respondRaw(connection, 200, "audio/wav", body);
+            {
+                std::lock_guard<std::mutex> lock(recordMgr->mtx);
+                recordMgr->sessions.erase(id);
+            }
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec);
+        } catch (const std::exception&) {
+            respond(connection, 409, "{\"error\":\"wav-read-failed\"}");
+        }
+    }
+
+    void sweepRecordSessions() {
+        const int64_t nowMs = monotonicMs();
+        if (nowMs - lastRecordSweepMs < 1000) return;
+        lastRecordSweepMs = nowMs;
+        std::vector<std::string> dirsToRemove;
+        struct StopJob { std::string id; std::string dir; };
+        std::vector<StopJob> staleToStop;
+        {
+            std::lock_guard<std::mutex> lock(recordMgr->mtx);
+            for (auto it = recordMgr->sessions.begin(); it != recordMgr->sessions.end();) {
+                GuiRecordSession& s = it->second;
+                if ((s.status == "stopped" || s.status == "error")
+                        && nowMs - s.updatedMs > 60000) {
+                    dirsToRemove.push_back(s.dir);
+                    it = recordMgr->sessions.erase(it);
+                    continue;
+                }
+                if ((s.status == "recording" || s.status == "starting")
+                        && nowMs - s.createdMs > 90000) {
+                    s.status = "stopping";
+                    s.discard = true;
+                    s.updatedMs = nowMs;
+                    staleToStop.push_back({s.id, s.dir});
+                }
+                ++it;
+            }
+        }
+        for (const auto& d : dirsToRemove) {
+            std::error_code ec;
+            std::filesystem::remove_all(d, ec);
+        }
+        for (const auto& job : staleToStop) {
+            launchRecordStopWorker(recordMgr, job.id, job.dir);
+        }
     }
 
     void handleWindow(Connection& connection, const Request& request) {
