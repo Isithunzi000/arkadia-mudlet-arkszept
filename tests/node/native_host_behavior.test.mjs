@@ -452,7 +452,7 @@ test("HOST: ustawienia podczas nagrywania sa zablokowane z kanonicznym komunikat
   }
 });
 
-async function makeBareNativeHost() {
+async function makeBareNativeHost(extraHostOpts = {}) {
   const JSDOM = await loadJSDOM();
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "https://arkadia.local/", pretendToBeVisual: true,
@@ -484,6 +484,7 @@ async function makeBareNativeHost() {
     WebSocketImpl: FakeWS,
     vosAdapter: makeFakeAudio(),
     iosAdapter: { warmup() {} },
+    ...extraHostOpts,
   });
   const cleanup = async () => {
     await host.destroy();
@@ -555,7 +556,7 @@ test("HOST: natywny styl panelu wypelnia okno i nadaje czytelne kolory select i 
       ":host{", "width:100vw!important", "height:100vh!important",
       "top:0!important", "left:0!important",
       ".wrap{", ".resize-grip{display:none!important",
-      "selectoption", "background-color:#232730!important", "color:#e6e8ec!important",
+      "selectoption", "background-color:var(--arkszept-surface-2)!important", "color:var(--arkszept-text)!important",
     ]) {
       assert.ok(css.includes(needle), "brak reguly CSS: " + needle);
     }
@@ -574,5 +575,74 @@ test("HOST: natywny styl wymusza ciemny color-scheme dla kontrolek select", OPTS
     assert.ok(css.includes("color-scheme:dark!important"), "brak color-scheme:dark w CSS select");
   } finally {
     await f.cleanup();
+  }
+});
+
+test("HOST: natywne style trzymaja palete zmiennych Arkszept bez obcych hexow i bez color-scheme na .wrap", OPTS, async () => {
+  const f = await makeBareNativeHost();
+  try {
+    const st = Array.from(f.root.querySelectorAll("style"))
+      .find((el) => el.textContent.includes("width:100vw"));
+    assert.ok(st, "arkusz natywny istnieje");
+    const css = st.textContent.replace(/\s+/g, "");
+    assert.ok(css.includes("var(--arkszept-surface-2)"), "select uzywa zmiennej palety surface-2");
+    assert.ok(css.includes("var(--arkszept-text)"), "select uzywa zmiennej palety text");
+    assert.ok(!css.includes("#3b4252"), "brak obcego koloru #3b4252");
+    assert.ok(!css.includes("#ffffff"), "brak sztywnego #ffffff w naszych nadpisaniach");
+    assert.ok(!css.includes(".wrap{color-scheme:dark"), "color-scheme dark nie jest narzucany na cale .wrap");
+    assert.ok(css.includes("color-scheme:dark!important"), "select zachowuje color-scheme dark");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("HOST: odliczanie TTL aktualizuje tekst w miejscu bez przebudowy DOM i bez ruszania scrollTop", OPTS, async () => {
+  let sweepCb = null;
+  const intervals = new Map();
+  let timerId = 900;
+  const origNow = Date.now;
+  let baseNow = origNow();
+  Date.now = () => baseNow;
+  let f;
+  try {
+    f = await makeBareNativeHost({
+      setIntervalFn: (cb, ms) => { const id = ++timerId; intervals.set(id, { cb, ms }); if (ms === 1000) sweepCb = cb; return id; },
+      clearIntervalFn: (id) => { intervals.delete(id); },
+    });
+    f.host.handleEnvelope({ v: 1, type: "hello", payload: {} });
+    f.host.handleEnvelope({ v: 1, type: "storage", payload: { entries: { currentCharacter: "Boria" } } });
+    const add = await f.host.logic.addContact("Boria", "borii", "borii");
+    assert.equal(add.ok, true);
+    const c = f.host.logic.getContact("Boria");
+    assert.ok(c, "kontakt istnieje");
+    c.history.push({ ts: baseNow - 4000, dir: "in", text: "pierwsza", expiresAt: baseNow + 60000 });
+    c.history.push({ ts: baseNow - 2000, dir: "out", text: "druga", expiresAt: baseNow + 60000 });
+    f.host.panel.selectContact("Boria");
+    assert.ok(sweepCb, "timer sweep co 1000 ms przechwycony");
+
+    const hist = f.root.querySelector(".hist");
+    assert.ok(hist, "kontener historii .hist");
+    hist.scrollTop = 77;
+    const rowBefore = f.root.querySelector('[data-arkszept-focus^="history-message:"]');
+    const cdBefore = f.root.querySelector(".msg-countdown");
+    assert.ok(rowBefore && cdBefore, "wiersz wiadomosci i odliczanie wyrenderowane");
+
+    baseNow += 30000;
+    sweepCb();
+
+    const rowAfter = f.root.querySelector('[data-arkszept-focus^="history-message:"]');
+    const cdAfter = f.root.querySelector(".msg-countdown");
+    assert.equal(rowAfter, rowBefore, "wiersz DOM nie jest tworzony od nowa przy zwyklym tyknieciu TTL");
+    assert.equal(cdAfter, cdBefore, "element odliczania jest ten sam");
+    assert.equal(cdAfter.textContent, "zniknie za 0:30", "tekst odliczania zaktualizowany w miejscu");
+    assert.equal(hist.scrollTop, 77, "scrollTop bez zmian");
+
+    // Po przekroczeniu TTL wiadomosc faktycznie znika (pełny render przepuszczony)
+    baseNow += 40000;
+    sweepCb();
+    assert.equal(f.root.querySelectorAll(".msg-countdown").length, 0, "wygasle wiadomosci znikaja");
+  } finally {
+    if (f) await f.cleanup();
+    Date.now = origNow;
   }
 });

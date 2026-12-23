@@ -776,7 +776,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       guiSession.stop()
       local s = guiSession.ensure()
       assert(s._deps.windowEval == true, "windowEval true dla ARKSZEPT_WINDOW_EVAL=1")
-      assert(s._deps.appVersion == "1.10.6")
+      assert(s._deps.appVersion == "1.10.7")
       local f4, d4 = makeDeps({ windowEval = s._deps.windowEval, appVersion = s._deps.appVersion })
       local s4 = guiSession.new(d4)
       assert(s4:start() == true)
@@ -784,7 +784,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       local hasEval, hasVer, verOk = false, false, false
       for i = 1, #args do
         if args[i] == "--window-eval" and args[i + 1] == "1" then hasEval = true end
-        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.6" end
+        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.7" end
       end
       assert(hasEval and hasVer and verOk, "flagi --window-eval i --version w spawn mostka")
     end)
@@ -933,6 +933,25 @@ test("odpytanie Char.Info przy polaczeniu sesji okna tylko gdy brak nazwy w gmcp
   f.charName = "Boria"
   s._handleEnvelope({ v = 1, type = "hello" })
   assert(queries == 1, "przy znanej nazwie gmcp brak zbednego odpytania")
+end)
+
+test("print envelope z markerem 123ABD nie trafia na konsole gry", function()
+  local f, deps = makeDeps({})
+  local s = startReady(f, deps)
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = "Szepczesz do Adal: 123ABDZZZABABABCDABCD" } })
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = "Boria szepcze do ciebie: 123ABDZZZABABABCDABCD" } })
+  local count = f.prints and #f.prints or 0
+  assert(count == 0, "surowy szyfrogram nie trafia do printGame (bylo: " .. count .. ")")
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = "Boria zaprasza do rozmowy" } })
+  assert(f.prints and #f.prints == 1, "zwykle powiadomienie bez markera przechodzi")
+end)
+
+test("predykat isCipherLine wykrywa marker bez wzgledu na pozycje i wielkosc liter", function()
+  assert(guiSession.isCipherLine("arkszept: Boria szepcze do ciebie: 123ABDZZZ") == true)
+  assert(guiSession.isCipherLine("Szepczesz do X: 123abdabc") == true)
+  assert(guiSession.isCipherLine("zwykla wiadomosc o 123") == false)
+  assert(guiSession.isCipherLine(123) == false)
+  assert(guiSession.isCipherLine(nil) == false)
 end)
 
 return function()

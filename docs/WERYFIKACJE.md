@@ -1,5 +1,20 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.7 (2026-12-23)
+
+- Lokalne dowody błędu przed poprawką: testy Lua, Node oraz nowe testy
+  endpointów serwera pomocnika w Python (oczekiwano 200, otrzymano 404).
+- Lokalne testy po zmianie: 11/11 plików Lua, 167/167 testów Node z kontrolą
+  komunikatu commita, 129 testów Python (OK, 1 pominięty), testy serwera
+  pomocnika i WebSocket 32/32, strażnik binarium bez haków na wersji bez
+  haków testowych, kontrola higieny i walidacji XML.
+- Weryfikacja w prawdziwym oknie WebKitGTK z serwerem `gui serve`: konwersja
+  obrazu do formatu PNG i pełne nagranie przez osobny proces pomocnika bez
+  wywołania funkcji przeglądarkowego mikrofonu.
+- Po podmianie artefaktów pomocnika z zielonego przebiegu budowania dodano
+  kontrolę obecności nowych endpointów w binariach i ponownie przeliczono sumę.
+
+
 ## Weryfikacja wydania 1.10.6 (2026-12-23)
 
 - Lokalne dowody błędu przed poprawką (zestawy Lua, Node i Python) oraz pełny

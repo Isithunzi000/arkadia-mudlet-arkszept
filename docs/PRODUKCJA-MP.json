@@ -14,7 +14,7 @@
    "sha256": "13a8724cf09488edb0499062ddaacfc0cc222b849fbab791c29a7d0be2b721f0"
   },
   {
-   "bytes": 12821,
+   "bytes": 27594,
    "coverageRequired": false,
    "exclusionReason": "host adapter wired through Lua spin; covered by helper end-to-end tests",
    "language": "JavaScript",
@@ -22,7 +22,7 @@
    "path": "gui/mudlet_main.js",
    "platform": "webview",
    "role": "webview-adapter",
-   "sha256": "ff2506d38662a9a3119ca44ab0ef0d7214036f5d57b62ac13fca1ddf02c002a3"
+   "sha256": "fee9a44e4483223e458a2098f6886f8e968c4027644528ce043329deaebab62b"
   },
   {
    "bytes": 32558,
@@ -369,7 +369,7 @@
    "sha256": "64d736d41ea4bc0044450120af1c5f67741d741dbe15d2db9035ad640a4226f4"
   },
   {
-   "bytes": 61340,
+   "bytes": 82426,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "C/C++ header",
@@ -381,7 +381,7 @@
    "path": "helper/ha0/gui_server.h",
    "platform": "cross-platform",
    "role": "helper-runtime",
-   "sha256": "92b3679df8e6312b96cbd25faa97fa70da15228dbecfc62167b941aa45d44c21"
+   "sha256": "4523e46d603be17f8b0d7ebda6b80fb48b36965ec2f4df068e74fd355077236c"
   },
   {
    "bytes": 2446,
@@ -564,14 +564,14 @@
    "sha256": "f68572dafcb5641d19ece510f9d5bb99e95ffa7102be37e001e5673d7eae1695"
   },
   {
-   "bytes": 10428,
+   "bytes": 17257,
    "coverageRequired": false,
    "exclusionReason": "development-only test source; excluded from package",
    "language": "Python",
    "path": "helper/ha0/test_gui_server.py",
    "platform": "cross-platform",
    "role": "development-test",
-   "sha256": "6890a649926e6c93a8d2909d25e8061d74b48d01b387ac12dc945a72dcb43b2c"
+   "sha256": "d41f16cdf2cf879dec6ef8f8144a89ebd8a25b0bf23ad127904a53409dcd1a40"
   },
   {
    "bytes": 15718,
@@ -895,7 +895,7 @@
    "sha256": "d08c4feda3ca0041e9717154721d1db5966a0021d892d40eba026aa77a5d674e"
   },
   {
-   "bytes": 15098,
+   "bytes": 15381,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -907,7 +907,7 @@
    "path": "src/arkszept/gui_session.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "10df9bd7655887c86c8eac5b68524eef32ada92aadfc50eb74fb6d4299db146c"
+   "sha256": "56683c834a937956e5e43c7cb9b841001724fca47d96bff21069cb451208a4a6"
   },
   {
    "bytes": 3693,
@@ -982,7 +982,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "5760d58c8c23613647fccba3fb21cc23581e94421a61d9f55922a593193307c5"
+   "sha256": "74565b6f8b65994db978141f04fce18d162d1a6714bf65df592f775b0e5eefe1"
   }
  ],
  "schemaVersion": 1,

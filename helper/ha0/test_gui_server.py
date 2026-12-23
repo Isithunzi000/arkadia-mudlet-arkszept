@@ -5,11 +5,14 @@ Wymaga zbudowanego helpera. Domyslna sciezka: helper/ha0/build/arkszept-audio;
 mozna ja zmienic przez ARKSZEPT_HA0_BIN. Test nie uzywa CI jako dowodu RED.
 Kontrakt: docs/GUI-MOSTEK.md.
 """
+import base64
 import http.client
 import json
 import os
 from pathlib import Path
 import socket
+import struct
+import zlib
 import subprocess
 import tempfile
 import threading
@@ -250,6 +253,143 @@ class TestGuiServer(unittest.TestCase):
             self.assertGreater(serve.info["port"], 0,
                                "port 0 = losowy wolny port")
             self.assertNotEqual(serve.info["port"], serve.port)
+        finally:
+            serve.shutdown()
+
+
+AVIF_32X24_B64 = (
+    "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscg"
+    "AAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQA"
+    "AAEAAQAAAAEAAAETAAAAKgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2x"
+    "vcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAIAAAABgAAAAQcGl4aQAAAAADCAg"
+    "IAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoME"
+    "AAAAMm1kYXQSAAoJGBE/dogIaDQgMhsTx4eGZQGGGH4QAAAARdPnuVPJDBvnvK7Mp+A="
+)
+WEBP_32X24_B64 = (
+    "UklGRkgAAABXRUJQVlA4IDwAAABQAwCdASogABgAPm0ylkekIyIhKAgAgA2JZQB2APwAAJPW"
+    "EAD+5AF//+QXLC65Gv//oSfgk/BJ+4AAAAA="
+)
+
+
+def make_solid_png(width=32, height=24, rgb=(200, 80, 40)):
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+    raw = b"".join(b"\x00" + bytes(rgb) * width for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class TestGuiServerMediaAndRecord(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not BIN.is_file():
+            raise AssertionError("brak natywnego helpera HA0: " + str(BIN))
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="arkszept-media-")
+        self.dir = Path(self.tmp.name)
+        self.avif_in = self.dir / "src.avif"
+        self.webp_in = self.dir / "src.webp"
+        self.avif_in.write_bytes(base64.b64decode(AVIF_32X24_B64))
+        self.webp_in.write_bytes(base64.b64decode(WEBP_32X24_B64))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_image_png_endpoint_avif_webp_png_i_bezpieczenstwo(self):
+        serve = Serve(self.dir)
+        try:
+            status, _ = serve.request("POST", "/image/png", self.avif_in.read_bytes(), token=False)
+            self.assertEqual(status, 403, "bez tokena 403")
+            for path in (self.avif_in, self.webp_in):
+                status, body = serve.request("POST", "/image/png", path.read_bytes())
+                self.assertEqual(status, 200, "%s powinno dac 200, dostal %s: %r" % (path.name, status, body[:200]))
+                self.assertTrue(body.startswith(b"\x89PNG\r\n\x1a\n"), "wynik to PNG")
+                w, h = struct.unpack(">II", body[16:24])
+                self.assertEqual((w, h), (32, 24), "wymiary zachowane")
+            # Ten sam AVIF ponownie — serwer nadal odpowiada poprawnie
+            status, body = serve.request("POST", "/image/png", self.avif_in.read_bytes())
+            self.assertEqual(status, 200)
+            self.assertTrue(body.startswith(b"\x89PNG"))
+            status, _ = serve.request("POST", "/image/png", b"to nie jest obraz!")
+            self.assertEqual(status, 400, "uszkodzony obraz daje 400, nie crash i nie 404")
+            # Serwer nadal zywy
+            status, _ = serve.request("POST", "/ping", "{}")
+            self.assertEqual(status, 200)
+        finally:
+            serve.shutdown()
+
+    def test_record_endpoints_pelny_tor_tone_bez_blokowania_serwera(self):
+        prev_env = os.environ.get("ARKSZEPT_TEST_CAPTURE")
+        os.environ["ARKSZEPT_TEST_CAPTURE"] = "tone"
+        serve = Serve(self.dir, lease=60)
+        try:
+            status, _ = serve.request("POST", "/record/start", "{}", token=False)
+            self.assertEqual(status, 403, "record/start bez tokena 403")
+
+            status, body = serve.request("POST", "/record/start", "{}")
+            self.assertEqual(status, 200, "record/start powinien zwrocic 200, byl %s: %r" % (status, body))
+            rec_id = json.loads(body.decode("utf-8"))["id"]
+            self.assertTrue(rec_id and isinstance(rec_id, str))
+
+            deadline = time.time() + 8.0
+            state = None
+            while time.time() < deadline:
+                status, sbody = serve.request("POST", "/record/state", json.dumps({"id": rec_id}))
+                self.assertEqual(status, 200, "record/state 200: %r" % sbody)
+                state = json.loads(sbody.decode("utf-8"))["state"]
+                if state in ("recording", "error"):
+                    break
+                time.sleep(0.1)
+            self.assertEqual(state, "recording", "sesja osiagnela recording, ostatni stan: %r" % state)
+
+            # Serwer glowny odpowiada blyskawicznie mimo trwajacego nagrywania
+            t0 = time.time()
+            status, _ = serve.request("POST", "/ping", "{}")
+            ping_dt = time.time() - t0
+            self.assertEqual(status, 200)
+            self.assertLess(ping_dt, 1.0, "ping podczas nagrywania < 1 s (brak blokady petli serwera)")
+
+            time.sleep(0.5)
+            status, body = serve.request("POST", "/record/stop", json.dumps({"id": rec_id, "discard": False}))
+            self.assertEqual(status, 200, "record/stop 200: %r" % body)
+
+            deadline = time.time() + 8.0
+            state = None
+            while time.time() < deadline:
+                status, sbody = serve.request("POST", "/record/state", json.dumps({"id": rec_id}))
+                self.assertEqual(status, 200)
+                state = json.loads(sbody.decode("utf-8"))["state"]
+                if state in ("stopped", "error"):
+                    break
+                time.sleep(0.1)
+            self.assertEqual(state, "stopped", "sesja osiagnela stopped, ostatni stan: %r" % state)
+
+            status, wav = serve.request("POST", "/record/wav", json.dumps({"id": rec_id}))
+            self.assertEqual(status, 200, "record/wav 200: %r" % wav[:100])
+            self.assertTrue(wav.startswith(b"RIFF") and wav[8:12] == b"WAVE", "naglowek WAV")
+            self.assertGreater(len(wav), 1000, "plik WAV ma probki")
+            # Po pobraniu zasoby sesji sa posprzatane
+            status, _ = serve.request("POST", "/record/wav", json.dumps({"id": rec_id}))
+            self.assertIn(status, (404, 409), "drugi odczyt po sprzataniu daje 404/409")
+        finally:
+            serve.shutdown()
+            if prev_env is None:
+                os.environ.pop("ARKSZEPT_TEST_CAPTURE", None)
+            else:
+                os.environ["ARKSZEPT_TEST_CAPTURE"] = prev_env
+
+    def test_record_invalid_id_odrzucany_bez_crashu(self):
+        serve = Serve(self.dir)
+        try:
+            for bad in ["../../etc/passwd", "", "a b", None]:
+                body = json.dumps({"id": bad})
+                status, _ = serve.request("POST", "/record/state", body)
+                self.assertIn(status, (400, 404, 409), "zly id odrzucony: %r -> %s" % (bad, status))
+            status, _ = serve.request("POST", "/ping", "{}")
+            self.assertEqual(status, 200)
         finally:
             serve.shutdown()
 

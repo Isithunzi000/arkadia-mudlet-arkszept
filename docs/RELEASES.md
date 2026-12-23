@@ -5,6 +5,25 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.7
+
+Data wydania: 2026-12-23.
+
+- Podgląd i miniatury obrazów są konwertowane do formatu PNG przez pomocnik,
+  dzięki czemu wyświetlanie nie zależy od dekodera obrazów okna systemowego.
+- Nagrywanie mikrofonem korzysta z osobnego procesu pomocnika zamiast
+  przechwytywania dźwięku przez okno. Zatrzymanie i anulowanie nagrania
+  zamykają sesję po stronie pomocnika, a żądania mają limity czasu.
+- Odliczanie czasu znikających wiadomości zmienia tylko tekst na ekranie
+  zamiast przebudowywać całą listę rozmowy co sekundę. Widok nie skacze,
+  a pozycja przewijania pozostaje bez zmian.
+- Kolory list wyboru korzystają ze zmiennych palety okna.
+- Surowe szyfrogramy z prefiksem 123ABD nie są już wypisywane na konsolę gry
+  ani zapisywane do dziennika sesji — niezależnie od tego, czy pochodzą z
+  echa wysyłki, czy z ramki, której nie udało się odebrać.
+
+SHA-256: 79ababe724788146dac2a1cc3060dbd9e38c6b126e83c594bcc7be101223428c
+
 ## v1.10.6
 
 Data wydania: 2026-12-23.
