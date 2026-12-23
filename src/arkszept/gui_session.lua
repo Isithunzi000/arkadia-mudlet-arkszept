@@ -147,7 +147,12 @@ local function buildDeps()
     local out = ""
     if type(g) == "table" then
       if type(g.Char) == "table" then
-        if type(g.Char.Name) == "table" then
+        if type(g.Char.Info) == "table" then
+          if type(g.Char.Info.name) == "string" then
+            out = g.Char.Info.name
+          end
+        end
+        if out == "" and type(g.Char.Name) == "table" then
           if type(g.Char.Name.name) == "string" then
             out = g.Char.Name.name
           end

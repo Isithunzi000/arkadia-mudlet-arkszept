@@ -127,6 +127,25 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn('type\\":\\"window-error', gs)
         self.assertIn("windows.onError", gs)
 
+    def test_linux_window_default_geometry_dargoth_workarea(self):
+        s = self.read("gui_window_linux.cpp")
+        self.assertIn("gdk_monitor_get_workarea", s)
+        self.assertIn("0.85", s)
+        self.assertIn("1000", s)
+        self.assertIn("650", s)
+        self.assertIn("gtk_window_set_default_size(GTK_WINDOW(g_state.window),", s)
+
+    def test_linux_window_show_window_raises_and_grabs_focus_and_keep_above(self):
+        s = self.read("gui_window_linux.cpp")
+        start = s.index("void showWindow(GtkWidget* win)")
+        end = s.index("void hideWindow(", start)
+        body = s[start:end]
+        self.assertIn("gtk_window_set_keep_above", body)
+        self.assertIn("gdk_window_raise", body)
+        self.assertIn("gtk_widget_grab_focus", body)
+        self.assertIn('outLine("visible")', body)
+        self.assertIn('outLine("focused")', body)
+
     def test_windows_host_konwersje_utf_bez_przelewu_bufora(self):
         s = self.read("gui_window_win.cpp")
         self.assertIn("std::string out(static_cast<size_t>(needed), '\\0');", s)

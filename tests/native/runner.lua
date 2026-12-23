@@ -135,15 +135,18 @@ local function maybeReady()
   local info = s._bridge.info
   if type(info) ~= "table" or not tonumber(info.port) then return end
   local g = rawget(_G, "gmcp")
-  local charName = g and type(g.Char) == "table" and type(g.Char.Name) == "table"
-    and g.Char.Name.name or nil
+  local charMod = g and type(g.Char) == "table" and g.Char or nil
+  local charName = charMod and type(charMod.Info) == "table" and charMod.Info.name or nil
+  if type(charName) ~= "string" or charName == "" then
+    charName = charMod and type(charMod.Name) == "table" and charMod.Name.name or nil
+  end
   if type(charName) ~= "string" or charName == "" then return end
   local token = s._deps and s._deps.token
   if type(token) ~= "string" or token == "" then return end
   writeBridgeInfo(tonumber(info.port), token, charName)
   readyWritten = true
   append(control .. ".ready", getProfileName() .. " " .. _VERSION .. " port=" .. tostring(info.port) .. "\n")
-  log("READY gmcp.Char.Name=" .. tostring(charName) .. " port=" .. tostring(info.port))
+  log("READY gmcp.Char.Info=" .. tostring(charName) .. " port=" .. tostring(info.port))
 end
 
 local function pollReady()

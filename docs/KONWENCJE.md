@@ -93,7 +93,7 @@ UPDATE_REPO        = "<repo>"            -- np. "arkadia-mudlet-truwer"
 UPDATE_PKG_NAME    = "<pakiet>"          -- np. "truwer"
 UPDATE_CMD         = "/<pakiet> aktualizuj"
 UPDATE_THROTTLE_SEC = 8 * 3600
-UPDATE_API_URL     = "https://api.github.com/repos/Isithunzi000/" .. UPDATE_REPO .. "/releases/latest"
+UPDATE_API_URL     = "https://github.com/Isithunzi000/" .. UPDATE_REPO .. "/releases/latest/download/latest.json"
 UPDATE_CACHE_PATH  = getMudletHomeDir() .. "/<pakiet>_update_cache.lua"
 ```
 
@@ -101,6 +101,9 @@ Przepływ:
 1. **Start klienta**: cichy check (throttle 8 h, cache w profilu) →
    jeśli nowsza wersja: **powiadomienie wyłącznie** (nikt nic nie
    instaluje bez gracza — zgodne z regulaminem i zasadami ownera).
+   Metadane (`{"tag_name": "vX.Y.Z"}`) są publikowane jako statyczny asset
+   `latest.json` każdego wydania — bez zapytań do `api.github.com` (brak
+   limitu 60 zapytań na godzinę dla zapytań anonimowych).
 2. **`<pkg> aktualizuj`** (alias w XML): ręczny check → pobranie
    `https://github.com/Isithunzi000/<repo>/releases/download/v<ver>/<pakiet>.mpackage`
    przez `downloadFile(pkgPath, url)` do `getMudletHomeDir()`,

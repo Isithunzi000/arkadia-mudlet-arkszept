@@ -5,6 +5,31 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.5
+
+Data wydania: 2026-12-23.
+
+- Okno komunikatora ma początkowy rozmiar dopasowany do obszaru roboczego
+  monitora według proporcji klienta Dargoth, a panel wypełnia całe okno.
+- Naprawiono zapis kontaktów, ustawianie bindu nagrywania oraz trybu PTT.
+  Nazwa postaci jest odczytywana z komunikatu gry `Char.Info` zgodnie ze
+  specyfikacją GMCP Arkadii, a dane zapisane w profilu również ustawiają
+  aktywną postać. Symulator serwera w testach wysyła teraz prawdziwy
+  komunikat `Char.Info` zamiast nieistniejącego `Char.Name`.
+- Lista wyboru trybu bindu ma czytelne ciemne tło i jasny tekst także przy
+  rozwijaniu opcji na systemie Linux.
+- Okno pozostaje nad oknem klienta gry: przy pokazaniu i przy fokusowaniu
+  jest podnoszone, otrzymuje fokus klawiatury i ponawia ustawienie okna
+  zawsze na wierzchu.
+- Aktualizator pobiera teraz mały plik `latest.json` z publicznego wydania
+  zamiast odpytywać limitowane API serwisu GitHub (które dla zapytań bez
+  logowania pozwala na ograniczoną liczbę zapytań na godzinę i potrafiło
+  zwracać błąd również po udostępnieniu repozytorium). Samo repozytorium
+  jest już publiczne, więc pobieranie paczki działa bez logowania.
+- Workflow wydania publikuje dodatkowo asset `latest.json` z numerem tagu.
+
+SHA-256: e1d81e845a5fbd546ed2d115ed47f32cccb7c872702544ceb8f94b18bc8f7b45
+
 ## v1.10.4
 
 Data wydania: 2026-12-22.

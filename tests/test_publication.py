@@ -112,7 +112,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.4")
+        self.assertEqual(self.version, "1.10.5")
 
     def test_release_notes_and_weryfikacje_match_version_and_sha(self):
         import hashlib
@@ -133,6 +133,28 @@ class TestReleaseVersion(unittest.TestCase):
         wer = (ROOT / "docs" / "WERYFIKACJE.md").read_text(encoding="utf-8")
         self.assertIn("## Weryfikacja wydania " + ver + " ", wer,
                       "brak wpisu weryfikacji wydania w docs/WERYFIKACJE.md")
+
+
+class TestUpdaterStaticMetadataContract(unittest.TestCase):
+    def test_workflow_publishes_latest_json_asset(self):
+        yml = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("latest.json", yml, "workflow wydania nie tworzy pliku latest.json")
+        self.assertIn('"tag_name"', yml, "latest.json zawiera pole tag_name")
+        upload_lines = [ln for ln in yml.splitlines() if "gh release upload" in ln or "gh release create" in ln]
+        self.assertTrue(upload_lines, "brak komend publikacji release")
+        self.assertTrue(all("dist/latest.json" in ln for ln in upload_lines),
+                        "kazda komenda publikacji wysyla dist/latest.json")
+
+    def test_conventions_section7_documents_static_metadata_url(self):
+        doc = (ROOT / "docs" / "KONWENCJE.md").read_text(encoding="utf-8")
+        start = doc.index("## 7. Aktualizator")
+        nxt = doc.find("\n## ", start + 3)
+        end = nxt if nxt != -1 else len(doc)
+        sec = doc[start:end]
+        self.assertIn("releases/latest/download/latest.json", sec)
+        api_lines = [ln for ln in sec.splitlines() if ln.startswith("UPDATE_API_URL")]
+        self.assertEqual(len(api_lines), 1)
+        self.assertNotIn("api.github.com", api_lines[0])
 
 
 class TestGuiAssets(unittest.TestCase):

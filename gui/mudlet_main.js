@@ -169,6 +169,14 @@ export function createMudletHost(options = {}) {
     try {
       const st = doc.createElement("style");
       st.textContent = 'button[title="Zamknij"]{display:none !important;}';
+      st.textContent += [
+        "",
+        ":host{position:fixed !important;left:0 !important;top:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;margin:0 !important;}",
+        ".wrap{width:100% !important;height:100% !important;border-radius:0 !important;box-shadow:none !important;}",
+        ".resize-grip{display:none !important;}",
+        ".settings select,.settings select option,.ptt-select,.ptt-select option{background-color:#232730 !important;color:#e6e8ec !important;}",
+        ".settings select option:checked,.ptt-select option:checked{background-color:#3b4252 !important;color:#ffffff !important;}"
+      ].join("\n");
       panel._root.appendChild(st);
     } catch (e) { /* styl ukrywajacy X jest opcja kosmetyczna */ }
   }
@@ -210,6 +218,9 @@ export function createMudletHost(options = {}) {
               localStorage.setItem(key, String(entries[key]));
             }
           }
+        }
+        if (entries && typeof entries.currentCharacter === "string" && entries.currentCharacter !== "") {
+          charName = entries.currentCharacter;
         }
         snapshotSettled = true;
         if (initialized) {

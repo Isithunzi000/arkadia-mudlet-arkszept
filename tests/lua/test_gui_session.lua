@@ -776,7 +776,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       guiSession.stop()
       local s = guiSession.ensure()
       assert(s._deps.windowEval == true, "windowEval true dla ARKSZEPT_WINDOW_EVAL=1")
-      assert(s._deps.appVersion == "1.10.4")
+      assert(s._deps.appVersion == "1.10.5")
       local f4, d4 = makeDeps({ windowEval = s._deps.windowEval, appVersion = s._deps.appVersion })
       local s4 = guiSession.new(d4)
       assert(s4:start() == true)
@@ -784,7 +784,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       local hasEval, hasVer, verOk = false, false, false
       for i = 1, #args do
         if args[i] == "--window-eval" and args[i + 1] == "1" then hasEval = true end
-        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.4" end
+        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.5" end
       end
       assert(hasEval and hasVer and verOk, "flagi --window-eval i --version w spawn mostka")
     end)
@@ -856,6 +856,30 @@ test("window-error z mostka drukuje pomaranczowy komunikat raz i znosi zle dane"
   assert(#f.prints == 1, "drugi blad okna w tej sesji thumiony")
   -- inne typy nadal dzialaja normalnie (galaz false nowego warunku):
   s._handleEnvelope({ v = 1, type = "nieznany-typ", payload = {} })
+end)
+
+
+test("getCharName czyta gmcp.Char.Info z fallbackami zgodnie ze specyfikacja", function()
+  guiSession.stop()
+  withGlobals({ gmcp = { Char = { Info = { name = "Sithunzi", id = 5 } } } }, function()
+    local s = guiSession.ensure()
+    local d = s._deps
+    assert(d.getCharName() == "Sithunzi", "getCharName powinno czytac gmcp.Char.Info.name")
+    _G.gmcp = { Char = { Info = { name = "InfoName" }, Name = { name = "NameName" } } }
+    assert(d.getCharName() == "InfoName", "Char.Info ma priorytet nad Char.Name")
+    _G.gmcp = { Char = { Info = { name = "" }, Name = { name = "Fallback" } } }
+    assert(d.getCharName() == "Fallback", "puste Info.name spada do Char.Name.name")
+    _G.gmcp = { Char = { Info = { name = 42 }, Name = { name = "TableName" } } }
+    assert(d.getCharName() == "TableName", "nie-stringowe Info.name spada do tabeli Char.Name")
+    _G.gmcp = { Char = { Info = "nie tabela" } }
+    assert(d.getCharName() == "")
+    _G.gmcp = { Char = { Info = { name = "" }, Name = { name = 12 } } }
+    assert(d.getCharName() == "")
+    _G.gmcp = { Char = { Info = { name = "Boria" } } }
+    assert(d.getCharName() == "Boria")
+    guiSession.stop()
+  end)
+  guiSession.stop()
 end)
 
 return function()

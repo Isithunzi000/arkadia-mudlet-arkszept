@@ -11080,3 +11080,24 @@ Pomiary wykonane lokalnie na finalnym drzewie źródeł wydania 1.10.4:
 - Budowanie paczki `.mpackage` dwukrotnie na tym samym drzewie dało identyczny
   plik bajtowy i skrót SHA-256 `5f3f74f04b4dd7f11df7ca8cb02d306ec21c9a8a8bd2b0a03e0d5a0c6749d080`.
   Skrót XML `c51eb5dd2bff159b6e642c33d8b97abe5c97ff96ee9a782aac1cda68776bd1bc`.
+
+## Weryfikacja wydania 1.10.5 (2026-12-23)
+
+- Lokalny dowód przed zmianą: nowe testy Lua (odczyt `Char.Info`, brak pustych
+  ramek `Char`, statyczny adres `latest.json` w updaterze), testy adaptera
+  okna w Node (tożsamość z migawki `storage`, zapis bindu i trybu PTT z
+  poziomu interfejsu oraz klawiszy mostka, natywne reguły stylu okna i list
+  wyboru) oraz testy kontraktu okna i workflow wydania w Pythonie zostały
+  uruchomione na kodzie sprzed poprawek i zakończyły się błędem zgodnym
+  z diagnozą.
+- Po wdrożeniu poprawek pełne zestawy Lua, Node oraz Python przeszły lokalnie.
+- Wizualny przebieg aktualizatora z wersji 1.10.4 uruchomiono w prawdziwym
+  kliencie Mudlet 5.1.1 na publicznym repozytorium: metadane i paczka zostały
+  pobrane, kontrola zawartości paczki zakończyła się powodzeniem, a instalacja
+  została wywołana.
+- Pełny skan publicznego repozytorium objął wszystkie commity (łącznie
+  z niedostępnymi z bieżących gałęzi commitami z usuniętych gałęzi), wiadomości
+  commitów, autorów i wszystkie historyczne wersje plików: brak tokenów,
+  kluczy prywatnych, prywatnych adresów e-mail, osobistych ścieżek domowych
+  oraz wulgaryzmów we własnych plikach i komunikatach commitów.
+- Kontrola determinizmu paczki i zgodności sumy SHA-256: e1d81e845a5fbd546ed2d115ed47f32cccb7c872702544ceb8f94b18bc8f7b45.

@@ -451,3 +451,115 @@ test("HOST: ustawienia podczas nagrywania sa zablokowane z kanonicznym komunikat
     await f.cleanup();
   }
 });
+
+async function makeBareNativeHost() {
+  const JSDOM = await loadJSDOM();
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    url: "https://arkadia.local/", pretendToBeVisual: true,
+  });
+  const prevLs = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: dom.window.localStorage, configurable: true, writable: true });
+  class FakeWS {
+    constructor(url) {
+      this.url = url; this.readyState = 1; this.onopen = null; this.onmessage = null; this.onclose = null; this.onerror = null;
+    }
+    send() {}
+    close() { this.readyState = 3; }
+  }
+  FakeWS.OPEN = 1;
+  const winObj = {
+    document: dom.window.document,
+    location: { host: "127.0.0.1:12345" },
+    crypto: globalThis.crypto,
+    KeyboardEvent: dom.window.KeyboardEvent,
+    localStorage: dom.window.localStorage,
+    addEventListener: dom.window.addEventListener.bind(dom.window),
+    removeEventListener: dom.window.removeEventListener.bind(dom.window),
+  };
+  const host = createMudletHost({
+    window: winObj,
+    document: dom.window.document,
+    localStorage: dom.window.localStorage,
+    KeyboardEventImpl: dom.window.KeyboardEvent,
+    WebSocketImpl: FakeWS,
+    vosAdapter: makeFakeAudio(),
+    iosAdapter: { warmup() {} },
+  });
+  const cleanup = async () => {
+    await host.destroy();
+    dom.window.close();
+    if (prevLs) Object.defineProperty(globalThis, "localStorage", prevLs);
+    else delete globalThis.localStorage;
+  };
+  return { dom, win: dom.window, host, root: host.panel._root, cleanup };
+}
+
+test("HOST: snapshot storage ustawia aktywna postac bez ramki GMCP Char (kontakt, bind, PTT)", OPTS, async () => {
+  const f = await makeBareNativeHost();
+  try {
+    f.host.handleEnvelope({ v: 1, type: "hello", payload: {} });
+    f.host.handleEnvelope({ v: 1, type: "storage", payload: { entries: { currentCharacter: "Sithunzi" } } });
+    assert.equal(f.host.isInitialized(), true, "host zainicjowany po hello i storage");
+    assert.equal(f.win.localStorage.getItem("currentCharacter"), "Sithunzi",
+      "postac z migawki storage jest zapisana w localStorage");
+
+    const res = await f.host.logic.addContact("Boria", "borii", "borii");
+    assert.equal(res.ok, true, "dodanie kontaktu zapisuje sie przy postaci z storage");
+    assert.equal(await f.host.logic.setVoiceBind({ code: "KeyK", ctrl: false, alt: false, shift: false }), true,
+      "bind glosowy zapisuje sie przy postaci z storage");
+    assert.equal(await f.host.logic.setVoicePtt(true), true,
+      "tryb PTT zapisuje sie przy postaci z storage");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("HOST: ustawienie key bindu i trybu PTT przez UI oraz klucze z mostka przy tozsamosci z storage", OPTS, async () => {
+  const f = await makeBareNativeHost();
+  try {
+    f.host.handleEnvelope({ v: 1, type: "hello", payload: {} });
+    f.host.handleEnvelope({ v: 1, type: "storage", payload: { entries: { currentCharacter: "Sithunzi" } } });
+    assert.equal(f.host.isInitialized(), true);
+
+    uiClick(f.win, $(f.root, ".gear-btn"));
+    await tick(20);
+    const buttons = Array.from(f.root.querySelectorAll("button"));
+    const setBtn = buttons.find((b) => b.textContent === "Ustaw bind");
+    assert.ok(setBtn, "przycisk Ustaw bind istnieje w Ustawieniach");
+    uiClick(f.win, setBtn);
+    await tick(10);
+    f.host.handleEnvelope({ v: 1, type: "key", payload: { key: "k", code: "KeyK", ctrlKey: false, altKey: false, shiftKey: false, phase: "down" } });
+    await waitFor(() => f.host.logic.getVoiceBind() && f.host.logic.getVoiceBind().code === "KeyK"
+      && $(f.root, ".bind-label") && $(f.root, ".bind-label").textContent.startsWith("Aktualny:"),
+      "wcisniecie klawisza rejestruje bind nagrywania i odswieza etykiete");
+
+    const sel = $(f.root, ".ptt-select");
+    sel.value = "on";
+    sel.dispatchEvent(new f.win.Event("change", { bubbles: true }));
+    await waitFor(() => f.host.logic.voicePtt() === true && !sel.disabled,
+      "tryb PTT zapisany w logice i odblokowany select");
+    assert.equal(sel.value, "on", "dropdown trybu bindu utrzymuje wybrana wartosc");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("HOST: natywny styl panelu wypelnia okno i nadaje czytelne kolory select i option", OPTS, async () => {
+  const f = await makeBareNativeHost();
+  try {
+    const st = Array.from(f.root.querySelectorAll("style"))
+      .find((el) => el.textContent.includes("width:100vw"));
+    assert.ok(st, "panel zawiera natywny arkusz stylow nadpisujacy geometrie i kolory");
+    const css = st.textContent.replace(/\s+/g, "");
+    for (const needle of [
+      ":host{", "width:100vw!important", "height:100vh!important",
+      "top:0!important", "left:0!important",
+      ".wrap{", ".resize-grip{display:none!important",
+      "selectoption", "background-color:#232730!important", "color:#e6e8ec!important",
+    ]) {
+      assert.ok(css.includes(needle), "brak reguly CSS: " + needle);
+    }
+  } finally {
+    await f.cleanup();
+  }
+});

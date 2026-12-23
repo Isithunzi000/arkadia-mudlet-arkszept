@@ -84,10 +84,40 @@ bool validId(const std::string& id) {
     return true;
 }
 
+void applyDefaultWindowSize() {
+    int width = 1000;
+    int height = 650;
+    GdkDisplay* display = gdk_display_get_default();
+    GdkMonitor* monitor = nullptr;
+    if (display != nullptr) {
+        monitor = gdk_display_get_primary_monitor(display);
+        if (monitor == nullptr) {
+            monitor = gdk_display_get_monitor(display, 0);
+        }
+    }
+    if (monitor != nullptr) {
+        GdkRectangle workarea;
+        gdk_monitor_get_workarea(monitor, &workarea);
+        const int mw = static_cast<int>(workarea.width * 0.85);
+        const int mh = static_cast<int>(workarea.height * 0.85);
+        width = mw < 1000 ? mw : 1000;
+        height = mh < 650 ? mh : 650;
+    }
+    if (width < 320) width = 320;
+    if (height < 240) height = 240;
+    gtk_window_set_default_size(GTK_WINDOW(g_state.window), width, height);
+}
+
 void showWindow(GtkWidget* win) {
     gtk_widget_show_all(win);
     gtk_window_set_keep_above(GTK_WINDOW(win), TRUE);
     gtk_window_present(GTK_WINDOW(win));
+    if (gtk_widget_get_realized(win) && gtk_widget_get_window(win) != nullptr) {
+        gdk_window_raise(gtk_widget_get_window(win));
+    }
+    if (g_state.view != nullptr) {
+        gtk_widget_grab_focus(GTK_WIDGET(g_state.view));
+    }
     outLine("visible");
     outLine("focused");
 }
@@ -208,6 +238,9 @@ gboolean onDeleteEvent(GtkWidget* widget, GdkEvent*, gpointer) {
 }
 
 gboolean onFocusIn(GtkWidget*, GdkEventFocus*, gpointer) {
+    if (g_state.window != nullptr) {
+        gtk_window_set_keep_above(GTK_WINDOW(g_state.window), TRUE);
+    }
     outLine("focused");
     return FALSE;
 }
@@ -253,7 +286,7 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
     g_state.evalEnabled = evalEnabled;
     g_state.window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(g_state.window), "ArkSzept");
-    gtk_window_set_default_size(GTK_WINDOW(g_state.window), 980, 720);
+    applyDefaultWindowSize();
     gtk_window_set_keep_above(GTK_WINDOW(g_state.window), TRUE);
 
     g_state.view = WEBKIT_WEB_VIEW(webkit_web_view_new());
