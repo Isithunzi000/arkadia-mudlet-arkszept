@@ -776,7 +776,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       guiSession.stop()
       local s = guiSession.ensure()
       assert(s._deps.windowEval == true, "windowEval true dla ARKSZEPT_WINDOW_EVAL=1")
-      assert(s._deps.appVersion == "1.10.5")
+      assert(s._deps.appVersion == "1.10.6")
       local f4, d4 = makeDeps({ windowEval = s._deps.windowEval, appVersion = s._deps.appVersion })
       local s4 = guiSession.new(d4)
       assert(s4:start() == true)
@@ -784,7 +784,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       local hasEval, hasVer, verOk = false, false, false
       for i = 1, #args do
         if args[i] == "--window-eval" and args[i + 1] == "1" then hasEval = true end
-        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.5" end
+        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.6" end
       end
       assert(hasEval and hasVer and verOk, "flagi --window-eval i --version w spawn mostka")
     end)
@@ -880,6 +880,59 @@ test("getCharName czyta gmcp.Char.Info z fallbackami zgodnie ze specyfikacja", f
     guiSession.stop()
   end)
   guiSession.stop()
+end)
+
+
+test("kontekst postaci fallback do magazynu i nazwy profilu oraz spojny PTT", function()
+  local f, deps = makeDeps()
+  f.charName = ""
+  f.storeData["currentCharacter"] = "ZapisanyGmcp"
+  f.storeData["arkszept.voice_bind"] = '{"code":"KeyB","ctrl":false,"alt":false,"shift":false}'
+  f.storeData["ZapisanyGmcp:arkszept.voice_ptt"] = "1"
+  local s = startReady(f, deps)
+  assert(s:pushSnapshot() == true)
+  local lastStorage
+  for _, b in ipairs(bodiesTo(f, "/event")) do
+    if b.type == "storage" then lastStorage = b end
+  end
+  assert(lastStorage and lastStorage.payload.entries.currentCharacter == "ZapisanyGmcp",
+    "snapshot przekazuje currentCharacter z magazynu gdy brak gmcp")
+  assert(s:syncPtt() == true, "PTT uzywa tej samej nazwy postaci co snapshot z magazynu")
+  local posts = bodiesTo(f, "/ptt")
+  assert(posts[#posts].enabled == true and posts[#posts].code == "KeyB")
+
+  local f2, deps2 = makeDeps({ getFallbackProfileName = function() return "ProfilPostaci" end })
+  f2.charName = nil
+  f2.storeData["arkszept.voice_bind"] = '{"code":"KeyB","ctrl":false,"alt":false,"shift":false}'
+  f2.storeData["ProfilPostaci:arkszept.voice_ptt"] = "1"
+  local s2 = startReady(f2, deps2)
+  assert(s2:pushSnapshot() == true)
+  local lastS2
+  for _, b in ipairs(bodiesTo(f2, "/event")) do
+    if b.type == "storage" then lastS2 = b end
+  end
+  assert(lastS2 and lastS2.payload.entries.currentCharacter == "ProfilPostaci",
+    "snapshot ma fallback currentCharacter z nazwy profilu")
+  assert(s2:syncPtt() == true, "PTT dziala na kluczu profilu przy braku gmcp")
+
+  local f3, deps3 = makeDeps({ getFallbackProfileName = function() return "ProfilPostaci" end })
+  f3.storeData["currentCharacter"] = "StaraNazwa"
+  f3.charName = "AktualnaGmcp"
+  local s3 = startReady(f3, deps3)
+  assert(s3:pushSnapshot() == true)
+  assert(f3.storeData["currentCharacter"] == "AktualnaGmcp", "znana nazwa gmcp trafia do trwalego magazynu")
+end)
+
+test("odpytanie Char.Info przy polaczeniu sesji okna tylko gdy brak nazwy w gmcp", function()
+  local queries = 0
+  local f, deps = makeDeps({ queryCharInfo = function() queries = queries + 1 end })
+  f.charName = ""
+  local s = startReady(f, deps)
+  s._handleEnvelope({ v = 1, type = "hello" })
+  assert(queries == 1, "brak nazwy gmcp przy polaczeniu sesji wyzwala odpytanie Char.Info")
+  f.charName = "Boria"
+  s._handleEnvelope({ v = 1, type = "hello" })
+  assert(queries == 1, "przy znanej nazwie gmcp brak zbednego odpytania")
 end)
 
 return function()

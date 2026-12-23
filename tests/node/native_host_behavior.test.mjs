@@ -563,3 +563,16 @@ test("HOST: natywny styl panelu wypelnia okno i nadaje czytelne kolory select i 
     await f.cleanup();
   }
 });
+
+test("HOST: natywny styl wymusza ciemny color-scheme dla kontrolek select", OPTS, async () => {
+  const f = await makeBareNativeHost();
+  try {
+    const st = Array.from(f.root.querySelectorAll("style"))
+      .find((el) => el.textContent.includes("width:100vw"));
+    assert.ok(st, "arkusz natywny istnieje");
+    const css = st.textContent.replace(/\s+/g, "");
+    assert.ok(css.includes("color-scheme:dark!important"), "brak color-scheme:dark w CSS select");
+  } finally {
+    await f.cleanup();
+  }
+});

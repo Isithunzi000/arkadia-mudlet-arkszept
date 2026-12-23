@@ -215,6 +215,18 @@ local function buildDeps()
       end
     end,
     getCharName = getCharName,
+    getFallbackProfileName = function()
+      if type(getProfileName) == "function" then
+        local okP, name = pcall(getProfileName)
+        if okP and type(name) == "string" then return name end
+      end
+      return ""
+    end,
+    queryCharInfo = function()
+      if type(sendGMCP) == "function" then
+        pcall(sendGMCP, "Char.Info {}")
+      end
+    end,
     getBinary = function()
       if type(binaryProvider) == "function" then return binaryProvider() end
       return nil
@@ -247,17 +259,33 @@ function M.new(deps)
   local pendingWindow = false
   local bridge = nil
   local windowErrorNotified = false
+  local CURRENT_CHAR_KEY = "currentCharacter"
+
+  local function trimString(v)
+    if type(v) ~= "string" then return "" end
+    return (string.gsub(v, "^%s*(.-)%s*$", "%1"))
+  end
+
+  local function resolveCharName()
+    local gmcpName = trimString(deps.getCharName())
+    if gmcpName ~= "" then return gmcpName end
+    local saved = trimString(store:loadAll()[CURRENT_CHAR_KEY])
+    if saved ~= "" then return saved end
+    if type(deps.getFallbackProfileName) == "function" then
+      local okF, fb = pcall(deps.getFallbackProfileName)
+      if okF then return trimString(fb) end
+    end
+    return ""
+  end
 
   local function pushPtt()
     local kv = store:loadAll()
     local bind = parseVoiceBind(kv[PTT_BIND_KEY], deps.decode)
     local enabled = false
     if bind ~= nil then
-      local ch = deps.getCharName()
-      if type(ch) == "string" then
-        if ch ~= "" then
-          if kv[ch .. PTT_SUFFIX] == "1" then enabled = true end
-        end
+      local ch = resolveCharName()
+      if ch ~= "" then
+        if kv[ch .. PTT_SUFFIX] == "1" then enabled = true end
       end
     end
     local body = { enabled = false }
@@ -278,17 +306,23 @@ function M.new(deps)
   local function pushSnapshot()
     if bridge.state ~= "ready" then return false end
     local entries = store:loadAll()
-    local ch = deps.getCharName()
-    if type(ch) == "string" then
-      if ch ~= "" then
-        entries.currentCharacter = ch
-      end
+    local prevSaved = entries[CURRENT_CHAR_KEY]
+    local ch = resolveCharName()
+    if ch ~= "" then
+      entries.currentCharacter = ch
+    end
+    local gmcpName = trimString(deps.getCharName())
+    if gmcpName ~= "" and prevSaved ~= gmcpName then
+      store:set(CURRENT_CHAR_KEY, gmcpName)
     end
     bridge:push("storage", { entries = entries })
     return true
   end
 
   local function onSessionConnected()
+    if trimString(deps.getCharName()) == "" and type(deps.queryCharInfo) == "function" then
+      deps.queryCharInfo()
+    end
     pushSnapshot()
     pushPtt()
     notifyReady()

@@ -5,6 +5,24 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.6
+
+Data wydania: 2026-12-23.
+
+- Okno na systemie Linux uruchamia się przez backend X11 (XWayland), gdy to
+  możliwe, dzięki czemu utrzymuje się nad oknem klienta gry także podczas sesji
+  Wayland. Gdy X11 jest niedostępny, okno uruchamia się przez domyślny backend.
+- Biblioteka okna w paczce jest budowana na nowo z aktualnych źródeł; dodano
+  kontrolę zgodności pliku binarnego z bieżącym kodem okna.
+- Lista trybu bindu korzysta z ciemnego schematu kolorów, więc wybrana opcja
+  jest czytelna na ciemnym tle.
+- Nazwa postaci jest odczytywana również z magazynu profilu i z nazwy profilu
+  klienta, gdy komunikat gry `Char.Info` nie jest dostępny. Klient dodatkowo
+  odpytuje serwer o `Char.Info`, a zapis kontaktów, bind nagrywania i tryb PTT
+  korzystają z tej samej nazwy postaci.
+
+SHA-256: 37533dbee4dc95761165356e26f7f807d5a70dc22f06e75499af9d474a56c8d0
+
 ## v1.10.5
 
 Data wydania: 2026-12-23.

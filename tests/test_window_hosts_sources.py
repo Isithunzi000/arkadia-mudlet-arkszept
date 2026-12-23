@@ -146,6 +146,12 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn('outLine("visible")', body)
         self.assertIn('outLine("focused")', body)
 
+    def test_linux_window_x11_backend_with_fallback_for_wayland_keep_above(self):
+        s = self.read("gui_window_linux.cpp")
+        self.assertIn('gdk_set_allowed_backends("x11")', s)
+        self.assertIn('gdk_set_allowed_backends(NULL)', s)
+        self.assertGreaterEqual(s.count("gtk_init_check("), 2)
+
     def test_windows_host_konwersje_utf_bez_przelewu_bufora(self):
         s = self.read("gui_window_win.cpp")
         self.assertIn("std::string out(static_cast<size_t>(needed), '\\0');", s)

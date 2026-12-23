@@ -275,9 +275,17 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
     char progName[] = "arkszept-gui";
     char* gtkArgvStorage[] = {progName, nullptr};
     char** gtkArgv = gtkArgvStorage;
+    // Na natywnym Wayland gtk_window_set_keep_above jest puste w GDK Wayland.
+    // Na backendzie X11 (XWayland) okno wysyla EWMH _NET_WM_STATE_ABOVE, ktory
+    // kompozytor mapuje na warstwe ponad zwyklymi oknami. Gdy XWayland nie jest
+    // dostepny, przywracamy domyslna liste backendow i probujemy ponownie.
+    gdk_set_allowed_backends("x11");
     if (!gtk_init_check(&gtkArgc, &gtkArgv)) {
-        std::fprintf(stderr, "brak serwera grafiki dla okna\n");
-        return 3;
+        gdk_set_allowed_backends(NULL);
+        if (!gtk_init_check(&gtkArgc, &gtkArgv)) {
+            std::fprintf(stderr, "brak serwera grafiki dla okna\n");
+            return 3;
+        }
     }
 
     int flags = fcntl(STDIN_FILENO, F_GETFL, 0);

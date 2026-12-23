@@ -402,6 +402,32 @@ test("tozsamosc z gmcp.Char.Info wedlug specyfikacji Arkadii i fallback Char.Nam
   assert(lastChar() == nil, "nie-tabelowe Char.Info nie wysyla pustej ramki Char")
 end)
 
+
+test("shim odpytuje Char.Info gdy brak nazwy gmcp i nie dodaje timerow", function()
+  local f, d = makeFakeDeps()
+  local sent = {}
+  d.sendGmcp = function(payload) sent[#sent + 1] = payload return true end
+  local s = shimMod.new(d)
+  assert(s:start() == true)
+  assert(#sent >= 1 and sent[1] == "Char.Info {}", "start shim odpytuje Char.Info gdy brak nazwy")
+  assert(#f.timers == 1 and f.timers[1].d == 10, "odpytanie Char.Info nie doklada timerow")
+
+  f.onReady()
+  local afterReady = #sent
+  assert(afterReady > 1, "onReady ponawia odpytanie gdy nazwa nadal pusta")
+
+  f.gmcpValue = { Char = { Info = { name = "Boria" } } }
+  f.onReady()
+  assert(#sent == afterReady, "gdy gmcp.Char.Info.name jest znane nie wysyla odpytania")
+end)
+
+test("shim bez deps.sendGmcp nie rzuca bledu przy braku nazwy gmcp", function()
+  local f, d = makeFakeDeps()
+  local s = shimMod.new(d)
+  assert(s:start() == true)
+  f.onReady()
+end)
+
 return function()
   for _, t in ipairs(tests) do
     local ok, err = pcall(t.fn)
