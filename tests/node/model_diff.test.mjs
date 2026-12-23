@@ -18,6 +18,45 @@ import * as wRp from "../../vendor/rp/wire.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const tick = (ms = 3) => new Promise((r) => setTimeout(r, ms));
+
+// Licznik trwajacych operacji WebCrypto: sztywne tick(2) po kroku prowadzilo
+// do odczytu historii zanim lancuch szyfrowania zakonczyl sie pod obciazeniem.
+// Zliczamy wywolania na obu sciezkach (wstrzyknieta i globalna crypto.subtle).
+let inFlightCrypto = 0;
+const realSubtle = globalThis.crypto.subtle;
+const trackedSubtle = new Proxy(realSubtle, {
+  get(target, prop) {
+    const value = Reflect.get(target, prop, target);
+    if (typeof value !== "function") return value;
+    return (...args) => {
+      inFlightCrypto += 1;
+      let out;
+      try {
+        out = Reflect.apply(value, target, args);
+      } catch (err) {
+        inFlightCrypto -= 1;
+        throw err;
+      }
+      return Promise.resolve(out).finally(() => { inFlightCrypto -= 1; });
+    };
+  },
+});
+Object.defineProperty(globalThis.crypto, "subtle", { value: trackedSubtle, configurable: true });
+
+async function settle() {
+  const start = Date.now();
+  let quiet = 0;
+  while (Date.now() - start < 5000) {
+    if (inFlightCrypto === 0) {
+      quiet += 1;
+      if (quiet >= 3) return;
+    } else {
+      quiet = 0;
+    }
+    await tick(2);
+  }
+  throw new Error("operacje kryptograficzne nie zakonczyly sie w limicie czasu");
+}
 const payloadOf = (cmd) => cmd.slice(cmd.lastIndexOf(" ") + 1);
 
 function rng32(seed) {
@@ -53,7 +92,7 @@ function makeLogic(mod, charName, seed) {
       for (let i = 0; i < n; i++) a[i] = Math.floor(rnd() * 256);
       return a;
     },
-    cryptoSubtle: globalThis.crypto.subtle,
+    cryptoSubtle: trackedSubtle,
     onEvent: () => {},
   });
   logic.init();
@@ -77,7 +116,7 @@ async function deliverReal(from, to, startIdx, fromName, fromGen) {
       await to.logic.onLine(fromName + " szepcze do ciebie: " + p);
     }
   }
-  await tick(2);
+  await settle();
 }
 
 function snap(L) {
@@ -92,7 +131,7 @@ function snap(L) {
 
 async function runScenario(mod, seed) {
   const A = makeLogic(mod, "adal", seed * 2 + 11), B = makeLogic(mod, "boria", seed * 2 + 9001);
-  await tick(3);
+  await settle();
   await A.logic.addContact("Boria", "borii", "borii");
   await B.logic.addContact("Adal", "adala", "adali");
   await A.logic.addContact("Cela", "celi", "celi");
@@ -150,7 +189,7 @@ async function runScenario(mod, seed) {
       const r = await A.logic.wipe("Boria");
       detail = { wipeOk: !!(r && r.ok) };
     }
-    await tick(2);
+    await settle();
     trace.push({ step, kind, detail, a: snap(A), b: snap(B) });
   }
   return { paired, trace, sentA: A.sent, sentB: B.sent };
@@ -208,7 +247,7 @@ function knownProbeLen(mod) {
 
 async function telepathyCapOutcome(mod, text) {
   const A = makeLogic(mod, "adal", 41), B = makeLogic(mod, "boria", 90041);
-  await tick(3);
+  await settle();
   await A.logic.addContact("Boria", "borii", "borii");
   await B.logic.addContact("Adal", "adala", "adali");
   await A.logic.pair("Boria");
@@ -221,7 +260,7 @@ async function telepathyCapOutcome(mod, text) {
   A.logic.setBearer("Boria", "telepatia");
   const before = A.sent.length;
   const r = await A.logic.sendText("Boria", text);
-  await tick(3);
+  await settle();
   return { ok: !!(r && r.ok), reason: (r && r.reason) || null, framesSent: A.sent.length - before };
 }
 
@@ -257,7 +296,7 @@ test("MODEL: kontrola mutacyjna dowodzi, ze porownanie wykrywa rozjazd modelu", 
 
 async function pairLogicCross(modA, modB, tag) {
   const A = makeLogic(modA, "adal", 31 + tag), B = makeLogic(modB, "boria", 9001 + tag);
-  await tick(3);
+  await settle();
   await A.logic.addContact("Boria", "borii", "borii");
   await B.logic.addContact("Adal", "adala", "adali");
   await A.logic.pair("Boria");
