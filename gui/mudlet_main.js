@@ -175,7 +175,9 @@ export function createMudletHost(options = {}) {
         ".wrap{width:100% !important;height:100% !important;border-radius:0 !important;box-shadow:none !important;}",
         ".resize-grip{display:none !important;}",
         ".settings select,.settings select option,.ptt-select,.ptt-select option{background-color:#232730 !important;color:#e6e8ec !important;}",
-        ".settings select option:checked,.ptt-select option:checked{background-color:#3b4252 !important;color:#ffffff !important;}"
+        ".settings select option:checked,.ptt-select option:checked{background-color:#3b4252 !important;color:#ffffff !important;}",
+        ".wrap{color-scheme:dark !important;}",
+        ".ptt-select,.settings select{color-scheme:dark !important;}"
       ].join("\n");
       panel._root.appendChild(st);
     } catch (e) { /* styl ukrywajacy X jest opcja kosmetyczna */ }

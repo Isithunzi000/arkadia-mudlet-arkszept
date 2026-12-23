@@ -92,6 +92,10 @@ local function defaultDeps()
       if type(tempTimer) == "function" then return tempTimer(delay, fn) end
       return nil
     end,
+    sendGmcp = function(payload)
+      if type(sendGMCP) == "function" then return sendGMCP(payload) end
+      return false
+    end,
     checkUpdate = function(manual)
       local okU, u = pcall(require, "arkszept.updater")
       if okU then
@@ -115,21 +119,33 @@ function M.new(deps)
   local shim = {}
   local started = false
 
+  local function readGmcpCharName()
+    local g = deps.getGmcp()
+    local name = ""
+    if type(g) == "table" and type(g.Char) == "table" then
+      if type(g.Char.Info) == "table" then
+        if type(g.Char.Info.name) == "string" then
+          name = g.Char.Info.name
+        end
+      end
+      if name == "" and type(g.Char.Name) == "table"
+          and type(g.Char.Name.name) == "string" then
+        name = g.Char.Name.name
+      end
+    end
+    return name
+  end
+
+  local function queryCharInfoIfNeeded()
+    if readGmcpCharName() ~= "" then return false end
+    if type(deps.sendGmcp) == "function" then deps.sendGmcp("Char.Info {}") end
+    return true
+  end
+
   local function pushGmcpSnapshot()
     local gs = deps.guiSession
     local g = deps.getGmcp()
-    local charBody = { name = "" }
-    if type(g.Char) == "table" then
-      if type(g.Char.Info) == "table" then
-        if type(g.Char.Info.name) == "string" then
-          charBody.name = g.Char.Info.name
-        end
-      end
-      if charBody.name == "" and type(g.Char.Name) == "table"
-          and type(g.Char.Name.name) == "string" then
-        charBody.name = g.Char.Name.name
-      end
-    end
+    local charBody = { name = readGmcpCharName() }
     if charBody.name ~= "" then
       gs.pushGmcp("Char", charBody)
     end
@@ -168,7 +184,7 @@ function M.new(deps)
     started = true
     local gs = deps.guiSession
     gs.setBinaryProvider(deps.getBinary)
-    gs.setOnReady(function() pushGmcpSnapshot() end)
+    gs.setOnReady(function() pushGmcpSnapshot() queryCharInfoIfNeeded() end)
 
     local handlers = deps.transport.handlers
     handlers.incoming = makeLineHandler("incoming")
@@ -200,6 +216,7 @@ function M.new(deps)
 
     local spin = gs.ensure()
     spin:start()
+    queryCharInfoIfNeeded()
     deps.tempTimer(10, function() deps.checkUpdate(false) end)
     return true
   end

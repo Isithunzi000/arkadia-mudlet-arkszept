@@ -1,5 +1,15 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.6 (2026-12-23)
+
+- Lokalne dowody błędu przed poprawką (zestawy Lua, Node i Python) oraz pełny
+  zestaw testów po zmianie. Sprawdzenie działania kontaktów, bindu i trybu PTT
+  w prawdziwym kliencie Mudlet 5.1.1 przy braku ramki `Char.Info` oraz przy
+  późnym jej przybyciu. Weryfikacja wyglądu listy wyboru na zrzutach ekranu.
+- Kontrola symboli pliku biblioteki okna po odświeżeniu artefaktów z zielonego
+  przebiegu budowania pomocnika i weryfikacja sumy paczki przed publikacją.
+
+
 Data weryfikacji: 2026-10-04. Zakres: wszystko, co da się zamknąć
 **bez pisania kodu pluginu** — liczby, wektory, API, receptury.
 Wykonawca każdej fali czyta ten dokument zamiast zgadywać.
