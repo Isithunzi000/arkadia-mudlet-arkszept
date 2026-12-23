@@ -491,8 +491,16 @@ local function t_old_mudlet_auto_is_silent()
   assert(#ECHOES == 0, "stary Mudlet w trybie auto nie wypisuje komunikatu")
 end
 
+local function t_static_release_metadata_url()
+  assertIn('/releases/latest/download/latest.json', SRC,
+    "metadane pobierane z publicznego pliku latest.json zamiast limitowanego API")
+  assert(string.find(SRC, 'https://api.github.com/repos/', 1, true) == nil,
+    "updater nie odpytuje api.github.com z limitem 60 zapytan na godzine")
+end
+
 return function()
   t_straznicy()
+  t_static_release_metadata_url()
   t_version_newer()
   t_version_boundaries()
   t_current_version_fallback()

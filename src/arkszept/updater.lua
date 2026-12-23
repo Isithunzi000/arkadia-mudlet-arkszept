@@ -16,8 +16,8 @@ local UPDATE_REPO = "arkadia-mudlet-arkszept"
 local UPDATE_PKG_NAME = "arkadia_mudlet_arkszept"
 local UPDATE_CMD = "/arkszept aktualizuj"
 local UPDATE_THROTTLE_SEC = 8 * 3600
-local UPDATE_API_URL = "https://api.github.com/repos/Isithunzi000/"
-  .. UPDATE_REPO .. "/releases/latest"
+local UPDATE_API_URL = "https://github.com/Isithunzi000/"
+  .. UPDATE_REPO .. "/releases/latest/download/latest.json"
 local UPDATE_CACHE_PATH = getMudletHomeDir()
   .. "/arkszept_update_cache.lua"
 -- Magia ZIP jako string.char: sekwencja \xNN NIE istnieje w Lua 5.1

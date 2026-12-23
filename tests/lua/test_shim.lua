@@ -352,6 +352,56 @@ test("attachDefault i dolny bootstrap modulu przy permRegexTrigger", function()
   assert(okT, tostring(errT))
 end)
 
+
+test("tozsamosc z gmcp.Char.Info wedlug specyfikacji Arkadii i fallback Char.Name", function()
+  local f, deps = makeFakeDeps()
+  f.gmcpValue = { Char = { Info = { name = "Sithunzi", id = 101 } } }
+  local s = shimMod.new(deps)
+  assert(s:start())
+  assert(type(f.events["gmcp.Char.Info"]) == "function",
+    "shim rejestruje handler gmcp.Char.Info")
+
+  local function lastChar()
+    local out = nil
+    for _, e in ipairs(f.gmcp) do
+      if e.m == "Char" then out = e.b end
+    end
+    return out
+  end
+
+  f.gmcp = {}
+  f.onReady()
+  assert(lastChar() and lastChar().name == "Sithunzi",
+    "snapshot Char GMCP uzywa Char.Info.name")
+
+  f.gmcp = {}
+  f.events["gmcp.Char.Info"]()
+  assert(lastChar() and lastChar().name == "Sithunzi",
+    "zdarzenie gmcp.Char.Info odswieza tozsamosc w oknie")
+
+  f.gmcpValue = { Char = { Info = { name = "NowaNazwa" }, Name = { name = "StaraNazwa" } } }
+  f.gmcp = {}
+  f.events["gmcp.Char.Info"]()
+  assert(lastChar() and lastChar().name == "NowaNazwa",
+    "Char.Info ma pierwszenstwo przed Char.Name")
+
+  f.gmcpValue = { Char = { Info = {}, Name = { name = "Boria" } } }
+  f.gmcp = {}
+  f.events["gmcp.Char.Name"]()
+  assert(lastChar() and lastChar().name == "Boria",
+    "fallback do Char.Name gdy Info nie ma stringowego name")
+
+  f.gmcpValue = { Char = { Info = { name = 123 }, Name = "zla" } }
+  f.gmcp = {}
+  f.onReady()
+  assert(lastChar() == nil, "nieznana nazwa nie wysyla pustej ramki Char")
+
+  f.gmcpValue = { Char = { Info = "nie tabela" } }
+  f.gmcp = {}
+  f.onReady()
+  assert(lastChar() == nil, "nie-tabelowe Char.Info nie wysyla pustej ramki Char")
+end)
+
 return function()
   for _, t in ipairs(tests) do
     local ok, err = pcall(t.fn)

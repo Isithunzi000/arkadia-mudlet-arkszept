@@ -1,4 +1,4 @@
-# Release — tag v* publikuje arkadia_mudlet_arkszept.xml + .mpackage (F3: stala nazwa).
+# Release — tag v* publikuje .xml + .mpackage + latest.json (metadane aktualizatora).
 # Guard: tag (bez v) == ARKSZEPT_VERSION w src/arkszept/version.lua
 # (KONWENCJE s9 dec. 1: version.lua to jedyne zrodlo prawdy; mismatch = exit 1).
 # Bramka determinizmu: dwukrotny build musi dac identyczny SHA-256.
@@ -91,7 +91,14 @@ jobs:
             exit 1
           fi
 
-      - name: Release z assetami (.xml + .mpackage)
+      - name: "Metadane aktualizatora (latest.json)"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          printf '{"tag_name":"%s"}\n' "$TAG" > dist/latest.json
+
+      - name: Release z assetami (.xml + .mpackage + latest.json)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
@@ -99,10 +106,10 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage --clobber
+            gh release upload "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage dist/latest.json --clobber
             gh release edit "$TAG" --draft=false --title "ArkSzept $TAG" --notes "$NOTES"
           else
-            gh release create "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage \
+            gh release create "$TAG" dist/arkadia_mudlet_arkszept.xml dist/arkadia_mudlet_arkszept.mpackage dist/latest.json \
               --title "ArkSzept $TAG" \
               --notes "$NOTES"
           fi

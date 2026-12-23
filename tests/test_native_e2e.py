@@ -37,6 +37,14 @@ class NativeE2EContractTest(unittest.TestCase):
         self.assertNotIn("wiring", runner)
         self.assertNotIn("ios_preview", runner)
 
+    def test_fake_server_and_runner_use_real_char_info_gmcp(self):
+        fake = (NATIVE / "fake_arkadia.py").read_text(encoding="utf-8")
+        self.assertIn("Char.Info {", fake)
+        self.assertNotIn("Char.Name {", fake)
+        runner = (NATIVE / "runner.lua").read_text(encoding="utf-8")
+        self.assertIn("charMod.Info.name", runner)
+        self.assertIn("READY gmcp.Char.Info=", runner)
+
     def test_native_workflow_uses_pinned_mudlet_and_local_gate(self):
         workflow = (ROOT / ".github" / "workflows" / "native-e2e.yml").read_text(encoding="utf-8")
         self.assertIn("Mudlet-5.1.1-linux-x64.AppImage.tar", workflow)

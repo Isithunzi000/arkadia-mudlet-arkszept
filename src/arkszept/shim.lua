@@ -120,13 +120,19 @@ function M.new(deps)
     local g = deps.getGmcp()
     local charBody = { name = "" }
     if type(g.Char) == "table" then
-      if type(g.Char.Name) == "table" then
-        if type(g.Char.Name.name) == "string" then
-          charBody.name = g.Char.Name.name
+      if type(g.Char.Info) == "table" then
+        if type(g.Char.Info.name) == "string" then
+          charBody.name = g.Char.Info.name
         end
       end
+      if charBody.name == "" and type(g.Char.Name) == "table"
+          and type(g.Char.Name.name) == "string" then
+        charBody.name = g.Char.Name.name
+      end
     end
-    gs.pushGmcp("Char", charBody)
+    if charBody.name ~= "" then
+      gs.pushGmcp("Char", charBody)
+    end
     local nums = nil
     local data = nil
     if type(g.Objects) == "table" then
@@ -173,6 +179,9 @@ function M.new(deps)
 
     deps.registerEvent("sysExitEvent", onExit)
     deps.registerEvent("sysUninstallPackage", onUninstall)
+    deps.registerEvent("gmcp.Char.Info", function()
+      pushGmcpSnapshot()
+    end)
     deps.registerEvent("gmcp.Char.Name", function()
       pushGmcpSnapshot()
     end)

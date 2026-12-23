@@ -34,7 +34,7 @@ class State:
         sock.sendall(text.encode("utf-8") + b"\r\n")
 
     def send_gmcp_name(self, sock: socket.socket, name: str) -> None:
-        payload = f'Char.Name {{"name":"{name}"}}'.encode("ascii")
+        payload = f'Char.Info {{"name":"{name}"}}'.encode("ascii")
         sock.sendall(bytes((IAC, SB, GMCP)) + payload + bytes((IAC, SE)))
         self.log("gmcp_name", name=name)
 
