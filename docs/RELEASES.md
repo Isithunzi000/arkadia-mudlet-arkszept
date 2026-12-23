@@ -21,7 +21,7 @@ Data wydania: 2026-12-23.
   odpytuje serwer o `Char.Info`, a zapis kontaktów, bind nagrywania i tryb PTT
   korzystają z tej samej nazwy postaci.
 
-SHA-256: 08b5c4db3a205ad47c1661f0c2308fcd450ba4af623af22dc2c66f1584adc6b1
+SHA-256: 37533dbee4dc95761165356e26f7f807d5a70dc22f06e75499af9d474a56c8d0
 
 ## v1.10.5
 

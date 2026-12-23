@@ -75,5 +75,13 @@ class TestHelperArtifactsManifest(unittest.TestCase):
             self.assertEqual(stray_root, [], "biblioteki .so w korzeniu paczki " + name)
 
 
+    def test_linux_webview_binary_matches_window_sources(self):
+        so = ART / "linux-x86_64" / "lib" / "libarkszept_webview.so"
+        data = so.read_bytes()
+        for sym in (b"gdk_monitor_get_workarea", b"gdk_window_raise", b"gtk_widget_grab_focus"):
+            self.assertTrue(sym in data, "biblioteka okna bez symbolu z biezacych zrodel: " + sym.decode())
+
+
+
 if __name__ == "__main__":
     unittest.main()
