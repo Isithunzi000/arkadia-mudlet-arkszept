@@ -22,7 +22,7 @@ Data wydania: 2026-12-23.
   ani zapisywane do dziennika sesji — niezależnie od tego, czy pochodzą z
   echa wysyłki, czy z ramki, której nie udało się odebrać.
 
-SHA-256: 79ababe724788146dac2a1cc3060dbd9e38c6b126e83c594bcc7be101223428c
+SHA-256: c07a2d11e622df5a22fcebece70ca6b458fa91437e87707696e3cbeab620e0ce
 
 ## v1.10.6
 
