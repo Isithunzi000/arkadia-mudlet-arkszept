@@ -11,7 +11,9 @@ EXPECTED_H2 = ["## Moduły", "## Możliwości IoS", "## Możliwości VoS",
 DESC = (
     "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe "
     "między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane "
-    "ramki (alias /arkszept)."
+    "ramki (alias /arkszept). E2E encrypted messenger: text, images and "
+    "voice messages between paired players. The game server sees only "
+    "encrypted frames (alias /arkszept)."
 )
 
 

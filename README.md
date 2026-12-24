@@ -8,7 +8,7 @@ wiadomości w AES-256-GCM), bez haseł do przepisywania. Serwer gry widzi
 wyłącznie zaszyfrowane ramki — treści nie zna nikt poza rozmówcami. Dla
 pewności porównaj z rozmówcą kod bezpieczeństwa (4×4 cyfry) poza grą.
 
-> E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane ramki (alias /arkszept).
+> E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane ramki (alias /arkszept). E2E encrypted messenger: text, images and voice messages between paired players. The game server sees only encrypted frames (alias /arkszept).
 
 ## Moduły
 

@@ -44,7 +44,9 @@ TITLE = "ArkSzept"
 DESCRIPTION = (
     "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe "
     "między sparowanymi graczami. Serwer gry widzi wyłącznie "
-    "zaszyfrowane ramki (alias /arkszept)."
+    "zaszyfrowane ramki (alias /arkszept). E2E encrypted messenger: "
+    "text, images and voice messages between paired players. "
+    "The game server sees only encrypted frames (alias /arkszept)."
 )
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16

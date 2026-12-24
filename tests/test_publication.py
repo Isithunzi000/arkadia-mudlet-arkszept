@@ -17,6 +17,7 @@ import io
 import json
 import os
 import re
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -68,15 +69,51 @@ class TestPublicationReady(unittest.TestCase):
                       "README nie zawiera dokladnie opisu z config.lua "
                       "(DESCRIPTION w build_mpackage.py)")
 
+    # Opis paczki Mudlet jest dwujezyczny (PL + EN) pod katalog mpackage;
+    # klienci www i Dargoth zostaja z opisem PL. Stala zapisana w Pythonie,
+    # zeby test nie czytal jej z tego samego zrodla co produkcja.
     EXPECTED_DESC = (
         "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe "
         "między sparowanymi graczami. Serwer gry widzi wyłącznie "
-        "zaszyfrowane ramki (alias /arkszept)."
+        "zaszyfrowane ramki (alias /arkszept). E2E encrypted messenger: "
+        "text, images and voice messages between paired players. "
+        "The game server sees only encrypted frames (alias /arkszept)."
     )
 
     def test_description_matches_family_manifests(self):
+        # Nazwa metody zachowana dla kotwic; kontrakt paczki Mudlet to PL+EN.
         self.assertEqual(self.desc, self.EXPECTED_DESC,
-                         "opis config.lua != wspolny opis manifestu www i plugin.json dg")
+                         "opis paczki Mudlet w build_mpackage.py != oczekiwany PL+EN")
+
+    def test_mpackage_config_description_is_exact_bilingual_pl_en(self):
+        self.assertEqual(len(self.EXPECTED_DESC), 301)
+        self.assertNotIn('"', self.EXPECTED_DESC)
+        self.assertNotIn("\n", self.EXPECTED_DESC)
+        path, _, _ = build_zip()
+        with zipfile.ZipFile(path) as zf:
+            raw_cfg = zf.read("config.lua")
+        # Odczyt pola przez prawdziwe Lua 5.1 (dofile pliku config.lua z paczki).
+        import subprocess
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.lua"
+            cfg_path.write_bytes(raw_cfg)
+            lua_path = Path(tmp) / "read_desc.lua"
+            lua_path.write_text(
+                'dofile(arg[1])\n'
+                'io.write(description .. "\\n" .. tostring(title) .. "\\n" .. tostring(mpackage))\n',
+                encoding="utf-8",
+            )
+            lua_bin = shutil.which("lua5.1") or shutil.which("lua")
+            self.assertIsNotNone(lua_bin, "brak binarki lua/lua5.1 do sprawdzenia config.lua")
+            out = subprocess.run([lua_bin, str(lua_path), str(cfg_path)],
+                                 capture_output=True, text=True, timeout=15)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            lines = out.stdout.splitlines()
+            self.assertEqual(len(lines), 3, out.stdout[:200])
+            self.assertEqual(lines[0], self.EXPECTED_DESC)
+            self.assertEqual(lines[1], "ArkSzept")
+            self.assertEqual(lines[2], "arkadia_mudlet_arkszept")
 
     def test_description_consistent_in_package_build_and_readme(self):
         with zipfile.ZipFile(build_zip()[0]) as zf:
@@ -134,7 +171,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.11")
+        self.assertEqual(self.version, "1.10.12")
 
     def test_release_notes_and_weryfikacje_match_version_and_sha(self):
         import hashlib

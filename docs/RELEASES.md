@@ -5,6 +5,20 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.12
+
+Data wydania: 2026-12-25.
+
+- Opis pakietu (`description` w pliku `config.lua`) zawiera teraz pełny tekst
+  po polsku i po angielsku, oddzielone jedną spacją. Taka postać opisu przygotowuje
+  paczkę pod katalog pakietów klienta Mudlet, z którego korzystają także
+  odbiorcy anglojęzyczni.
+- Nazwa pakietu, tytuł, autor, działanie programu, wzorce przechwytywania linii
+  oraz zawartość okna pozostają bez zmian względem wersji 1.10.11. Pomocnik
+  binarny również pozostaje ten sam. Opisy w pozostałych klientach nie uległy zmianie.
+
+SHA-256: e86391faca51d2b75c961943978b0076a774d2f73ba098b845de0e7f0b77f1d5
+
 ## v1.10.11
 
 Data wydania: 2026-12-24.

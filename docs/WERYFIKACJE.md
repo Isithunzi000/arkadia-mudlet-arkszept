@@ -1,5 +1,32 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.12 (2026-12-25)
+
+- Zakres: zmiana dotyczy wyłącznie pola `description` paczki Mudlet (oraz
+  spójnych miejsc i testów w tym repozytorium) i podniesienia numeru wersji.
+  Klienci www i Dargoth oraz pliki `gui/ui/` (w tym `manifest.json` z pinu)
+  pozostają nietknięte.
+- Dowód błędu przed zmianą na kodzie 1.10.11: zaktualizowane testy opisu
+  i wersji uruchomione na starym kodzie dały w Pythonie 21 uruchomionych
+  testów, z czego 5 zakończyło się niepowodzeniem (kontrakt opisu PL+EN,
+  cytat w README i wersja), a w Lua test sesji zatrzymał się na przypiętej
+  wersji `appVersion`.
+- Nowy tekst `description` ma 301 znaków (306 bajtów UTF-8), jest jedną linią
+  bez cudzysłowów, po polsku i po angielsku oddzielony jedną spacją. Nowy test
+  sprawdza odczyt pola przez prawdziwe `dofile` w Lua 5.1 na `config.lua`
+  wewnątrz zbudowanej paczki, a nie samo wyszukiwanie podciągu.
+- Dwukrotny lokalny build paczki dał identyczny skrót SHA-256 `e86391faca51d2b75c961943978b0076a774d2f73ba098b845de0e7f0b77f1d5`
+  (rozmiar 34957753 bajtów). Pliki pomocnika `helper-artifacts` pozostają
+  zgodne z manifestem i mają już politykę autoodtwarzania z wersji 1.10.11.
+- Pełne lokalne zestawy po zmianie: Lua 11 z 11 testów bez błędów, Python
+  139 uruchomionych testów (138 zaliczonych, 1 pominięty), Node 186 z 186
+  plików testowych bez błędów (0 pominiętych).
+- Kontrole dodatkowe przeszły pomyślnie: higiena repozytorium, budowa
+  i walidacja XML, spójność metadanych `1.10.12`, deterministyczność paczki
+  (`--check`) oraz zgodność manifestu `PRODUKCJA-MP.json`. Lokalny walidator
+  katalogu paczek nie wykazał błędów struktury ani `config.lua` (pozostały
+  wyłącznie znane wcześniej zgłoszenia `STRICT_PATTERN` dla `os.execute`).
+
 ## Weryfikacja wydania 1.10.11 (2026-12-24)
 
 - Dowód błędu przed zmianą na kodzie 1.10.10: nowe i zaktualizowane testy

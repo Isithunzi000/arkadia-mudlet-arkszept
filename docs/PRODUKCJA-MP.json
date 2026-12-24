@@ -660,14 +660,14 @@
    "sha256": "f20959280dfcb42e2e07987bf74f93b568a27c6111d3963eb63176a472a6d510"
   },
   {
-   "bytes": 18979,
+   "bytes": 19136,
    "coverageRequired": false,
    "exclusionReason": "not owned executable runtime source",
    "language": "Python",
    "path": "scripts/build_mpackage.py",
    "platform": "build-host",
    "role": "build-tool",
-   "sha256": "4019d2357a2c208549c48cc9536e0045d3ddaf3529f1211f637418ae4ceabefc"
+   "sha256": "4d65f5e75523ededbf71085cfcd71ae027db769a90067589b7ae9349ab18471b"
   },
   {
    "bytes": 4473,
@@ -820,7 +820,7 @@
    "sha256": "76a2012ce7792a1eb675e6e93652f12a87e410c2ead7749e5735da574ba16974"
   },
   {
-   "bytes": 787,
+   "bytes": 935,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -832,7 +832,7 @@
    "path": "src/arkszept/build.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "bbefd8fde4c26d5108922818398a9470bdac27e60ace52145c1bf3f68e4d2e0b"
+   "sha256": "851109382cdb4231ff0d4dadba9a4c8180fb7f7be533efc1c72b5a8e5ad04e93"
   },
   {
    "bytes": 1069,
@@ -982,7 +982,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "1d4e3452a412fe9aad9cf0eb3a4bc9de7a8d3d934dca15c006c80dde0b78883e"
+   "sha256": "98e2ace947105a48b1fc1a758e9a9a0497d5617660a0c6559b0acb533401ec5d"
   }
  ],
  "schemaVersion": 1,
