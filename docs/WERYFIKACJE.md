@@ -20,11 +20,26 @@
 - Wersja paczki `1.10.10` spójna w `version.lua`, XML i `config.lua`.
   Dwukrotny lokalny build paczki dał identyczny skrót SHA-256
   `8da44d9deae62d26f9df81069a43175b40fd7c45d96f20afbcd59f54e7d89b93` (pomocnik binarny bez zmian względem 1.10.9).
-- Liczby pełnego lokalnego zestawu: Lua 11/11 plików, Node 24 — 181/181 testów (w tym kontrola komunikatu commita), Python `unittest discover` — 131 testów (130 zaliczonych, 1 pominięty wymagający ścieżki do klienta), `check_hygiene.py` (431 plików) i `check_metadata.py` zielone, kontrola determinizmu `build_mpackage.py --check` zielona.
-  Przed tagiem paczka kandydata sprawdzona na prawdziwym Mudlecie 5.1.1
-  z wirtualnym mikrofonem na czterech platformach (scenariusze pozytywne,
-  kontrola ciszy oraz osobny scenariusz wstrzymanego automatycznego
-  odtwarzania na Linuksie bez wcześniejszego uruchamiania kontekstu).
+- Pełny lokalny zestaw po zmianie: Lua 11/11 plików, Node 24 — 181/181 testów
+  (w tym kontrola komunikatu commita), Python `unittest discover` — 131 testów
+  (130 zaliczonych, 1 pominięty wymagający ścieżki do klienta),
+  `check_hygiene.py` i `check_metadata.py` zielone, kontrola determinizmu
+  `build_mpackage.py --check` zielona.
+- Przed tagiem paczka kandydata zbudowana z checkoutu przez
+  `scripts/build_mpackage.py` (skrót SHA-256 `8da44d9deae62d26f9df81069a43175b40fd7c45d96f20afbcd59f54e7d89b93`,
+  34 956 306 bajtów — identyczny skrót na wszystkich nogach testowych)
+  przetestowana na prawdziwym Mudlecie 5.1.1 z wirtualnym mikrofonem:
+  4 scenariusze pozytywne i 4 kontrole ciszy zaliczone na Linuksie x86_64,
+  Windowsie x86_64, macOS arm64 i macOS Intel (przebieg 51551609943),
+  a osobny scenariusz wstrzymanego automatycznego odtwarzania na Linuksie
+  bez wcześniejszego podgrzewania kontekstu przeszedł (przebieg 51553066862):
+  status informacyjny o kliknięciu „Odtwórz ponownie” pojawił się po ok. 1,46 s
+  bez tworzenia źródeł dźwięku w tle (0 przed i 0 po), a po zaufanym kliknięciu
+  myszy i kliknięciu przycisku „Odtwórz ponownie” wiadomość odtworzyła się
+  do końca (`ended: true`, czas 3,053 s, RMS 0,231, kontekst `running`).
+- Przebiegi CI na gałęzi roboczej: `Tests` 51551614406, `Validate XML`
+  51551614391 oraz natywny E2E 51551609873 (Linux, Windows, macOS arm64)
+  zakończone statusem `success`. Tymczasowa gałąź CI usunięta po teście.
 
 ## Weryfikacja wydania 1.10.9 (2026-12-24)
 
