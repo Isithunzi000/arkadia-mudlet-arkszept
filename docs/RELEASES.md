@@ -5,6 +5,32 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.8
+
+Data wydania: 2026-12-24.
+
+- Pakiet tworzy jeden komplet przechwytywaczy linii i jeden alias komendy.
+  Poprzednia metoda rejestracji dokładała nowe stałe obiekty przy każdym
+  przeładowaniu paczki, a narzędzia kasowania usuwały wyłącznie obiekty
+  tymczasowe. W wyniku tego pojedyncza linia echa mogła być przetwarzana
+  kilka razy. Stare kopie są teraz wyłączane, a nowe przechwytywacze są
+  tymczasowe i po ponownym załadowaniu pozostaje dokładnie jeden komplet.
+- Rozpoznawanie echa szeptu łapie teraz także linię z wiodącymi spacjami oraz
+  bez spacji po dwukropku, co zamyka przypadki pozostawiania szyfrogramu
+  na konsoli gry. Jawne szepty bez znacznika ramki nadal nie są ukrywane.
+- Widok rozmowy pozostaje przy ostatniej wiadomości podczas pisania w polu
+  tekstowym, po naciśnięciu Enter lub Wyślij oraz po załadowaniu obrazów
+  w historii. Ręczne przewinięcie w górę pozwala nadal czytać starsze
+  wiadomości bez wymuszania powrotu na dół.
+- Odtwarzanie wiadomości głosowych i plików dźwiękowych wznawia zawieszony
+  lub przerwany kontekst dźwięku okna przy kliknięciu lub naciśnięciu klawisza
+  w oknie wtyczki. Nie jest używane odtwarzanie okresowych próbek dźwiękowych.
+- Odtwarzanie, które nie zakończy się w rozsądnym czasie, nie blokuje już
+  całej kolejki następnych nagrań. Seria szybkich kliknięć odtworzenia tego
+  samego nagrania nie powoduje powtarzania go wielokrotnie z kolejki.
+
+SHA-256: 467d7c1d42256f2f4cfd9de6e3507c385aafb000851be48345fe1cb3fb27260e
+
 ## v1.10.7
 
 Data wydania: 2026-12-23.

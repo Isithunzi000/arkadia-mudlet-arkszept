@@ -1,27 +1,18 @@
 -- ArkSzept Mudlet — transport (M3): alias /arkszept + 9 triggerow
--- permRegexTrigger + send(false) + gag. Wzorce 1:1 z rp 4.0.2
+-- tempRegexTrigger (1 tymczasowy komplet na profil) + send(false) + gag shimem.
 -- (docs/WERYFIKACJE.md §5, rejestracje index.ts:7862-7911).
 -- Decyzje: PLAN.md M3-D1 (teardown idempotentny), M3-D2 (handlers
 -- wstrzykiwane, transport nie importuje logiki), M3-D3 (polityka gag).
 --
--- Odchylenie od M3-D1 wprost API-wymuszone: alias nie moze byc dzieckiem
--- grupy triggerow (osobne drzewa itemow w Mudlet; grup aliasow nie jest
--- tworzalna przez API) — alias rejestrowany na root drzewa aliasow
--- i zarzadzany po nazwie/id; teardown = killTrigger(grupa)
--- + killAlias(alias). Semantyka D1 zachowana: jedno miejsce teardown,
--- brak iterowania po kolekcji, init idempotentny.
---
--- Kontrakt API Mudlet 5.0.1 (desktop, zweryfikowany AppImage 5.0.1
--- smoke M3-SMOKE-DESKTOP 2026-10-05 — wczesniejszy ksztalt id-based
--- z M3 byl bledny, init padal w load, cale drzewo bylo martwe):
---   permGroup(nazwa, "trigger")  -> true (NIE id)
---   permRegexTrigger(nazwa, parentNAZWA, {wzorzec}, kod) — parent
---     po NAZWIE (string), wzorce jako TABELA stringow (multiline
---     trigger); pojedynczy wzorzec = tabela jednoelementowa
---   permAlias(nazwa, parentNAZWA, wzorzec, kod) — root drzewa =
---     parent "" (pusty string); parent 0 jest odrzucany
---     ("parent '0' not found")
--- Ten sam ksztalt ma silnik mudlet-web (stare weryfikacje M3-web).
+-- Cykl zycia triggerow i aliasu (1.10.8):
+--   rejestracja wylacznie jako obiekty TYMCZASOWE (tempRegexTrigger / tempAlias),
+--   ktore NIE zapisuja sie do XML profilu i nie tworza stalych grup;
+--   poprzedni komplet tymczasowy jest kasowany po zapamietanych ID (killTrigger /
+--   killAlias dzialaja w C++ Mudleta wylacznie na obiektach tymczasowych);
+--   stare stale kopie (np. po kilkanascie kompletow po aktualizacjach z wczesniejszych
+--   wersji) sa wylaczane przez disableTrigger / disableAlias, ktore w C++ ustawiaja
+--   setIsActive(false) na wszystkich obiektach o danej nazwie.
+--   Obiekty tymczasowe sa root-level i maja nazwe rowna numerowi ID (string).
 
 local EXPORT = {}
 
@@ -31,7 +22,7 @@ local DEFS = {
   -- transport tylko przekazuje surowa linie do handlerow (shim).
   {name = "INCOMING", pattern = "^(.+?) szepcze do ciebie: (.+)$",
    handler = "incoming", gag = false},
-  {name = "ECHO", pattern = "^Szepczesz do (.+?): (.+)$",
+  {name = "ECHO", pattern = "^ *Szepczesz do (.+?): ?(.+)$",
    handler = "echo", medium = "szept", gag = false},
   {name = "TELEPATHY_ECHO", pattern = "^Myslisz do ([A-Za-z]+): (.+)$",
    handler = "echo", medium = "telepatia", gag = false},
@@ -80,7 +71,13 @@ function EXPORT.dispatch(name)
   if def.handler == "sendError" then
     h(def.kind, def.bearer, m[1])
   elseif def.handler == "echo" then
-    h(m[2], m[3], def.medium, m[1])
+    if def.medium == "szept" then
+      local who = tostring(m[2] or ""):gsub("^%s+", ""):gsub("%s+$", "")
+      local payload = tostring(m[3] or ""):gsub("^%s+", ""):gsub("%s+$", "")
+      h(who, payload, def.medium, "Szepczesz do " .. who .. ": " .. payload)
+    else
+      h(m[2], m[3], def.medium, m[1])
+    end
   else
     h(m[2], m[3], m[1])
   end
@@ -119,45 +116,76 @@ function EXPORT.send(cmd)
   send(cmd, false)
 end
 
--- MP-09 F1: sprzatanie resztek po starych wersjach. Uninstall paczki
--- nie usuwa elementow perm* (to elementy PROFILU, nie paczki), wiec
--- wielokrotne instalacje zostawialy duplikaty triggerow poza grupa.
--- Kazda znana nazwa jest likwidowana w calosci (kill po nazwie zbiera
--- wszystkie instancje), po czym init odtwarza dokladnie po jednym
--- egzemplarzu. Duplikaty obcej paczki o tej samej nazwie sa zjadywane
--- razem z naszymi — nazwy DEFS naleza do domeny arkszept, wiec ryzyko
--- kolizji z cudzym kodem jest pomijalne.
-local function removeOld()
-  -- MP-09 F1: exists() zwraca LICZBE (0 gdy brak), a 0 jest truthy
-  -- w Lua — warunek musi byc porownaniem, inaczej kill* leci zawsze.
-  if exists(GROUP_NAME, "trigger") > 0 then
-    pcall(killTrigger, GROUP_NAME)
-  end
-  for _, d in ipairs(DEFS) do
-    if exists(d.name, "trigger") > 0 then
-      pcall(killTrigger, d.name)
+-- Triggery i aliasy tworzymy jako TYMCZASOWE (temp*), ktore NIE zapisuja sie do
+-- XML profilu. W C++ Mudleta killTrigger/killAlias usuwaja wylacznie obiekty
+-- tymczasowe (permanentnych nie usuwaja), a perm* za kazdym wywolaniem dokladaly
+-- nowy komplet — stad w profilach po aktualizacjach narastalo po kilkanascie
+-- aktywnych kopii ECHO (8 wywolan deleteLine/pushLine na jedna linie).
+-- Tu: stare stale kopie i ewentualne grupy wylaczamy przez disableTrigger /
+-- disableAlias (C++ ustawia setIsActive(false) na WSZYSTKICH o danej nazwie),
+-- a poprzedni komplet tymczasowy kasujemy po dokladnie zapamietanych ID.
+local tempTriggerIds = {}
+local tempAliasId = nil
+
+local function clearRuntimeObjects()
+  for _, id in ipairs(tempTriggerIds) do
+    if type(_G.killTrigger) == "function" then
+      pcall(_G.killTrigger, id)
     end
   end
-  if exists(ALIAS_NAME, "alias") > 0 then
-    pcall(killAlias, ALIAS_NAME)
+  tempTriggerIds = {}
+  if tempAliasId ~= nil then
+    if type(_G.killAlias) == "function" then
+      pcall(_G.killAlias, tempAliasId)
+    end
+    tempAliasId = nil
   end
+end
+
+local function disableLegacyPermanents()
+  if type(_G.disableTrigger) == "function" then
+    pcall(_G.disableTrigger, GROUP_NAME)
+    for _, d in ipairs(DEFS) do
+      pcall(_G.disableTrigger, d.name)
+    end
+  end
+  if type(_G.disableAlias) == "function" then
+    pcall(_G.disableAlias, ALIAS_NAME)
+  end
+end
+
+local function removeOld()
+  clearRuntimeObjects()
+  disableLegacyPermanents()
 end
 
 function EXPORT.init()
   removeOld()
-  permGroup(GROUP_NAME, "trigger")
-  for _, d in ipairs(DEFS) do
-    local code = string.format(
-      "arkszept.transport.dispatch(%q)", d.name)
-    permRegexTrigger(d.name, GROUP_NAME, {d.pattern}, code)
+  if type(_G.tempRegexTrigger) ~= "function"
+     or type(_G.tempAlias) ~= "function" then
+    return false
   end
-  permAlias(ALIAS_NAME, "", ALIAS_PATTERN,
-    "if arkszept and arkszept.onAlias then arkszept.onAlias() end")
+  for _, d in ipairs(DEFS) do
+    local defName = d.name
+    local id = _G.tempRegexTrigger(d.pattern, function()
+      EXPORT.dispatch(defName)
+    end)
+    if type(id) == "number" then
+      tempTriggerIds[#tempTriggerIds + 1] = id
+    end
+  end
+  local aliasId = _G.tempAlias(ALIAS_PATTERN, function()
+    EXPORT.onAlias()
+  end)
+  if type(aliasId) == "number" then
+    tempAliasId = aliasId
+  end
+  return true
 end
 
 function EXPORT.teardown()
-  pcall(killTrigger, GROUP_NAME)
-  pcall(killAlias, ALIAS_NAME)
+  removeOld()
+  return true
 end
 
 -- --- ladowanie paczki (wrap XML decyzja 16) ---
