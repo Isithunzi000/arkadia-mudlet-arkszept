@@ -2,9 +2,6 @@
 
 E2E szyfrowany komunikator dla gry Arkadia MUD.
 
-Wersja paczki `.mpackage` dla klienta Mudlet. Rdzeń protokołu i okno wtyczki
-są wspólne z wersją dla oficjalnego klienta www.
-
 ArkSzept szyfruje całą komunikację między sparowanymi graczami end-to-end:
 klucze sesji ustalają się automatycznie przy parowaniu (X25519 + HKDF-SHA256,
 wiadomości w AES-256-GCM), bez haseł do przepisywania. Serwer gry widzi
@@ -54,7 +51,7 @@ i musi być sparowany. Działa dla tekstu i głosu.
 
 - nagrywanie z mikrofonu: do 30 s (solo), do 10 s (multicast)
 - dołączanie plików: MP3/WAV/OGG/FLAC/M4A i inne formaty obsługiwane
-  przez okno wtyczki; plik dłuższy niż limit jest przycinany
+  przez wtyczkę; plik dłuższy niż limit jest przycinany
   (solo do ok. 8,7 s) i wysyłany najlepszą jakością, jaką pozwala
   jego długość (cztery stopnie Opus 24k/12k/8k/6k, potem Codec2)
 - nagrania z mikrofonu i pliki są kodowane z ustawieniami dobranymi
@@ -77,6 +74,8 @@ i musi być sparowany. Działa dla tekstu i głosu.
   Każdy gracz może używać dowolnego z tych klientów.
 
 ## Instalacja
+
+### Z paczki .mpackage
 
 1. Pobierz [arkadia_mudlet_arkszept.mpackage](https://github.com/Isithunzi000/arkadia-mudlet-arkszept/releases/latest/download/arkadia_mudlet_arkszept.mpackage)
    — zawsze najnowsza wersja.
@@ -120,13 +119,7 @@ i musi być sparowany. Działa dla tekstu i głosu.
 
 ## Licencje
 
-Kod ArkSzeptu: **AGPL-3.0** (plik `LICENSE`). Komponenty pomocnika i kodeków:
-Codec2 (LGPL-2.1), libopus (BSD-3-Clause), miniaudio (public domain lub MIT)
-oraz biblioteki obrazów i systemowe (m.in. libwebp, libavif i zależności,
-libpng, zlib, libjpeg-turbo). Pełne informacje o prawach autorskich, źródła
-bibliotek statycznych i teksty licencji są w `THIRD-PARTY-NOTICES.md`
-oraz w katalogu `third-party/licenses/` wewnątrz paczki.
-
-Dokumenty techniczne portu: `docs/PARYTET-F0.md` (macierz zgodności) oraz
-`docs/HELPER-AUDIO.md` (kontrakt pomocnika; architektura: okno natywne webview
-i warstwa Lua w Mudlecie).
+ArkSzept: **AGPL-3.0** (plik `LICENSE`). W skład wchodzą m.in. Codec2 (LGPL-2.1),
+libopus (BSD-3-Clause), enkoder AVIF — libavif (BSD-2-Clause) i @jsquash
+(Apache-2.0) oraz glue Emscripten (MIT). Pełna lista komponentów i pełne teksty
+licencji: `THIRD-PARTY-NOTICES.md`.
