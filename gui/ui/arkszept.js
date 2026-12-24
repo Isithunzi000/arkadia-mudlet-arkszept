@@ -1,4 +1,4 @@
-// arkadia_arkszept v1.12.1 | 22-12-2026
+// arkadia_arkszept v1.12.3 | 24-12-2026
 (function () {
   'use strict';
 
@@ -11,8 +11,8 @@
     try { return /firefox/i.test(navigator.userAgent); } catch (e) { return false; }
   }
 
-  var EXT_VERSION  = '1.12.1';
-  var EXT_DATE     = '22-12-2026';
+  var EXT_VERSION  = '1.12.3';
+  var EXT_DATE     = '24-12-2026';
   var UPDATE_URL   = 'https://isithunzi000.github.io/www-arkadia_arkszept/index.json';
 
   var Z_UPDATE = 99999;
@@ -24,7 +24,7 @@
   // 'comm' — bramkowany jak dotychczas (akumulacja per type = port
   // semantyki flushMessageBuffer/pendingMsgTails Dargotha): ramka nie
   // trafia do oryginalnego parsera, shim drukuje werdykty logiki
-  // (pass = Output.buffer z typem ramki, mask = zjedzona, replace =
+  // (pass = przez _origGmcp w lancuchu, mask = zjedzona, replace =
   // podmiana). Bez handlera logiki ramki buforowane, fail-open
   // z wierzkiem 200 ramek.
   //
@@ -88,10 +88,25 @@
     return false;
   }
 
+  // Linie pass ida dalej w lancuchu przez _origGmcp (tam moga nalezec do
+  // innego pluginu mowy lub do klienta), zamiast omijac lancuch przez
+  // bezposredni pushToOutput. Bez rekurencji: _origGmcp jest funkcja sprzed
+  // nadpisania przez ten shim.
+  function emitPassRaw(raw, type) {
+    if (typeof _origGmcp === 'function') {
+      try {
+        var frame = '\xff\xfa' + '\xc9gmcp_msgs ' + JSON.stringify({ type: type || 'comm', text: btoa(raw) }) + '\xff\xf0';
+        _origGmcp(frame);
+        return;
+      } catch (e) { /* fallback do pushToOutput */ }
+    }
+    pushToOutput(raw, type);
+  }
+
   function applyVerdict(raw, stripped, verdict, type) {
     if (!verdict || verdict.action === 'pass') {
       completedLines.push(stripped);
-      pushToOutput(raw, type);
+      emitPassRaw(raw, type);
       return;
     }
     if (verdict.action === 'mask') return;
@@ -105,7 +120,7 @@
       return;
     }
     completedLines.push(stripped);
-    pushToOutput(raw, type);
+    emitPassRaw(raw, type);
   }
 
   // Kompletna linia ramki bramkowanej: strip ANSI do matche'a, werdykt
@@ -120,7 +135,7 @@
       applyVerdict(raw, stripped, verdict, type);
     } else {
       completedLines.push(stripped);
-      pushToOutput(raw, type);
+      emitPassRaw(raw, type);
     }
   }
 

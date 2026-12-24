@@ -36,7 +36,7 @@
    "sha256": "e456865f59ba4a2994fbe56a70c4c113fc6b2c911650ba8f5d15bc2e4e702974"
   },
   {
-   "bytes": 24861,
+   "bytes": 25461,
    "coverageRequired": false,
    "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
    "language": "JavaScript",
@@ -44,10 +44,10 @@
    "path": "gui/ui/arkszept.js",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "1ce2d51bb453aba67f4ababcadad5fed47c7e851e6092e03e83a43ebbfd7967f"
+   "sha256": "c168b6a079fb4540458e60ce38749aecbb5cdadee00407bc8f6aa7e09d9d3a6c"
   },
   {
-   "bytes": 16636,
+   "bytes": 17533,
    "coverageRequired": false,
    "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
    "language": "JavaScript",
@@ -55,7 +55,7 @@
    "path": "gui/ui/arkszept_audio.js",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "5f7cd43304b16867489719b3d5ddd0f33c5c32ba4ac2a1023529a9a9527947d2"
+   "sha256": "e129f28aa916a8d7f2f0dd36a719957812e648f56b8fa7a0902f2a2a364f8a84"
   },
   {
    "bytes": 1633,
@@ -102,7 +102,7 @@
    "sha256": "ad25d6399af7689696d5c45bd89d533d02d22825bd1802a320f614daa07e867a"
   },
   {
-   "bytes": 170224,
+   "bytes": 170443,
    "coverageRequired": false,
    "exclusionReason": "vendored UI assets from www client snapshot; excluded from package coverage",
    "language": "JavaScript",
@@ -110,7 +110,7 @@
    "path": "gui/ui/arkszept_logic.js",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "ead2dd136d5464ec5f59d43269d4ee1790a3b903b811099ddc1217137bbafd90"
+   "sha256": "4fab14502b9a5b57c44d37d3640ab9f57dba137c59798a3b75801a9dd1104dcf"
   },
   {
    "bytes": 9044,
@@ -220,7 +220,7 @@
    "path": "gui/ui/manifest.json",
    "platform": "webview",
    "role": "webview-asset",
-   "sha256": "db575a7115a7324a363721ade0bfa82e180792973711b461a270daa453d12f58"
+   "sha256": "39ea3226562fc07bd4c74e1568c39145188f0644f5439569fed9682a6b195ecc"
   },
   {
    "bytes": 4095,
@@ -970,7 +970,7 @@
    "sha256": "b9a0af712ae8d991b3414ab1a54854ff37fd8e203521267499d8c3688ee2e394"
   },
   {
-   "bytes": 226,
+   "bytes": 227,
    "coverageRequired": true,
    "exclusionReason": null,
    "language": "Lua",
@@ -982,7 +982,7 @@
    "path": "src/arkszept/version.lua",
    "platform": "mudlet",
    "role": "runtime",
-   "sha256": "830b78dd978107daf7853b6c627abb93a6efd9aaa08c58077f0432d64c6d1cad"
+   "sha256": "ab64cd1ee327fda30eb61a58cd33ce29106f38743b5e0afecda9868d71fc00e1"
   }
  ],
  "schemaVersion": 1,

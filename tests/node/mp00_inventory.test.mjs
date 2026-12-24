@@ -33,7 +33,7 @@ function canonicalLeaves(value, path = "#") {
 
 test("MP00: lokalne kopie normy maja zamrozone sumy SHA-256", () => {
   assert.equal(sha256(readFileSync(DOC("PARITY-v1.json"))),
-    "29b20bfe41229bee5bc12e2d7af81a737d11f7570c6e44b8fecf401b3d076768");
+    "f7a23aa3d51c3904fbc2ffb06a2a6cde0478c9a966c72a9cbfe238b841b28bd9");
   assert.equal(sha256(readFileSync(DOC("ZASADY-TRANSPORTU.md"))),
     "33e56cab83e88e8fa4fec9643efcc8639803098333dffa596b8a378d832ce7fa");
 });

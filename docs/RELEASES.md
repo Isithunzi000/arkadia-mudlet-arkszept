@@ -5,6 +5,20 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.10
+
+Data wydania: 2026-12-24.
+
+- Gdy przeglądarka lub system operacyjny wstrzymuje automatyczne odtwarzanie
+  dźwięku, panel nie czeka już długo bez odpowiedzi i nie zgłasza błędu
+  odtwarzania. Zamiast tego wyświetla prośbę o kliknięcie przycisku
+  „Odtwórz ponownie” przy wiadomości głosowej.
+- Po zaufanym kliknięciu w panel i naciśnięciu „Odtwórz ponownie” wiadomość
+  jest odtwarzana do końca. Dotychczasowe komunikaty o innych błędach,
+  kolejność odtwarzania i limit jednoczesnych wiadomości pozostają bez zmian.
+
+SHA-256: 8da44d9deae62d26f9df81069a43175b40fd7c45d96f20afbcd59f54e7d89b93
+
 ## v1.10.9
 
 Data wydania: 2026-12-24.
