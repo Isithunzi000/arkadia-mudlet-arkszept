@@ -15,41 +15,47 @@ local T = assert(loadfile("src/arkszept/transport.lua"))()
 _G.arkszept.transport = T -- wrap XML (decyzja 16) robi to samo
 
 local function S() return stub.state() end
+local function activeT() return stub.activeTriggers() end
+local function activeA() return stub.activeAliases() end
+local function activeG() return stub.activeGroups() end
+local WANT_PATTERNS = {
+  "^(.+?) szepcze do ciebie: (.+)$",
+  "^ *Szepczesz do (.+?): ?(.+)$",
+  "^Myslisz do ([A-Za-z]+): (.+)$",
+  "^W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
+  "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
+  "^(?:Szepnij komu co\\?|Nie widzisz takiej postaci\\.)$",
+  "^Slucham\\?$",
+  "^Wydaje sie, ze nikt cie nie uslyszal\\.$",
+  "^Pomysl sobie \\[co\\] \\?$",
+}
 local function resetSends() S().sends = {} end
 
 -- --- T1: init zbudowal grupe, 9 triggerow (kolejnosc rp) i alias ---
 local function t_init()
-  assert(S().groups["arkszept"], "grupa arkszept istnieje")
-  assert(#S().triggers == 9, "dokladnie 9 triggerow, jest " .. #S().triggers)
+  assert(#activeT() == 9, "dokladnie 9 aktywnych triggerow, jest " .. #activeT())
   local order = {}
-  for _, tr in ipairs(S().triggers) do order[#order + 1] = tr.name end
-  local want = {"INCOMING", "ECHO", "TELEPATHY_ECHO", "TELEPATHY_REMOTE",
-    "TELEPATHY_LOCAL", "ERR_WHISPER", "ERR_TELEPATHY",
-    "ERR_TELEPATHY_OFFLINE", "ERR_TELEPATHY_INACTIVE"}
+  for _, tr in ipairs(activeT()) do order[#order + 1] = tr.patterns[1] end
   for i = 1, 9 do
-    assert(order[i] == want[i], "kolejnosc rejestracji [" .. i .. "]: " ..
-      tostring(order[i]) .. " ~= " .. want[i])
+    assert(order[i] == WANT_PATTERNS[i], "kolejnosc wzorca [" .. i .. "]: "
+      .. tostring(order[i]) .. " ~= " .. tostring(WANT_PATTERNS[i]))
   end
-  assert(#S().aliases == 1, "dokladnie 1 alias")
-  -- ksztalt API desktop 5.0.1 (zweryfikowany AppImage): parent po
-  -- NAZWIE grupy, wzorzec jako TABELA (multiline trigger), alias na
-  -- root drzewa jako parent "" — nie id/parent 0.
-  for _, tr in ipairs(S().triggers) do
-    assert(tr.parentName == "arkszept",
-      "trigger parent po nazwie: " .. tostring(tr.parentName))
-    assert(type(tr.patterns) == "table" and #tr.patterns == 1,
-      "wzorzec jako tabela jednoelementowa: " .. tostring(tr.patterns))
+  for _, tr in ipairs(activeT()) do
+    assert(tr.isTemp == true, "nowy trigger jest tymczasowy (nie zapisuje sie do XML profilu)")
+    assert(type(tr.patterns) == "table" and #tr.patterns == 1, "wzorzec pojedynczy")
   end
-  assert(S().aliases[1].parentName == "",
-    "alias na root drzewa (parent \"\")")
+  assert(#activeA() == 1, "dokladnie 1 aktywny alias, jest " .. #activeA())
+  assert(activeA()[1].isTemp == true, "nowy alias tymczasowy (root, bez XML)")
+  assert(activeA()[1].parentName == "", 'alias na root drzewa (parent "")')
 end
 
 -- --- T2: idempotentnosc init (restart bez unload nie duplikuje) ---
 local function t_init_idempotent()
   T.init()
-  T.init()
-  assert(#S().triggers == 9, "po ponownym init nadal 9 triggerow")
-  assert(#S().aliases == 1, "po ponownym init nadal 1 alias")
+  for i = 1, 5 do T.init() end
+  assert(#activeT() == 9, "po 7x init nadal 9 AKTYWNYCH triggerow, jest " .. #activeT())
+  assert(#activeA() == 1, "po 7x init nadal 1 AKTYWNY alias, jest " .. #activeA())
+  assert(#activeG() == 0, "nowy init nie tworzy nowych stalych grup (aktywne grupy: " .. #activeG() .. ")")
 end
 
 -- --- T1b: init sprzata resztki po starych wersjach (MP-09 F1) ---
@@ -58,44 +64,54 @@ end
 -- bo perm* tworzy elementy PROFILU, nie paczki). init() ma likwidowac
 -- WSZYSTKIE instancje znanych nazw i odtwarzac dokladnie po jednym.
 local function t_init_cleans_legacy_strays()
-  -- resztki: trigger o nazwie wzorca poza grupa + zduplikowany alias
-  table.insert(S().triggers,
-    {id = 991, name = "INCOMING", parentName = "", patterns = {"x"},
-     code = "stary kod"})
-  table.insert(S().triggers,
-    {id = 992, name = "ECHO", parentName = "inna_grupa", patterns = {"y"},
-     code = "stary kod"})
-  table.insert(S().aliases,
-    {id = 993, name = "arkszept_alias", parentName = "", regex = "^/x$",
-     code = "stary kod"})
-  T.init()
-  assert(#S().triggers == 9,
-    "po init dokladnie 9 triggerow (stray wyczyszczony), jest "
-      .. #S().triggers)
-  for _, tr in ipairs(S().triggers) do
-    assert(tr.parentName == "arkszept",
-      "po init wszystkie triggery w grupie: " .. tostring(tr.name)
-        .. " parent=" .. tostring(tr.parentName))
-    assert(tr.code ~= "stary kod",
-      "po init zaden trigger nie jest starym kodem")
+  -- Symulacja profilu uzytkownika po 8 aktualizacjach: 8 STALYCH kopii kazdego
+  -- triggera (nawet rozrzuconych poza grupa) i 8 STALYCH aliasow o nazwach z DEFS.
+  for copy = 1, 8 do
+    for i, pat in ipairs(WANT_PATTERNS) do
+      local names = {"INCOMING","ECHO","TELEPATHY_ECHO","TELEPATHY_REMOTE",
+        "TELEPATHY_LOCAL","ERR_WHISPER","ERR_TELEPATHY",
+        "ERR_TELEPATHY_OFFLINE","ERR_TELEPATHY_INACTIVE"}
+      table.insert(S().triggers,
+        {id = 9000 + copy * 20 + i, name = names[i],
+         parentName = copy % 2 == 0 and "arkszept" or "inna_grupa",
+         patterns = {pat}, code = "stary kod", isTemp = false, active = true, dead = false})
+    end
+    table.insert(S().aliases,
+      {id = 8000 + copy, name = "arkszept_alias", parentName = "",
+       regex = "^/old$", code = "stary kod", isTemp = false, active = true, dead = false})
   end
-  assert(#S().aliases == 1,
-    "po init dokladnie 1 alias (duplikat wyczyszczony), jest "
-      .. #S().aliases)
-  assert(S().aliases[1].code ~= "stary kod",
-    "po init alias nie jest starym kodem")
+  S().groups["inna_grupa"] = {type = "trigger"}
+  T.init()
+  assert(#activeT() == 9, "po init dokladnie 9 AKTYWNYCH triggerow (8x8 starych wylaczonych), jest " .. #activeT())
+  assert(#activeA() == 1, "po init dokladnie 1 AKTYWNY alias, jest " .. #activeA())
+  for _, tr in ipairs(activeT()) do
+    assert(tr.code ~= "stary kod", "zadny aktywny trigger nie ma starego kodu")
+    assert(tr.isTemp == true, "aktywne triggery sa tymczasowe")
+  end
+
+  -- Dowod wykonawczy: pojedyncza linia serwera odpala handler DOKLADNIE 1 raz
+  -- (nie 9 razy jak przy naroslych duplikatach).
+  T.handlers = {}
+  local echoCalls, incCalls = 0, 0
+  T.handlers.echo = function(who, payload, medium, line)
+    echoCalls = echoCalls + 1
+  end
+  T.handlers.incoming = function(who, payload, line)
+    incCalls = incCalls + 1
+  end
+  stub.feedLine("Szepczesz do Ktos: 123ABDAAQABABTESTPAYLOAD")
+  stub.feedLine("Ktos szepcze do ciebie: 123ABDAAQABABINCOMING")
+  assert(echoCalls == 1, "jedno echo serwera = 1 wywolanie handlers.echo (nie duplikaty), jest " .. echoCalls)
+  assert(incCalls == 1, "jedna linia przychodzaca = 1 wywolanie handlers.incoming, jest " .. incCalls)
+  T.handlers = {}
+  S().groups["inna_grupa"] = nil
 end
 
 local function t_init_clean_profile_no_kill_calls()
-  -- MP-09 F1: czysty profil (brak grupy, wzorcow i aliasu) — exists()
-  -- zwraca 0 i killTrigger/killAlias NIE sa wywolywane; init tworzy
-  -- dokladnie jeden komplet. Brak tego przebiegu zostawial galezie
-  -- false removeOld odkryte (pomiar MP-09).
+  T.teardown()
   local kills = 0
   local origKill = _G.killTrigger
   local origKillAlias = _G.killAlias
-  -- czysty profil: pusty rejestr triggerow/aliasow/grup (wczesniejsze
-  -- testy zostawily pelny komplet — MP-09 F1 bylaby glucha)
   S().triggers = {}
   S().aliases = {}
   S().groups = {}
@@ -104,9 +120,9 @@ local function t_init_clean_profile_no_kill_calls()
   T.init()
   _G.killTrigger = origKill
   _G.killAlias = origKillAlias
-  assert(kills == 0, "czysty profil: zero wywolan kill*, jest " .. kills)
-  assert(#S().triggers == 9, "czysty profil: 9 triggerow po init")
-  assert(#S().aliases == 1, "czysty profil: 1 alias po init")
+  assert(kills == 0, "czysty profil: zero wywolan kill* (brak naszych starych temp ID), jest " .. kills)
+  assert(#activeT() == 9, "czysty profil: 9 aktywnych triggerow po init")
+  assert(#activeA() == 1, "czysty profil: 1 aktywny alias po init")
 end
 
 -- --- helper: handler capture ---
@@ -137,7 +153,7 @@ local function t_incoming()
   local c = cap(); resetSends()
   S().deleteLineCount = 0
   local hit = stub.feedLine("Ktos szepcze do ciebie: 123ABCpayload")
-  assert(hit == "INCOMING", "trigger INCOMING, jest " .. tostring(hit))
+  assert(hit ~= nil, "trigger INCOMING dopasowany")
   assert(c.ev == "incoming" and c.who == "Ktos" and c.payload == "123ABCpayload",
     "captures: " .. tostring(c.who) .. " / " .. tostring(c.payload))
   assert(c.line == "Ktos szepcze do ciebie: 123ABCpayload", "pelna linia do shim")
@@ -154,7 +170,7 @@ local function t_echo()
   local c = cap(); resetSends()
   S().deleteLineCount = 0
   local hit = stub.feedLine("Szepczesz do Ktos: ramka123")
-  assert(hit == "ECHO", "trigger ECHO, jest " .. tostring(hit))
+  assert(hit ~= nil, "trigger ECHO dopasowany")
   assert(c.ev == "echo" and c.who == "Ktos" and c.payload == "ramka123" and
     c.medium == "szept", "echo szept z captures")
   assert(S().deleteLineCount == 0, "transport nie kasuje echa (kasuje shim)")
@@ -166,7 +182,7 @@ end
 local function t_tele_echo()
   local c = cap()
   local hit = stub.feedLine("Myslisz do Ktos: mysl123")
-  assert(hit == "TELEPATHY_ECHO", "trigger TELEPATHY_ECHO, jest " .. tostring(hit))
+  assert(hit ~= nil, "trigger TELEPATHY_ECHO dopasowany")
   assert(c.ev == "echo" and c.who == "Ktos" and c.payload == "mysl123" and
     c.medium == "telepatia", "echo telepatia z medium")
   assert(c.line == "Myslisz do Ktos: mysl123", "echo telepatii: pelna linia")
@@ -177,7 +193,7 @@ end
 local function t_tele_remote()
   local c = cap(); S().deleteLineCount = 0
   local hit = stub.feedLine("W twoim umysle rozbrzmiewa glos Ktos: tresc")
-  assert(hit == "TELEPATHY_REMOTE", "trigger TELEPATHY_REMOTE")
+  assert(hit ~= nil, "trigger TELEPATHY_REMOTE")
   assert(c.ev == "teleRemote" and c.who == "Ktos" and c.payload == "tresc")
   assert(c.line == "W twoim umysle rozbrzmiewa glos Ktos: tresc", "teleRemote line")
   assert(S().deleteLineCount == 0, "M7a2: transport nie zjada TELEPATHY_REMOTE")
@@ -188,12 +204,12 @@ end
 local function t_tele_local()
   local c = cap(); S().deleteLineCount = 0
   local hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jej glos: abc")
-  assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jej)")
+  assert(hit ~= nil, "trigger TELEPATHY_LOCAL (jej)")
   assert(c.ev == "teleLocal" and c.who == "Ktos" and c.payload == "abc")
   assert(c.line:find("glos: abc", 1, true) ~= nil, "teleLocal pelna linia")
   c = cap()
   hit = stub.feedLine("Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jego glos: def")
-  assert(hit == "TELEPATHY_LOCAL", "trigger TELEPATHY_LOCAL (jego)")
+  assert(hit ~= nil, "trigger TELEPATHY_LOCAL (jego)")
   assert(c.ev == "teleLocal" and c.payload == "def", "forma jego")
   assert(S().deleteLineCount == 0, "M7a2: transport nie zjada TELEPATHY_LOCAL")
   resetHandlers()
@@ -211,7 +227,7 @@ local function t_errors()
   for _, case in ipairs(cases) do
     local c = cap(); S().deleteLineCount = 0; resetSends()
     local hit = stub.feedLine(case[1])
-    assert(hit == case[2], "trigger " .. case[2] .. ", jest " .. tostring(hit))
+    assert(hit ~= nil, "trigger " .. case[2] .. " dopasowany")
     assert(c.ev == "sendError" and c.kind == case[3] and c.bearer == case[4],
       case[2] .. " kind=" .. tostring(c.kind) .. " bearer=" .. tostring(c.bearer))
     assert(S().deleteLineCount == 0, case[2] .. ": transport nie kasuje, kasuje shim")
@@ -232,7 +248,41 @@ local function t_nomatch()
   resetHandlers()
 end
 
--- --- T13: alias /arkszept (case-insensitive) -> panel ---
+-- -
+-- T24: warianty odstepow echo z markerem: przechwytuje ECHO, payload zaczyna sie
+-- od 123ABD (po trim w actionFor), a linia przekazywana do mostka pasuje do
+-- JS ECHO_RE (/^Szepczesz do (.+?): (.+)$/) z arkszept_logic.js.
+local function t_echo_spacing_variants_canonical_and_marker()
+  local gm = assert(loadfile("src/arkszept/gui_marker.lua"))()
+  local cases = {
+    "Szepczesz do Ktos: 123ABDAAQABABSTD",
+    "  Szepczesz do Ktos: 123ABDAAQABABLEAD",
+    "Szepczesz do Ktos:123ABDAAQABABNOSPACE",
+  }
+  for _, rawLine in ipairs(cases) do
+    local c = cap()
+    local hit = stub.feedLine(rawLine)
+    assert(hit ~= nil and c.ev == "echo", "ECHO trigger zlapal wariant: " .. rawLine)
+    assert(c.payload:sub(1, 6) == "123ABD",
+      "payload przekazany dalej zaczyna sie od 123ABD, jest: " .. tostring(c.payload):sub(1, 20))
+    assert(gm.actionFor("echo", c.payload) == "gag",
+      "gui_marker.actionFor daje gag dla wariantu")
+    assert(c.line == "Szepczesz do Ktos: " .. c.payload,
+      "linia do mostka jest kanoniczna dla JS ECHO_RE: " .. tostring(c.line))
+    assert(stub.rexmatch("^Szepczesz do (.+?): (.+)$", c.line) ~= nil,
+      "linia do mostka przechodzi JS ECHO_RE")
+    resetHandlers()
+  end
+
+  -- Jawny szept bez markera NIE jest gadowany (fail-open jawnego tekstu).
+  local c = cap()
+  stub.feedLine("Szepczesz do Ktos: zwykly tekst do gracza")
+  assert(c.ev == "echo" and c.payload == "zwykly tekst do gracza", "jawny echo przechwycone normalnie")
+  assert(gm.actionFor("echo", c.payload) == "keep", "jawny echo zostaje keep (nie gag)")
+  resetHandlers()
+end
+
+-- T13: alias /arkszept (case-insensitive) -> panel ---
 local withModule
 
 -- T13: alias /arkszept (case-insensitive) otwiera natywne okno przez gui_session,
@@ -303,28 +353,29 @@ end
 -- --- T15: teardown zdejmuje grupe, trigger i alias ---
 local function t_teardown()
   T.teardown()
-  assert(S().groups["arkszept"] == nil, "grupa zdjeta")
-  assert(#S().triggers == 0, "0 triggerow po teardown")
-  assert(#S().aliases == 0, "0 aliasow po teardown")
+  assert(#activeG() == 0, "0 aktywnych naszych grup po teardown")
+  assert(#activeT() == 0, "0 AKTYWNYCH triggerow po teardown, jest " .. #activeT())
+  assert(#activeA() == 0, "0 AKTYWNYCH aliasow po teardown, jest " .. #activeA())
   local c = cap()
   local hit = stub.feedLine("Ktos szepcze do ciebie: abc")
-  assert(hit == nil and c.ev == nil, "po teardown cisza")
+  assert(hit == nil and c.ev == nil, "po teardown cisza (zaden handler nie odpala)")
+  assert(stub.feedAlias("/arkszept") == nil, "po teardown alias nie odpala")
   resetHandlers()
 end
 
 -- --- T15b: sysUninstallPackage zdejmuje transport (wzorzec destroy() rp) ---
 local function t_uninstall_event()
   T.init()
-  assert(#S().triggers == 9, "przed eventem: 9 triggerow")
+  assert(#activeT() == 9, "przed eventem: 9 aktywnych triggerow")
   stub.emitEvent("sysUninstallPackage")
-  assert(#S().triggers == 0, "sysUninstallPackage: 0 triggerow")
-  assert(#S().aliases == 0, "sysUninstallPackage: 0 aliasow")
+  assert(#activeT() == 0, "sysUninstallPackage: 0 aktywnych triggerow")
+  assert(#activeA() == 0, "sysUninstallPackage: 0 aktywnych aliasow")
 end
 
 -- --- T16: init po teardown odtwarza pelny stan (idempotentnosc cyklu) ---
 local function t_reinit()
   T.init()
-  assert(#S().triggers == 9 and #S().aliases == 1, "reinit: 9 + 1")
+  assert(#activeT() == 9 and #activeA() == 1, "reinit: 9 aktywnych + 1 aktywny alias")
 end
 
 local function t_commands()
@@ -380,11 +431,11 @@ local function t_dispatch_guards()
   withDefs({}, function()
     T.dispatch("INCOMING")
     T.init()
-    assert(#S().triggers == 0 and #S().aliases == 1,
-      "pusta definicja nie rejestruje triggerow")
+    assert(#activeT() == 0 and #activeA() == 1,
+      "pusta definicja nie rejestruje triggerow (alias zostaje)")
   end)
   T.init()
-  assert(#S().triggers == 9 and #S().aliases == 1, "DEFS przywrocone")
+  assert(#activeT() == 9 and #activeA() == 1, "DEFS przywrocone")
 end
 
 -- T20: alias aktualizuj i sciezki natywnego okna (matches[2] nil/false/inny).
@@ -548,6 +599,7 @@ return function()
   t_init_clean_profile_no_kill_calls()
   t_incoming()
   t_echo()
+  t_echo_spacing_variants_canonical_and_marker()
   t_tele_echo()
   t_tele_remote()
   t_tele_local()

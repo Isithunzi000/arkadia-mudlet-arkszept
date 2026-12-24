@@ -630,3 +630,581 @@ test("natywny adapter audio: start/stop/abort przez endpointy pomocnika, bez get
   assert.ok(calls.every((c) => c.auth && c.auth.includes("tok")), "wszystkie wywolania z autoryzacja Bearer token");
   await host.destroy();
 });
+
+// --- 1.10.8 Krok 2: stabilnosc scrolla historii w oknie Mudleta ---
+import { loadJSDOM } from "./lib/jsdom_loader.mjs";
+
+const tickMs = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function makeScrollFixture(overrides = {}) {
+  const JSDOM = await loadJSDOM();
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    url: "http://127.0.0.1:12345/", pretendToBeVisual: true,
+  });
+  const w = dom.window;
+  const doc = w.document;
+  const hostEl = doc.createElement("div");
+  const root = hostEl.attachShadow({ mode: "open" });
+  const hist = doc.createElement("div");
+  hist.className = "hist";
+  const composer = doc.createElement("div");
+  composer.className = "composer";
+  const textarea = doc.createElement("textarea");
+  const sendBtn = doc.createElement("button");
+  sendBtn.className = "send-btn";
+  sendBtn.type = "button";
+  composer.appendChild(textarea);
+  composer.appendChild(sendBtn);
+
+  const vosPrev = doc.createElement("div");
+  vosPrev.className = "vos-preview";
+  const vosSend = doc.createElement("button");
+  vosSend.className = "pbtn primary";
+  vosSend.type = "button";
+  vosPrev.appendChild(vosSend);
+  const imgPrev = doc.createElement("div");
+  imgPrev.className = "img-preview";
+  const imgSend = doc.createElement("button");
+  imgSend.className = "pbtn primary";
+  imgSend.type = "button";
+  imgPrev.appendChild(imgSend);
+
+  root.appendChild(hist);
+  root.appendChild(composer);
+  root.appendChild(vosPrev);
+  root.appendChild(imgPrev);
+  doc.body.appendChild(hostEl);
+
+  const geom = { contentHeight: 4000, composerExtra: 0, clientBase: 320 };
+  let scrollTopVal = 0;
+  const ch = () => geom.clientBase - geom.composerExtra;
+  const maxScroll = () => Math.max(0, geom.contentHeight - ch());
+  Object.defineProperty(hist, "scrollHeight", { configurable: true, get: () => geom.contentHeight });
+  Object.defineProperty(hist, "clientHeight", { configurable: true, get: () => ch() });
+  Object.defineProperty(hist, "scrollTop", {
+    configurable: true,
+    get: () => scrollTopVal,
+    set: (v) => {
+      const n = Number(v);
+      scrollTopVal = Math.max(0, Math.min(maxScroll(), Number.isFinite(n) ? n : 0));
+    },
+  });
+
+  const fromBottom = () => geom.contentHeight - scrollTopVal - ch();
+  const state = { sendCalls: 0, enterSends: true, pendingTimers: new Set() };
+  const later = (fn, ms) => {
+    const t = setTimeout(() => { state.pendingTimers.delete(t); fn(); }, ms);
+    state.pendingTimers.add(t);
+  };
+
+  function renderLikePanel() {
+    const stick = fromBottom() <= 48;
+    const prev = scrollTopVal;
+    const probe = doc.createElement("div");
+    hist.appendChild(probe);
+    hist.replaceChild(doc.createElement("span"), probe);
+    if (stick) hist.scrollTop = hist.scrollHeight;
+    else hist.scrollTop = prev;
+  }
+
+  function sendNowSim() {
+    const text = textarea.value.trim();
+    if (!text) return;
+    state.sendCalls += 1;
+    geom.contentHeight += 90;
+    renderLikePanel();
+    Promise.resolve().then(() => {
+      geom.contentHeight += 25;
+      renderLikePanel();
+    });
+    later(() => {
+      textarea.value = "";
+      geom.composerExtra = 0;
+      renderLikePanel();
+    }, 35);
+  }
+
+  textarea.addEventListener("keydown", (ev) => {
+    if (ev.isComposing || ev.keyCode === 229) return;
+    if (ev.key !== "Enter") return;
+    if (ev.ctrlKey) { ev.preventDefault(); sendNowSim(); return; }
+    if (ev.shiftKey) return;
+    if (state.enterSends) { ev.preventDefault(); sendNowSim(); }
+  });
+  textarea.addEventListener("input", () => {
+    geom.composerExtra = Math.min(140, Math.floor(textarea.value.length / 45) * 20);
+  });
+  sendBtn.addEventListener("click", () => { sendNowSim(); });
+  vosSend.addEventListener("click", () => { sendNowSim(); });
+  imgSend.addEventListener("click", () => { sendNowSim(); });
+
+  scrollTopVal = maxScroll();
+
+  const logicStub = {
+    enterSends: () => state.enterSends,
+    init() {}, onLine: () => ({ action: "pass" }), syncCharacterContext() {},
+    sweepExpired() {}, destroy() {},
+  };
+  const panelStub = {
+    _root: root,
+    open() {}, close() {}, toggle() {}, handleEvent() {}, isOpen: () => true,
+    destroy() {},
+  };
+  const ls = makeLocalStorage();
+  const FakeWS = makeFakeWsClass();
+  const win = {
+    document: doc,
+    location: { host: "127.0.0.1:12345", origin: "http://127.0.0.1:12345" },
+    localStorage: ls,
+    crypto: globalThis.crypto,
+    KeyboardEvent: w.KeyboardEvent,
+    MouseEvent: w.MouseEvent,
+    MutationObserver: w.MutationObserver,
+    URL: w.URL,
+    addEventListener: w.addEventListener.bind(w),
+    removeEventListener: w.removeEventListener.bind(w),
+    __arkszeptToken: "tok",
+    __arkszeptMeta: {},
+  };
+  globalThis.__ARKSZEPT_NO_AUTOBOOT = true;
+  const mod = await import(MODULE_URL);
+  const host = mod.createMudletHost({
+    window: win,
+    document: doc,
+    localStorage: ls,
+    WebSocketImpl: FakeWS,
+    logicFactory: () => logicStub,
+    panelFactory: () => panelStub,
+    vosAdapter: {},
+    iosAdapter: {},
+    nowFn: overrides.nowFn,
+  });
+
+  return {
+    dom, w, doc, root, hist, textarea, sendBtn, vosSend, imgSend, geom, state, host,
+    fromBottom,
+    cleanup: async () => {
+      for (const t of state.pendingTimers) clearTimeout(t);
+      state.pendingTimers.clear();
+      await host.destroy();
+      dom.window.close();
+    },
+  };
+}
+
+function dispatchKeydown(f, init) {
+  const ev = new f.w.KeyboardEvent("keydown", Object.assign({
+    key: "Enter", code: "Enter", bubbles: true, cancelable: true, composed: true,
+  }, init));
+  f.textarea.dispatchEvent(ev);
+  return ev;
+}
+
+test("scroll 1.10.8: Enter na kompozerze przy fromBottom > 48 po serii renderow wraca na sam dol", async () => {
+  const f = await makeScrollFixture();
+  try {
+    f.hist.scrollTop = f.hist.scrollHeight - f.hist.clientHeight - 120;
+    assert.equal(f.fromBottom(), 120);
+    f.textarea.value = "przykladowa wiadomosc do wyslania";
+    f.textarea.dispatchEvent(new f.w.Event("input", { bubbles: true }));
+    dispatchKeydown(f, {});
+    assert.equal(f.state.sendCalls, 1, "panel wyslal tekst po Enter");
+    await tickMs(90);
+    assert.equal(f.fromBottom(), 0, "po renderach wysylki widok na samym dole");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("scroll 1.10.8: warunki Enter jak w panelu (Shift, Ctrl, enterSends, IME)", async () => {
+  const f = await makeScrollFixture();
+  try {
+    f.hist.scrollTop = f.hist.scrollHeight - f.hist.clientHeight - 120;
+    f.textarea.value = "tekst";
+    dispatchKeydown(f, { shiftKey: true });
+    await tickMs(50);
+    assert.equal(f.state.sendCalls, 0, "Shift+Enter nie wysyla");
+    assert.equal(f.fromBottom() > 100, true, "Shift+Enter nie pinuje na dół");
+
+    f.state.enterSends = false;
+    dispatchKeydown(f, {});
+    await tickMs(50);
+    assert.equal(f.state.sendCalls, 0, "bez enterSends sam Enter nie wysyla");
+
+    dispatchKeydown(f, { isComposing: true, ctrlKey: true });
+    await tickMs(50);
+    assert.equal(f.state.sendCalls, 0, "IME isComposing nie wysyla");
+
+    dispatchKeydown(f, { ctrlKey: true });
+    await tickMs(90);
+    assert.equal(f.state.sendCalls, 1, "Ctrl+Enter wysyla takze przy enterSends=false");
+    assert.equal(f.fromBottom(), 0, "Ctrl+Enter po wyslaniu na dole");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("scroll 1.10.8: wysylka przez .send-btn oraz przyciski preview wraca na dol", async () => {
+  const f = await makeScrollFixture();
+  try {
+    for (const btn of [f.sendBtn, f.vosSend, f.imgSend]) {
+      f.hist.scrollTop = f.hist.scrollHeight - f.hist.clientHeight - 200;
+      f.textarea.value = "tresc";
+      btn.dispatchEvent(new f.w.MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
+      await tickMs(90);
+      assert.equal(f.fromBottom(), 0, "klikniecie w przycisk wysylki przywraca widok na dol");
+    }
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("scroll 1.10.8: pisanie (input + autoGrow kurczacy .hist) przy dole nie odjezdza od dna", async () => {
+  const f = await makeScrollFixture();
+  try {
+    f.hist.scrollTop = f.hist.scrollHeight;
+    assert.equal(f.fromBottom(), 0);
+    for (let step = 1; step <= 5; step++) {
+      f.textarea.value = "linia wpisywanego tekstu ".repeat(step * 3);
+      f.textarea.dispatchEvent(new f.w.Event("input", { bubbles: true }));
+      await tickMs(5);
+      assert.equal(f.fromBottom(), 0, "krok pisanie " + step + ": widok nadal na dole");
+    }
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("scroll 1.10.8: zaladowanie miniaturek obrazow w .hist przy dole zachowuje dol", async () => {
+  const f = await makeScrollFixture();
+  try {
+    f.hist.scrollTop = f.hist.scrollHeight;
+    assert.equal(f.fromBottom(), 0);
+    for (let i = 0; i < 3; i++) {
+      const img = f.doc.createElement("img");
+      img.className = "img-thumb";
+      f.hist.appendChild(img);
+      f.geom.contentHeight += 144;
+      img.dispatchEvent(new f.w.Event("load"));
+      await tickMs(5);
+      assert.equal(f.fromBottom(), 0, "po zaladowaniu obrazka " + i + " widok na dole");
+    }
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("scroll 1.10.8: reczne wheel w gore przerywa okno pinowania i auto-doklejanie", async () => {
+  const f = await makeScrollFixture();
+  try {
+    f.textarea.value = "wiadomosc";
+    dispatchKeydown(f, {});
+    await tickMs(20);
+    assert.equal(f.fromBottom(), 0, "po Enter jestesmy na dole");
+
+    f.hist.dispatchEvent(new f.w.WheelEvent("wheel", { deltaY: -120, bubbles: true, cancelable: true }));
+    f.hist.scrollTop = f.hist.scrollHeight - f.hist.clientHeight - 400;
+    const node = f.doc.createElement("div");
+    f.hist.appendChild(node);
+    f.geom.contentHeight += 80;
+    await tickMs(60);
+    assert.ok(f.fromBottom() >= 350, "po wheel w gore host nie walczy z czytaniem historii: " + f.fromBottom());
+
+    f.textarea.value = "kolejna wiadomosc";
+    dispatchKeydown(f, {});
+    await tickMs(90);
+    assert.equal(f.fromBottom(), 0, "kolejna jawna wysylka znowu wraca na dol");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("scroll 1.10.8: destroy zdejmuje listenery scrolla i zatrzymuje pinowanie", async () => {
+  const f = await makeScrollFixture();
+  f.hist.scrollTop = f.hist.scrollHeight - f.hist.clientHeight - 150;
+  f.textarea.value = "przed zamknieciem";
+  dispatchKeydown(f, {});
+  await tickMs(60);
+  assert.equal(f.fromBottom(), 0, "przed destroy pinowanie dziala");
+  f.hist.scrollTop = f.hist.scrollHeight - f.hist.clientHeight - 150;
+  await f.host.destroy();
+  f.textarea.value = "po zamknieciu";
+  dispatchKeydown(f, {});
+  const before = f.hist.scrollTop;
+  const img = f.doc.createElement("img");
+  f.hist.appendChild(img);
+  f.geom.contentHeight += 144;
+  img.dispatchEvent(new f.w.Event("load"));
+  await tickMs(50);
+  assert.equal(f.hist.scrollTop, before, "po destroy brak zmian scrollTop przez hosta");
+  await f.cleanup();
+});
+
+// --- 1.10.8 Krok 3: niezawodnosc odtwarzania glosowek i plikow w Mudlecie ---
+function makeManualTimeoutClock() {
+  const entries = new Map();
+  let seq = 0;
+  return {
+    entries,
+    setTimeoutFn: (cb, ms) => { seq += 1; entries.set(seq, { cb, ms }); return seq; },
+    clearTimeoutFn: (id) => { entries.delete(id); },
+    fireByMs(ms) {
+      const found = [];
+      for (const [id, item] of Array.from(entries.entries())) {
+        if (item.ms === ms) { entries.delete(id); found.push(item.cb); }
+      }
+      assert.ok(found.length > 0, "oczekiwano timera o limicie " + ms + " ms; obecne: "
+        + JSON.stringify(Array.from(entries.values()).map((x) => x.ms)));
+      for (const cb of found) cb();
+    },
+  };
+}
+
+function makeTrustedDomEvent(w, type, init = {}) {
+  const ev = new w.Event(type, Object.assign({ bubbles: true, cancelable: true }, init));
+  const implSym = Object.getOwnPropertySymbols(ev).find((s) => String(s) === "Symbol(impl)");
+  assert.ok(implSym, "atrapa jsdom Event ma symbol impl");
+  ev[implSym].isTrusted = init.isTrusted !== undefined ? init.isTrusted : true;
+  return ev;
+}
+
+function dispatchEventRespectingTrust(target, ev) {
+  const implSym = Object.getOwnPropertySymbols(target).find((s) => String(s) === "Symbol(impl)");
+  const evImplSym = Object.getOwnPropertySymbols(ev).find((s) => String(s) === "Symbol(impl)");
+  const evImpl = ev[evImplSym];
+  if (evImpl.isTrusted && target[implSym] && typeof target[implSym]._dispatch === "function") {
+    return target[implSym]._dispatch(evImpl);
+  }
+  return target.dispatchEvent(ev);
+}
+
+async function makeAudioFixture(overrides = {}) {
+  const JSDOM = await loadJSDOM();
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    url: "http://127.0.0.1:12345/", pretendToBeVisual: true,
+  });
+  const w = dom.window;
+  const doc = w.document;
+  const hostEl = doc.createElement("div");
+  const root = hostEl.attachShadow({ mode: "open" });
+  doc.body.appendChild(hostEl);
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = overrides.initialCtxState || "running";
+      this.resumeCalls = 0;
+      this.createBufferCalls = 0;
+      this.destination = {};
+      FakeAudioContext.instances.push(this);
+    }
+    resume() {
+      this.resumeCalls += 1;
+      this.state = "running";
+      return Promise.resolve();
+    }
+    createBuffer() { this.createBufferCalls += 1; return { getChannelData: () => new Float32Array(1) }; }
+    close() { this.state = "closed"; return Promise.resolve(); }
+  }
+  FakeAudioContext.instances = [];
+
+  const clock = overrides.clock || { now: 100000 };
+  const timeouts = makeManualTimeoutClock();
+  const webCalls = { pcm: 0, webm: 0, close: 0 };
+  const pcmImpls = [];
+  const webmImpls = [];
+  const fakeWeb = {
+    async start() { return { sampleRate: 8000 }; },
+    async stop() { return { pcm: new Int16Array(1), sampleRate: 8000 }; },
+    async abort() {},
+    async close() { webCalls.close += 1; },
+    async encodeCodec2() { return new Uint8Array(8); },
+    async decodeCodec2() { return new Int16Array(80); },
+    playPcm(...args) {
+      webCalls.pcm += 1;
+      const next = pcmImpls.shift();
+      if (next) return next(...args);
+      return Promise.resolve();
+    },
+    playWebm(...args) {
+      webCalls.webm += 1;
+      const next = webmImpls.shift();
+      if (next) return next(...args);
+      return Promise.resolve();
+    },
+    async decodeAudioFile() { return { pcm: new Int16Array(80), sampleRate: 8000 }; },
+    async encodeOpusWebm() { return new Uint8Array(8); },
+  };
+
+  const replayCalls = [];
+  const logicStub = {
+    init() {}, onLine: () => ({ action: "pass" }), syncCharacterContext() {},
+    sweepExpired() {}, destroy() {}, enterSends: () => true,
+    replayVoice(name, entry) { replayCalls.push([name, entry]); return { ok: true }; },
+  };
+  const panelStub = {
+    _root: root, open() {}, close() {}, handleEvent() {}, destroy() {},
+  };
+  const ls = makeLocalStorage();
+  const FakeWS = makeFakeWsClass();
+  const win = {
+    document: doc,
+    location: { host: "127.0.0.1:12345", origin: "http://127.0.0.1:12345" },
+    localStorage: ls,
+    crypto: globalThis.crypto,
+    KeyboardEvent: w.KeyboardEvent,
+    MutationObserver: w.MutationObserver,
+    URL: w.URL,
+    AudioContext: FakeAudioContext,
+    addEventListener: w.addEventListener.bind(w),
+    removeEventListener: w.removeEventListener.bind(w),
+    __arkszeptToken: "tok",
+    __arkszeptMeta: {},
+  };
+
+  let ctxFromVosFactory = null;
+  globalThis.__ARKSZEPT_NO_AUTOBOOT = true;
+  const mod = await import(MODULE_URL);
+  const host = mod.createMudletHost({
+    window: win,
+    document: doc,
+    localStorage: ls,
+    WebSocketImpl: FakeWS,
+    logicFactory: () => logicStub,
+    panelFactory: () => panelStub,
+    vosFactory: () => {
+      ctxFromVosFactory = new win.AudioContext();
+      return fakeWeb;
+    },
+    iosAdapter: {},
+    setTimeoutFn: timeouts.setTimeoutFn,
+    clearTimeoutFn: timeouts.clearTimeoutFn,
+    nowFn: () => clock.now,
+  });
+
+  return {
+    w, doc, root, win, FakeAudioContext, host, timeouts, webCalls, pcmImpls, webmImpls,
+    clock, logicStub, replayCalls, fakeWeb,
+    ctx: () => ctxFromVosFactory,
+    cleanup: async () => { await host.destroy(); dom.window.close(); },
+  };
+}
+
+test("audio 1.10.8: limit czasu playPcm/playWebm nie pozwala zawiesic kolejki i sprzata timery", async () => {
+  const f = await makeAudioFixture();
+  try {
+    const audio = f.host.deps.audio;
+    // 1. Zawieszone playPcm (1 s PCM -> limit 5000 ms)
+    let settled = false;
+    f.pcmImpls.push(() => new Promise(() => {}));
+    const p1 = audio.playPcm(new Int16Array(8000), 8000).then(() => { settled = true; });
+    await Promise.resolve();
+    assert.equal(settled, false, "przed uplywem limitu obietnica nadal oczekuje");
+    f.timeouts.fireByMs(5000);
+    await p1;
+    assert.equal(settled, true, "po limicie czasu playPcm konczy sie bez bloku");
+
+    // 2. Normalnie grajacy klip konczy sie od razu i czysci timer limitu
+    f.pcmImpls.push(() => Promise.resolve("ok"));
+    const beforeTimers = f.timeouts.entries.size;
+    const r2 = await audio.playPcm(new Int16Array(8000), 8000);
+    assert.equal(r2, undefined, "wynik rozstrzegniety poprawnie");
+    assert.equal(f.timeouts.entries.size, beforeTimers, "timer limitu po normalnym zakonczeniu jest wyczyszczony");
+
+    // 3. Pozne odrzucenie po timeoutcie nie generuje unhandledRejection
+    let rejectLate = null;
+    f.pcmImpls.push(() => new Promise((_, rej) => { rejectLate = rej; }));
+    const p3 = audio.playPcm(new Int16Array(8000), 8000);
+    await Promise.resolve();
+    await Promise.resolve();
+    f.timeouts.fireByMs(5000);
+    await p3;
+    rejectLate(new Error("pozne odrzucenie po limicie"));
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+
+    // 4. playWebm zawieszone -> limit 25000 ms
+    f.webmImpls.push(() => new Promise(() => {}));
+    const pw = audio.playWebm(new Uint8Array(16));
+    f.timeouts.fireByMs(25000);
+    await pw;
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("audio 1.10.8: resume() dla suspended i interrupted w zaufanym geście, bez probki i bez petli przy running", async () => {
+  const f = await makeAudioFixture({ initialCtxState: "suspended" });
+  try {
+    assert.notEqual(f.win.AudioContext, f.FakeAudioContext, "win.AudioContext opakowany przed utworzeniem adaptera");
+    const ctx = f.ctx();
+    assert.ok(ctx && f.FakeAudioContext.instances.includes(ctx), "kontekst utworzony w vosFactory jest w rejestrze");
+
+    // 1. Zaufany pointerdown w panelu odblokowuje suspended synchronicznie
+    dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 1, "resume wywolane synchronicznie w geście pointerdown");
+    assert.equal(ctx.state, "running");
+
+    // 2. Brak probki bezglosnej przy resume
+    assert.equal(ctx.createBufferCalls, 0, "domyslnie zero probek bezglosnych");
+
+    // 3. Stan running -> 50 gestow = 0 nowych resume
+    for (let i = 0; i < 50; i++) {
+      dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, i % 2 ? "pointerdown" : "keydown", { isTrusted: true }));
+    }
+    assert.equal(ctx.resumeCalls, 1, "przy running handler natychmiast wraca bez resume");
+
+    // 4. Stan interrupted -> budzi przy keydown
+    ctx.state = "interrupted";
+    dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, "keydown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 2, "resume dla interrupted");
+    assert.equal(ctx.state, "running");
+
+    // 5. Syntetyczne zdarzenie (isTrusted=false) przy suspended jest ignorowane
+    ctx.state = "suspended";
+    dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: false }));
+    assert.equal(ctx.resumeCalls, 2, "isTrusted=false nie wywoluje resume");
+
+    // 6. Zamkniety kontekst nie jest wznawiany
+    ctx.state = "closed";
+    dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 2, "closed nie jest wznawiane");
+
+    // 7. destroy przywraca win.AudioContext i zdejmuje listenery
+    ctx.state = "suspended";
+    await f.host.destroy();
+    assert.equal(f.win.AudioContext, f.FakeAudioContext, "destroy przywraca oryginalny win.AudioContext");
+    dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 2, "po destroy listener gestow juz nie dziala");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("audio 1.10.8: replayVoice deduplikuje lawine klikniec tego samego wpisu w oknie czasowym", async () => {
+  const clock = { now: 50000 };
+  const f = await makeAudioFixture({ clock });
+  try {
+    const e1 = { ts: 111, voice: { durationMs: 3000 } };
+    const e2 = { ts: 222, voice: { durationMs: 100 } };
+    for (let i = 0; i < 5; i++) f.host.logic.replayVoice("Bob", e1);
+    assert.equal(f.replayCalls.length, 1, "5 klikniec tego samego wpisu wywoluje 1 replay");
+    const dedupRes = f.host.logic.replayVoice("Bob", e1);
+    assert.deepEqual(dedupRes, { ok: true, dedup: true });
+    assert.equal(f.replayCalls.length, 1);
+
+    f.host.logic.replayVoice("Bob", e2);
+    assert.equal(f.replayCalls.length, 2, "inny wpis nie jest blokowany");
+
+    clock.now += 1200;
+    f.host.logic.replayVoice("Bob", e2);
+    assert.equal(f.replayCalls.length, 3, "po uplywie okna dla krotkiego wpisu mozna odtworzyc ponownie");
+
+    clock.now = 50000 + 2000;
+    f.host.logic.replayVoice("Bob", e1);
+    assert.equal(f.replayCalls.length, 3, "wpis 3 s w oknie 3.5 s nadal chroniony przed lawina");
+    clock.now = 50000 + 3501;
+    f.host.logic.replayVoice("Bob", e1);
+    assert.equal(f.replayCalls.length, 4, "po oknie dlugiego wpisu ponowne odtworzenie przechodzi");
+  } finally {
+    await f.cleanup();
+  }
+});

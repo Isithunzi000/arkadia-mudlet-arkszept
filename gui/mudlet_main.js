@@ -11,6 +11,12 @@ const DEFAULT_OPEN_STATE = 1;
 const OUTBOX_LIMIT = 2000;
 const CIPHER_MARKER = "123ABD";
 const IMAGE_PNG_MAX_CACHE = 64;
+const HISTORY_BOTTOM_THRESHOLD_PX = 48;
+const SEND_PIN_DURATION_MS = 1500;
+const IMAGE_LOAD_NEAR_BOTTOM_MAX_PX = 600;
+const AUDIO_PLAY_MIN_TIMEOUT_MS = 5000;
+const AUDIO_PLAY_EXTRA_TIMEOUT_MS = 4000;
+const AUDIO_WEBM_TIMEOUT_MS = 25000;
 
 function hasCipherMarker(text) {
   return typeof text === "string"
@@ -81,6 +87,54 @@ function createNativeVosAdapter(config) {
     if (typeof webVos[key] === "function") {
       native[key] = (...args) => webVos[key](...args);
     }
+  }
+
+  const timerSet = config.setTimeoutFn || ((cb, ms) => setTimeout(cb, ms));
+  const timerClear = config.clearTimeoutFn || ((id) => clearTimeout(id));
+
+  // WebKitGTK moze nigdy nie rozstrzygnac onended (np. kontekst suspended/interrupted
+  // albo utknieta sciezka audio). Limit czasu pozwala kolejce logic.replayVoice
+  // isc dalej, a pozne rozstrzygniecie bazowej obietnicy ma podpiety handler
+  // (brak unhandledRejection). Normalnie grajacy klip konczy sie wczesniej
+  // i nigdy nie jest ucinany przez limit.
+  function playWithTimeout(invoke, limitMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = timerSet(() => {
+        if (settled) return;
+        settled = true;
+        resolve(undefined);
+      }, limitMs);
+      Promise.resolve()
+        .then(invoke)
+        .then(
+          () => {
+            if (settled) return;
+            settled = true;
+            timerClear(timer);
+            resolve(undefined);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            timerClear(timer);
+            reject(err);
+          }
+        );
+    });
+  }
+
+  if (typeof webVos.playPcm === "function") {
+    native.playPcm = (pcm, sampleRate) => {
+      const len = (pcm && typeof pcm.length === "number" && pcm.length > 0) ? pcm.length : 0;
+      const sr = (typeof sampleRate === "number" && sampleRate > 0) ? sampleRate : 8000;
+      const limitMs = Math.max(AUDIO_PLAY_MIN_TIMEOUT_MS, Math.ceil((len / sr) * 1000) + AUDIO_PLAY_EXTRA_TIMEOUT_MS);
+      return playWithTimeout(() => webVos.playPcm(pcm, sampleRate), limitMs);
+    };
+  }
+  if (typeof webVos.playWebm === "function") {
+    native.playWebm = (bytes) =>
+      playWithTimeout(() => webVos.playWebm(bytes), AUDIO_WEBM_TIMEOUT_MS);
   }
 
   let activeId = null;
@@ -169,6 +223,7 @@ export function createMudletHost(options = {}) {
   const clearTimeoutFn = opts.clearTimeoutFn || ((id) => clearTimeout(id));
   const setIntervalFn = opts.setIntervalFn || ((cb, ms) => setInterval(cb, ms));
   const clearIntervalFn = opts.clearIntervalFn || ((id) => clearInterval(id));
+  const nowFn = typeof opts.nowFn === "function" ? opts.nowFn : (() => Date.now());
 
   let meta = {};
   if (win.__arkszeptMeta && typeof win.__arkszeptMeta === "object") {
@@ -280,6 +335,16 @@ export function createMudletHost(options = {}) {
   let deferredHistory = [];
   const pngByOriginalUrl = new Map();
   let imageObserver = null;
+  let scrollObserver = null;
+  let pinBottomUntil = 0;
+  let userScrolledAway = false;
+  let pinTimer = null;
+  let lastScrollHeightSeen = 0;
+  const scrollListenerCleanups = [];
+  const audioContexts = new Set();
+  const audioListenerCleanups = [];
+  let origAudioContextFn = null;
+  let wrappedAudioContextFn = null;
   let wrappedCreateObjectUrlFn = null;
   const origCreateObjectUrl = (win.URL && typeof win.URL.createObjectURL === "function")
     ? win.URL.createObjectURL.bind(win.URL) : null;
@@ -478,22 +543,241 @@ export function createMudletHost(options = {}) {
     },
   };
 
+  function registerAudioContext(ctx) {
+    if (ctx && typeof ctx === "object") audioContexts.add(ctx);
+    return ctx;
+  }
+
+  // Opakowanie AudioContext przed utworzeniem adaptera audio: chwytamy kontekst
+  // odtwarzajacy (playCtx) juz przy jego pierwszym utworzeniu w adapterze.
+  if (win && typeof win.AudioContext === "function") {
+    origAudioContextFn = win.AudioContext;
+    wrappedAudioContextFn = function WrappedAudioContext(...ctorArgs) {
+      const ctx = new origAudioContextFn(...ctorArgs);
+      return registerAudioContext(ctx);
+    };
+    wrappedAudioContextFn.prototype = origAudioContextFn.prototype;
+    try {
+      win.AudioContext = wrappedAudioContextFn;
+    } catch (e) {
+      wrappedAudioContextFn = null;
+      origAudioContextFn = null;
+    }
+  }
+
   const vosAdapter = opts.vosAdapter || createNativeVosAdapter({
     webVos: vosFactory(),
     postJson: postRecordJson,
     fetchBytes: fetchWavBytes,
     sleepFn: sleepFn,
+    setTimeoutFn: setTimeoutFn,
+    clearTimeoutFn: clearTimeoutFn,
   });
   const iosAdapter = opts.iosAdapter || iosFactory();
   deps.audio = vosAdapter;
   deps.ios = iosAdapter;
 
   logic = logicFactory(deps);
+  if (logic && typeof logic.replayVoice === "function") {
+    const origReplayVoiceFn = logic.replayVoice;
+    const replayLastAcceptedAt = new WeakMap();
+    logic.replayVoice = function replayVoiceDeduped(contactName, entry) {
+      if (entry && (typeof entry === "object" || typeof entry === "function")) {
+        const tNow = nowFn();
+        const prev = replayLastAcceptedAt.get(entry);
+        const rawDur = entry.voice ? Number(entry.voice.durationMs) : 0;
+        const durMs = Number.isFinite(rawDur) && rawDur > 0 ? rawDur : 0;
+        const windowMs = Math.max(1200, durMs + 500);
+        if (typeof prev === "number" && (tNow - prev) < windowMs) {
+          return { ok: true, dedup: true };
+        }
+        replayLastAcceptedAt.set(entry, tNow);
+      }
+      return origReplayVoiceFn(contactName, entry);
+    };
+  }
   const panelOpts = { logic: logic, doc: doc };
   if (typeof meta.version === "string") panelOpts.version = meta.version;
   if (typeof meta.buildDate === "string") panelOpts.buildDate = meta.buildDate;
   const panel = panelFactory(panelOpts);
   panelRef = panel;
+
+  function getHistElement() {
+    if (!panel || !panel._root || typeof panel._root.querySelector !== "function") return null;
+    try { return panel._root.querySelector(".hist"); } catch (e) { return null; }
+  }
+
+  function histFromBottom(hist) {
+    return (hist.scrollHeight || 0) - (hist.scrollTop || 0) - (hist.clientHeight || 0);
+  }
+
+  function scheduleLocalMicrotask(fn) {
+    if (typeof queueMicrotask === "function") queueMicrotask(fn);
+    else Promise.resolve().then(fn);
+  }
+
+  function isPinActive() {
+    return !destroyed && !userScrolledAway && nowFn() < pinBottomUntil;
+  }
+
+  function pinHistNow() {
+    if (destroyed) return;
+    const hist = getHistElement();
+    if (!hist) return;
+    hist.scrollTop = hist.scrollHeight;
+    lastScrollHeightSeen = hist.scrollHeight || 0;
+  }
+
+  function pinAfterPanelHandlers() {
+    scheduleLocalMicrotask(() => {
+      if (destroyed || userScrolledAway) return;
+      pinHistNow();
+    });
+  }
+
+  function requestSendPinBottom() {
+    userScrolledAway = false;
+    pinBottomUntil = nowFn() + SEND_PIN_DURATION_MS;
+    pinHistNow();
+    pinAfterPanelHandlers();
+    if (pinTimer !== null) clearTimeoutFn(pinTimer);
+    pinTimer = setTimeoutFn(() => {
+      pinTimer = null;
+      if (isPinActive()) pinHistNow();
+      pinBottomUntil = 0;
+    }, SEND_PIN_DURATION_MS);
+  }
+
+  function registerScrollStability() {
+    const rootEl = panel && panel._root;
+    if (!rootEl || typeof rootEl.addEventListener !== "function"
+        || typeof rootEl.removeEventListener !== "function") return;
+
+    const addRoot = (type, fn, capture) => {
+      rootEl.addEventListener(type, fn, capture);
+      scrollListenerCleanups.push(() => {
+        try { rootEl.removeEventListener(type, fn, capture); } catch (e) { /* ignore */ }
+      });
+    };
+
+    const enterSendsEnabled = () => {
+      try {
+        return typeof logic.enterSends === "function" ? Boolean(logic.enterSends()) : true;
+      } catch (e) { return true; }
+    };
+
+    addRoot("keydown", (ev) => {
+      if (!ev || ev.key !== "Enter" || ev.isComposing || ev.keyCode === 229) return;
+      const t = ev.target;
+      if (!t || typeof t.matches !== "function" || !t.matches(".composer textarea")) return;
+      if (ev.ctrlKey || (!ev.shiftKey && enterSendsEnabled())) requestSendPinBottom();
+    }, true);
+
+    addRoot("click", (ev) => {
+      const t = ev && ev.target;
+      if (!t || typeof t.closest !== "function") return;
+      if (t.closest(".send-btn, .vos-preview .pbtn.primary, .img-preview .pbtn.primary")) {
+        requestSendPinBottom();
+      }
+    }, true);
+
+    addRoot("input", (ev) => {
+      const t = ev && ev.target;
+      if (!t || typeof t.matches !== "function" || !t.matches(".composer textarea")) return;
+      const hist = getHistElement();
+      if (!hist) return;
+      if (histFromBottom(hist) <= HISTORY_BOTTOM_THRESHOLD_PX || isPinActive()) {
+        pinAfterPanelHandlers();
+      }
+    }, true);
+
+    addRoot("wheel", (ev) => {
+      if (!ev || typeof ev.deltaY !== "number" || ev.deltaY >= 0) return;
+      const hist = getHistElement();
+      const t = ev.target;
+      if (!hist || !t || (t !== hist && (typeof hist.contains !== "function" || !hist.contains(t)))) return;
+      pinBottomUntil = 0;
+      userScrolledAway = true;
+      if (pinTimer !== null) { clearTimeoutFn(pinTimer); pinTimer = null; }
+    }, true);
+
+    addRoot("scroll", (ev) => {
+      const hist = getHistElement();
+      if (!hist || !ev || ev.target !== hist) return;
+      const sh = hist.scrollHeight || 0;
+      const fb = histFromBottom(hist);
+      if (fb <= HISTORY_BOTTOM_THRESHOLD_PX) {
+        userScrolledAway = false;
+        lastScrollHeightSeen = sh;
+      } else if (sh <= lastScrollHeightSeen) {
+        userScrolledAway = true;
+        lastScrollHeightSeen = sh;
+      } else {
+        lastScrollHeightSeen = sh;
+      }
+    }, true);
+
+    addRoot("load", (ev) => {
+      const t = ev && ev.target;
+      if (!t || String(t.tagName || "").toUpperCase() !== "IMG") return;
+      const hist = getHistElement();
+      if (!hist || typeof hist.contains !== "function" || !hist.contains(t)) return;
+      if (isPinActive() || (!userScrolledAway && histFromBottom(hist) <= IMAGE_LOAD_NEAR_BOTTOM_MAX_PX)) {
+        pinHistNow();
+        pinAfterPanelHandlers();
+      }
+    }, true);
+
+    const ObserverImpl = opts.mutationObserverImpl || win.MutationObserver
+      || (typeof globalThis !== "undefined" ? globalThis.MutationObserver : null);
+    if (ObserverImpl) {
+      try {
+        scrollObserver = new ObserverImpl(() => {
+          if (isPinActive()) pinHistNow();
+        });
+        scrollObserver.observe(rootEl, { childList: true, subtree: true });
+      } catch (e) { scrollObserver = null; }
+    }
+  }
+
+  registerScrollStability();
+
+  function registerAudioUnlock() {
+    const rootEl = panel && panel._root;
+    if (!rootEl || typeof rootEl.addEventListener !== "function"
+        || typeof rootEl.removeEventListener !== "function") return;
+    const onGestureCapture = (ev) => {
+      if (!ev || !ev.isTrusted || destroyed) return;
+      let toResume = null;
+      for (const ctx of audioContexts) {
+        if (!ctx) continue;
+        const st = ctx.state;
+        if (st === "closed") {
+          audioContexts.delete(ctx);
+          continue;
+        }
+        if (st === "suspended" || st === "interrupted") {
+          if (toResume === null) toResume = [];
+          toResume.push(ctx);
+        }
+      }
+      if (toResume === null) return;
+      for (const ctx of toResume) {
+        try {
+          const p = ctx.resume();
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } catch (e) { /* odblokowanie w geście ma charakter best effort */ }
+      }
+    };
+    for (const type of ["pointerdown", "keydown"]) {
+      rootEl.addEventListener(type, onGestureCapture, true);
+      audioListenerCleanups.push(() => {
+        try { rootEl.removeEventListener(type, onGestureCapture, true); } catch (e) { /* ignore */ }
+      });
+    }
+  }
+
+  registerAudioUnlock();
   if (doc && typeof doc.createElement === "function"
       && panel._root && typeof panel._root.appendChild === "function") {
     try {
@@ -706,6 +990,25 @@ export function createMudletHost(options = {}) {
         win.removeEventListener("pagehide", onPageHide);
       }
       clearIntervalFn(sweepTimer);
+      pinBottomUntil = 0;
+      if (pinTimer !== null) { clearTimeoutFn(pinTimer); pinTimer = null; }
+      if (scrollObserver) {
+        try { scrollObserver.disconnect(); } catch (e) { /* juz odlaczony */ }
+        scrollObserver = null;
+      }
+      while (scrollListenerCleanups.length > 0) {
+        const cleanup = scrollListenerCleanups.pop();
+        try { cleanup(); } catch (e) { /* ignore */ }
+      }
+      while (audioListenerCleanups.length > 0) {
+        const cleanup = audioListenerCleanups.pop();
+        try { cleanup(); } catch (e) { /* ignore */ }
+      }
+      audioContexts.clear();
+      if (origAudioContextFn && wrappedAudioContextFn && win
+          && win.AudioContext === wrappedAudioContextFn) {
+        try { win.AudioContext = origAudioContextFn; } catch (e) { /* ignore */ }
+      }
       if (imageObserver) {
         try { imageObserver.disconnect(); } catch (e) { /* juz odlaczony */ }
         imageObserver = null;

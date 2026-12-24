@@ -1,5 +1,44 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.8 (2026-12-24)
+
+- Poprawki dotyczą wyłącznie portu do klienta Mudlet: adaptera okna
+  `gui/mudlet_main.js`, rejestracji przechwytywaczy i aliasu w
+  `src/arkszept/transport.lua` oraz numeru wersji. Pliki wspólne `gui/ui`
+  i artefakty programu pomocnika pozostają bez zmian.
+- Lokalne dowody błędu przed poprawką: nowe testy jednostkowe Lua, Node oraz
+  pomiary integracyjne w prawdziwym kliencie Mudlet 5.1.1 i prawdziwym oknie
+  WebKitGTK zakończyły się niepowodzeniem na kodzie wersji 1.10.7.
+- Po wdrożeniu poprawek zestawy testów lokalnych przeszły:
+  Lua 11/11 plików, Node 24 — 177/177 testów (z kontrolą komunikatu commita),
+  Python `unittest discover` — 130 testów (129 zaliczonych, 1 pominięty
+  wymagający jawnej ścieżki do klienta), `check_hygiene.py` (431 plików),
+  `check_metadata.py`, walidacja XML i testy manifestu pokrycia.
+- Natywne E2E na prawdziwym kliencie Mudlet 5.1.1 (`ARKSZEPT_MUDLET_BINARY`
+  ustawione, xvfb): 26/26 testów OK, scenariusz `NATIVE WEBVIEW E2E OK`
+  (uruchomienie dwóch profili, okno, parowanie, szyfrogram zjadany i jawny
+  tekst widoczny, przepływ DOM, dziennik wysyłki, restart i trwałość sesji).
+  Dodatkowo osobny test na profilu z 8 sztucznie wymuszonymi stałymi
+  kompletami przechwytywaczy potwierdził 1 aktywny komplet po instalacji
+  (9 aktywnych przechwytywaczy łącznie, 1 aktywny alias), 3 zgagowane linie
+  z markerem z 3 wywołaniami kasowania i brak kasowania jawnego tekstu.
+- Pomiary w prawdziwym oknie WebKitGTK z serwerem `gui serve`: przed zmianą
+  odległość od dołu wynosiła 48 px przy każdym kroku pisania, 77336 px po
+  wysłaniu z Enter i 432 px po załadowaniu 3 miniaturek; po zmianie wynosi
+  0 px we wszystkich trzech scenariuszach, a ręczne przewinięcie w górę
+  (500 px) pozostaje bez zmian. W scenariuszu dźwięku z zawieszonym
+  kontekstem przed prawdziwym kliknięciem myszy przez X11 czas kontekstu
+  stał w miejscu, a po kliknięciu kontekst przeszedł w stan `running` i
+  czas odtwarzania wzrósł o około 3,6 s; na kodzie 1.10.7 po tym samym
+  kliknięciu kontekst pozostawał zawieszony (przesunięcie 0 ms).
+- Odblokowanie dźwięku wymaga wyłącznie wywołania `resume()` dla kontekstów
+  w stanie `suspended` lub `interrupted` w prawdziwym geście użytkownika
+  (`isTrusted`); testy w WebKitGTK nie wykazały potrzeby próbki
+  bezgłośnej. Przy stanie `running` procedura od razu kończy działanie.
+- Paczka zbudowana lokalnie jest deterministyczna (dwa buildy identyczne),
+  a jej suma SHA-256: `467d7c1d42256f2f4cfd9de6e3507c385aafb000851be48345fe1cb3fb27260e`.
+- Skrót XML paczki: `b4294979ebff0f1d14d759d3fc98ca30e5f675413efde3af68643b47087b2afd`.
+
 ## Weryfikacja wydania 1.10.7 (2026-12-23)
 
 - Lokalne dowody błędu przed poprawką: testy Lua, Node oraz nowe testy

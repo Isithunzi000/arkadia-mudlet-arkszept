@@ -296,56 +296,160 @@ function M.install()
   -- smoke M3-SMOKE-DESKTOP 2026-10-05): permGroup zwraca true (nie id),
   -- permRegexTrigger bierze parent po NAZWIE i TABELE wzorcow,
   -- permAlias parent po NAZWIE (root = "").
+  local function nextId()
+    state.nextId = state.nextId + 1
+    return state.nextId
+  end
+  local function groupActiveByName(pname)
+    if not pname or pname == "" then return true end
+    local found = false
+    for _, g in ipairs(state.groups) do
+      if g.name == pname and not g.dead then
+        found = true
+        if g.active ~= false then return true end
+      end
+    end
+    return not found
+  end
+  local function trigActive(t)
+    if t.dead or t.active == false then return false end
+    if not groupActiveByName(t.parentName) then return false end
+    return true
+  end
+  local function aliasActive(a)
+    return not a.dead and a.active ~= false
+  end
+  M.isTriggerActive = trigActive
+  M.activeTriggers = function()
+    local out = {}
+    for _, t in ipairs(state.triggers) do
+      if trigActive(t) then out[#out + 1] = t end
+    end
+    return out
+  end
+  M.activeAliases = function()
+    local out = {}
+    for _, a in ipairs(state.aliases) do
+      if aliasActive(a) then out[#out + 1] = a end
+    end
+    return out
+  end
+  M.activeGroups = function()
+    local out = {}
+    for _, g in ipairs(state.groups) do
+      if not g.dead and g.active ~= false then out[#out + 1] = g end
+    end
+    return out
+  end
+
+  -- Wierny kontrakt C++ Mudleta: perm* tworza obiekty STALE o nowych ID,
+  -- temp* obiekty TYMCZASOWE o nazwie = tostring(id) i zwracaja id.
   _G.permGroup = function(name, itype)
-    state.groups[name] = {type = itype or "trigger"}
+    local id = nextId()
+    table.insert(state.groups,
+      {id = id, name = name, type = itype or "trigger", active = true,
+       isTemp = false, dead = false})
     return true
   end
   _G.permRegexTrigger = function(name, parentName, patterns, code)
-    state.nextId = state.nextId + 1
+    local id = nextId()
     table.insert(state.triggers,
-      {id = state.nextId, name = name, parentName = parentName,
-       patterns = patterns, code = code})
-    return state.nextId
+      {id = id, name = name, parentName = parentName,
+       patterns = patterns, code = code, isTemp = false, active = true, dead = false})
+    return id
   end
   _G.permAlias = function(name, parentName, regex, code)
-    state.nextId = state.nextId + 1
+    local id = nextId()
     table.insert(state.aliases,
-      {id = state.nextId, name = name, parentName = parentName,
-       regex = regex, code = code})
-    return state.nextId
+      {id = id, name = name, parentName = parentName,
+       regex = regex, code = code, isTemp = false, active = true, dead = false})
+    return id
   end
-  _G.exists = function(name, itype)
-    -- jak w Mudlet: liczba elementow danego typu o tej nazwie
-    -- (0 gdy brak; uwaga: 0 jest truthy w Lua)
+  _G.tempRegexTrigger = function(pattern, code, expiry)
+    assert(type(pattern) == "string", "tempRegexTrigger pattern string")
+    assert(type(code) == "string" or type(code) == "function",
+      "tempRegexTrigger code string lub funkcja")
+    local id = nextId()
+    table.insert(state.triggers,
+      {id = id, name = tostring(id), parentName = "",
+       patterns = {pattern}, code = code, isTemp = true, active = true, dead = false})
+    return id
+  end
+  _G.tempAlias = function(regex, code)
+    assert(type(regex) == "string", "tempAlias regex string")
+    assert(type(code) == "string" or type(code) == "function",
+      "tempAlias code string lub funkcja")
+    local id = nextId()
+    table.insert(state.aliases,
+      {id = id, name = tostring(id), parentName = "",
+       regex = regex, code = code, isTemp = true, active = true, dead = false})
+    return id
+  end
+  _G.exists = function(nameOrId, itype)
+    local function matchId(rec)
+      if type(nameOrId) == "number" then return rec.id == nameOrId end
+      return rec.name == nameOrId
+    end
     local n = 0
     if itype == "trigger" then
-      if state.groups[name] then n = n + 1 end
+      for _, g in ipairs(state.groups) do
+        if not g.dead and matchId(g) then n = n + 1 end
+      end
       for _, t in ipairs(state.triggers) do
-        if t.name == name then n = n + 1 end
+        if not t.dead and matchId(t) then n = n + 1 end
       end
     elseif itype == "alias" then
       for _, a in ipairs(state.aliases) do
-        if a.name == name then n = n + 1 end
+        if not a.dead and matchId(a) then n = n + 1 end
       end
     end
     return n
   end
-  _G.killTrigger = function(name)
-    -- jak w Mudlet: zabicie grupy zabija jej dzieci
-    state.groups[name] = nil
-    for i = #state.triggers, 1, -1 do
-      if state.triggers[i].name == name
-         or state.triggers[i].parentName == name then
-        table.remove(state.triggers, i)
+  -- C++ killTrigger/killAlias: TYLKO obiekty tymczasowe, jeden na wywolanie;
+  -- killAlias dodatkowo tylko na root (parent == nil).
+  _G.killTrigger = function(arg)
+    local name = tostring(arg)
+    for _, t in ipairs(state.triggers) do
+      if t.name == name and t.isTemp and not t.dead then
+        t.active = false
+        t.dead = true
+        return true
       end
     end
+    return false
   end
-  _G.killAlias = function(id)
-    for i = #state.aliases, 1, -1 do
-      if state.aliases[i].id == id or state.aliases[i].name == id then
-        table.remove(state.aliases, i)
+  _G.killAlias = function(arg)
+    local name = tostring(arg)
+    for _, a in ipairs(state.aliases) do
+      if a.name == name and a.isTemp and (a.parentName == nil or a.parentName == "")
+         and not a.dead then
+        a.active = false
+        a.dead = true
+        return true
       end
     end
+    return false
+  end
+  -- C++ disableTrigger/disableAlias: setIsActive(false) na WSZYSTKICH o tej nazwie
+  -- (takze stalych); wylaczenie grupy wylacza jej dzieci przez parentName.
+  _G.disableTrigger = function(arg)
+    local name = tostring(arg)
+    local found = false
+    for _, g in ipairs(state.groups) do
+      if g.name == name and not g.dead then g.active = false; found = true end
+    end
+    for _, t in ipairs(state.triggers) do
+      if t.name == name and not t.dead then t.active = false; found = true end
+    end
+    return found
+  end
+  _G.disableAlias = function(arg)
+    local name = tostring(arg)
+    local found = false
+    for _, a in ipairs(state.aliases) do
+      if a.name == name and not a.dead then a.active = false; found = true end
+    end
+    return found
   end
   _G.send = function(cmd, show)
     table.insert(state.sends, {cmd = cmd, show = show})
@@ -680,32 +784,50 @@ function M.state() return state end
 -- (jak silnik Mudleta); zwraca nazwe triggera lub nil.
 function M.feedLine(line)
   _G.line = line
-  for _, t in ipairs(state.triggers) do
-    for _, p in ipairs(t.patterns or {}) do
-      local m = M.rexmatch(p, line)
-      if m then
-        _G.matches = m
-        local chunk = loadstring(t.code)
-        chunk()
-        return t.name
+  local firstName = nil
+  local snap = {}
+  for _, t in ipairs(state.triggers) do snap[#snap + 1] = t end
+  -- Jak TriggerUnit::processDataStream: przechodzi po WSZYSTKICH aktywnych
+  -- triggerach (duplikaty tez odpalaja), z pominieniem wylaczonych/zabitych.
+  for _, t in ipairs(snap) do
+    if M.isTriggerActive(t) then
+      for _, p in ipairs(t.patterns or {}) do
+        local m = M.rexmatch(p, line)
+        if m then
+          _G.matches = m
+          if type(t.code) == "function" then
+            t.code()
+          else
+            assert(loadstring(t.code))()
+          end
+          if firstName == nil then firstName = t.name end
+          break
+        end
       end
     end
   end
-  return nil
+  return firstName
 end
 
--- feedAlias: dopasuj tekst do aliasow.
 function M.feedAlias(text)
-  for _, a in ipairs(state.aliases) do
-    local m = M.rexmatch(a.regex, text)
-    if m then
-      _G.matches = m
-      local chunk = loadstring(a.code)
-      chunk()
-      return a.name
+  local firstName = nil
+  local snap = {}
+  for _, a in ipairs(state.aliases) do snap[#snap + 1] = a end
+  for _, a in ipairs(snap) do
+    if not a.dead and a.active ~= false then
+      local m = M.rexmatch(a.regex, text)
+      if m then
+        _G.matches = m
+        if type(a.code) == "function" then
+          a.code()
+        else
+          assert(loadstring(a.code))()
+        end
+        if firstName == nil then firstName = a.name end
+      end
     end
   end
-  return nil
+  return firstName
 end
 
 -- emitEvent: odpal rejestry zdarzen (np. "sysUninstallPackage").
