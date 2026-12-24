@@ -27,14 +27,27 @@
   Node 24 — 186/186 testów (w tym kontrola komunikatu commita i manifestu
   inwentarza), Python `unittest discover` — 138 testów (137 zaliczonych,
   1 pominięty warunkowo, 0 błędów), `check_hygiene.py`, `build_xml.py` z
-  `validate_xml.py` i `check_metadata.py` zielone. W natywnym scenariuszu
-  `tests/native/run_native.py` oczekiwanie dla zdeformowanego tokenu
-  `123ABDMalformedK9` zaktualizowano do zachowania 1:1 rdzenia: linia
-  z triggera jest usuwana lokalnie, a następnie ponownie drukowana przez
-  rdzeń (potwierdzone wykonaniem rdzenia JS na tym samym tokenie).
+  `validate_xml.py` i `check_metadata.py` zielone.
 - Wersja paczki `1.10.11` spójna w `version.lua`, XML i `config.lua`.
-  Dwukrotny lokalny build paczki dał identyczny skrót SHA-256
-  `1f1a71a70110ff577375f03b391060babbd85f795fbf08eeebd302dd09d67b4f` (przed odświeżeniem binarnych artefaktów pomocnika).
+  Artefakty pomocnika odświeżone z czterech budowań macierzy `Helper build`
+  dla commita kodu (przebieg 51677625288); skróty biblioteki okna
+  linuksowej i programu okna Windows potwierdziły obecność nowych ustawień
+  autoodtwarzania w zbudowanych plikach binarnych.
+  Dwukrotny lokalny build paczki po podmianie artefaktów dał identyczny
+  skrót SHA-256 `7c6f1a5f58ca12e8059b3bb6dc3ad8b8d54c18a9174fd283428f2b5360e94b37`
+  (rozmiar 34957600 bajtów).
+- Przebieg `Tests` i `Validate XML` na commicie kodu zakończyły się wynikiem
+  `success`, a macierz `Helper build` (4 platformy) również `success`.
+  W pierwszym przebiegu natywnych testów E2E na Linuksie i Windowsie
+  zatrzymała go nowa komenda `wait_console_has` dla tokenu
+  `123ABDMalformedK9` — wykonanie wykazało, że jest to ramka o 556 częściach
+  z jedną obecną częścią, którą wspólny rdzeń trzyma w buforze reassemblacji
+  przez `REASSEMBLY_TIMEOUT_MS = 120000` ms przed ponownym wypisem (tak samo
+  jak w pozostałych klientach). Kontrola w scenariuszu pozostała więc
+  przy `expect_console_lacks` po lokalnym usunięciu linii z triggera. Na macOS
+  natywny test zatrzymał się wcześniej w `run_ptt_chain` przy systemowym
+  podaniu klawisza F5 (`__pttLog` pusty — brak zdarzeń klawisza w dokumencie
+  okna; na Linuksie i Windowsie ten sam kod JS przeszedł ten etap).
 
 ## Weryfikacja wydania 1.10.10 (2026-12-24)
 

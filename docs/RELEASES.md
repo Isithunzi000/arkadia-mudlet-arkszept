@@ -27,7 +27,7 @@ Data wydania: 2026-12-24.
   wstrzymaniu autoodtwarzania wtyczka ponawia odtwarzanie kilka razy
   w bezpiecznym limicie czasu zamiast od razu prosić o kliknięcie.
 
-SHA-256: 1f1a71a70110ff577375f03b391060babbd85f795fbf08eeebd302dd09d67b4f
+SHA-256: 7c6f1a5f58ca12e8059b3bb6dc3ad8b8d54c18a9174fd283428f2b5360e94b37
 
 ## v1.10.10
 
