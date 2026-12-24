@@ -39,8 +39,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, "dist")
 PACKAGE = "arkadia_mudlet_arkszept"
 TITLE = "ArkSzept"
+# Opis wspolny z metadata.description w plugin.json (Dargoth) i description w
+# manifest.json (www); alias /arkszept dziala rowniez w Mudlet.
 DESCRIPTION = (
-    "Prywatne, szyfrowane szepty między graczami — serwer gry nie widzi treści"
+    "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe "
+    "między sparowanymi graczami. Serwer gry widzi wyłącznie "
+    "zaszyfrowane ramki (alias /arkszept)."
 )
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16

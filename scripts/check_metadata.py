@@ -24,8 +24,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_mpackage
 
 REQUIRED_README_SECTIONS = [
-    "## O wtyczce", "## Instalacja", "## Komendy", "## Wymagania",
-    "## Ograniczenia platformowe", "## Aktualizacje", "## Licencja",
+    "## Moduły", "## Możliwości IoS", "## Możliwości VoS",
+    "## Użycie w skrócie", "## Instalacja", "## Komendy",
+    "## Aktualizacja", "## Wymagania", "## Licencje",
 ]
 
 

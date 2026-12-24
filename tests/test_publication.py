@@ -68,11 +68,33 @@ class TestPublicationReady(unittest.TestCase):
                       "README nie zawiera dokladnie opisu z config.lua "
                       "(DESCRIPTION w build_mpackage.py)")
 
-    def test_description_matches_dg_4015(self):
-        expected = ("Prywatne, szyfrowane szepty między graczami — "
-                    "serwer gry nie widzi treści")
-        self.assertEqual(self.desc, expected,
-                         "opis katalogowy != plugin.json dg 4.0.15")
+    EXPECTED_DESC = (
+        "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe "
+        "między sparowanymi graczami. Serwer gry widzi wyłącznie "
+        "zaszyfrowane ramki (alias /arkszept)."
+    )
+
+    def test_description_matches_family_manifests(self):
+        self.assertEqual(self.desc, self.EXPECTED_DESC,
+                         "opis config.lua != wspolny opis manifestu www i plugin.json dg")
+
+    def test_description_consistent_in_package_build_and_readme(self):
+        with zipfile.ZipFile(build_zip()[0]) as zf:
+            cfg = zf.read("config.lua").decode("utf-8")
+        self.assertIn(f'description = "{self.EXPECTED_DESC}"\n', cfg)
+        self.assertIn('title = "ArkSzept"\n', cfg)
+        self.assertIn('author = "Isithunzi000"\n', cfg)
+        self.assertIn('mpackage = "arkadia_mudlet_arkszept"\n', cfg)
+
+        build_lua = (ROOT / "src" / "arkszept" / "build.lua").read_text(encoding="utf-8")
+        self.assertIn(f'local ARKSZEPT_DESCRIPTION = "{self.EXPECTED_DESC}"', build_lua)
+
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertTrue(readme.startswith("# ArkSzept\n"), "README ma naglowek # ArkSzept jak www/dg")
+        self.assertIn(f"\n> {self.EXPECTED_DESC}\n", readme,
+                      "README ma blok cytatu z dokladnie opisem paczki")
+        self.assertIn("oficjalny WWW, Dargoth lub Mudlet", readme,
+                      "README opisuje zgodnosc klientow www, Dargoth i Mudlet")
 
     def test_readme_no_sensitive_notes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8").lower()
@@ -112,7 +134,7 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.8")
+        self.assertEqual(self.version, "1.10.9")
 
     def test_release_notes_and_weryfikacje_match_version_and_sha(self):
         import hashlib
