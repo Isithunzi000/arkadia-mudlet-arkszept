@@ -222,6 +222,35 @@ local function buildDeps()
         if type(echo) == "function" then pcall(echo, note .. "\n") end
       end
     end,
+    -- Wypisy rdzenia JS 1:1 jak w pozostalych klientach: pomaranczowo,
+    -- bez prefiksu "arkszept: " i bez blokady markera (takze reprintLines
+    -- oraz obce echa zwracane werdyktem replace).
+    printCore = function(text)
+      if type(text) ~= "string" then return false end
+      if type(cecho) == "function" then
+        pcall(cecho, "<dark_orange>" .. text .. "\n")
+        return true
+      end
+      if type(echo) == "function" then
+        pcall(echo, text .. "\n")
+        return true
+      end
+      return false
+    end,
+    -- Odtworzenie linii przy werdykcie pass po lokalnym deleteLine:
+    -- bez koloru i bez prefiksu, jak zwykly wypis gry.
+    printPlain = function(text)
+      if type(text) ~= "string" then return false end
+      if type(echo) == "function" then
+        pcall(echo, text .. "\n")
+        return true
+      end
+      if type(cecho) == "function" then
+        pcall(cecho, text .. "\n")
+        return true
+      end
+      return false
+    end,
     getCharName = getCharName,
     getFallbackProfileName = function()
       if type(getProfileName) == "function" then
@@ -378,9 +407,18 @@ function M.new(deps)
     end
     if etype == "print" then
       if type(envelope.payload) == "table" then
-        local ptext = envelope.payload.text
-        if type(ptext) == "string" and not M.isCipherLine(ptext) then
-          deps.printGame(ptext)
+        local p = envelope.payload
+        local ptext = p.text
+        if type(ptext) == "string" then
+          if p.core == true then
+            local fn = type(deps.printCore) == "function" and deps.printCore or deps.printGame
+            fn(ptext)
+          elseif p.passBack == true then
+            local fn = type(deps.printPlain) == "function" and deps.printPlain or deps.printGame
+            fn(ptext)
+          elseif not M.isCipherLine(ptext) then
+            deps.printGame(ptext)
+          end
         end
       end
       return
@@ -492,9 +530,11 @@ function M.new(deps)
   function session:pushSnapshot() return pushSnapshot() end
   function session:syncPtt() return pushPtt() end
 
-  function session:pushLine(text)
+  function session:pushLine(text, deleted)
     if bridge.state ~= "ready" then return false end
-    bridge:push("line", { text = text })
+    local body = { text = text }
+    if deleted == true then body.deleted = true end
+    bridge:push("line", body)
     return true
   end
 
@@ -526,9 +566,9 @@ function M.ensure(depsOverride)
   return spin
 end
 
-function M.pushLine(text)
+function M.pushLine(text, deleted)
   if spin == nil then return false end
-  return spin:pushLine(text)
+  return spin:pushLine(text, deleted)
 end
 
 function M.pushGmcp(module, body)

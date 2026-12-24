@@ -19,15 +19,15 @@ local function activeT() return stub.activeTriggers() end
 local function activeA() return stub.activeAliases() end
 local function activeG() return stub.activeGroups() end
 local WANT_PATTERNS = {
-  "^(.+?) szepcze do ciebie: (.+)$",
-  "^ *Szepczesz do (.+?): ?(.+)$",
-  "^Myslisz do ([A-Za-z]+): (.+)$",
-  "^W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
-  "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
-  "^(?:Szepnij komu co\\?|Nie widzisz takiej postaci\\.)$",
-  "^Slucham\\?$",
-  "^Wydaje sie, ze nikt cie nie uslyszal\\.$",
-  "^Pomysl sobie \\[co\\] \\?$",
+  "^[ >]*(.+?) szepcze do ciebie: (.+)$",
+  "^[ >]*Szepczesz do (.+?): ?(.+)$",
+  "^[ >]*Myslisz do ([A-Za-z]+): (.+)$",
+  "^[ >]*W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
+  "^[ >]*([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
+  "^[ >]*(?:Szepnij komu co\\?|Nie widzisz takiej postaci\\.)$",
+  "^[ >]*Slucham\\?$",
+  "^[ >]*Wydaje sie, ze nikt cie nie uslyszal\\.$",
+  "^[ >]*Pomysl sobie \\[co\\] \\?$",
 }
 local function resetSends() S().sends = {} end
 
@@ -592,6 +592,74 @@ local function t_load_without_optional_api()
     "eksport pozostaje dostepny bez API")
 end
 
+
+local function t_prompt_prefix_lines_1to1()
+  local gm = assert(loadfile("src/arkszept/gui_marker.lua"))()
+  local cases = {
+    {
+      raw = "> Szepczesz do Ktos: 123ABDAAQABABTESTPAYLOAD",
+      kind = "echo", who = "Ktos", payload = "123ABDAAQABABTESTPAYLOAD",
+      line = "Szepczesz do Ktos: 123ABDAAQABABTESTPAYLOAD", markerKind = "echo",
+    },
+    {
+      raw = ">  Szepczesz do Ktos:123ABDAAQABABNOSPACE",
+      kind = "echo", who = "Ktos", payload = "123ABDAAQABABNOSPACE",
+      line = "Szepczesz do Ktos: 123ABDAAQABABNOSPACE", markerKind = "echo",
+    },
+    {
+      raw = "> Myslisz do Ktos: 123ABDTELEECHO",
+      kind = "echo", who = "Ktos", payload = "123ABDTELEECHO",
+      line = "Myslisz do Ktos: 123ABDTELEECHO", markerKind = "echo",
+    },
+    {
+      raw = "> Ktos szepcze do ciebie: 123ABDINCOMING1",
+      kind = "incoming", who = "Ktos", payload = "123ABDINCOMING1",
+      line = "Ktos szepcze do ciebie: 123ABDINCOMING1", markerKind = "incoming",
+    },
+    {
+      raw = ">  Ktos szepcze do ciebie: >nickowe", kind = "incoming",
+      who = "Ktos", payload = ">nickowe",
+      line = "Ktos szepcze do ciebie: >nickowe", markerKind = "incoming",
+    },
+    {
+      raw = "> W twoim umysle rozbrzmiewa glos Ktos: 123ABDREMOTE",
+      kind = "teleRemote", who = "Ktos", payload = "123ABDREMOTE",
+      line = "W twoim umysle rozbrzmiewa glos Ktos: 123ABDREMOTE", markerKind = "teleRemote",
+    },
+    {
+      raw = "> Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jej glos: 123ABDHER",
+      kind = "teleLocal", who = "Ktos", payload = "123ABDHER",
+      line = "Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jej glos: 123ABDHER",
+      markerKind = "teleLocal",
+    },
+    {
+      raw = "> Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jego glos: jawny tekst",
+      kind = "teleLocal", who = "Ktos", payload = "jawny tekst",
+      line = "Ktos koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa jego glos: jawny tekst",
+      markerKind = "teleLocal",
+    },
+  }
+  for _, tc in ipairs(cases) do
+    local c = cap()
+    local hit = stub.feedLine(tc.raw)
+    assert(hit ~= nil and c.ev == tc.kind, "trigger zlapal linie z promptem: " .. tc.raw)
+    assert(c.who == tc.who, "czysty odbiorca/nadawca bez > i spacji: " .. tostring(c.who))
+    assert(c.payload == tc.payload, "ladunek bez zmiany: " .. tostring(c.payload))
+    assert(c.line == tc.line, "linia do mostka kanoniczna bez prompta: " .. tostring(c.line))
+    local expectAction = (tc.payload:sub(1, 6) == "123ABD") and "gag" or "keep"
+    assert(gm.actionFor(tc.markerKind, c.payload) == expectAction,
+      "actionFor zgodny z markerem w ladunku dla: " .. tc.raw)
+    resetHandlers()
+  end
+
+  local c = cap()
+  local hit = stub.feedLine("> Slucham?")
+  assert(hit ~= nil and c.ev == "sendError", "blad telepatii z promptem zlapienny")
+  assert(c.line == "Slucham?", "linia bledu bez prompta dla JS ERR_RE: " .. tostring(c.line))
+  assert(gm.actionFor("sendError", "telepatia") == "gag")
+  resetHandlers()
+end
+
 return function()
   t_init()
   t_init_idempotent()
@@ -604,6 +672,7 @@ return function()
   t_tele_remote()
   t_tele_local()
   t_errors()
+  t_prompt_prefix_lines_1to1()
   t_nomatch()
   t_alias()
   t_send()

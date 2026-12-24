@@ -297,7 +297,13 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
     applyDefaultWindowSize();
     gtk_window_set_keep_above(GTK_WINDOW(g_state.window), TRUE);
 
-    g_state.view = WEBKIT_WEB_VIEW(webkit_web_view_new());
+    WebKitWebsitePolicies* autoplayPolicies = static_cast<WebKitWebsitePolicies*>(
+        g_object_new(WEBKIT_TYPE_WEBSITE_POLICIES,
+                     "autoplay", WEBKIT_AUTOPLAY_ALLOW, nullptr));
+    g_state.view = WEBKIT_WEB_VIEW(
+        g_object_new(WEBKIT_TYPE_WEB_VIEW,
+                     "website-policies", autoplayPolicies, nullptr));
+    g_object_unref(autoplayPolicies);
     gtk_container_add(GTK_CONTAINER(g_state.window),
                       GTK_WIDGET(g_state.view));
 

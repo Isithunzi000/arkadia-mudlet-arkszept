@@ -9,7 +9,6 @@ import { createWebIosAdapter } from "./ui/arkszept_ios.js";
 
 const DEFAULT_OPEN_STATE = 1;
 const OUTBOX_LIMIT = 2000;
-const CIPHER_MARKER = "123ABD";
 const IMAGE_PNG_MAX_CACHE = 64;
 const HISTORY_BOTTOM_THRESHOLD_PX = 48;
 const SEND_PIN_DURATION_MS = 1500;
@@ -17,11 +16,10 @@ const IMAGE_LOAD_NEAR_BOTTOM_MAX_PX = 600;
 const AUDIO_PLAY_MIN_TIMEOUT_MS = 5000;
 const AUDIO_PLAY_EXTRA_TIMEOUT_MS = 4000;
 const AUDIO_WEBM_TIMEOUT_MS = 25000;
+const AUDIO_AUTOPLAY_BLOCKED_CODE = "ASK_AUDIO_AUTOPLAY_BLOCKED";
+const AUDIO_AUTOPLAY_RETRY_DELAY_MS = 500;
+const AUDIO_AUTOPLAY_RETRY_MAX_ATTEMPTS = 4;
 
-function hasCipherMarker(text) {
-  return typeof text === "string"
-    && text.toUpperCase().indexOf(CIPHER_MARKER) !== -1;
-}
 
 function formatCountdownMs(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -106,7 +104,7 @@ function createNativeVosAdapter(config) {
         resolve(undefined);
       }, limitMs);
       Promise.resolve()
-        .then(invoke)
+        .then(() => invoke(() => !settled))
         .then(
           () => {
             if (settled) return;
@@ -124,17 +122,45 @@ function createNativeVosAdapter(config) {
     });
   }
 
+  function delayMs(ms) {
+    return new Promise((resolve) => { timerSet(resolve, ms); });
+  }
+
+  // Ponawiamy wylacznie ASK_AUDIO_AUTOPLAY_BLOCKED: ten blad powstaje przed
+  // zaplanowaniem jakiegokolwiek bufora w arkszept_audio.js, wiec proba ponowna
+  // nie moze podwoic grajacego klipu. Jeden zewnetrzny zegar playWithTimeout
+  // (isActive) gwarantuje, ze po limicie nie zacznie sie nowa proba.
+  async function playWithAutoplayRetry(callFn, isActive) {
+    for (let attempt = 1; ; attempt++) {
+      if (isActive && !isActive()) return;
+      try {
+        return await callFn();
+      } catch (err) {
+        if (!err || err.code !== AUDIO_AUTOPLAY_BLOCKED_CODE) throw err;
+        if (attempt >= AUDIO_AUTOPLAY_RETRY_MAX_ATTEMPTS) throw err;
+        if (isActive && !isActive()) return;
+        await delayMs(AUDIO_AUTOPLAY_RETRY_DELAY_MS);
+      }
+    }
+  }
+
   if (typeof webVos.playPcm === "function") {
     native.playPcm = (pcm, sampleRate) => {
       const len = (pcm && typeof pcm.length === "number" && pcm.length > 0) ? pcm.length : 0;
       const sr = (typeof sampleRate === "number" && sampleRate > 0) ? sampleRate : 8000;
       const limitMs = Math.max(AUDIO_PLAY_MIN_TIMEOUT_MS, Math.ceil((len / sr) * 1000) + AUDIO_PLAY_EXTRA_TIMEOUT_MS);
-      return playWithTimeout(() => webVos.playPcm(pcm, sampleRate), limitMs);
+      return playWithTimeout(
+        (isActive) => playWithAutoplayRetry(() => webVos.playPcm(pcm, sampleRate), isActive),
+        limitMs
+      );
     };
   }
   if (typeof webVos.playWebm === "function") {
     native.playWebm = (bytes) =>
-      playWithTimeout(() => webVos.playWebm(bytes), AUDIO_WEBM_TIMEOUT_MS);
+      playWithTimeout(
+        (isActive) => playWithAutoplayRetry(() => webVos.playWebm(bytes), isActive),
+        AUDIO_WEBM_TIMEOUT_MS
+      );
   }
 
   let activeId = null;
@@ -512,8 +538,7 @@ export function createMudletHost(options = {}) {
   const deps = {
     sendCommand: (cmd) => sendEnvelope("send", { cmd: cmd }),
     printLine: (text) => {
-      if (hasCipherMarker(text)) return false;
-      return sendEnvelope("print", { text: text });
+      return sendEnvelope("print", { text: text, core: true });
     },
     storageGet: (k) => localStorage.getItem(k),
     storageSet: (k, v) => {
@@ -744,10 +769,21 @@ export function createMudletHost(options = {}) {
 
   function registerAudioUnlock() {
     const rootEl = panel && panel._root;
-    if (!rootEl || typeof rootEl.addEventListener !== "function"
-        || typeof rootEl.removeEventListener !== "function") return;
+    const targets = [];
+    if (rootEl && typeof rootEl.addEventListener === "function"
+        && typeof rootEl.removeEventListener === "function") {
+      targets.push(rootEl);
+    }
+    if (doc && typeof doc.addEventListener === "function"
+        && typeof doc.removeEventListener === "function"
+        && !targets.includes(doc)) {
+      targets.push(doc);
+    }
+    if (targets.length === 0) return;
+    let lastEvent = null;
     const onGestureCapture = (ev) => {
-      if (!ev || !ev.isTrusted || destroyed) return;
+      if (!ev || !ev.isTrusted || destroyed || ev === lastEvent) return;
+      lastEvent = ev;
       let toResume = null;
       for (const ctx of audioContexts) {
         if (!ctx) continue;
@@ -769,11 +805,13 @@ export function createMudletHost(options = {}) {
         } catch (e) { /* odblokowanie w geście ma charakter best effort */ }
       }
     };
-    for (const type of ["pointerdown", "keydown"]) {
-      rootEl.addEventListener(type, onGestureCapture, true);
-      audioListenerCleanups.push(() => {
-        try { rootEl.removeEventListener(type, onGestureCapture, true); } catch (e) { /* ignore */ }
-      });
+    for (const target of targets) {
+      for (const type of ["pointerdown", "keydown"]) {
+        target.addEventListener(type, onGestureCapture, true);
+        audioListenerCleanups.push(() => {
+          try { target.removeEventListener(type, onGestureCapture, true); } catch (e) { /* ignore */ }
+        });
+      }
     }
   }
 
@@ -876,9 +914,13 @@ export function createMudletHost(options = {}) {
           text = envelope.payload.text;
         }
         const verdict = logic.onLine(text);
-        if (verdict && verdict.action === "replace" && typeof verdict.text === "string"
-            && !hasCipherMarker(verdict.text)) {
-          sendEnvelope("print", { text: verdict.text, foreign: true });
+        if (verdict && verdict.action === "replace" && typeof verdict.text === "string") {
+          sendEnvelope("print", {
+            text: verdict.text, core: true, foreign: verdict.foreign === true,
+          });
+        } else if (verdict && verdict.action === "pass"
+            && envelope.payload && envelope.payload.deleted === true) {
+          sendEnvelope("print", { text: text, passBack: true });
         }
         break;
       }

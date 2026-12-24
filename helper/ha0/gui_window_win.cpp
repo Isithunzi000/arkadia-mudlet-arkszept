@@ -485,6 +485,8 @@ extern "C" int arkszept_webview_main(int argc, char** argv) {
         return 3;
     }
 
+    SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+        L"--autoplay-policy=no-user-gesture-required");
     HRESULT envHr = createEnv(nullptr, app.dataDir.c_str(), nullptr, &g_envHandler);
     if (FAILED(envHr)) {
         std::fprintf(stderr, "CreateCoreWebView2EnvironmentWithOptions blad: %lx\n",

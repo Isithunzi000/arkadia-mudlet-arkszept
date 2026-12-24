@@ -20,28 +20,28 @@ local EXPORT = {}
 local DEFS = {
   -- Zjedzenie markera decyduje wylacznie shim (gui_marker + deleteLine);
   -- transport tylko przekazuje surowa linie do handlerow (shim).
-  {name = "INCOMING", pattern = "^(.+?) szepcze do ciebie: (.+)$",
+  {name = "INCOMING", pattern = "^[ >]*(.+?) szepcze do ciebie: (.+)$",
    handler = "incoming", gag = false},
-  {name = "ECHO", pattern = "^ *Szepczesz do (.+?): ?(.+)$",
+  {name = "ECHO", pattern = "^[ >]*Szepczesz do (.+?): ?(.+)$",
    handler = "echo", medium = "szept", gag = false},
-  {name = "TELEPATHY_ECHO", pattern = "^Myslisz do ([A-Za-z]+): (.+)$",
+  {name = "TELEPATHY_ECHO", pattern = "^[ >]*Myslisz do ([A-Za-z]+): (.+)$",
    handler = "echo", medium = "telepatia", gag = false},
   {name = "TELEPATHY_REMOTE",
-   pattern = "^W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
+   pattern = "^[ >]*W twoim umysle rozbrzmiewa glos ([A-Za-z]+): (.+)$",
    handler = "teleRemote", gag = false},
   {name = "TELEPATHY_LOCAL",
-   pattern = "^([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
+   pattern = "^[ >]*([A-Za-z]+) koncentruje sie przez chwile, a w twoim umysle rozbrzmiewa (?:jej|jego) glos: (.+)$",
    handler = "teleLocal", gag = false},
   {name = "ERR_WHISPER",
-   pattern = "^(?:Szepnij komu co\\?|Nie widzisz takiej postaci\\.)$",
+   pattern = "^[ >]*(?:Szepnij komu co\\?|Nie widzisz takiej postaci\\.)$",
    handler = "sendError", kind = "generic", bearer = "szept", gag = true},
-  {name = "ERR_TELEPATHY", pattern = "^Slucham\\?$",
+  {name = "ERR_TELEPATHY", pattern = "^[ >]*Slucham\\?$",
    handler = "sendError", kind = "generic", bearer = "telepatia", gag = true},
   {name = "ERR_TELEPATHY_OFFLINE",
-   pattern = "^Wydaje sie, ze nikt cie nie uslyszal\\.$",
+   pattern = "^[ >]*Wydaje sie, ze nikt cie nie uslyszal\\.$",
    handler = "sendError", kind = "offline", bearer = "telepatia", gag = true},
   {name = "ERR_TELEPATHY_INACTIVE",
-   pattern = "^Pomysl sobie \\[co\\] \\?$",
+   pattern = "^[ >]*Pomysl sobie \\[co\\] \\?$",
    handler = "sendError", kind = "inactive", bearer = "telepatia", gag = true},
 }
 
@@ -57,6 +57,18 @@ local ALIAS_PATTERN = "^/[Aa][Rr][Kk][Ss][Zz][Ee][Pp][Tt]"
 
 EXPORT.handlers = {}
 
+local function cleanWho(s)
+  return (tostring(s or ""):gsub("^[%s>]+", ""):gsub("%s+$", ""))
+end
+
+local function cleanBody(s)
+  return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function stripLead(s)
+  return (tostring(s or ""):gsub("^[%s>]+", ""))
+end
+
 -- dispatch wywolywany z kodu triggera (globalne `matches` dostarcza
 -- silnik Mudleta; stub testowy robi tak samo).
 function EXPORT.dispatch(name)
@@ -69,17 +81,14 @@ function EXPORT.dispatch(name)
   if not h then return end
   local m = matches
   if def.handler == "sendError" then
-    h(def.kind, def.bearer, m[1])
+    h(def.kind, def.bearer, stripLead(m[1]))
   elseif def.handler == "echo" then
-    if def.medium == "szept" then
-      local who = tostring(m[2] or ""):gsub("^%s+", ""):gsub("%s+$", "")
-      local payload = tostring(m[3] or ""):gsub("^%s+", ""):gsub("%s+$", "")
-      h(who, payload, def.medium, "Szepczesz do " .. who .. ": " .. payload)
-    else
-      h(m[2], m[3], def.medium, m[1])
-    end
+    local who = cleanWho(m[2])
+    local payload = cleanBody(m[3])
+    local prefix = def.medium == "szept" and "Szepczesz do " or "Myslisz do "
+    h(who, payload, def.medium, prefix .. who .. ": " .. payload)
   else
-    h(m[2], m[3], m[1])
+    h(cleanWho(m[2]), cleanBody(m[3]), stripLead(m[1]))
   end
 end
 

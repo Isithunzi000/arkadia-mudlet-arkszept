@@ -1027,15 +1027,16 @@ class NativeRun:
         if "123ABD" not in server_log:
             raise RuntimeError("serwer gry nie zobaczyl ramek szyfru")
 
-        # Jawny szept od gracza bez markera zostaje w konsoli; zdeformowany marker jest jadany.
+        # Jawny szept od gracza bez markera zostaje w konsoli; zdeformowana ramka
+        # jest usuwana z triggera i zgodnie z rdzeniem (1:1 jak w pozostalych
+        # klientach) ponownie drukowana przez reprintLines, nie znika bez sladu.
         self.command("Alice", "send_raw szepnij bobowi JawnyPlainTokenK9")
         self.command("Bob", "wait_console_has JawnyPlainTokenK9")
         self.command("Bob", "expect_not_deleted JawnyPlainTokenK9")
         self.command("Bob", "send_raw f9a-raw Bob Alice szepcze do ciebie: 123ABDMalformedK9")
         self.command("Bob", "wait_deleted 123ABDMalformedK9")
-        time.sleep(0.3)
-        self.command("Bob", "expect_console_lacks 123ABDMalformedK9")
-        self._print_metric("crypto-gag", "fp8 zgodne, szyfr zjadany, jawny tekst widoczny")
+        self.command("Bob", "wait_console_has 123ABDMalformedK9")
+        self._print_metric("crypto-gag", "fp8 zgodne, ramka z triggera usunieta i powtorzona przez rdzen, jawny tekst widoczny")
 
     def run_panel_dom_flow(self) -> None:
         role = "Alice"

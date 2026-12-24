@@ -165,7 +165,7 @@ function M.new(deps)
       if kind == "echo" then line = d end
       local action = deps.guiMarker.actionFor(kind, b)
       if action == "gag" then deps.deleteLine() end
-      if type(line) == "string" then deps.guiSession.pushLine(line) end
+      if type(line) == "string" then deps.guiSession.pushLine(line, action == "gag") end
     end
   end
 

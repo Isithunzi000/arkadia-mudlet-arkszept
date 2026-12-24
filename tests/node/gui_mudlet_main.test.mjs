@@ -203,7 +203,26 @@ test("werdykt onLine: pass bez print, mask bez print, replace wysyla pomaranczow
   assert.equal(sent.type, "print");
   assert.equal(sent.text, undefined);
   assert.equal(sent.payload.foreign, true);
+  assert.equal(sent.payload.core, true, "replace rdzenia ma flage core");
   assert(sent.payload.text.includes("obcy"));
+
+  // pass przy lokalnie skasowanej linii (deleted=true) przywraca surowa linie na konsole
+  ws.sent.length = 0;
+  h.onLineSet(() => ({ action: "pass" }));
+  host.handleEnvelope({ v: 1, type: "line", payload: { text: "Szepczesz do Adal: 123ABDZZZ", deleted: true } });
+  assert.equal(ws.sent.length, 1, "pass po lokalnym deleteLine odtwarza linie na konsoli");
+  const passBack = JSON.parse(ws.sent[0]);
+  assert.equal(passBack.type, "print");
+  assert.equal(passBack.payload.passBack, true);
+  assert.equal(passBack.payload.text, "Szepczesz do Adal: 123ABDZZZ");
+
+  // pass bez lokalnego kasowania: linia juz zostala w konsoli, nic nie drukujemy
+  ws.sent.length = 0;
+  host.handleEnvelope({ v: 1, type: "line", payload: { text: "plain", deleted: false } });
+  assert.equal(ws.sent.length, 0);
+  h.onLineSet(() => ({ action: "mask" }));
+  host.handleEnvelope({ v: 1, type: "line", payload: { text: "Szepczesz do Adal: 123ABDZZZ", deleted: true } });
+  assert.equal(ws.sent.length, 0, "mask po lokalnym deleteLine nie drukuje");
 });
 
 test("key envelope tworzy KeyboardEvent keydown/keyup z modyfikatorami", async () => {
@@ -488,20 +507,29 @@ test("sweep po inicjalizacji sam przywraca otwarty panel, przed init nie otwiera
   await host.destroy();
 });
 
-test("blokada surowych szyfrogramow: replace z 123ABD oraz printLine z 123ABD nie wysylaja print", async () => {
+test("wypisy 1:1 z rdzeniem: foreign replace oraz printLine z 123ABD ida jako core print", async () => {
   const h = makeHarness();
   const host = await makeHost(h);
   const ws = h.FakeWS.instances[0];
   ws.openNow();
-  h.onLineSet(() => ({ action: "replace", text: "Szepczesz do Adal: 123ABDZZZABABABCDABCD", foreign: true }));
-  host.handleEnvelope({ v: 1, type: "line", payload: { text: "Szepczesz do Adal: 123ABDZZZABABABCDABCD" } });
-  h.captured.deps.printLine("Szepczesz do Adal: 123ABDZZZABABABCDABCD");
-  h.captured.deps.printLine("Boria szepcze do ciebie: 123ABDZZZABABABCDABCD");
-  assert.equal(ws.sent.length, 0, "zadny szyfrogram z 123ABD nie leci envelope print na konsole gry");
+  const foreignText = "Szepczesz do Adal: 123ABDZZZABABABCDABCD";
+  h.onLineSet(() => ({ action: "replace", text: foreignText, foreign: true }));
+  host.handleEnvelope({ v: 1, type: "line", payload: { text: foreignText, deleted: true } });
+  assert.equal(ws.sent.length, 1, "obce echo z markerem jest drukowane jak w www (foreign)");
+  const p0 = JSON.parse(ws.sent[0]).payload;
+  assert.equal(p0.core, true);
+  assert.equal(p0.foreign, true);
+  assert.equal(p0.text, foreignText);
 
+  h.captured.deps.printLine("Boria szepcze do ciebie: 123ABDZZZABABABCDABCD");
   h.captured.deps.printLine("Boria zaprasza do rozmowy");
-  assert.equal(ws.sent.length, 1, "zwykly tekst notatki nadal idzie jako print");
-  assert.equal(JSON.parse(ws.sent[0]).type, "print");
+  assert.equal(ws.sent.length, 3, "printLine rdzenia (reprint/notki) idzie bez blokady markera");
+  const p1 = JSON.parse(ws.sent[1]).payload;
+  const p2 = JSON.parse(ws.sent[2]).payload;
+  assert.equal(p1.core, true);
+  assert.equal(p1.text, "Boria szepcze do ciebie: 123ABDZZZABABABCDABCD");
+  assert.equal(p2.core, true);
+  assert.equal(p2.text, "Boria zaprasza do rozmowy");
   await host.destroy();
 });
 
@@ -1204,6 +1232,127 @@ test("audio 1.10.8: replayVoice deduplikuje lawine klikniec tego samego wpisu w 
     clock.now = 50000 + 3501;
     f.host.logic.replayVoice("Bob", e1);
     assert.equal(f.replayCalls.length, 4, "po oknie dlugiego wpisu ponowne odtworzenie przechodzi");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+
+const BLOCK_AUTOPOLAY_ERR = () => Object.assign(new Error("autoplay blocked"), { code: "ASK_AUDIO_AUTOPLAY_BLOCKED" });
+const flushMicro = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+
+test("autoplay retry 1.10.11: playPcm ponawia tylko przy ASK_AUDIO_AUTOPLAY_BLOCKED i konczy po sukcesie", async () => {
+  const f = await makeAudioFixture();
+  try {
+    const audio = f.host.deps.audio;
+    f.pcmImpls.push(
+      async () => { throw BLOCK_AUTOPOLAY_ERR(); },
+      async () => { throw BLOCK_AUTOPOLAY_ERR(); },
+      async () => "played",
+      async () => { throw new Error("nie powinno byc 4 wywolania"); }
+    );
+    const done = audio.playPcm(new Int16Array(8000), 8000).then(() => "ok", (e) => e);
+    await flushMicro();
+    assert.equal(f.webCalls.pcm, 1, "pierwsza proba wystartowala");
+
+    f.timeouts.fireByMs(500);
+    await flushMicro();
+    assert.equal(f.webCalls.pcm, 2, "druga proba po 500 ms");
+
+    f.timeouts.fireByMs(500);
+    await flushMicro();
+    assert.equal(f.webCalls.pcm, 3, "trzecia proba po kolejnych 500 ms");
+    const res = await done;
+    assert.equal(res, "ok", "trzecia proba udana");
+    assert.equal(f.webCalls.pcm, 3, "po sukcesie zadnych kolejnych prob");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("autoplay retry 1.10.11: inne bledy nie sa ponawiane (1 wywolanie, brak timera 500 ms)", async () => {
+  const f = await makeAudioFixture();
+  try {
+    const audio = f.host.deps.audio;
+    f.pcmImpls.push(async () => { throw new Error("dekodowanie PCM padlo"); });
+    await assert.rejects(audio.playPcm(new Int16Array(8000), 8000), /dekodowanie PCM padlo/);
+    assert.equal(f.webCalls.pcm, 1, "blad inny niz autoplay: dokladnie 1 wywolanie");
+    assert.equal([...f.timeouts.entries.values()].filter((x) => x.ms === 500).length, 0, "brak timera ponowienia");
+
+    f.webmImpls.push(async () => { throw new Error("webm decode fail"); });
+    await assert.rejects(audio.playWebm(new Uint8Array(16)), /webm decode fail/);
+    assert.equal(f.webCalls.webm, 1, "blad webm inny niz autoplay: 1 wywolanie");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("autoplay retry 1.10.11: playWebm ponawia przy ASK_AUDIO_AUTOPLAY_BLOCKED", async () => {
+  const f = await makeAudioFixture();
+  try {
+    const audio = f.host.deps.audio;
+    f.webmImpls.push(
+      async () => { throw BLOCK_AUTOPOLAY_ERR(); },
+      async () => "webm-ok"
+    );
+    const done = audio.playWebm(new Uint8Array(16)).then(() => "ok", (e) => e);
+    await flushMicro();
+    assert.equal(f.webCalls.webm, 1);
+    f.timeouts.fireByMs(500);
+    await flushMicro();
+    assert.equal(await done, "ok");
+    assert.equal(f.webCalls.webm, 2);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("autoplay retry 1.10.11: po wyczerpaniu limitu zewnetrznego nowe proby sie nie zaczynaja", async () => {
+  const f = await makeAudioFixture();
+  try {
+    const audio = f.host.deps.audio;
+    f.pcmImpls.push(async () => { throw BLOCK_AUTOPOLAY_ERR(); });
+    const done = audio.playPcm(new Int16Array(8000), 8000);
+    await flushMicro();
+    assert.equal(f.webCalls.pcm, 1);
+    // Timer zewnetrzny (limitMs=5000 dla krotkiego klipu) wygasa przed krokiem retry:
+    f.timeouts.fireByMs(5000);
+    await done;
+    const pendingRetry = [...f.timeouts.entries.values()].some((x) => x.ms === 500);
+    if (pendingRetry) {
+      f.timeouts.fireByMs(500);
+      await flushMicro();
+    }
+    assert.equal(f.webCalls.pcm, 1, "po zakonczeniu limitu zewnetrznego zadna nowa proba nie rusza");
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("autoplay unlock 1.10.11: klik poza panelem odblokowuje kontekst raz na zdarzenie i sprzata nasluch", async () => {
+  const f = await makeAudioFixture({ initialCtxState: "suspended" });
+  try {
+    const ctx = f.ctx();
+    assert.ok(ctx);
+    // 1. Klik na body poza root panelu:
+    ctx.state = "suspended";
+    ctx.resume = function () { this.resumeCalls += 1; return Promise.resolve(); }; // stan zostaje suspended -> wykryje podwojne wywolanie
+    dispatchEventRespectingTrust(f.doc.body, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 1, "zaufany klik na body poza panelem wznawia kontekst dokladnie raz");
+
+    // 2. Klik wewnatrz root panelu nie powoduje podwojnego resume z dwoch listenerow:
+    ctx.resumeCalls = 0;
+    dispatchEventRespectingTrust(f.root, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 1, "jedno zdarzenie w panelu = jedno wywolanie resume");
+
+    // 3. Niestrustowane zdarzenie ignorowane takze na body:
+    dispatchEventRespectingTrust(f.doc.body, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: false }));
+    assert.equal(ctx.resumeCalls, 1, "isTrusted=false nadal ignorowane");
+
+    // 4. Po destroy listenerzy zdjecie takze dla body:
+    await f.host.destroy();
+    dispatchEventRespectingTrust(f.doc.body, makeTrustedDomEvent(f.w, "pointerdown", { isTrusted: true }));
+    assert.equal(ctx.resumeCalls, 1, "po destroy brak resume z body");
   } finally {
     await f.cleanup();
   }

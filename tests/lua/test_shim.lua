@@ -7,7 +7,7 @@ local function test(name, fn) tests[#tests + 1] = { name = name, fn = fn } end
 
 local function makeFakeDeps()
   local f = {
-    deleted = 0, pushedLines = {}, gmcp = {}, events = {}, stops = 0,
+    deleted = 0, pushedLines = {}, pushedDeleted = {}, gmcp = {}, events = {}, stops = 0,
     spinStarted = 0, provider = nil, onReady = nil, teardowns = 0,
     updateChecks = {}, timers = {}, gmcpValue = {},
   }
@@ -17,7 +17,7 @@ local function makeFakeDeps()
     ensure = function()
       return { start = function() f.spinStarted = f.spinStarted + 1 return true end }
     end,
-    pushLine = function(t) f.pushedLines[#f.pushedLines + 1] = t return true end,
+    pushLine = function(t, del) f.pushedLines[#f.pushedLines + 1] = t; f.pushedDeleted[#f.pushedDeleted + 1] = (del == true); return true end,
     pushGmcp = function(m, b) f.gmcp[#f.gmcp + 1] = { m = m, b = b } end,
     stop = function() f.stops = f.stops + 1 return true end,
   }
@@ -426,6 +426,18 @@ test("shim bez deps.sendGmcp nie rzuca bledu przy braku nazwy gmcp", function()
   local s = shimMod.new(d)
   assert(s:start() == true)
   f.onReady()
+end)
+
+test("pushLine dostaje flage deleted zgodna z lokalnym gag lub keep", function()
+  local f, d = makeFakeDeps()
+  local s = shimMod.new(d)
+  assert(s:start() == true)
+  d.transport.handlers.incoming("Ala", "123ABDxyz", "Ala szepcze do ciebie: 123ABDxyz")
+  assert(f.deleted == 1, "marker skasowany lokalnie")
+  assert(f.pushedLines[1] == "Ala szepcze do ciebie: 123ABDxyz" and f.pushedDeleted[1] == true)
+  d.transport.handlers.incoming("Ala", "zwykle", "Ala szepcze do ciebie: zwykle")
+  assert(f.deleted == 1, "jawna linia nie jest kasowana")
+  assert(f.pushedLines[2] == "Ala szepcze do ciebie: zwykle" and f.pushedDeleted[2] == false)
 end)
 
 return function()

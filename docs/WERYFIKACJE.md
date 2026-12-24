@@ -1,5 +1,41 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.11 (2026-12-24)
+
+- Dowód błędu przed zmianą na kodzie 1.10.10: nowe i zaktualizowane testy
+  napisano przed poprawką produkcji i uruchomiono lokalnie na niezmienionym
+  kodzie. Wynik na starym kodzie: testy Lua w 3 plikach (`test_transport`,
+  `test_shim`, `test_gui_session`) nie przeszły (8 pozostałych plików
+  przeszło); w `gui_mudlet_main.test.mjs` 6 testów nie przeszło, 26
+  przeszło; w `test_window_hosts_sources.py` 2 nowe testy nie przeszły,
+  19 przeszło.
+- Przyczyna przekazywania zaszyfrowanych linii z wierszem poleceń: wzorce
+  przechwytywaczy zakładały początek tekstu bez `> `, a część linii
+  przekazywała pełny dopasowany tekst wraz z tym znacznikiem do wspólnego
+  silnika linii. Poprawione wzorce zaczynają się od `^[ >]*`, a do
+  przekazywania dalej trafia oczyszczona, kanoniczna postać linii przy
+  zachowanym niezmiennym ładunku do decyzji markera.
+- Pomiar polityki dźwięku na prawdziwym WebKitGTK 2.50 (Xvfb, strona na
+  lokalnym porcie, zero gestu użytkownika): domyślne ustawienia dają
+  `AudioContext` w stanie `suspended` i nierozstrzygnięte `resume()`; samo
+  `media-playback-requires-user-gesture = false` nadal daje `suspended`;
+  `WebsitePolicies` z `autoplay = WEBKIT_AUTOPLAY_ALLOW` przekazane przy
+  tworzeniu widoku dają `state = running` i wynik `resume()` = `running`.
+- Pliki rdzenia w `gui/ui` pozostały niezmienione i bajtowo zgodne z
+  pozostałymi klientami.
+- Po implementacji pełny lokalny zestaw przeszedł: Lua 11/11 plików,
+  Node 24 — 186/186 testów (w tym kontrola komunikatu commita i manifestu
+  inwentarza), Python `unittest discover` — 138 testów (137 zaliczonych,
+  1 pominięty warunkowo, 0 błędów), `check_hygiene.py`, `build_xml.py` z
+  `validate_xml.py` i `check_metadata.py` zielone. W natywnym scenariuszu
+  `tests/native/run_native.py` oczekiwanie dla zdeformowanego tokenu
+  `123ABDMalformedK9` zaktualizowano do zachowania 1:1 rdzenia: linia
+  z triggera jest usuwana lokalnie, a następnie ponownie drukowana przez
+  rdzeń (potwierdzone wykonaniem rdzenia JS na tym samym tokenie).
+- Wersja paczki `1.10.11` spójna w `version.lua`, XML i `config.lua`.
+  Dwukrotny lokalny build paczki dał identyczny skrót SHA-256
+  `1f1a71a70110ff577375f03b391060babbd85f795fbf08eeebd302dd09d67b4f` (przed odświeżeniem binarnych artefaktów pomocnika).
+
 ## Weryfikacja wydania 1.10.10 (2026-12-24)
 
 - Dowód błędu przed zmianą na kodzie 1.10.9: nowy plik

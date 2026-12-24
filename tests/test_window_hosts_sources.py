@@ -178,5 +178,22 @@ class TestWindowHostsSources(unittest.TestCase):
         self.assertIn("Navigate nie powiodl sie", s)
 
 
+    def test_linux_window_webaudio_autoplay_policy_allow(self):
+        s = self.read("gui_window_linux.cpp")
+        self.assertIn("WEBKIT_TYPE_WEBSITE_POLICIES", s)
+        self.assertIn('"autoplay", WEBKIT_AUTOPLAY_ALLOW', s)
+        self.assertIn('"website-policies"', s)
+        self.assertIn("g_object_unref(autoplayPolicies)", s)
+
+    def test_windows_host_webview2_autoplay_browser_arguments(self):
+        s = self.read("gui_window_win.cpp")
+        self.assertIn('"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"', s)
+        self.assertIn("--autoplay-policy=no-user-gesture-required", s)
+        self.assertIn("SetEnvironmentVariableW", s)
+        set_idx = s.index("SetEnvironmentVariableW")
+        call_idx = s.index("createEnv(nullptr")
+        self.assertLess(set_idx, call_idx, "ustawienie env musi nastapic przed createEnv")
+
+
 if __name__ == "__main__":
     unittest.main()

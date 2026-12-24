@@ -163,6 +163,8 @@ local function makeDeps(overrides)
     decode = decodeWrap,
     sendCommand = function(cmd) f.sent = f.sent or {}; f.sent[#f.sent + 1] = cmd end,
     printGame = function(text) f.prints = f.prints or {}; f.prints[#f.prints + 1] = text end,
+    printCore = function(text) f.corePrints = f.corePrints or {}; f.corePrints[#f.corePrints + 1] = text end,
+    printPlain = function(text) f.plainPrints = f.plainPrints or {}; f.plainPrints[#f.plainPrints + 1] = text end,
     getCharName = function() return f.charName end,
     getBinary = function() return f.binary end,
     profileDir = "/tmp/gs-test-profile",
@@ -776,7 +778,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       guiSession.stop()
       local s = guiSession.ensure()
       assert(s._deps.windowEval == true, "windowEval true dla ARKSZEPT_WINDOW_EVAL=1")
-      assert(s._deps.appVersion == "1.10.10")
+      assert(s._deps.appVersion == "1.10.11")
       local f4, d4 = makeDeps({ windowEval = s._deps.windowEval, appVersion = s._deps.appVersion })
       local s4 = guiSession.new(d4)
       assert(s4:start() == true)
@@ -784,7 +786,7 @@ test("buildDeps appVersion i windowEval wszystkie galezie", function()
       local hasEval, hasVer, verOk = false, false, false
       for i = 1, #args do
         if args[i] == "--window-eval" and args[i + 1] == "1" then hasEval = true end
-        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.10" end
+        if args[i] == "--version" then hasVer = true; verOk = args[i + 1] == "1.10.11" end
       end
       assert(hasEval and hasVer and verOk, "flagi --window-eval i --version w spawn mostka")
     end)
@@ -952,6 +954,70 @@ test("predykat isCipherLine wykrywa marker bez wzgledu na pozycje i wielkosc lit
   assert(guiSession.isCipherLine("zwykla wiadomosc o 123") == false)
   assert(guiSession.isCipherLine(123) == false)
   assert(guiSession.isCipherLine(nil) == false)
+end)
+
+
+test("print envelope z core=true omija blokade markera i idzie do printCore bez prefiksu", function()
+  local f, deps = makeDeps({})
+  local s = startReady(f, deps)
+  local raw = "Szepczesz do Adal: 123ABDZZZABABABCDABCD"
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = raw, core = true } })
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = "Notka rdzenia", core = true, foreign = true } })
+  assert(f.corePrints and #f.corePrints == 2, "dwa wypisy rdzenia przeszly do printCore")
+  assert(f.corePrints[1] == raw, "dokladny tekst rdzenia z 123ABD bez zmian i bez arkszept: ")
+  assert(f.corePrints[2] == "Notka rdzenia")
+  assert(f.prints == nil or #f.prints == 0, "printGame z prefiksem nie jest uzyty dla core=true")
+  -- Stara sciezka bez core nadal chroni przed surowym markerem:
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = raw } })
+  assert(#f.corePrints == 2 and (f.prints == nil or #f.prints == 0))
+end)
+
+test("print envelope z passBack=true przywraca linie przez printPlain bez prefiksu", function()
+  local f, deps = makeDeps({})
+  local s = startReady(f, deps)
+  local raw = "Szepczesz do Adal: 123ABDZZZ"
+  s._handleEnvelope({ v = 1, type = "print", payload = { text = raw, passBack = true } })
+  assert(f.plainPrints and #f.plainPrints == 1 and f.plainPrints[1] == raw)
+  assert(f.prints == nil or #f.prints == 0)
+end)
+
+test("pushLine z flaga deleted przekazuje ja do mostka i domyslnie jej nie dokleja", function()
+  local f, deps = makeDeps({})
+  local s = startReady(f, deps)
+  assert(s:pushLine("Linia skasowana", true) == true)
+  assert(s:pushLine("Linia zostawiona") == true)
+  local bodies = bodiesTo(f, "/event")
+  local lineBodies = {}
+  for _, b in ipairs(bodies) do
+    if b.type == "line" then lineBodies[#lineBodies + 1] = b end
+  end
+  assert(#lineBodies == 2, "dwa envelope line na /event, jest " .. #lineBodies)
+  assert(lineBodies[1].payload.deleted == true and lineBodies[1].payload.text == "Linia skasowana")
+  assert(lineBodies[2].payload.deleted == nil and lineBodies[2].payload.text == "Linia zostawiona")
+end)
+
+test("buildDeps printCore drukuje surowy tekst w dark_orange a printPlain czysto bez prefiksu", function()
+  withGlobals({ getMudletHomeDir = function() return "/tmp/gs-bdeps-core" end, lfs = nil }, function()
+    guiSession.stop()
+    local s = guiSession.ensure()
+    local d = s._deps
+    assert(type(d.printCore) == "function" and type(d.printPlain) == "function")
+    local cechoArg = nil
+    local echoArg = nil
+    _G.cecho = function(x) cechoArg = x end
+    _G.echo = function(x) echoArg = x end
+    local raw = "Szepczesz do Adal: 123ABDZZZABABABCDABCD"
+    assert(d.printCore(raw) ~= false, "printCore z markerem zwraca sukces")
+    assert(cechoArg == "<dark_orange>" .. raw .. "\n", "dokladny cecho dark_orange bez prefiksu i z markerem: " .. tostring(cechoArg))
+    d.printGame("notka lokalna")
+    assert(cechoArg == "<dark_orange>arkszept: notka lokalna\n", "stary printGame nadal z prefiksem")
+    assert(d.printPlain("Szepczesz do Adal: 123ABDZZZ") ~= false)
+    assert(echoArg == "Szepczesz do Adal: 123ABDZZZ\n", "printPlain przez echo z \\n i bez tagu: " .. tostring(echoArg))
+    assert(d.printCore(nil) == false and d.printPlain(123) == false)
+    _G.cecho = nil
+    _G.echo = nil
+    guiSession.stop()
+  end)
 end)
 
 return function()

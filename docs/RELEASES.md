@@ -5,6 +5,30 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.11
+
+Data wydania: 2026-12-24.
+
+- Przechwytywanie szeptu i telepatii rozpoznaje teraz linie z wiodącym
+  znacznikiem wiersza poleceń (znakiem `>` i odstępami). Dzięki temu
+  zaszyfrowane wiadomości nie przedostają się na ekran gry z wiersza
+  poleceń.
+- Komunikaty i ponownie drukowane linie z rdzenia wtyczki trafiają na
+  konsolę gry na tych samych zasadach jak w pozostałych klientach:
+  komunikaty pomarańczowo i bez dodatkowego przedrostka, a przy
+  nieudanym rozpakowaniu lub braku klucza zaszyfrowane linie są znowu
+  wyświetlane. Dotyczy to także obcych echa z markerem.
+- Autoodtwarzanie wiadomości głosowych w oknie natywnym: okno na
+  systemie Linux otrzymuje politykę zezwalającą na odtwarzanie bez
+  wcześniejszego kliknięcia, a na Windowsie przeglądarka WebView2
+  uruchamia się z wyłączonym wymogiem gestu dla autoodtwarzania.
+  Ponadto zaufane kliknięcie lub klawisz w dowolnym miejscu okna
+  (nie tylko na panelu) wznawia wstrzymany kontekst dźwięku, a przy
+  wstrzymaniu autoodtwarzania wtyczka ponawia odtwarzanie kilka razy
+  w bezpiecznym limicie czasu zamiast od razu prosić o kliknięcie.
+
+SHA-256: 1f1a71a70110ff577375f03b391060babbd85f795fbf08eeebd302dd09d67b4f
+
 ## v1.10.10
 
 Data wydania: 2026-12-24.
