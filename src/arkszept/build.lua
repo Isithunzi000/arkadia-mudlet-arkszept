@@ -4,8 +4,8 @@
 -- dnia = no-op. Dwa spacje przed "=" — wzorzec stempla rodziny.
 local ARKSZEPT_BUILD   = "24-12-2026"
 
--- Opis pluginu 1:1 z manifestami dg/www (dg index.ts:8787; www
--- plugin.json) — brzmienie katalogowe F1, znak w znak. Plik jest
--- czytany regexem (scripts/build_xml.py), nie jako moduł — stała
--- dokumentacyjna, bez eksportu.
-local ARKSZEPT_DESCRIPTION = "Prywatne, szyfrowane szepty między graczami (alias /arkszept)"
+-- Opis wspólny z manifestami www i Dargoth (ten sam alias /arkszept).
+-- Stała trzymana 1:1 z DESCRIPTION w scripts/build_mpackage.py (pilnuje tego
+-- test publikacji); config.lua paczki powstaje z DESCRIPTION, a skrypt
+-- build_xml.py czyta z tego pliku wyłącznie ARKSZEPT_BUILD.
+local ARKSZEPT_DESCRIPTION = "E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane ramki (alias /arkszept)."

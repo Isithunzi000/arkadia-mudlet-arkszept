@@ -1,5 +1,40 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.9 (2026-12-24)
+
+- Lokalny dowód błędu przed zmianą na kodzie 1.10.8: nowe asercje w
+  `tests/test_publication.py` (zgodność `DESCRIPTION` z opisem manifestu
+  www i `plugin.json` Dargoth oraz obecność dokładnie tego opisu w
+  `config.lua` paczki, `ARKSZEPT_DESCRIPTION` w `build.lua` i bloku cytatu
+  README) zakończyły się 3 niepowodzeniami; `tests/lua/test_gui_session.lua`
+  z oczekiwaną wersją 1.10.9 dał 10/11 plików; `scripts/check_metadata.py`
+  zaktualizowane listą sekcji nowego README zgłosiło brak sekcji `## Moduły`.
+- Weryfikacja faktów przed napisaniem README: `plugin.json` wersji Dargoth
+  i `manifest.json` wersji dla klienta oficjalnego na `main` mają bajtowo
+  identyczny `description`; z 25 plików w `gui/ui` 23 są bajtowo
+  identyczne ze swoimi odpowiednikami w `src/arkadia_arkszept/` na aktualnym
+  `main` www (w tym cały rdzeń `wire.js`, `logic`, `panel`, `ios.js`, `vos.js`,
+  `webm.js`, `audio` i kodeki), a różnią się wyłącznie pliki specyficzne dla
+  rozszerzenia przeglądarki (`arkszept.js` — shim klienta oraz `manifest.json`
+  rozszerzenia MV3). Stałe limitów IoS i VoS
+  w `gui/ui/ios.js` i `gui/ui/vos.js` odpowiadają liczbom wspólnych sekcji
+  README. Zachowanie aktualizatora (cichy check z limitem 8 h, wyłącznie
+  powiadomienie, ręczna instalacja przez `/arkszept aktualizuj` z prośbą o
+  restart) sprawdzone w `src/arkszept/updater.lua`.
+- Build sprzed zmiany ze świeżego klonu dał SHA-256 identyczny z assetem
+  wydania 1.10.8 (`467d7c1d42256f2f4cfd9de6e3507c385aafb000851be48345fe1cb3fb27260e`).
+- Po zmianie `README.md`, `DESCRIPTION` w `scripts/build_mpackage.py` i
+  `ARKSZEPT_DESCRIPTION` w `src/arkszept/build.lua` testy Lua (11/11) oraz
+  `check_metadata.py` przeszły; wersja paczki podniesiona do 1.10.9 z uwagi
+  na zmianę zawartości `config.lua`. Dwukrotny lokalny build paczki dał
+  identyczny skrót SHA-256 `327bc944f5ad7f6a87f0517842143853faf350426861069977e8d6f0b52845b6` i skrót XML `d4f486dae91d16aa767e6a5a6802ee1e8ac552c22c0908973e1897dace70aac1`.
+- Pełne zestawy lokalne po zmianie: Lua 11/11 plików, Node 24 — 177/177 testów
+  (z kontrolą komunikatu commita), Python `unittest discover` — 131 testów
+  (130 zaliczonych, 1 pominięty wymagający ścieżki do klienta), natywny E2E
+  na prawdziwym Mudlecie 5.1.1 z `ARKSZEPT_MUDLET_BINARY` — 1/1 test OK,
+  scenariusz `NATIVE WEBVIEW E2E OK`. Higiena (431 plików) i `check_metadata.py`
+  zielone.
+
 ## Weryfikacja wydania 1.10.8 (2026-12-24)
 
 - Poprawki dotyczą wyłącznie portu do klienta Mudlet: adaptera okna

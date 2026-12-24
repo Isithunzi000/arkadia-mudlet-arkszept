@@ -5,6 +5,21 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.9
+
+Data wydania: 2026-12-24.
+
+- Opis paczki zapisany w `config.lua` jest teraz taki sam jak w manifestach
+  wersji dla oficjalnego klienta rozszerzeń i klienta Dargoth, a plik README
+  przepisano wspólnie z tymi dwoma wersjami z zachowaniem informacji
+  specyficznych dla klienta Mudlet (instalacja paczki, komendy, zasady
+  aktualizacji, wymagania okna i licencje bibliotek pomocnika).
+- Kod protokołu i wtyczki oraz pliki pomocnika pozostają bez zmian — wydanie
+  dotyczy wyłącznie opisów i dokumentacji. Numer wersji podniesiono, ponieważ
+  zmieniło się pole `description` w pliku `config.lua` wewnątrz paczki.
+
+SHA-256: 327bc944f5ad7f6a87f0517842143853faf350426861069977e8d6f0b52845b6
+
 ## v1.10.8
 
 Data wydania: 2026-12-24.

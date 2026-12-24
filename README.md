@@ -1,76 +1,132 @@
-# arkadia-mudlet-arkszept
+# ArkSzept
 
-ArkSzept — szeptnik szyfrowany end-to-end (X25519 + ratchet v2) dla klienta
-Mudlet na Arkadii MUD (arkadia.rpg.pl).
+E2E szyfrowany komunikator dla gry Arkadia MUD.
 
-Wtyczka do gry Arkadia MUD (arkadia.rpg.pl) / Plugin for Arkadia MUD
-(arkadia.rpg.pl).
+Wersja paczki `.mpackage` dla klienta Mudlet. Rdzeń protokołu i okno wtyczki
+są wspólne z wersją dla oficjalnego klienta www.
 
-Opis identyczny z polem `description` w `config.lua` paczki (to samo
-źródło: `DESCRIPTION` w `scripts/build_mpackage.py`; pilnuje tego
-`tests/test_publication.py`):
+ArkSzept szyfruje całą komunikację między sparowanymi graczami end-to-end:
+klucze sesji ustalają się automatycznie przy parowaniu (X25519 + HKDF-SHA256,
+wiadomości w AES-256-GCM), bez haseł do przepisywania. Serwer gry widzi
+wyłącznie zaszyfrowane ramki — treści nie zna nikt poza rozmówcami. Dla
+pewności porównaj z rozmówcą kod bezpieczeństwa (4×4 cyfry) poza grą.
 
-> Prywatne, szyfrowane szepty między graczami — serwer gry nie widzi treści
+> E2E szyfrowany komunikator: teksty, obrazki i wiadomości głosowe między sparowanymi graczami. Serwer gry widzi wyłącznie zaszyfrowane ramki (alias /arkszept).
 
-## O wtyczce
+## Moduły
 
-- Interfejs 1:1 z klientem webowym: okno natywne webview (`gui/ui/`,
-  `gui/mudlet_main.js`), uruchamianym w osobnym procesie pomocnika.
-- Jedno jądro protokołu i kryptografii w JavaScript: parowanie X25519,
-  weryfikacja SAS, ratchet symetryczny, wiadomości znikające (TTL),
-  reakcje emoji, obrazki (IoS) i wiadomości głosowe (VoS) przez helper.
-- Cienka warstwa Lua w Mudlecie: triggery linii z natychmiastowym
-  zjedzeniem szyfrogramu (`deleteLine`), wysyłka do gry, pompa GMCP,
-  trwały magazyn klucz-wartość oraz cykl życia okna i pomocnika.
-- Zamknięcie okna przez przycisk systemowy ukrywa je bez zatrzymywania
-  silnika; ponowne wywołanie komendy przywraca to samo okno.
-- Audyt parytetu: `docs/PARYTET-F0.md`; kontrakt pomocnika:
-  `docs/HELPER-AUDIO.md`.
+- **ToS** (Text over Szept) — teksty, emoji-reakcje, wiadomości czasowe;
+  możliwość wysyłania do więcej niż jednej osoby na raz; nośnikiem jest
+  szept lub telepatia. W treści możesz używać dowolnych znaków — polskich
+  liter, emoji, innych alfabetów. Do gry i tak trafia wyłącznie zaszyfrowany
+  zapis ASCII, więc ograniczenia gry nie dotyczą treści ArkSzeptu.
+- **IoS** (Image over Szept) — obrazy w kolorze lub odcieniach szarości;
+  wysyłka tylko do jednej osoby w danym momencie; nośnikiem jest szept lub telepatia
+- **VoS** (Voice over Szept) — nagrania z mikrofonu lub pliki dźwiękowe;
+  możliwość wysyłania do więcej niż jednej osoby na raz; nośnikiem jest
+  szept lub telepatia (w przypadku telepatii tylko do jednej osoby
+  w danym momencie)
+
+Domyślnym nośnikiem jest szept. Telepatię wybiera się ręcznie i świadomie
+dla danej rozmowy/kontaktu; odbiór działa zawsze, niezależnie od wybranego
+nośnika. Telepatia jako nośnik opcjonalny ma „mniejszą pojemność” niż szept,
+więc przesłane obrazki lub dźwięk muszą być mniejsze/krótsze.
+
+Moduły protokołu (wire, ios, vos, webm, emoji, storage, character_context,
+kodeki WASM i adapter audio) są wydzielone do biblioteki
+[arkszept-js](https://github.com/Isithunzi000/arkszept-js).
+
+Wiadomości czasowe (znikają po zadanym czasie): ToS i IoS.
+
+**Multicast** — jedna wiadomość do kilku graczy naraz: cała drużyna,
+wszyscy na lokacji albo wybrane osoby. Każdy odbiorca musi być kontaktem
+i musi być sparowany. Działa dla tekstu i głosu.
+
+## Możliwości IoS
+
+- wejście AVIF/WebP/JPEG/PNG; przed wysłaniem obraz zawsze jest
+  rekompresowany (AVIF albo WebP — dobór automatyczny)
+- do 1024×1024 px, do 6 linii szeptu na obraz (~14 KB)
+- 2 minuty przerwy między obrazami (ochrona antyspam)
+- przełącznik kolor / odcienie szarości przy wysyłce i podglądzie
+
+## Możliwości VoS
+
+- nagrywanie z mikrofonu: do 30 s (solo), do 10 s (multicast)
+- dołączanie plików: MP3/WAV/OGG/FLAC/M4A i inne formaty obsługiwane
+  przez okno wtyczki; plik dłuższy niż limit jest przycinany
+  (solo do ok. 8,7 s) i wysyłany najlepszą jakością, jaką pozwala
+  jego długość (cztery stopnie Opus 24k/12k/8k/6k, potem Codec2)
+- nagrania z mikrofonu i pliki są kodowane z ustawieniami dobranymi
+  do źródła
+- odsłuch przed wysłaniem
+- kodeki Opus i Codec2 dobierane automatycznie do długości i liczby odbiorców
+- telepatia: głos tylko 1:1 — do ok. 5,4 s w jakości komunikatorowej;
+  dłuższe nagranie: maksymalnie 15,5 s (przez telepatię przechodzi
+  mniej linii niż przez szept)
+
+## Użycie w skrócie
+
+- Okno: alias `/arkszept`.
+- Kontakt: imię + dopełniacz + celownik (odmiana imienia jest istotna
+  dla poprawnych komend szeptu i telepatii; odmianę poprawisz później
+  bez utraty parowania).
+- **Sparuj** → rozmówca klika **Akceptuj** → porównajcie kod bezpieczeństwa
+  poza grą i kliknijcie **Zweryfikuj**.
+- Klient nie ma znaczenia — może być oficjalny WWW, Dargoth lub Mudlet.
+  Każdy gracz może używać dowolnego z tych klientów.
 
 ## Instalacja
 
-1. Pobierz `arkadia_mudlet_arkszept.mpackage` z releases.
-2. W Mudlecie: **Settings → Package Manager → Install** i wskaż pobrany plik.
-3. Profil gry musi mieć kodowanie **UTF-8** (Package Manager → profil →
-   encoding) — strumień Arkadii jest UTF-8.
+1. Pobierz [arkadia_mudlet_arkszept.mpackage](https://github.com/Isithunzi000/arkadia-mudlet-arkszept/releases/latest/download/arkadia_mudlet_arkszept.mpackage)
+   — zawsze najnowsza wersja.
+2. W Mudlecie otwórz **Settings → Package Manager**, kliknij **Install**
+   i wskaż pobrany plik `.mpackage`.
+3. Ustaw kodowanie profilu gry na **UTF-8** (strumień Arkadii jest UTF-8) i połącz się z grą.
+4. Wpisz w pasku komend `/arkszept` — otworzy się okno wtyczki.
 
 ## Komendy
 
-- `/arkszept` — pokazuje okno natywne, gdy ukryte; ustawia fokus, gdy widoczne
-  bez fokusu; nic nie robi, gdy okno jest widoczne i ma fokus.
-- `/arkszept aktualizuj` — ręczne sprawdzenie i instalacja aktualizacji
-  z wydań GitHub.
+- `/arkszept` — pokazuje okno wtyczki, gdy jest ukryte; ustawia mu fokus, gdy
+  jest widoczne bez fokusu; nie robi nic, gdy okno jest widoczne i ma fokus.
+- `/arkszept aktualizuj` — ręcznie sprawdza i instaluje najnowszą wersję z GitHub.
+
+## Aktualizacja
+
+- Przy uruchomieniu paczka sprawdza dostępność nowej wersji w tle (nie częściej
+  niż co 8 godzin) i wypisuje w konsoli gry powiadomienie o dostępnej wersji.
+  Samo powiadomienie nic nie pobiera i nic nie instaluje.
+- Wpisz `/arkszept aktualizuj` — paczka pobierze nowe `.mpackage` z wydań GitHub,
+  sprawdzi poprawność pliku, podmieni starą wersję i poprosi o restart Mudleta.
+  Po komunikacie o zaktualizowaniu zrestartuj klienta.
+- Możesz też pobrać ręcznie nowy `.mpackage` — przy ręcznej instalacji najpierw
+  odinstaluj poprzednią wersję paczki w Package Manager, żeby w profilu nie
+  zostały dwie kopie.
 
 ## Wymagania
 
-- Mudlet 5.1.1 lub nowszy z obsługą GMCP, `spawn`, `customHTTP` i
-  `installPackage` (docelowo 5.1.1).
-- Gra: Arkadia MUD (arkadia.rpg.pl).
-- Biblioteka WebKitGTK 4.1 na Linuksie (`libwebkit2gtk-4.1-0`) — okno
-  korzysta z systemowego WebKitGTK.
+- **Mudlet 5.1.1 lub nowszy** z obsługą GMCP, `spawn`, `customHTTP` i
+  `installPackage`, gra [Arkadia MUD](https://arkadia.rpg.pl/) (arkadia.rpg.pl).
+- Okno wtyczki używa systemowego silnika WebView danego systemu — potrzebny jest
+  pomocnik z paczki (wszystkie potrzebne pliki pomocnika i kodeki są w środku paczki):
+  - **Linux**: pakiet `libwebkit2gtk-4.1-0` (WebKitGTK 4.1) oraz serwer X
+    (X11 lub XWayland). Na sesjach Wayland natywny fokus i klawisz PTT poza oknem
+    wtyczki zależą od dostępu do serwera X (X11/XWayland). Brak biblioteki okna
+    jest zgłaszany pomarańczowym komunikatem w konsoli gry.
+  - **Windows**: WebView2 Runtime (Evergreen), system x86_64.
+  - **macOS**: systemowy WKWebView; paczka zawiera wersje na `x86_64` i `arm64`.
+- Pełne odtwarzanie i kodowanie głosu (VoS) oraz rekompresja obrazów (IoS) wymagają
+  uruchomienia pomocnika z paczki.
 
-## Ograniczenia platformowe
+## Licencje
 
-- **Linux**: wymagany systemowy pakiet `libwebkit2gtk-4.1-0` oraz serwer X
-  (X11 lub sesja z XWayland dla okna pomocnika). Program okna ładuje
-  wyłącznie bibliotekę `libarkszept_webview.so` i systemowe biblioteki
-  WebKitGTK, bez dostarczonych bibliotek kodeków pomocnika. Brak okna jest
-  zgłaszany pomarańczowym komunikatem w konsoli gry, bez otwierania
-  przeglądarki.
-- **Windows**: wymagany WebView2 Runtime (Evergreen) oraz x86_64.
-- **macOS**: okno korzysta z systemowego WKWebView; dostępne architektury
-  zgodne z paczką (`x86_64`, `arm64`).
-- **Wayland**: natywny fokus i PTT poza oknem zależą od dostępu do serwera X
-  (X11/XWayland).
-- **Audio i kodeki obrazu**: pełny VoS i IoS wymagają pomocnika z paczki;
-  podstawowy tekst i dekodowanie zależą od funkcji pomocnika.
+Kod ArkSzeptu: **AGPL-3.0** (plik `LICENSE`). Komponenty pomocnika i kodeków:
+Codec2 (LGPL-2.1), libopus (BSD-3-Clause), miniaudio (public domain lub MIT)
+oraz biblioteki obrazów i systemowe (m.in. libwebp, libavif i zależności,
+libpng, zlib, libjpeg-turbo). Pełne informacje o prawach autorskich, źródła
+bibliotek statycznych i teksty licencji są w `THIRD-PARTY-NOTICES.md`
+oraz w katalogu `third-party/licenses/` wewnątrz paczki.
 
-## Aktualizacje
-
-- `/arkszept aktualizuj` — ręczna aktualizacja z release GitHub
-  (aktualizator paczki Mudlet, ponowna instalacja z pliku `.mpackage`).
-
-## Licencja
-
-AGPL-3.0 — patrz `LICENSE`. Kod protokołu: ground truth
-`arkadia-dargoth-arkszept` v4.0.15 @ `6050cd8a` (ten sam autor).
+Dokumenty techniczne portu: `docs/PARYTET-F0.md` (macierz zgodności) oraz
+`docs/HELPER-AUDIO.md` (kontrakt pomocnika; architektura: okno natywne webview
+i warstwa Lua w Mudlecie).
