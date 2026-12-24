@@ -2392,8 +2392,12 @@ export function createArkszeptLogic(deps) {
         const pcm = await vosAudio().decodeCodec2(e.voice.bitstream, e.voice.codecId);
         await vosAudio().playPcm(pcm, 8000);
       }
-    } catch {
-      setStatus("Błąd odtwarzania wiadomości głosowej", "error");
+    } catch (err) {
+      if (err && err.code === "ASK_AUDIO_AUTOPLAY_BLOCKED") {
+        setStatus("Dźwięk automatyczny wstrzymany — kliknij „Odtwórz ponownie” przy wiadomości głosowej", "info");
+      } else {
+        setStatus("Błąd odtwarzania wiadomości głosowej", "error");
+      }
     }
   }
 

@@ -1,5 +1,31 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.10 (2026-12-24)
+
+- Dowód błędu przed zmianą na kodzie 1.10.9: nowy plik
+  `tests/node/vos_autoplay_blocked.test.mjs` (4 testy: logika dla diety
+  i Codec2, inny błąd zachowujący poprzedni komunikat, pełny host webview
+  z natywnym opakowaniem adaptera) dał 3 niepowodzenia i 1 zaliczony test
+  na niezmienionym kodzie produktu; log zapisany przed implementacją.
+- Po przeniesieniu poprawionego adaptera audio i logiki z interfejsu
+  wspólnego (biblioteka 1.3.4, adapter o skrócie SHA-256
+  `e129f28aa916a8d7f2f0dd36a719957812e648f56b8fa7a0902f2a2a364f8a84`)
+  wszystkie 4 nowe testy przeszły, w tym integracyjny test hosta w jsdom
+  z wstrzymanym `AudioContext` (`suspended`) — komunikat informacyjny w
+  panelu bez tworzenia źródeł dźwięku w tle i bez zostawionych timerów,
+  a po odblokowaniu kontekstu ręczne odtworzenie do końca z niezerową energią.
+- Interfejs `gui/ui` zsynchronizowany bajtowo z przypiętym commitem wtyczki
+  przeglądarkowej (`a83d885c` w teście zgodności), kontrakt
+  `docs/PARITY-v1.json` i manifest `docs/PRODUKCJA-MP.json` zaktualizowane.
+- Wersja paczki `1.10.10` spójna w `version.lua`, XML i `config.lua`.
+  Dwukrotny lokalny build paczki dał identyczny skrót SHA-256
+  `8da44d9deae62d26f9df81069a43175b40fd7c45d96f20afbcd59f54e7d89b93` (pomocnik binarny bez zmian względem 1.10.9).
+- Liczby pełnego lokalnego zestawu: Lua 11/11 plików, Node 24 — 181/181 testów (w tym kontrola komunikatu commita), Python `unittest discover` — 131 testów (130 zaliczonych, 1 pominięty wymagający ścieżki do klienta), `check_hygiene.py` (431 plików) i `check_metadata.py` zielone, kontrola determinizmu `build_mpackage.py --check` zielona.
+  Przed tagiem paczka kandydata sprawdzona na prawdziwym Mudlecie 5.1.1
+  z wirtualnym mikrofonem na czterech platformach (scenariusze pozytywne,
+  kontrola ciszy oraz osobny scenariusz wstrzymanego automatycznego
+  odtwarzania na Linuksie bez wcześniejszego uruchamiania kontekstu).
+
 ## Weryfikacja wydania 1.10.9 (2026-12-24)
 
 - Lokalny dowód błędu przed zmianą na kodzie 1.10.8: nowe asercje w
