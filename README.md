@@ -123,3 +123,12 @@ ArkSzept: **AGPL-3.0** (plik `LICENSE`). W skład wchodzą m.in. Codec2 (LGPL-2.
 libopus (BSD-3-Clause), enkoder AVIF — libavif (BSD-2-Clause) i @jsquash
 (Apache-2.0) oraz glue Emscripten (MIT). Pełna lista komponentów i pełne teksty
 licencji: `THIRD-PARTY-NOTICES.md`.
+
+Komponenty natywnego pomocnika: miniaudio (public domain lub MIT) oraz biblioteki
+obrazów i systemowe (m.in. libwebp, libavif i zależności, libpng, zlib, libjpeg-turbo).
+Źródła bibliotek statycznych i ich teksty licencji są w katalogu
+`third-party/licenses/` wewnątrz paczki.
+
+Dokumenty techniczne portu: `docs/PARYTET-F0.md` (macierz zgodności) oraz
+`docs/HELPER-AUDIO.md` (kontrakt pomocnika; architektura: okno natywne webview
+i warstwa Lua w Mudlecie).
