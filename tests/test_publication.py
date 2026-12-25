@@ -171,7 +171,22 @@ class TestReleaseVersion(unittest.TestCase):
                       "PLUGIN_VERSION w XML != version.lua")
 
     def test_version_is_release(self):
-        self.assertEqual(self.version, "1.10.12")
+        self.assertEqual(self.version, "1.10.13")
+
+    def test_uninstall_guard_matches_mpackage_name(self):
+        path, _, _ = build_zip()
+        with zipfile.ZipFile(path) as zf:
+            raw_cfg = zf.read("config.lua").decode("utf-8")
+        m = re.search(r'(?m)^mpackage\s*=\s*"([^"]+)"', raw_cfg)
+        self.assertIsNotNone(m, "brak mpackage w config.lua paczki")
+        pkg_name = m.group(1)
+        self.assertEqual(pkg_name, "arkadia_mudlet_arkszept")
+        for rel in ("src/arkszept/transport.lua", "src/arkszept/shim.lua"):
+            lua_src = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertIn('local PACKAGE_NAME = "%s"' % pkg_name, lua_src,
+                          rel + " musi miec PACKAGE_NAME zgodne z mpackage")
+            self.assertIn("if name ~= PACKAGE_NAME then return end", lua_src,
+                          rel + " musi ignorowac uninstall innych paczek")
 
     def test_release_notes_and_weryfikacje_match_version_and_sha(self):
         import hashlib

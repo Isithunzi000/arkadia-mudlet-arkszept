@@ -2,7 +2,7 @@
 -- Pisze go wyłącznie scripts/stamp_build_date.py (konwencja rodziny,
 -- KONWENCJE.md §3): dokładnie jedno trafienie wzorca, re-run tego samego
 -- dnia = no-op. Dwa spacje przed "=" — wzorzec stempla rodziny.
-local ARKSZEPT_BUILD   = "24-12-2026"
+local ARKSZEPT_BUILD   = "25-12-2026"
 
 -- Opis paczki Mudlet (PL + EN pod katalog mpackage); www i Dargoth maja PL.
 -- Stała trzymana 1:1 z DESCRIPTION w scripts/build_mpackage.py (pilnuje tego

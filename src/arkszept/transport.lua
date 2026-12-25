@@ -15,6 +15,7 @@
 --   Obiekty tymczasowe sa root-level i maja nazwe rowna numerowi ID (string).
 
 local EXPORT = {}
+local PACKAGE_NAME = "arkadia_mudlet_arkszept"
 
 -- Kolejnosc rejestracji 1:1 ze wzorcem protokolu.
 local DEFS = {
@@ -205,9 +206,12 @@ if _G.arkszept then
   _G.arkszept.onAlias = function() EXPORT.onAlias() end
 end
 if type(_G.registerAnonymousEventHandler) == "function" then
-  -- teardown przy uninstall paczki (wzorzec destroy() z rp)
+  -- teardown tylko przy uninstall tej paczki (Mudlet podaje packageName z mpackage)
   pcall(registerAnonymousEventHandler, "sysUninstallPackage",
-    function() EXPORT.teardown() end)
+    function(_, name)
+      if name ~= PACKAGE_NAME then return end
+      EXPORT.teardown()
+    end)
 end
 
 return EXPORT

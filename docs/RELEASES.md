@@ -5,6 +5,16 @@ workflow Release pobiera notatkę z sekcji dla tagowanej wersji i blokuje
 publikację, gdy sekcji brak. Notatki pisane prostym językiem: co nowego,
 co poprawione, bez skrótów wewnętrznych.
 
+## v1.10.13
+
+Data wydania: 2026-12-25.
+
+- Poprawka odinstalowania: zdarzenie sysUninstallPackage zdejmuje triggery i alias transportu oraz zatrzymuje sesję okna tylko wtedy, gdy nazwa usuwanej paczki jest równa mpackage z config.lua (arkadia_mudlet_arkszept). Odinstalowanie innej paczki nie przerywa już działania ArkSzept i nie wyłącza aliasu /arkszept.
+- Poprawka nazwy w onUninstall: sesja okna pomocnika jest zatrzymywana przy usuwaniu właściwej paczki, zgodnie z mpackage w config.lua. Stała PACKAGE_NAME jest przypięta testami do pola mpackage paczki.
+- Opis paczki (description) pozostaje dwujęzyczny (PL+EN), bez zmian w interfejsie i kodzie okna.
+
+SHA-256: 9b2a547e66e0db458f3a14af6993bce530eb2875edab5c17302b988c06cc2ab3
+
 ## v1.10.12
 
 Data wydania: 2026-12-25.

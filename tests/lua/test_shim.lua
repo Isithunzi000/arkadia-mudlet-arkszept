@@ -138,8 +138,11 @@ test("pelny start, handlery linii, gmcp, zdarzenia cyklu zycia i timer aktualiza
   -- uninstall innej paczki: nic nie robi
   f.events["sysUninstallPackage"]("sysUninstallPackage", "inna")
   assert(f.stops == 0 and f.teardowns == 0)
-  -- uninstall naszej paczki:
+  -- skrocona nazwa nie jest nazwa paczki z config.lua: nic nie robi
   f.events["sysUninstallPackage"]("sysUninstallPackage", "arkszept")
+  assert(f.stops == 0 and f.teardowns == 0)
+  -- uninstall naszej paczki (mpackage = "arkadia_mudlet_arkszept"):
+  f.events["sysUninstallPackage"]("sysUninstallPackage", "arkadia_mudlet_arkszept")
   assert(f.stops == 1 and f.teardowns == 1)
   -- exit event:
   f.events["sysExitEvent"]("sysExitEvent")

@@ -5,6 +5,7 @@
 local M = {}
 
 local DEFAULT_ARCH = "x86_64"
+local PACKAGE_NAME = "arkadia_mudlet_arkszept"
 
 local function readMachineArch(ioPopen)
   if type(ioPopen) ~= "function" then return DEFAULT_ARCH end
@@ -174,7 +175,7 @@ function M.new(deps)
   end
 
   local function onUninstall(event, name)
-    if name ~= "arkszept" then return end
+    if name ~= PACKAGE_NAME then return end
     deps.guiSession.stop()
     deps.transport.teardown()
   end

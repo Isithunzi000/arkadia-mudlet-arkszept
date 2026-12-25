@@ -363,13 +363,22 @@ local function t_teardown()
   resetHandlers()
 end
 
--- --- T15b: sysUninstallPackage zdejmuje transport (wzorzec destroy() rp) ---
+-- --- T15b: sysUninstallPackage zdejmuje transport tylko dla naszej paczki ---
 local function t_uninstall_event()
   T.init()
   assert(#activeT() == 9, "przed eventem: 9 aktywnych triggerow")
-  stub.emitEvent("sysUninstallPackage")
-  assert(#activeT() == 0, "sysUninstallPackage: 0 aktywnych triggerow")
-  assert(#activeA() == 0, "sysUninstallPackage: 0 aktywnych aliasow")
+  assert(#activeA() == 1, "przed eventem: 1 aktywny alias")
+  -- Stub przekazuje ... bez doklejania nazwy zdarzenia; prawdziwy Mudlet
+  -- przekazuje mArgumentList = { "sysUninstallPackage", packageName } (Host.cpp).
+  stub.emitEvent("sysUninstallPackage", "sysUninstallPackage", "inna_paczka")
+  assert(#activeT() == 9, "uninstall innej paczki nie rusza triggerow ArkSzept")
+  assert(#activeA() == 1, "uninstall innej paczki nie rusza aliasu ArkSzept")
+  stub.emitEvent("sysUninstallPackage", "sysUninstallPackage", "arkszept")
+  assert(#activeT() == 9 and #activeA() == 1,
+    "krotsza nazwa nie jest nazwa zainstalowanej paczki z config.lua")
+  stub.emitEvent("sysUninstallPackage", "sysUninstallPackage", "arkadia_mudlet_arkszept")
+  assert(#activeT() == 0, "uninstall ArkSzept: 0 aktywnych triggerow")
+  assert(#activeA() == 0, "uninstall ArkSzept: 0 aktywnych aliasow")
 end
 
 -- --- T16: init po teardown odtwarza pelny stan (idempotentnosc cyklu) ---

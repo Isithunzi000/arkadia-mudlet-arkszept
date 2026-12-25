@@ -1,5 +1,30 @@
 # WERYFIKACJE — dowody prekodowe portu ArkSzept → Mudlet
 
+## Weryfikacja wydania 1.10.13 (2026-12-25)
+
+- Zakres: poprawka handlerów odinstalowania w Lua (`transport.lua` i `shim.lua`)
+  oraz numer wersji. Interfejs `gui/ui/` (w tym `manifest.json` z pinu) oraz
+  pliki `helper-artifacts/` i źródła C++ serwera `127.0.0.1` pozostają bez zmian.
+  Kontrakt zdarzenia sprawdzony w źródłach Mudleta (`src/Host.cpp`): instalator
+  nazywa paczkę przez `mpackage` z `config.lua` (`arkadia_mudlet_arkszept`), a
+  zdarzenie `sysUninstallPackage` przekazuje argumenty `(event, packageName)`.
+- Dowód błędu przed zmianą na kodzie 1.10.12 (lokalnie): po dopisaniu testów
+  kontraktu bez ruszania kodu zestaw Lua dał 8 zaliczonych i 3 niezaliczone
+  pliki (odinstalowanie obcej paczki kasowało triggery transportu, skrócona
+  nazwa lub właściwa nazwa błędnie sterowała `guiSession.stop()`, przypięcie
+  wersji 1.10.13), a dwa nowe zaktualizowane testy w Pythonie oba padły
+  (wersja i brak stałej `PACKAGE_NAME`).
+- Po implementacji lokalnie: Lua 11/11 testów plików bez błędów, paczka
+  budowana dwukrotnie daje identyczny skrót SHA-256 `9b2a547e66e0db458f3a14af6993bce530eb2875edab5c17302b988c06cc2ab3`
+  (rozmiar 34957774 bajtów). Liczba trafień `os.execute` i `lfs.rmdir`
+  w paczce nie zmieniła się (2, jak w 1.10.12).
+- Pełne lokalne zestawy po zmianie: Lua 11/11 plików testowych, Python 140
+  uruchomionych testów (139 zaliczonych, 1 pominięty), Node 186 z 186 plików
+  testowych bez błędów (0 pominiętych). Kontrole higieny, XML, metadanych
+  (`1.10.13`), deterministyczności paczki (`--check`) i manifestu zgodne.
+  Lokalny walidator katalogu paczek na wariancie katalogowym `1.10.13` nie
+  wykazał błędów struktury ani `config.lua` (tylko te same 2 `STRICT_PATTERN`).
+
 ## Weryfikacja wydania 1.10.12 (2026-12-25)
 
 - Zakres: zmiana dotyczy wyłącznie pola `description` paczki Mudlet (oraz
